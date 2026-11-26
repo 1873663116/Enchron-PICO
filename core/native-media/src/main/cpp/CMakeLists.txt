@@ -41,11 +41,29 @@ target_compile_definitions(moonlight_common_c PRIVATE
 
 target_compile_options(moonlight_common_c PRIVATE -fPIC -O2 -Wno-everything)
 
+add_library(enchron_bluray_vendor STATIC
+    vendor/BluRayDiscBridge.c
+)
+
+target_include_directories(enchron_bluray_vendor PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/vendor"
+    "${PREBUILT}/include"
+)
+
+target_compile_options(enchron_bluray_vendor PRIVATE -fPIC -O2 -Wno-everything)
+
 add_library(enchron_native SHARED
     enchron_native_jni.c
+    enchron_ffmpeg_jni.c
+    enchron_subtitle_jni.c
+    enchron_bluray_jni.c
+    enchron_smb2_jni.c
+    enchron_moonlight_jni.c
 )
 
 target_include_directories(enchron_native PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/vendor"
     "${PREBUILT}/include"
     "${PREBUILT}/include/freetype2"
     "${PREBUILT}/include/opus"
@@ -53,9 +71,11 @@ target_include_directories(enchron_native PRIVATE
 )
 
 target_compile_options(enchron_native PRIVATE -fPIC -O2 -Wall)
+target_link_options(enchron_native PRIVATE -Wl,-Bsymbolic)
 
 target_link_libraries(enchron_native
     moonlight_common_c
+    enchron_bluray_vendor
     "${PREBUILT}/lib/libavformat.a"
     "${PREBUILT}/lib/libavcodec.a"
     "${PREBUILT}/lib/libswresample.a"

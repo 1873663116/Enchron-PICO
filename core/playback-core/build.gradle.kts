@@ -24,6 +24,8 @@ android {
 dependencies {
     api(project(":core:media-source"))
     api(project(":core:native-media"))
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.android)
     implementation(platform(libs.spatial.bom))
     implementation(libs.spatial.core)
     testImplementation(libs.junit)

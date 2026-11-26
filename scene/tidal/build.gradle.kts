@@ -25,5 +25,6 @@ dependencies {
     api(project(":core:environment-contract"))
     implementation(platform(libs.spatial.bom))
     implementation(libs.spatial.core)
+    implementation(libs.spatial.foundation)
     testImplementation(libs.junit)
 }

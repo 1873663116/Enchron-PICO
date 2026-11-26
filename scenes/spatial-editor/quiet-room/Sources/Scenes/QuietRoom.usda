@@ -1,0 +1,272 @@
+#usda 1.0
+(
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "Root"
+{
+    def Material "MatGalleryWall"
+    {
+        token outputs:surface.connect = </Root/MatGalleryWall/Shader.outputs:surface>
+        def Shader "Shader"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.28, 0.275, 0.265)
+            float inputs:roughness = 0.90
+            float inputs:metallic = 0.0
+            token outputs:surface
+        }
+    }
+
+    def Material "MatGalleryPillar"
+    {
+        token outputs:surface.connect = </Root/MatGalleryPillar/Shader.outputs:surface>
+        def Shader "Shader"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.16, 0.16, 0.17)
+            float inputs:roughness = 0.72
+            float inputs:metallic = 0.05
+            token outputs:surface
+        }
+    }
+
+    def Material "MatQuietFloorGlow"
+    {
+        float inputs:ReflectionLod = 4.5
+        float inputs:ReflectionGain = 0.88
+        token outputs:mtlx:surface.connect = </Root/MatQuietFloorGlow/Surface.outputs:out>
+
+        def Shader "TexCoord"
+        {
+            uniform token info:id = "ND_texcoord_vector2"
+            int inputs:index = 0
+            float2 outputs:out
+        }
+
+        def Shader "SepUV"
+        {
+            uniform token info:id = "ND_separate2_vector2"
+            float2 inputs:in.connect = </Root/MatQuietFloorGlow/TexCoord.outputs:out>
+            float outputs:outx
+            float outputs:outy
+        }
+
+        def Shader "FlipV"
+        {
+            uniform token info:id = "ND_subtract_float"
+            float inputs:in1 = 1.0
+            float inputs:in2.connect = </Root/MatQuietFloorGlow/SepUV.outputs:outy>
+            float outputs:out
+        }
+
+        def Shader "MirrorUV"
+        {
+            uniform token info:id = "ND_combine2_vector2"
+            float inputs:in1.connect = </Root/MatQuietFloorGlow/SepUV.outputs:outx>
+            float inputs:in2.connect = </Root/MatQuietFloorGlow/FlipV.outputs:out>
+            float2 outputs:out
+        }
+
+        def Shader "VideoReflect"
+        {
+            uniform token info:id = "ND_videoreflectiontexture_color4"
+            string inputs:VideoId = "MainVideo"
+            int inputs:VideoMode = 1
+            float2 inputs:texcoord.connect = </Root/MatQuietFloorGlow/MirrorUV.outputs:out>
+            int inputs:eyeIndex = 0
+            float inputs:lod.connect = </Root/MatQuietFloorGlow.inputs:ReflectionLod>
+            color4f outputs:out
+            float2 outputs:texture_size
+        }
+
+        def Shader "ToColor3"
+        {
+            uniform token info:id = "ND_convert_color4_color3"
+            color4f inputs:in.connect = </Root/MatQuietFloorGlow/VideoReflect.outputs:out>
+            color3f outputs:out
+        }
+
+        def Shader "GainMul"
+        {
+            uniform token info:id = "ND_multiply_color3FA"
+            color3f inputs:in1.connect = </Root/MatQuietFloorGlow/ToColor3.outputs:out>
+            float inputs:in2.connect = </Root/MatQuietFloorGlow.inputs:ReflectionGain>
+            color3f outputs:out
+        }
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "ND_UsdPreviewSurface_surfaceshader"
+            color3f inputs:diffuseColor = (0.14, 0.135, 0.13) (
+                colorSpace = "lin_srgb"
+            )
+            color3f inputs:emissiveColor.connect = </Root/MatQuietFloorGlow/GainMul.outputs:out>
+            float inputs:roughness = 0.42
+            float inputs:metallic = 0.0
+            float inputs:clearcoat = 0.25
+            float inputs:clearcoatRoughness = 0.35
+            float inputs:opacity = 1.0
+            token outputs:out
+        }
+    }
+
+    def Material "MatQuietCeilingGlow"
+    {
+        float inputs:ReflectionLod = 5.5
+        float inputs:ReflectionGain = 0.55
+        token outputs:mtlx:surface.connect = </Root/MatQuietCeilingGlow/Surface.outputs:out>
+
+        def Shader "TexCoord"
+        {
+            uniform token info:id = "ND_texcoord_vector2"
+            int inputs:index = 0
+            float2 outputs:out
+        }
+
+        def Shader "VideoReflect"
+        {
+            uniform token info:id = "ND_videoreflectiontexture_color4"
+            string inputs:VideoId = "MainVideo"
+            int inputs:VideoMode = 1
+            float2 inputs:texcoord.connect = </Root/MatQuietCeilingGlow/TexCoord.outputs:out>
+            int inputs:eyeIndex = 0
+            float inputs:lod.connect = </Root/MatQuietCeilingGlow.inputs:ReflectionLod>
+            color4f outputs:out
+            float2 outputs:texture_size
+        }
+
+        def Shader "ToColor3"
+        {
+            uniform token info:id = "ND_convert_color4_color3"
+            color4f inputs:in.connect = </Root/MatQuietCeilingGlow/VideoReflect.outputs:out>
+            color3f outputs:out
+        }
+
+        def Shader "GainMul"
+        {
+            uniform token info:id = "ND_multiply_color3FA"
+            color3f inputs:in1.connect = </Root/MatQuietCeilingGlow/ToColor3.outputs:out>
+            float inputs:in2.connect = </Root/MatQuietCeilingGlow.inputs:ReflectionGain>
+            color3f outputs:out
+        }
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "ND_UsdPreviewSurface_surfaceshader"
+            color3f inputs:diffuseColor = (0.16, 0.155, 0.15) (
+                colorSpace = "lin_srgb"
+            )
+            color3f inputs:emissiveColor.connect = </Root/MatQuietCeilingGlow/GainMul.outputs:out>
+            float inputs:roughness = 0.78
+            float inputs:metallic = 0.0
+            float inputs:opacity = 1.0
+            token outputs:out
+        }
+    }
+
+    def Plane "QuietRoomFloorSurround" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        double width = 14.0
+        double length = 14.0
+        double3 xformOp:translate = (0, 0, -2.8)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </Root/MatGalleryPillar>
+    }
+
+    def Plane "QuietRoomFloorGlow" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        double width = 5.2
+        double length = 3.0
+        double3 xformOp:translate = (0, 0.012, -3.2)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </Root/MatQuietFloorGlow>
+    }
+
+    def Plane "QuietRoomCeilingGlow" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        double width = 12.0
+        double length = 10.0
+        double3 xformOp:translate = (0, 5.2, -3.2)
+        float3 xformOp:rotateXYZ = (180, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+        rel material:binding = </Root/MatQuietCeilingGlow>
+    }
+
+    def Cube "BackWall" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double size = 1.0
+        double3 xformOp:translate = (0, 2.6, -5.8)
+        float3 xformOp:scale = (14.0, 5.6, 0.18)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        rel material:binding = </Root/MatGalleryWall>
+    }
+
+    def Cube "LeftWall" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double size = 1.0
+        double3 xformOp:translate = (-6.8, 2.6, -2.5)
+        float3 xformOp:scale = (0.18, 5.6, 14.0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        rel material:binding = </Root/MatGalleryWall>
+    }
+
+    def Cube "RightWall" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double size = 1.0
+        double3 xformOp:translate = (6.8, 2.6, -2.5)
+        float3 xformOp:scale = (0.18, 5.6, 14.0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        rel material:binding = </Root/MatGalleryWall>
+    }
+
+    def Cube "ScreenBezel" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double size = 1.0
+        double3 xformOp:translate = (0, 1.55, -4.68)
+        float3 xformOp:scale = (4.52, 2.60, 0.06)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        rel material:binding = </Root/MatGalleryPillar>
+    }
+
+    def Cube "LeftColumn" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double size = 1.0
+        double3 xformOp:translate = (-3.4, 2.6, -5.2)
+        float3 xformOp:scale = (0.36, 5.4, 0.36)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        rel material:binding = </Root/MatGalleryPillar>
+    }
+
+    def Cube "RightColumn" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double size = 1.0
+        double3 xformOp:translate = (3.4, 2.6, -5.2)
+        float3 xformOp:scale = (0.36, 5.4, 0.36)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        rel material:binding = </Root/MatGalleryPillar>
+    }
+}
