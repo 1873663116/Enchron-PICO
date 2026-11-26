@@ -7,13 +7,41 @@ import android.database.Cursor
 import android.net.Uri
 import android.util.Log
 import com.xiongzhipeng.enchron.BuildConfig
+import com.xiongzhipeng.enchron.EnchronAppGraph
+import com.xiongzhipeng.enchron.EnchronPrimaryTab
+import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
+import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
+import com.xiongzhipeng.enchron.gamestreaming.MoonlightAppEntry
+import com.xiongzhipeng.enchron.gamestreaming.MoonlightCodecPreference
+import com.xiongzhipeng.enchron.gamestreaming.MoonlightStreamSettings
+import com.xiongzhipeng.enchron.medialibrary.FileSortKey
+import com.xiongzhipeng.enchron.medialibrary.FileSourceConfig
+import com.xiongzhipeng.enchron.medialibrary.FileSourceKind
+import com.xiongzhipeng.enchron.mediaserver.MediaBrowserClient
+import com.xiongzhipeng.enchron.mediaserver.MediaServerConfig
+import com.xiongzhipeng.enchron.mediaserver.MediaServerKind
+import com.xiongzhipeng.enchron.mediasource.TrackPreferenceScope
+import com.xiongzhipeng.enchron.nativemedia.NativeBluRayPlaylistReader
+import com.xiongzhipeng.enchron.nativemedia.NativeByteSourceCallback
+import com.xiongzhipeng.enchron.nativemedia.NativeFfmpegSession
 import com.xiongzhipeng.enchron.nativemedia.NativeMediaRuntime
+import com.xiongzhipeng.enchron.nativemedia.NativeMoonlightClient
+import com.xiongzhipeng.enchron.playback.MediaOriginKind
+import com.xiongzhipeng.enchron.playback.PlaybackPresentation
+import com.xiongzhipeng.enchron.playback.PlaybackQueueItem
+import com.xiongzhipeng.enchron.playback.PlayerMenuRoute
+import com.xiongzhipeng.enchron.playbackcore.VideoProjectionKind
+import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.File
 import java.io.InputStreamReader
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URI
+import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -25,11 +53,16 @@ object DebugProbeServer {
 
     @Volatile
     private var started: Boolean = false
+
+    @Volatile
+    private var appContextRef: Context? = null
+
     private val resetCounter = AtomicInteger(0)
     private val lastCommand = AtomicReference("none")
-    private val containerState = AtomicReference("browse_window")
+    private val lastVerbResult = AtomicReference<JSONObject>(JSONObject())
 
     fun startIfNeeded(context: Context) {
+        appContextRef = context.applicationContext
         if (started) return
         synchronized(this) {
             if (started) return
@@ -42,19 +75,504 @@ object DebugProbeServer {
     }
 
     fun handleCommand(verb: String, payload: String?): JSONObject {
+        val params = if (!payload.isNullOrBlank()) mapOf("payload" to payload) else emptyMap()
+        return handleCommandParams(verb, params)
+    }
+
+    fun handleCommandParams(verb: String, params: Map<String, String>): JSONObject {
         lastCommand.set(verb)
-        when (verb) {
-            "resetState" -> {
-                resetCounter.incrementAndGet()
-                containerState.set("browse_window")
-            }
-            "setContainerState" -> {
-                if (!payload.isNullOrBlank()) {
-                    containerState.set(payload)
-                }
+        val ctx = appContextRef
+        val graph = ctx?.let { EnchronAppGraph.get(it) }
+        val resultObj = JSONObject()
+        if (graph != null) {
+            runCatching {
+                executeVerb(graph, verb, params, resultObj)
+            }.onFailure { err ->
+                resultObj.put("ok", false)
+                resultObj.put("error", err.message ?: err.javaClass.name)
             }
         }
-        return buildSnapshot()
+        lastVerbResult.set(resultObj)
+        val snap = buildSnapshot()
+        snap.put("commandResult", resultObj)
+        return snap
+    }
+
+    private fun executeVerb(
+        graph: EnchronAppGraph,
+        verb: String,
+        params: Map<String, String>,
+        out: JSONObject
+    ) {
+        when (verb) {
+            "ping", "snapshot" -> out.put("ok", true)
+            "resetState" -> {
+                resetCounter.incrementAndGet()
+                graph.resetCleanState()
+                out.put("ok", true)
+            }
+            "selectTab" -> {
+                val tab = runCatching { EnchronPrimaryTab.valueOf(params["tab"].orEmpty().uppercase()) }
+                    .getOrDefault(EnchronPrimaryTab.FILES)
+                graph.selectTab(tab)
+                out.put("ok", true)
+            }
+            "playLocal" -> {
+                val path = params["path"] ?: params["payload"] ?: error("missing path")
+                val autoPlay = params["autoPlay"]?.toBooleanStrictOrNull() ?: true
+                val presentation = params["presentation"]?.let { runCatching { PlaybackPresentation.valueOf(it.uppercase()) }.getOrNull() }
+                val env = params["environment"]?.let { runCatching { CinemaEnvironmentId.valueOf(it.uppercase()) }.getOrNull() }
+                val appearance = params["appearance"]?.let { runCatching { EnvironmentAppearance.valueOf(it.uppercase()) }.getOrNull() }
+                val scopeKey = params["seriesScope"] ?: TrackPreferenceScope.scopeKeyForTitle("local", File(path).name)
+                if (env != null) graph.playbackRuntime.setEnvironment(env)
+                if (appearance != null) graph.playbackRuntime.setAppearance(appearance)
+                val lod = params["lod"]?.toFloatOrNull()
+                val gain = params["gain"]?.toFloatOrNull()
+                if (lod != null || gain != null) {
+                    val cur = graph.playbackRuntime.uiState.value
+                    graph.playbackRuntime.setReflectionTuning(lod ?: cur.reflectionLod, gain ?: cur.reflectionGain)
+                }
+                val item = PlaybackQueueItem(
+                    id = "local:$path",
+                    title = File(path).name,
+                    originKind = MediaOriginKind.LOCAL_FILE,
+                    localPath = path,
+                    seriesScopeKey = scopeKey,
+                    resumePositionUs = params["startUs"]?.toLongOrNull() ?: 0L
+                )
+                val ok = graph.playbackRuntime.enqueueAndPlay(listOf(item), autoPlay = autoPlay, preferredPresentation = presentation)
+                if (ok) {
+                    val effectivePres = graph.playbackRuntime.uiState.value.presentation
+                    if (effectivePres.usesImmersiveStage) {
+                        graph.containerCoordinator.openImmersiveStage(effectivePres)
+                    } else {
+                        graph.containerCoordinator.openPlayerWindow()
+                    }
+                }
+                out.put("ok", ok)
+            }
+            "enqueueLocalQueue" -> {
+                val paths = params["paths"].orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                val seriesScope = params["seriesScope"]
+                val items = paths.map { p ->
+                    PlaybackQueueItem(
+                        id = "local:$p",
+                        title = File(p).name,
+                        originKind = MediaOriginKind.LOCAL_FILE,
+                        localPath = p,
+                        seriesScopeKey = seriesScope ?: TrackPreferenceScope.scopeKeyForTitle("local", File(p).name)
+                    )
+                }
+                val ok = graph.playbackRuntime.enqueueAndPlay(items, startIndex = 0, autoPlay = true)
+                if (ok) graph.containerCoordinator.openPlayerWindow()
+                out.put("ok", ok)
+                out.put("queueSize", items.size)
+            }
+            "playNext" -> out.put("ok", graph.playbackRuntime.playNextInQueue())
+            "playPrevious" -> out.put("ok", graph.playbackRuntime.playPreviousInQueue())
+            "inspectBluRay" -> {
+                val path = params["path"] ?: error("missing path")
+                val cat = NativeBluRayPlaylistReader.inspectCatalogPath(path)
+                out.put("ok", cat.ok)
+                out.put("error", cat.error)
+                out.put("titleCount", cat.titles.size)
+                out.put("mainPlaylistId", cat.mainTitle?.playlistId ?: -1)
+                out.put("mainDurationSeconds", cat.mainTitle?.durationSeconds ?: 0.0)
+            }
+            "playBluRay" -> {
+                val path = params["path"] ?: error("missing path")
+                val playlistId = params["playlistId"]?.toIntOrNull()
+                val item = PlaybackQueueItem(
+                    id = "bluray:$path",
+                    title = File(path).name,
+                    originKind = MediaOriginKind.LOCAL_BLURAY,
+                    localPath = path,
+                    bluRayPlaylistId = playlistId
+                )
+                val ok = graph.playbackRuntime.enqueueAndPlay(listOf(item), autoPlay = true)
+                if (ok) graph.containerCoordinator.openPlayerWindow()
+                out.put("ok", ok)
+            }
+            "playPause" -> {
+                graph.playbackRuntime.togglePlayPause()
+                out.put("ok", true)
+            }
+            "play" -> {
+                graph.playbackRuntime.play()
+                out.put("ok", true)
+            }
+            "pause" -> {
+                graph.playbackRuntime.pause()
+                out.put("ok", true)
+            }
+            "seek" -> {
+                val targetUs = params["targetUs"]?.toLongOrNull() ?: 0L
+                out.put("ok", graph.playbackRuntime.seekTo(targetUs))
+            }
+            "stepFrames" -> {
+                val delta = params["delta"]?.toIntOrNull() ?: 1
+                graph.playbackRuntime.stepFrames(delta)
+                out.put("ok", true)
+            }
+            "setRate" -> {
+                val rate = params["rate"]?.toFloatOrNull() ?: 1.0f
+                graph.playbackRuntime.setPlaybackRate(rate)
+                out.put("ok", true)
+            }
+            "selectAudio" -> {
+                val idx = params["streamIndex"]?.toIntOrNull() ?: -1
+                out.put("ok", graph.playbackRuntime.selectAudioTrack(idx))
+            }
+            "selectSubtitle" -> {
+                val idx = params["streamIndex"]?.toIntOrNull()
+                val outcome = graph.playbackRuntime.selectSubtitleTrack(if (idx == null || idx < 0) null else idx)
+                out.put("ok", true)
+                out.put("subtitleOutcome", outcome.name)
+            }
+            "addExternalSubtitle" -> {
+                val path = params["path"] ?: error("missing path")
+                val file = File(path)
+                val fmt = params["format"] ?: file.extension.ifBlank { "srt" }
+                val outcome = graph.playbackRuntime.addExternalSubtitle(file.name, fmt, file.readBytes())
+                out.put("ok", true)
+                out.put("subtitleOutcome", outcome.name)
+            }
+            "setPictureFormat" -> {
+                val cur = graph.playbackRuntime.uiState.value.pipeline.pictureFormat
+                val proj = params["projection"]?.let { runCatching { VideoProjectionKind.valueOf(it.uppercase()) }.getOrNull() } ?: cur.projectionKind
+                val pack = params["packing"]?.let { runCatching { VideoViewPackingKind.valueOf(it.uppercase()) }.getOrNull() } ?: cur.viewPackingKind
+                val ar = params["aspectRatio"]?.toFloatOrNull()
+                graph.playbackRuntime.setPictureFormat(cur.copy(projectionKind = proj, viewPackingKind = pack, aspectRatioOverride = ar))
+                out.put("ok", true)
+            }
+            "enterImmersive" -> {
+                val env = params["environment"]?.let { runCatching { CinemaEnvironmentId.valueOf(it.uppercase()) }.getOrNull() }
+                val app = params["appearance"]?.let { runCatching { EnvironmentAppearance.valueOf(it.uppercase()) }.getOrNull() }
+                if (app != null) graph.playbackRuntime.setAppearance(app)
+                val target = graph.playbackRuntime.enterImmersive(env)
+                val lod = params["lod"]?.toFloatOrNull()
+                val gain = params["gain"]?.toFloatOrNull()
+                if (lod != null || gain != null) {
+                    val cur = graph.playbackRuntime.uiState.value
+                    graph.playbackRuntime.setReflectionTuning(lod ?: cur.reflectionLod, gain ?: cur.reflectionGain)
+                }
+                graph.containerCoordinator.openImmersiveStage(target)
+                out.put("ok", true)
+                out.put("presentation", target.name)
+            }
+            "exitImmersive" -> {
+                val target = graph.playbackRuntime.exitImmersive()
+                graph.containerCoordinator.exitImmersiveStageToPlayerWindow()
+                out.put("ok", true)
+                out.put("presentation", target.name)
+            }
+            "setEnvironment" -> {
+                val env = params["environment"]?.let { runCatching { CinemaEnvironmentId.valueOf(it.uppercase()) }.getOrNull() }
+                val app = params["appearance"]?.let { runCatching { EnvironmentAppearance.valueOf(it.uppercase()) }.getOrNull() }
+                if (env != null) graph.playbackRuntime.setEnvironment(env)
+                if (app != null) graph.playbackRuntime.setAppearance(app)
+                val lod = params["lod"]?.toFloatOrNull()
+                val gain = params["gain"]?.toFloatOrNull()
+                if (lod != null || gain != null) {
+                    val cur = graph.playbackRuntime.uiState.value
+                    graph.playbackRuntime.setReflectionTuning(lod ?: cur.reflectionLod, gain ?: cur.reflectionGain)
+                }
+                out.put("ok", true)
+            }
+            "summonControls" -> {
+                graph.playbackRuntime.summonControls()
+                out.put("ok", true)
+            }
+            "hideControls" -> {
+                graph.playbackRuntime.hideControls()
+                out.put("ok", true)
+            }
+            "openMenu" -> {
+                val route = runCatching { PlayerMenuRoute.valueOf(params["route"].orEmpty().uppercase()) }.getOrDefault(PlayerMenuRoute.ROOT)
+                graph.playbackRuntime.openMenu(route)
+                out.put("ok", true)
+            }
+            "togglePrecisionTimeline" -> {
+                graph.playbackRuntime.togglePrecisionTimeline()
+                out.put("ok", true)
+            }
+            "stopPlayback" -> {
+                graph.playbackRuntime.stopPlayback()
+                graph.containerCoordinator.closePlayerWindowToBrowse()
+                out.put("ok", true)
+            }
+            "injectCertPin" -> {
+                val host = params["host"] ?: error("missing host")
+                val fp = params["fingerprint"] ?: error("missing fingerprint")
+                graph.pinStore.trustFingerprint(host, fp)
+                out.put("ok", true)
+            }
+            "simulateCertChanged" -> {
+                val host = params["host"] ?: "media.local"
+                val observed = params["observedFingerprint"] ?: "FF:EE:DD:CC"
+                val eval = graph.trustPolicy.evaluate(host, observed, systemTrusted = false)
+                out.put("ok", true)
+                out.put("outcome", eval.outcome.name)
+            }
+            "dismissIssue" -> {
+                graph.playbackRuntime.dismissIssue()
+                out.put("ok", true)
+            }
+            "addLocalSource" -> {
+                val id = params["id"] ?: "local-test"
+                val path = params["path"] ?: error("missing path")
+                graph.filesController.addSource(
+                    FileSourceConfig(id = id, kind = FileSourceKind.LOCAL_FOLDER, displayName = params["name"] ?: id, rootPath = path)
+                )
+                val entries = graph.filesController.fetchEntriesSync(
+                    FileSourceConfig(id = id, kind = FileSourceKind.LOCAL_FOLDER, displayName = id, rootPath = path),
+                    path
+                )
+                out.put("ok", true)
+                out.put("entryCount", entries.size)
+            }
+            "addSmbSource" -> {
+                val id = params["id"] ?: "smb-test"
+                val cfg = FileSourceConfig(
+                    id = id,
+                    kind = FileSourceKind.SMB,
+                    displayName = params["name"] ?: id,
+                    scheme = "smb",
+                    host = params["host"] ?: error("missing host"),
+                    port = params["port"]?.toIntOrNull() ?: 445,
+                    shareName = params["share"] ?: error("missing share"),
+                    username = params["user"].orEmpty()
+                )
+                graph.filesController.addSource(cfg, password = params["pass"])
+                val entries = graph.filesController.fetchEntriesSync(cfg, params["path"].orEmpty())
+                out.put("ok", true)
+                out.put("entryCount", entries.size)
+                val names = JSONArray()
+                entries.take(30).forEach { names.put(it.name) }
+                out.put("entries", names)
+            }
+            "addWebDavSource" -> {
+                val id = params["id"] ?: "webdav-test"
+                val baseUrl = params["baseUrl"] ?: error("missing baseUrl")
+                val uri = URI(baseUrl)
+                val cfg = FileSourceConfig(
+                    id = id,
+                    kind = FileSourceKind.WEBDAV,
+                    displayName = params["name"] ?: id,
+                    scheme = uri.scheme ?: "http",
+                    host = uri.host ?: "localhost",
+                    port = if (uri.port > 0) uri.port else 80,
+                    rootPath = uri.rawPath.ifBlank { "/" },
+                    username = params["user"].orEmpty()
+                )
+                graph.filesController.addSource(cfg, password = params["pass"])
+                val entries = graph.filesController.fetchEntriesSync(cfg, params["path"].orEmpty())
+                out.put("ok", true)
+                out.put("entryCount", entries.size)
+                val names = JSONArray()
+                entries.take(30).forEach { names.put(it.name) }
+                out.put("entries", names)
+            }
+            "setFileSort" -> {
+                val key = runCatching { FileSortKey.valueOf(params["sortKey"].orEmpty().uppercase()) }.getOrDefault(FileSortKey.NAME)
+                graph.filesController.setSort(key, params["ascending"]?.toBooleanStrictOrNull() ?: true)
+                out.put("ok", true)
+            }
+            "probeByteSource" -> {
+                val sourceId = params["sourceId"] ?: error("missing sourceId")
+                val path = params["path"] ?: error("missing path")
+                val srcCfg = graph.filesController.state.value.sources.firstOrNull { it.id == sourceId }
+                    ?: error("source not found: $sourceId")
+                val dummyEntry = com.xiongzhipeng.enchron.medialibrary.MediaFileEntry(
+                    id = "$sourceId:$path",
+                    sourceId = sourceId,
+                    sourceKind = srcCfg.kind,
+                    name = File(path).name,
+                    path = path,
+                    isDirectory = false
+                )
+                val byteSource = graph.filesController.openByteSourceFor(dummyEntry) ?: error("cannot open byte source")
+                byteSource.use { bs ->
+                    val cb = object : NativeByteSourceCallback {
+                        override fun readAt(offset: Long, buffer: ByteArray, length: Int): Int = bs.readAt(offset, buffer, 0, length)
+                        override fun isCancelled(): Boolean = false
+                    }
+                    val ff = NativeFfmpegSession.openByteSource(cb, bs.declaredLength ?: -1L) ?: error("ffmpeg openByteSource failed")
+                    ff.use { session ->
+                        val p = session.probe()
+                        out.put("ok", true)
+                        out.put("containerFormat", p.containerFormat)
+                        out.put("durationUs", p.durationUs)
+                        out.put("videoCount", p.videoStreams.size)
+                        out.put("audioCount", p.audioStreams.size)
+                        out.put("subtitleCount", p.subtitleStreams.size)
+                        out.put("width", p.videoStreams.firstOrNull()?.width ?: 0)
+                        out.put("height", p.videoStreams.firstOrNull()?.height ?: 0)
+                        out.put("videoCodec", p.videoStreams.firstOrNull()?.codecName.orEmpty())
+                    }
+                }
+            }
+            "connectMediaServer" -> {
+                val id = params["id"] ?: "srv-1"
+                val kind = runCatching { MediaServerKind.valueOf(params["kind"].orEmpty().uppercase()) }.getOrDefault(MediaServerKind.EMBY)
+                val baseUrl = params["baseUrl"] ?: error("missing baseUrl")
+                val cfg = MediaServerConfig(id = id, kind = kind, displayName = params["name"] ?: id, baseUrl = baseUrl, userId = params["userId"].orEmpty())
+                var token = params["token"].orEmpty()
+                var userId = params["userId"].orEmpty()
+                if (token.isBlank() && (kind == MediaServerKind.EMBY || kind == MediaServerKind.JELLYFIN)) {
+                    val auth = MediaBrowserClient(cfg, null, graph.trustPolicy, graph.cleartextPolicy)
+                        .authenticateByName(params["username"].orEmpty(), params["password"].orEmpty())
+                    token = auth.accessToken
+                    userId = auth.userId
+                }
+                graph.mediaServerController.addOrUpdateServer(cfg, accessToken = token, username = params["username"].orEmpty(), userId = userId)
+                val resolvedCfg = cfg.copy(userId = userId)
+                if (kind == MediaServerKind.EMBY || kind == MediaServerKind.JELLYFIN) {
+                    val client = MediaBrowserClient(resolvedCfg, token, graph.trustPolicy, graph.cleartextPolicy)
+                    val libs = client.listLibraries(userId)
+                    val items = libs.flatMap { client.listItems(userId, it.id) }
+                    out.put("ok", true)
+                    out.put("libraryCount", libs.size)
+                    out.put("itemCount", items.size)
+                    val firstPlayable = items.firstOrNull { it.versions.isNotEmpty() }
+                    if (firstPlayable != null) {
+                        out.put("firstItemId", firstPlayable.id)
+                        out.put("firstItemTitle", firstPlayable.title)
+                        val ver = firstPlayable.versions.first()
+                        val bs = client.openStreamByteSource(ver)
+                        bs.use { source ->
+                            val cb = object : NativeByteSourceCallback {
+                                override fun readAt(offset: Long, buffer: ByteArray, length: Int): Int = source.readAt(offset, buffer, 0, length)
+                                override fun isCancelled(): Boolean = false
+                            }
+                            NativeFfmpegSession.openByteSource(cb, source.declaredLength ?: -1L)?.use { sess ->
+                                val pr = sess.probe()
+                                out.put("probeContainer", pr.containerFormat)
+                                out.put("probeDurationUs", pr.durationUs)
+                                out.put("probeWidth", pr.videoStreams.firstOrNull()?.width ?: 0)
+                                out.put("probeHeight", pr.videoStreams.firstOrNull()?.height ?: 0)
+                                out.put("probeVideoCodec", pr.videoStreams.firstOrNull()?.codecName.orEmpty())
+                            }
+                        }
+                    }
+                } else {
+                    out.put("ok", true)
+                }
+            }
+            "putArtwork" -> {
+                val key = params["key"] ?: "test-art"
+                val hasAlpha = params["alpha"]?.toBooleanStrictOrNull() ?: false
+                graph.artworkStore.putRaw(key, ByteArray(128) { 7 }, hasAlpha)
+                out.put("ok", true)
+                out.put("format", graph.artworkStore.diskFormatForKey(key)?.name.orEmpty())
+                out.put("diskBytes", graph.artworkStore.totalDiskBytes())
+            }
+            "clearArtwork" -> {
+                graph.artworkStore.clear()
+                out.put("ok", true)
+                out.put("diskBytes", graph.artworkStore.totalDiskBytes())
+            }
+            "moonlightGenerateIdentity" -> {
+                val id = graph.moonlightCoordinator.ensureClientIdentity()
+                out.put("ok", id.ok)
+                out.put("certLength", id.certPem.length)
+                out.put("signatureHexLength", id.signatureHex.length)
+            }
+            "moonlightProbeHost" -> {
+                val addr = params["address"] ?: error("missing address")
+                val port = params["port"]?.toIntOrNull() ?: 47989
+                val rec = graph.moonlightCoordinator.addOrProbeHost(addr, port)
+                out.put("ok", rec != null)
+                if (rec != null) {
+                    out.put("hostId", rec.id)
+                    out.put("hostname", rec.displayName)
+                    out.put("paired", rec.paired)
+                    out.put("httpsPort", rec.httpsPort)
+                    out.put("appVersion", rec.appVersion)
+                    out.put("serverCodecModeSupport", rec.serverCodecModeSupport)
+                }
+            }
+            "moonlightPair" -> {
+                val hostId = params["hostId"] ?: error("missing hostId")
+                val pin = params["pin"]
+                val ok = graph.moonlightCoordinator.pairHost(hostId, pin)
+                out.put("ok", ok)
+            }
+            "moonlightApps" -> {
+                val hostId = params["hostId"] ?: error("missing hostId")
+                val apps = graph.moonlightCoordinator.refreshAppList(hostId)
+                out.put("ok", apps.isNotEmpty())
+                val arr = JSONArray()
+                apps.forEach { a ->
+                    arr.put(JSONObject().put("id", a.id).put("title", a.title).put("hdr", a.isHdrSupported))
+                }
+                out.put("apps", arr)
+            }
+            "moonlightSettings" -> {
+                val cur = graph.moonlightCoordinator.settingsStore.current()
+                val next = MoonlightStreamSettings(
+                    width = params["width"]?.toIntOrNull() ?: cur.width,
+                    height = params["height"]?.toIntOrNull() ?: cur.height,
+                    fps = params["fps"]?.toIntOrNull() ?: cur.fps,
+                    bitrateKbps = params["bitrate"]?.toIntOrNull() ?: cur.bitrateKbps,
+                    codecPreference = params["codec"]?.let { runCatching { MoonlightCodecPreference.valueOf(it.uppercase()) }.getOrNull() } ?: cur.codecPreference,
+                    enableHdr = params["hdr"]?.toBooleanStrictOrNull() ?: cur.enableHdr
+                )
+                graph.moonlightCoordinator.updateSettings(next)
+                out.put("ok", true)
+            }
+            "moonlightStart" -> {
+                val hostId = params["hostId"] ?: error("missing hostId")
+                val appId = params["appId"]?.toIntOrNull() ?: error("missing appId")
+                val appTitle = params["title"] ?: "Desktop"
+                val pres = params["presentation"]?.let { runCatching { PlaybackPresentation.valueOf(it.uppercase()) }.getOrNull() } ?: PlaybackPresentation.WINDOW
+                val env = params["environment"]?.let { runCatching { CinemaEnvironmentId.valueOf(it.uppercase()) }.getOrNull() }
+                if (env != null) graph.playbackRuntime.setEnvironment(env)
+                graph.moonlightCoordinator.startStream(hostId, MoonlightAppEntry(appId, appTitle), pres)
+                if (pres.usesImmersiveStage) {
+                    graph.containerCoordinator.openImmersiveStage(pres)
+                } else {
+                    graph.containerCoordinator.openPlayerWindow()
+                }
+                out.put("ok", true)
+            }
+            "moonlightDisconnect" -> {
+                val quit = params["quit"]?.toBooleanStrictOrNull() ?: false
+                graph.moonlightCoordinator.disconnectStream(quitHostApp = quit)
+                graph.playbackRuntime.endExternalVideoSession()
+                graph.containerCoordinator.closePlayerWindowToBrowse()
+                out.put("ok", true)
+            }
+            "moonlightSendInput" -> {
+                val kind = params["kind"].orEmpty()
+                val rc = when (kind) {
+                    "mouseMove" -> NativeMoonlightClient.sendMouseMove(
+                        (params["dx"]?.toIntOrNull() ?: 10).toShort(),
+                        (params["dy"]?.toIntOrNull() ?: 5).toShort()
+                    )
+                    "keyDown" -> NativeMoonlightClient.sendKeyboardEvent(
+                        (params["vk"]?.toIntOrNull() ?: 0x41).toShort(),
+                        NativeMoonlightClient.KEY_ACTION_DOWN,
+                        0
+                    )
+                    "keyUp" -> NativeMoonlightClient.sendKeyboardEvent(
+                        (params["vk"]?.toIntOrNull() ?: 0x41).toShort(),
+                        NativeMoonlightClient.KEY_ACTION_UP,
+                        0
+                    )
+                    "summonControls" -> {
+                        graph.playbackRuntime.summonControls()
+                        0
+                    }
+                    else -> 0
+                }
+                out.put("ok", rc == 0)
+            }
+            else -> {
+                out.put("ok", false)
+                out.put("error", "Unknown verb: $verb")
+            }
+        }
     }
 
     fun buildSnapshot(): JSONObject {
@@ -62,9 +580,13 @@ object DebugProbeServer {
         root.put("applicationId", BuildConfig.APPLICATION_ID)
         root.put("buildType", BuildConfig.BUILD_TYPE)
         root.put("versionName", BuildConfig.VERSION_NAME)
-        root.put("containerState", containerState.get())
         root.put("resetCount", resetCounter.get())
         root.put("lastCommand", lastCommand.get())
+
+        val ctx = appContextRef
+        val graph = ctx?.let { EnchronAppGraph.get(it) }
+        root.put("containerState", graph?.containerCoordinator?.activeContainer?.value ?: "browse_window")
+        root.put("selectedTab", graph?.selectedTab?.value?.name ?: "FILES")
 
         val nativeObj = JSONObject()
         try {
@@ -84,12 +606,111 @@ object DebugProbeServer {
             nativeObj.put("error", t.message ?: t.javaClass.name)
         }
         root.put("nativeLibraries", nativeObj)
+
+        if (graph != null) {
+            val pb = graph.playbackRuntime.uiState.value
+            val p = pb.pipeline
+            val pbObj = JSONObject()
+            pbObj.put("isActive", pb.isActive)
+            pbObj.put("queueSize", pb.queue.size)
+            pbObj.put("queueIndex", pb.currentQueueIndex)
+            pbObj.put("currentTitle", pb.currentItem?.title.orEmpty())
+            pbObj.put("presentation", pb.presentation.name)
+            pbObj.put("environment", pb.environment.name)
+            pbObj.put("appearance", pb.appearance.name)
+            pbObj.put("reflectionLod", pb.reflectionLod.toDouble())
+            pbObj.put("reflectionGain", pb.reflectionGain.toDouble())
+            pbObj.put("controlsVisible", pb.controlsVisible)
+            pbObj.put("precisionTimelineExpanded", pb.precisionTimelineExpanded)
+            pbObj.put("activeMenu", pb.activeMenu.name)
+            pbObj.put("isPlaybackLocked", pb.isPlaybackLocked)
+            pbObj.put("activeIssueCode", pb.activeIssue?.code ?: "")
+            pbObj.put("status", p.status.name)
+            pbObj.put("epoch", p.epoch)
+            pbObj.put("positionUs", p.positionUs)
+            pbObj.put("durationUs", p.durationUs)
+            pbObj.put("audioClockUs", p.audioClockUs)
+            pbObj.put("displayedPtsUs", p.displayedPtsUs)
+            pbObj.put("playbackRate", p.playbackRate.toDouble())
+            pbObj.put("decodedVideoFrames", p.decodedVideoFrames)
+            pbObj.put("droppedVideoFrames", p.droppedVideoFrames)
+            pbObj.put("deliveryLagMs", p.deliveryLagMs)
+            pbObj.put("surfaceOwner", p.surfaceOwner.name)
+            pbObj.put("surfaceSwitchFallbackCount", p.surfaceSwitchFallbackCount)
+            pbObj.put("selectedAudioStreamIndex", p.selectedAudioStreamIndex)
+            pbObj.put("selectedSubtitleStreamIndex", p.selectedSubtitleStreamIndex)
+            pbObj.put("subtitleOutcome", p.subtitleOutcome.name)
+            pbObj.put("activeSubtitleChangeId", p.activeSubtitleChangeId)
+            pbObj.put("containerFormat", p.metadata.containerFormat)
+            pbObj.put("width", p.metadata.width)
+            pbObj.put("height", p.metadata.height)
+            pbObj.put("fps", p.metadata.fps)
+            pbObj.put("videoCodec", p.metadata.videoCodec)
+            pbObj.put("audioTrackCount", p.metadata.audioTracks.size)
+            pbObj.put("subtitleTrackCount", p.metadata.subtitleTracks.size)
+            pbObj.put("fontAttachmentCount", p.metadata.fontAttachmentCount)
+            pbObj.put("bluRayPlaylistId", p.metadata.bluRayPlaylistId ?: -1)
+            pbObj.put("projectionKind", p.pictureFormat.projectionKind.name)
+            pbObj.put("viewPackingKind", p.pictureFormat.viewPackingKind.name)
+            pbObj.put("isHdr", p.pictureFormat.isHdr)
+            pbObj.put("lastError", p.lastError ?: "")
+            val audioArr = JSONArray()
+            p.metadata.audioTracks.forEach { t ->
+                audioArr.put(JSONObject().put("index", t.streamIndex).put("lang", t.language).put("codec", t.codecName).put("channels", t.channels))
+            }
+            pbObj.put("audioTracks", audioArr)
+            val subArr = JSONArray()
+            p.metadata.subtitleTracks.forEach { t ->
+                subArr.put(JSONObject().put("index", t.streamIndex).put("lang", t.language).put("codec", t.codecName).put("bitmap", t.isBitmap))
+            }
+            pbObj.put("subtitleTracks", subArr)
+            root.put("playback", pbObj)
+
+            val fs = graph.filesController.state.value
+            val filesObj = JSONObject()
+            filesObj.put("sourcesCount", fs.sources.size)
+            filesObj.put("entriesCount", fs.entries.size)
+            filesObj.put("sortKey", fs.sortKey.name)
+            filesObj.put("currentPath", fs.currentLocation?.path.orEmpty())
+            root.put("files", filesObj)
+
+            val ms = graph.mediaServerController.state.value
+            val srvObj = JSONObject()
+            srvObj.put("serversCount", ms.servers.size)
+            srvObj.put("librariesCount", ms.libraries.size)
+            srvObj.put("itemsCount", ms.items.size)
+            srvObj.put("continueWatchingCount", ms.continueWatching.size)
+            root.put("mediaServers", srvObj)
+
+            val ml = graph.moonlightCoordinator.state.value
+            val mlObj = JSONObject()
+            mlObj.put("hostsCount", ml.hosts.size)
+            mlObj.put("appsCount", ml.apps.size)
+            mlObj.put("sessionState", ml.session.state.name)
+            mlObj.put("stageName", ml.session.stageName)
+            mlObj.put("decodedFrames", ml.session.decodedFrames)
+            mlObj.put("droppedFrames", ml.session.droppedFrames)
+            mlObj.put("audioFramesRendered", ml.session.audioFramesRendered)
+            mlObj.put("rttMs", ml.session.rttMs)
+            mlObj.put("hdrActive", ml.session.hdrActive)
+            mlObj.put("width", ml.settings.width)
+            mlObj.put("height", ml.settings.height)
+            mlObj.put("fps", ml.settings.fps)
+            mlObj.put("bitrateKbps", ml.settings.bitrateKbps)
+            mlObj.put("codecPreference", ml.settings.codecPreference.name)
+            mlObj.put("lastError", ml.session.lastError ?: "")
+            root.put("moonlight", mlObj)
+
+            root.put("artworkDiskBytes", graph.artworkStore.totalDiskBytes())
+            root.put("trustedPinCount", graph.pinStore.allPins().size)
+            root.put("viewingStateCount", graph.playbackRuntime.viewingStateStore.allRecords().size)
+        }
         return root
     }
 
     private fun runServerLoop(context: Context) {
         try {
-            val server = ServerSocket(PORT, 8, InetAddress.getByName("127.0.0.1"))
+            val server = ServerSocket(PORT, 16, InetAddress.getByName("127.0.0.1"))
             Log.i(TAG, "DebugProbeServer listening on 127.0.0.1:$PORT for ${context.packageName}")
             while (true) {
                 val client = server.accept()
@@ -114,11 +735,15 @@ object DebugProbeServer {
                     val params = query.split("&")
                         .mapNotNull { kv ->
                             val idx = kv.indexOf('=')
-                            if (idx <= 0) null else kv.substring(0, idx) to kv.substring(idx + 1)
+                            if (idx <= 0) null else {
+                                val k = URLDecoder.decode(kv.substring(0, idx), "UTF-8")
+                                val v = URLDecoder.decode(kv.substring(idx + 1), "UTF-8")
+                                k to v
+                            }
                         }
                         .toMap()
                     val verb = params["verb"] ?: "ping"
-                    handleCommand(verb, params["payload"])
+                    handleCommandParams(verb, params)
                 }
                 else -> buildSnapshot()
             }

@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import urllib.request
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -43,6 +44,28 @@ def run_step(cmd: list[str], env: dict[str, str] | None = None) -> tuple[bool, s
     return proc.returncode == 0, ""
 
 
+def audit_release_apk(apk_path: Path) -> tuple[bool, dict]:
+    if not apk_path.exists():
+        return False, {"error": "release APK missing"}
+    with zipfile.ZipFile(apk_path) as zf:
+        names = zf.namelist()
+        dex_bytes = b"".join(zf.read(n) for n in names if n.endswith(".dex"))
+        has_debug_probe = b"DebugProbeServer" in dex_bytes or b"DebugCommandReceiver" in dex_bytes
+        has_native_so = "lib/arm64-v8a/libenchron_native.so" in names
+        has_quiet_room = "assets/quiet-room.bundle" in names
+        has_tidal = "assets/tidal.bundle" in names
+    report = {
+        "releaseApkHasDebugProbe": has_debug_probe,
+        "releaseApkHasNativeSo": has_native_so,
+        "releaseApkHasQuietRoomBundle": has_quiet_room,
+        "releaseApkHasTidalBundle": has_tidal,
+        "releaseApkSizeBytes": apk_path.stat().st_size,
+    }
+    print(f"RELEASE_AUDIT {json.dumps(report)}")
+    ok = (not has_debug_probe) and has_native_so and has_quiet_room and has_tidal
+    return ok, report
+
+
 def tier_static() -> tuple[bool, list[str]]:
     failures: list[str] = []
     for rule in STATIC_RULES:
@@ -61,9 +84,23 @@ def tier_build() -> tuple[bool, list[str]]:
         if not ok:
             failures.append("build:ndk_arm64")
             return False, failures
+    qr_bundle = REPO_ROOT / "scene/quiet-room/src/main/assets/quiet-room.bundle"
+    td_bundle = REPO_ROOT / "scene/tidal/src/main/assets/tidal.bundle"
+    if not qr_bundle.exists() or not td_bundle.exists():
+        ok, _ = run_step(["bash", str(REPO_ROOT / "scripts/scenes/pack_all_scenes.sh")], env=env)
+        if not ok:
+            failures.append("build:spatial_bundles")
+            return False, failures
     ok, _ = run_step([str(REPO_ROOT / "gradlew"), "assembleDebug", "assembleRelease"], env=env)
     if not ok:
         failures.append("build:gradle_assemble")
+        return False, failures
+    rel_apk = REPO_ROOT / "app/build/outputs/apk/release/app-release-unsigned.apk"
+    if not rel_apk.exists():
+        rel_apk = REPO_ROOT / "app/build/outputs/apk/release/app-release.apk"
+    audit_ok, _ = audit_release_apk(rel_apk)
+    if not audit_ok:
+        failures.append("build:release_apk_audit")
     return not failures, failures
 
 
@@ -85,46 +122,14 @@ def tier_unit() -> tuple[bool, list[str]]:
 def fetch_probe(env: dict[str, str], verb: str = "ping") -> dict:
     subprocess.run(["adb", "forward", f"tcp:{PROBE_PORT}", f"tcp:{PROBE_PORT}"], env=env, check=True)
     url = f"http://127.0.0.1:{PROBE_PORT}/command?verb={verb}"
-    with urllib.request.urlopen(url, timeout=10) as resp:
+    with urllib.request.urlopen(url, timeout=15) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
 def tier_e2e() -> tuple[bool, list[str]]:
     env = with_toolchain_env()
-    failures: list[str] = []
-    devices = subprocess.check_output(["adb", "devices"], env=env, text=True)
-    if "\tdevice" not in devices:
-        print("FAIL e2e: no running PICO emulator or device connected via adb", file=sys.stderr)
-        return False, ["e2e:no_device"]
-    apk = REPO_ROOT / "app/build/outputs/apk/debug/app-debug.apk"
-    if not apk.exists():
-        print("FAIL e2e: debug APK not built; run tier build first", file=sys.stderr)
-        return False, ["e2e:missing_apk"]
-    ok_inst, _ = run_step(["adb", "install", "-r", str(apk)], env=env)
-    if not ok_inst:
-        return False, ["e2e:install"]
-    ok_launch, _ = run_step(["pico-cli", "app", "launch", DEBUG_PACKAGE], env=env)
-    if not ok_launch:
-        run_step(["adb", "shell", "am", "start", "-n", f"{DEBUG_PACKAGE}/com.xiongzhipeng.enchron.MainWindowActivity"], env=env)
-    import time
-    snapshot = None
-    last_err = None
-    for _ in range(12):
-        time.sleep(1.5)
-        try:
-            snapshot = fetch_probe(env, "resetState")
-            break
-        except Exception as exc:
-            last_err = exc
-    if snapshot is None:
-        print(f"FAIL e2e: debug probe unreachable: {last_err}", file=sys.stderr)
-        failures.append("e2e:debug_probe")
-    else:
-        print(json.dumps(snapshot, indent=2, ensure_ascii=False))
-        libs = snapshot.get("nativeLibraries", {})
-        if not libs.get("loaded") or not libs.get("libsmb2Ready") or not libs.get("moonlightCoreReady"):
-            failures.append("e2e:native_libraries_probe")
-    return not failures, failures
+    ok, _ = run_step([sys.executable, str(REPO_ROOT / "scripts/regression/pico_e2e_runner.py")], env=env)
+    return ok, ([] if ok else ["e2e:promises"])
 
 
 def load_known_failures() -> set[str]:
