@@ -157,26 +157,33 @@ class AudioTrackClockOutput : AutoCloseable {
     }
 
     fun writeFloatPcm(directBuffer: ByteBuffer, byteCount: Int, ptsUs: Long): Int {
+        val track: AudioTrack
+        val channels: Int
         synchronized(lock) {
-            val track = audioTrack ?: return 0
+            track = audioTrack ?: return 0
             if (byteCount <= 0) return 0
             if (firstAudioPtsUs == Long.MIN_VALUE && ptsUs >= 0L) {
                 firstAudioPtsUs = ptsUs
                 clock.anchorHardwareTimestamp(ptsUs, System.nanoTime())
             }
-            val floatCount = byteCount / 4
-            val floatArr = FloatArray(floatCount)
-            val dup = directBuffer.duplicate().order(ByteOrder.nativeOrder())
-            dup.position(0)
-            dup.limit(byteCount)
-            dup.asFloatBuffer().get(floatArr)
-            val written = track.write(floatArr, 0, floatCount, AudioTrack.WRITE_BLOCKING)
-            if (written > 0 && channelCount > 0) {
-                framesWritten += (written / channelCount)
-                refreshHardwareClockLocked(track)
-            }
-            return written
+            channels = channelCount
         }
+        val floatCount = byteCount / 4
+        val floatArr = FloatArray(floatCount)
+        val dup = directBuffer.duplicate().order(ByteOrder.nativeOrder())
+        dup.position(0)
+        dup.limit(byteCount)
+        dup.asFloatBuffer().get(floatArr)
+        val written = runCatching { track.write(floatArr, 0, floatCount, AudioTrack.WRITE_BLOCKING) }.getOrDefault(0)
+        if (written > 0 && channels > 0) {
+            synchronized(lock) {
+                framesWritten += (written / channels)
+                if (audioTrack === track) {
+                    refreshHardwareClockLocked(track)
+                }
+            }
+        }
+        return written
     }
 
     fun writePcm16(samples: ShortArray): Int {
@@ -246,18 +253,25 @@ class AudioTrackClockOutput : AutoCloseable {
         }
     }
 
-    fun currentClockUs(): Long {
+    fun releaseTrack() {
         synchronized(lock) {
-            audioTrack?.let { refreshHardwareClockLocked(it) }
-            return clock.currentPositionUs()
+            releaseTrackLocked()
+            framesWritten = 0L
+            firstAudioPtsUs = Long.MIN_VALUE
         }
+    }
+
+    fun currentClockUs(): Long {
+        return clock.currentPositionUs()
     }
 
     private fun refreshHardwareClockLocked(track: AudioTrack) {
         if (firstAudioPtsUs == Long.MIN_VALUE || sampleRate <= 0) return
         if (track.playState == AudioTrack.PLAYSTATE_PLAYING && track.getTimestamp(audioTimestamp)) {
-            val playedUs = (audioTimestamp.framePosition * 1_000_000L) / sampleRate.toLong()
-            clock.anchorHardwareTimestamp(firstAudioPtsUs + playedUs, audioTimestamp.nanoTime)
+            if (audioTimestamp.framePosition > 0L && audioTimestamp.nanoTime > 0L) {
+                val playedUs = (audioTimestamp.framePosition * 1_000_000L) / sampleRate.toLong()
+                clock.anchorHardwareTimestamp(firstAudioPtsUs + playedUs, audioTimestamp.nanoTime)
+            }
         }
     }
 

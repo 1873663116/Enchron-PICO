@@ -1,6 +1,7 @@
 package com.xiongzhipeng.enchron.playbackcore
 
 import android.content.Context
+import android.util.Log
 import android.view.Surface
 import com.pico.spatial.core.ecs.Entity
 import com.xiongzhipeng.enchron.mediasource.MediaByteSource
@@ -9,6 +10,7 @@ import com.xiongzhipeng.enchron.nativemedia.NativeByteSourceCallback
 import com.xiongzhipeng.enchron.nativemedia.NativeFfmpegSession
 import com.xiongzhipeng.enchron.nativemedia.NativeMediaProbe
 import com.xiongzhipeng.enchron.nativemedia.NativePacketStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -135,15 +137,17 @@ class PlaybackSessionController(
         val session = ffmpegSession
         if (probe != null && session != null && probe.defaultVideoStreamIndex >= 0) {
             val vStream = probe.streams.firstOrNull { it.index == probe.defaultVideoStreamIndex }
-            if (ownershipMachine.currentState().activeOwner == SurfaceOwnerKind.NONE) {
+            if (ownershipMachine.currentState().activeOwner == SurfaceOwnerKind.NONE || !videoDecoder.isConfigured()) {
                 videoDecoder.configure(
                     codecName = vStream?.codecName.orEmpty(),
                     videoWidth = vStream?.width ?: 1920,
                     videoHeight = vStream?.height ?: 1080,
                     annexBCsd = session.getVideoAnnexBCsd(),
                     outputSurface = surface,
-                    owner = owner
+                    owner = owner,
+                    initialEpoch = epochCounter.get()
                 )
+                audioOutput.flushForSeek(_snapshot.value.positionUs, keepPaused = pausedFlag.get())
             } else {
                 videoDecoder.switchSurface(owner, surface)
             }
@@ -443,7 +447,8 @@ class PlaybackSessionController(
             bluRayPlaylistId = bluRayPlaylistId
         )
 
-        val epoch = epochCounter.incrementAndGet()
+        val epoch = if (startPositionUs > 0L) 2L else 1L
+        epochCounter.set(epoch)
         if (vStream != null) {
             session.selectVideoStream(vStream.index)
             val surface = activeSurface
@@ -454,7 +459,8 @@ class PlaybackSessionController(
                     videoHeight = vStream.height,
                     annexBCsd = session.getVideoAnnexBCsd(),
                     outputSurface = surface,
-                    owner = activeSurfaceOwner
+                    owner = activeSurfaceOwner,
+                    initialEpoch = epoch
                 )
             }
         }
@@ -469,6 +475,8 @@ class PlaybackSessionController(
                 val info = session.audioOutputInfo()
                 audioOutput.configure(info.sampleRate, info.channels, containerContext = containerContext)
             }
+        } else {
+            audioOutput.releaseTrack()
         }
 
         val defaultSub = subtitleTracks.firstOrNull { it.isDefault || it.isForced }
@@ -492,6 +500,9 @@ class PlaybackSessionController(
                 positionUs = startPositionUs,
                 durationUs = metadata.durationUs,
                 audioClockUs = startPositionUs,
+                decodedVideoFrames = 0L,
+                droppedVideoFrames = 0L,
+                deliveryLagMs = 0L,
                 selectedAudioStreamIndex = chosenAudio,
                 selectedSubtitleStreamIndex = chosenSub,
                 subtitleOutcome = subOutcome,
@@ -509,76 +520,92 @@ class PlaybackSessionController(
     private fun startPumpLoops(session: NativeFfmpegSession) {
         videoJob = scope.launch {
             var directBuf = ByteBuffer.allocateDirect(2 * 1024 * 1024)
-            while (isActive && ffmpegSession === session) {
-                if (pausedFlag.get() && stepFrameCredit.get() <= 0L) {
-                    delay(16L)
-                    continue
-                }
-                val meta = session.readVideoPacket(directBuf)
-                if (meta.status == NativePacketStatus.BUFFER_TOO_SMALL && meta.size > 0) {
-                    directBuf = ByteBuffer.allocateDirect(meta.size + 65536)
-                    continue
-                }
-                if (meta.status == NativePacketStatus.EOF) {
-                    if (!pausedFlag.get()) {
-                        delay(50L)
+            var readCount = 0L
+            try {
+                while (isActive && ffmpegSession === session) {
+                    if (pausedFlag.get() && stepFrameCredit.get() <= 0L) {
+                        delay(16L)
+                        continue
                     }
-                    continue
-                }
-                if (meta.status != NativePacketStatus.SAMPLE) {
-                    delay(10L)
-                    continue
-                }
-                if (activeSurface != null) {
-                    val queued = videoDecoder.queueDirectBuffer(
-                        directBuffer = directBuf,
-                        size = meta.size,
-                        ptsUs = meta.ptsUs,
-                        isKeyframe = meta.isKeyframe,
-                        epoch = meta.epoch
-                    )
-                    if (!queued) {
-                        delay(4L)
+                    if (activeSurface == null || !videoDecoder.isConfigured()) {
+                        delay(16L)
+                        continue
                     }
-                    val renderedPts = videoDecoder.drainOutput(
-                        audioClockUs = audioOutput.currentClockUs(),
-                        isPaused = pausedFlag.get()
-                    )
-                    if (renderedPts != null) {
-                        if (stepFrameCredit.get() > 0L) {
-                            stepFrameCredit.decrementAndGet()
-                        }
-                        val clockUs = audioOutput.currentClockUs()
-                        val lagMs = ((clockUs - renderedPts) / 1000L).coerceAtLeast(0L)
-                        updateSnapshot {
-                            it.copy(
-                                positionUs = clockUs.coerceAtLeast(renderedPts),
-                                audioClockUs = clockUs,
-                                displayedPtsUs = renderedPts,
-                                decodedVideoFrames = videoDecoder.decodedFrameCount,
-                                droppedVideoFrames = videoDecoder.droppedFrameCount,
-                                deliveryLagMs = lagMs
-                            )
-                        }
-                    }
-                } else {
-                    val clockUs = audioOutput.currentClockUs()
+                    val meta = session.readVideoPacket(directBuf)
+                    readCount++
                     updateSnapshot {
                         it.copy(
-                            positionUs = clockUs.coerceAtLeast(meta.ptsUs),
-                            audioClockUs = clockUs,
-                            displayedPtsUs = meta.ptsUs
+                            activeVideoCodec = videoDecoder.currentCodecName(),
+                            readVideoPackets = readCount,
+                            queuedVideoPackets = videoDecoder.currentQueuedCount(),
+                            lastVideoPacketStatus = meta.status.name,
+                            lastCodecOutputCode = videoDecoder.lastOutputCode
                         )
                     }
-                    delay(16L)
+                    if (meta.status == NativePacketStatus.BUFFER_TOO_SMALL && meta.size > 0) {
+                        directBuf = ByteBuffer.allocateDirect(meta.size + 65536)
+                        continue
+                    }
+                    if (meta.status == NativePacketStatus.EOF) {
+                        drainAllReadyVideoFrames()
+                        if (!pausedFlag.get()) {
+                            delay(50L)
+                        }
+                        continue
+                    }
+                    if (meta.status != NativePacketStatus.SAMPLE) {
+                        drainAllReadyVideoFrames()
+                        delay(10L)
+                        continue
+                    }
+                    if (!pausedFlag.get() && stepFrameCredit.get() <= 0L) {
+                        var paceLoops = 0
+                        while (paceLoops < 80 && isActive && ffmpegSession === session && !pausedFlag.get()) {
+                            drainAllReadyVideoFrames()
+                            val leadUs = meta.ptsUs - audioOutput.currentClockUs()
+                            if (leadUs <= 50_000L) {
+                                break
+                            }
+                            delay(((leadUs - 35_000L) / 1000L).coerceIn(4L, 20L))
+                            paceLoops++
+                        }
+                    }
+                    var queued = false
+                    var attempts = 0
+                    while (!queued && attempts < 40 && isActive && ffmpegSession === session && activeSurface != null) {
+                        queued = videoDecoder.queueDirectBuffer(
+                            directBuffer = directBuf,
+                            size = meta.size,
+                            ptsUs = meta.ptsUs,
+                            isKeyframe = meta.isKeyframe,
+                            epoch = meta.epoch
+                        )
+                        drainAllReadyVideoFrames()
+                        if (!queued) {
+                            attempts++
+                            delay(4L)
+                        }
+                    }
+                    if (videoDecoder.trySoftwareFallbackIfStalled()) {
+                        val nextEpoch = epochCounter.incrementAndGet()
+                        session.seek(_snapshot.value.positionUs, nextEpoch)
+                        videoDecoder.flushForSeek(nextEpoch)
+                        audioOutput.flushForSeek(_snapshot.value.positionUs, keepPaused = pausedFlag.get())
+                    }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Log.e("EnchronPlayback", "videoJob failed: ${t.message}", t)
             }
         }
 
         audioJob = scope.launch {
             val pcmBuf = ByteBuffer.allocateDirect(256 * 1024)
             while (isActive && ffmpegSession === session) {
-                if (pausedFlag.get() || _snapshot.value.selectedAudioStreamIndex < 0) {
+                if (pausedFlag.get() || _snapshot.value.selectedAudioStreamIndex < 0 ||
+                    (activeSurface == null && _snapshot.value.metadata.width > 0)
+                ) {
                     delay(20L)
                     continue
                 }
@@ -619,6 +646,39 @@ class PlaybackSessionController(
                     }
                 }
                 delay(SubtitleOutcomeStateMachine.EVALUATION_BEAT_MS)
+            }
+        }
+    }
+
+    private fun drainAllReadyVideoFrames() {
+        var drained = 0
+        while (drained < 8) {
+            val prevDecoded = videoDecoder.decodedFrameCount
+            val renderedPts = videoDecoder.drainOutput(
+                audioClockUs = audioOutput.currentClockUs(),
+                isPaused = pausedFlag.get()
+            ) ?: break
+            drained++
+            if (prevDecoded == 0L && videoDecoder.decodedFrameCount == 1L) {
+                val clk = audioOutput.currentClockUs()
+                if (kotlin.math.abs(clk - renderedPts) > 250_000L) {
+                    audioOutput.flushForSeek(renderedPts, keepPaused = pausedFlag.get())
+                }
+            }
+            if (stepFrameCredit.get() > 0L) {
+                stepFrameCredit.decrementAndGet()
+            }
+            val clockUs = audioOutput.currentClockUs()
+            val lagMs = ((clockUs - renderedPts) / 1000L).coerceAtLeast(0L)
+            updateSnapshot {
+                it.copy(
+                    positionUs = clockUs.coerceAtLeast(renderedPts),
+                    audioClockUs = clockUs,
+                    displayedPtsUs = renderedPts,
+                    decodedVideoFrames = videoDecoder.decodedFrameCount,
+                    droppedVideoFrames = videoDecoder.droppedFrameCount,
+                    deliveryLagMs = lagMs
+                )
             }
         }
     }

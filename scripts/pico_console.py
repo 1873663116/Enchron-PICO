@@ -120,7 +120,12 @@ def tier_unit() -> tuple[bool, list[str]]:
 
 
 def fetch_probe(env: dict[str, str], verb: str = "ping") -> dict:
-    subprocess.run(["adb", "forward", f"tcp:{PROBE_PORT}", f"tcp:{PROBE_PORT}"], env=env, check=True)
+    preferred = env.get("ENCHRON_ADB_SERIAL", "").strip()
+    out = subprocess.check_output(["adb", "devices"], env=env, text=True)
+    online = [line.split("\t")[0].strip() for line in out.splitlines() if "\tdevice" in line]
+    serial = preferred if (preferred and preferred in online) else next((s for s in online if s.startswith("emulator-")), online[0] if online else None)
+    fwd = ["adb", "-s", serial, "forward", f"tcp:{PROBE_PORT}", f"tcp:{PROBE_PORT}"] if serial else ["adb", "forward", f"tcp:{PROBE_PORT}", f"tcp:{PROBE_PORT}"]
+    subprocess.run(fwd, env=env, check=True)
     url = f"http://127.0.0.1:{PROBE_PORT}/command?verb={verb}"
     with urllib.request.urlopen(url, timeout=15) as resp:
         return json.loads(resp.read().decode("utf-8"))

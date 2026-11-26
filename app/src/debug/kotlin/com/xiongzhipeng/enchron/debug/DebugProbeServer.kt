@@ -609,7 +609,7 @@ object DebugProbeServer {
 
         if (graph != null) {
             val pb = graph.playbackRuntime.uiState.value
-            val p = pb.pipeline
+            val p = graph.playbackRuntime.currentPipelineSnapshot()
             val pbObj = JSONObject()
             pbObj.put("isActive", pb.isActive)
             pbObj.put("queueSize", pb.queue.size)
@@ -635,6 +635,11 @@ object DebugProbeServer {
             pbObj.put("decodedVideoFrames", p.decodedVideoFrames)
             pbObj.put("droppedVideoFrames", p.droppedVideoFrames)
             pbObj.put("deliveryLagMs", p.deliveryLagMs)
+            pbObj.put("activeVideoCodec", p.activeVideoCodec)
+            pbObj.put("readVideoPackets", p.readVideoPackets)
+            pbObj.put("queuedVideoPackets", p.queuedVideoPackets)
+            pbObj.put("lastVideoPacketStatus", p.lastVideoPacketStatus)
+            pbObj.put("lastCodecOutputCode", p.lastCodecOutputCode)
             pbObj.put("surfaceOwner", p.surfaceOwner.name)
             pbObj.put("surfaceSwitchFallbackCount", p.surfaceSwitchFallbackCount)
             pbObj.put("selectedAudioStreamIndex", p.selectedAudioStreamIndex)

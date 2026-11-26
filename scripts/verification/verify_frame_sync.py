@@ -10,17 +10,36 @@ from pathlib import Path
 
 
 def generate_flash_pattern_video(output_path: Path, duration_sec: int = 10) -> None:
+    import random
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    w, h, fps = 640, 360, 30
+    rng = random.Random(20261126)
+    palette = [
+        (245, 45, 45),
+        (30, 220, 70),
+        (40, 120, 250),
+        (250, 220, 30),
+        (235, 50, 225),
+        (25, 225, 230),
+        (240, 240, 240),
+        (18, 22, 30),
+    ]
     cmd = [
         "ffmpeg",
         "-y",
+        "-v",
+        "error",
         "-f",
-        "lavfi",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-s",
+        f"{w}x{h}",
+        "-r",
+        str(fps),
         "-i",
-        f"geq=r='if(lt(Y,140),255,if(gt(Y,940),16,128+120*sin(2*PI*T*3.7+X/180)))':"
-        f"g='if(lt(Y,140),255,if(gt(Y,940),16,128+120*cos(2*PI*T*5.1+X/240)))':"
-        f"b='if(lt(Y,140),255,if(gt(Y,940),16,128+120*sin(2*PI*T*7.3-X/150)))':"
-        f"size=1280x720:rate=30:duration={duration_sec}",
+        "-",
         "-c:v",
         "libx264",
         "-pix_fmt",
@@ -31,7 +50,24 @@ def generate_flash_pattern_video(output_path: Path, duration_sec: int = 10) -> N
         "+faststart",
         str(output_path),
     ]
-    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    assert proc.stdin is not None
+    top_band = bytes([245, 245, 245]) * (w * 36)
+    bot_band = bytes([16, 16, 20]) * (w * 36)
+    mid_rows = h - 72
+    total_frames = duration_sec * fps
+    step_frames = 4
+    color_steps = [palette[rng.randrange(len(palette))] for _ in range((total_frames // step_frames) + 2)]
+    for idx in range(total_frames):
+        col = color_steps[idx // step_frames]
+        mid_band = bytes(col) * (w * mid_rows)
+        proc.stdin.write(top_band)
+        proc.stdin.write(mid_band)
+        proc.stdin.write(bot_band)
+    proc.stdin.close()
+    rc = proc.wait()
+    if rc != 0:
+        raise RuntimeError(f"ffmpeg pattern generation failed with exit code {rc}")
 
 
 def probe_video_dimensions(video_path: Path) -> tuple[int, int]:
@@ -108,8 +144,8 @@ def pearson(xs: list[float], ys: list[float]) -> float:
 
 def measure_lag(
     video_path: Path,
-    screen_roi: tuple[float, float, float, float] = (0.34, 0.24, 0.32, 0.24),
-    floor_roi: tuple[float, float, float, float] = (0.34, 0.62, 0.32, 0.20),
+    screen_roi: tuple[float, float, float, float] = (0.35, 0.40, 0.30, 0.16),
+    floor_roi: tuple[float, float, float, float] = (0.35, 0.78, 0.30, 0.16),
     max_lag: int = 4,
 ) -> dict:
     w, h = probe_video_dimensions(video_path)

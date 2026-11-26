@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.testTag
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.foundation.dsl.DefaultWindowContainer
+import com.pico.spatial.ui.foundation.dsl.Immersion
 import com.pico.spatial.ui.foundation.dsl.Stage
 import com.pico.spatial.ui.foundation.dsl.WindowContainer
 import com.pico.spatial.ui.foundation.dsl.launch
@@ -69,7 +70,10 @@ class EnchronApplication : Application() {
                     )
                 }
             }
-            Stage(id = IMMERSIVE_STAGE_ID) {
+            Stage(
+                id = IMMERSIVE_STAGE_ID,
+                immersion = Immersion(100, 0, 100)
+            ) {
                 EnchronTheme {
                     ImmersiveCinemaStage(
                         runtime = graph.playbackRuntime,
@@ -86,7 +90,7 @@ class EnchronApplication : Application() {
     }
 
     companion object {
-        const val BROWSE_WINDOW_ID: String = "MainWindowActivity"
+        const val BROWSE_WINDOW_ID: String = "BrowseWindowContainer"
         const val PLAYER_WINDOW_ID: String = "player_window"
         const val IMMERSIVE_STAGE_ID: String = "immersive_stage"
     }

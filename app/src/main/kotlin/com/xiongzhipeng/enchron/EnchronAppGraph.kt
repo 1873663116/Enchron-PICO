@@ -22,6 +22,7 @@ import com.xiongzhipeng.enchron.playback.PlaybackRuntime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,17 +47,19 @@ class EnchronContainerCoordinator(
     fun openPlayerWindow() {
         _activeContainer.value = "player_window"
         mainScope.launch {
-            runCatching { appContext.minimizeWindowContainer(EnchronApplication.BROWSE_WINDOW_ID, EnchronApplication.BROWSE_WINDOW_ID) }
             runCatching { appContext.openWindowContainer(EnchronApplication.PLAYER_WINDOW_ID, EnchronApplication.PLAYER_WINDOW_ID, Bundle()) }
+            delay(200L)
+            runCatching { appContext.minimizeWindowContainer(EnchronApplication.BROWSE_WINDOW_ID) }
         }
     }
 
     fun closePlayerWindowToBrowse() {
         _activeContainer.value = "browse_window"
         mainScope.launch {
+            runCatching { appContext.restoreWindowContainer(EnchronApplication.BROWSE_WINDOW_ID) }
+            delay(100L)
             runCatching { closeStage() }
             runCatching { appContext.closeWindowContainer(EnchronApplication.PLAYER_WINDOW_ID, EnchronApplication.PLAYER_WINDOW_ID) }
-            runCatching { appContext.restoreWindowContainer(EnchronApplication.BROWSE_WINDOW_ID, EnchronApplication.BROWSE_WINDOW_ID) }
         }
     }
 
@@ -64,17 +67,19 @@ class EnchronContainerCoordinator(
         _activeContainer.value = "immersive_stage"
         val style = if (presentation == PlaybackPresentation.PANORAMA) StageStyle.Full else StageStyle.Progressive
         mainScope.launch {
-            runCatching { appContext.minimizeWindowContainer(EnchronApplication.PLAYER_WINDOW_ID, EnchronApplication.PLAYER_WINDOW_ID) }
-            runCatching { appContext.minimizeWindowContainer(EnchronApplication.BROWSE_WINDOW_ID, EnchronApplication.BROWSE_WINDOW_ID) }
             runCatching { appContext.openStage(EnchronApplication.IMMERSIVE_STAGE_ID, style, Bundle()) }
+            delay(200L)
+            runCatching { appContext.minimizeWindowContainer(EnchronApplication.PLAYER_WINDOW_ID, EnchronApplication.PLAYER_WINDOW_ID) }
+            runCatching { appContext.minimizeWindowContainer(EnchronApplication.BROWSE_WINDOW_ID) }
         }
     }
 
     fun exitImmersiveStageToPlayerWindow() {
         _activeContainer.value = "player_window"
         mainScope.launch {
-            runCatching { closeStage() }
             runCatching { appContext.restoreWindowContainer(EnchronApplication.PLAYER_WINDOW_ID, EnchronApplication.PLAYER_WINDOW_ID) }
+            delay(100L)
+            runCatching { closeStage() }
         }
     }
 }

@@ -78,6 +78,9 @@ typedef struct EnchronDemuxSession {
     EnchronStreamLane *lanes;
     int video_stream_index;
     AVBSFContext *video_bsf;
+    int video_nal_length_size;
+    uint8_t *video_annexb_csd;
+    int video_annexb_csd_size;
     int audio_stream_index;
     AVCodecContext *audio_decoder;
     SwrContext *audio_swr;
@@ -315,6 +318,12 @@ static void destroy_video_bsf_locked(EnchronDemuxSession *s) {
     if (s->video_bsf) {
         av_bsf_free(&s->video_bsf);
     }
+    if (s->video_annexb_csd) {
+        free(s->video_annexb_csd);
+        s->video_annexb_csd = NULL;
+    }
+    s->video_annexb_csd_size = 0;
+    s->video_nal_length_size = 0;
 }
 
 static void destroy_session(EnchronDemuxSession *s) {
@@ -842,6 +851,151 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeFfmpegBridge_nativeCopyStreamExt
     return out;
 }
 
+static bool is_annexb_prefix(const uint8_t *buf, int size) {
+    if (!buf || size < 3) {
+        return false;
+    }
+    if (size >= 4 && buf[0] == 0 && buf[1] == 0 && buf[2] == 0 && buf[3] == 1) {
+        return true;
+    }
+    return buf[0] == 0 && buf[1] == 0 && buf[2] == 1;
+}
+
+static bool append_annexb_nal(uint8_t **out_buf, int *out_size, int *out_cap, const uint8_t *nal, int nal_len) {
+    if (nal_len <= 0) {
+        return true;
+    }
+    int needed = *out_size + 4 + nal_len;
+    if (needed > *out_cap) {
+        int new_cap = (*out_cap > 0) ? *out_cap * 2 : 512;
+        while (new_cap < needed) {
+            new_cap *= 2;
+        }
+        uint8_t *grown = (uint8_t *)realloc(*out_buf, (size_t)new_cap);
+        if (!grown) {
+            return false;
+        }
+        *out_buf = grown;
+        *out_cap = new_cap;
+    }
+    uint8_t *dst = *out_buf + *out_size;
+    dst[0] = 0;
+    dst[1] = 0;
+    dst[2] = 0;
+    dst[3] = 1;
+    memcpy(dst + 4, nal, (size_t)nal_len);
+    *out_size = needed;
+    return true;
+}
+
+static void init_video_annexb_converter_locked(EnchronDemuxSession *s, const AVCodecParameters *cp) {
+    if (!cp || !cp->extradata || cp->extradata_size < 4) {
+        return;
+    }
+    const uint8_t *ex = cp->extradata;
+    int ex_size = cp->extradata_size;
+    if (is_annexb_prefix(ex, ex_size)) {
+        s->video_annexb_csd = (uint8_t *)malloc((size_t)ex_size);
+        if (s->video_annexb_csd) {
+            memcpy(s->video_annexb_csd, ex, (size_t)ex_size);
+            s->video_annexb_csd_size = ex_size;
+        }
+        s->video_nal_length_size = 0;
+        return;
+    }
+    uint8_t *csd = NULL;
+    int csd_size = 0;
+    int csd_cap = 0;
+    if (cp->codec_id == AV_CODEC_ID_H264 && ex_size >= 7 && ex[0] == 1) {
+        int nls = (ex[4] & 0x03) + 1;
+        int pos = 5;
+        int num_sps = ex[pos++] & 0x1F;
+        for (int i = 0; i < num_sps && pos + 2 <= ex_size; ++i) {
+            int len = ((int)ex[pos] << 8) | (int)ex[pos + 1];
+            pos += 2;
+            if (len > 0 && pos + len <= ex_size) {
+                append_annexb_nal(&csd, &csd_size, &csd_cap, ex + pos, len);
+                pos += len;
+            }
+        }
+        if (pos < ex_size) {
+            int num_pps = ex[pos++];
+            for (int i = 0; i < num_pps && pos + 2 <= ex_size; ++i) {
+                int len = ((int)ex[pos] << 8) | (int)ex[pos + 1];
+                pos += 2;
+                if (len > 0 && pos + len <= ex_size) {
+                    append_annexb_nal(&csd, &csd_size, &csd_cap, ex + pos, len);
+                    pos += len;
+                }
+            }
+        }
+        s->video_nal_length_size = nls;
+        s->video_annexb_csd = csd;
+        s->video_annexb_csd_size = csd_size;
+    } else if (cp->codec_id == AV_CODEC_ID_HEVC && ex_size >= 23) {
+        int nls = (ex[21] & 0x03) + 1;
+        int num_arrays = ex[22];
+        int pos = 23;
+        for (int a = 0; a < num_arrays && pos + 3 <= ex_size; ++a) {
+            pos++;
+            int num_nalus = ((int)ex[pos] << 8) | (int)ex[pos + 1];
+            pos += 2;
+            for (int n = 0; n < num_nalus && pos + 2 <= ex_size; ++n) {
+                int len = ((int)ex[pos] << 8) | (int)ex[pos + 1];
+                pos += 2;
+                if (len > 0 && pos + len <= ex_size) {
+                    append_annexb_nal(&csd, &csd_size, &csd_cap, ex + pos, len);
+                    pos += len;
+                }
+            }
+        }
+        s->video_nal_length_size = nls;
+        s->video_annexb_csd = csd;
+        s->video_annexb_csd_size = csd_size;
+    }
+}
+
+static int convert_length_prefixed_to_annexb(
+    const EnchronDemuxSession *s,
+    const uint8_t *src,
+    int src_size,
+    bool prepend_csd,
+    uint8_t *dst,
+    int dst_cap
+) {
+    int nls = s->video_nal_length_size;
+    int out_pos = 0;
+    if (prepend_csd && s->video_annexb_csd && s->video_annexb_csd_size > 0) {
+        if (out_pos + s->video_annexb_csd_size > dst_cap) {
+            return -(out_pos + s->video_annexb_csd_size + src_size + 256);
+        }
+        memcpy(dst + out_pos, s->video_annexb_csd, (size_t)s->video_annexb_csd_size);
+        out_pos += s->video_annexb_csd_size;
+    }
+    int pos = 0;
+    while (pos + nls <= src_size) {
+        uint32_t nal_len = 0;
+        for (int b = 0; b < nls; ++b) {
+            nal_len = (nal_len << 8) | (uint32_t)src[pos + b];
+        }
+        pos += nls;
+        if (nal_len == 0 || (int64_t)pos + (int64_t)nal_len > (int64_t)src_size) {
+            break;
+        }
+        if (out_pos + 4 + (int)nal_len > dst_cap) {
+            return -(out_pos + 4 + (int)nal_len + (src_size - pos) + 256);
+        }
+        dst[out_pos++] = 0;
+        dst[out_pos++] = 0;
+        dst[out_pos++] = 0;
+        dst[out_pos++] = 1;
+        memcpy(dst + out_pos, src + pos, (size_t)nal_len);
+        out_pos += (int)nal_len;
+        pos += (int)nal_len;
+    }
+    return out_pos;
+}
+
 static bool needs_annexb_bsf(const AVCodecParameters *cp, const char **bsf_name_out) {
     if (!cp || !cp->extradata || cp->extradata_size < 4) {
         return false;
@@ -852,9 +1006,7 @@ static bool needs_annexb_bsf(const AVCodecParameters *cp, const char **bsf_name_
             return true;
         }
     } else if (cp->codec_id == AV_CODEC_ID_HEVC) {
-        if (cp->extradata_size >= 23 &&
-            !(cp->extradata[0] == 0 && cp->extradata[1] == 0 &&
-              (cp->extradata[2] == 1 || (cp->extradata[2] == 0 && cp->extradata[3] == 1)))) {
+        if (cp->extradata_size >= 23 && !is_annexb_prefix(cp->extradata, cp->extradata_size)) {
             *bsf_name_out = "hevc_mp4toannexb";
             return true;
         }
@@ -887,6 +1039,7 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeFfmpegBridge_nativeSelectVideoSt
     s->lanes[streamIndex].min_pts_us = INT64_MIN;
 
     const AVCodecParameters *cp = s->fmt_ctx->streams[streamIndex]->codecpar;
+    init_video_annexb_converter_locked(s, cp);
     const char *bsf_name = NULL;
     if (needs_annexb_bsf(cp, &bsf_name)) {
         const AVBitStreamFilter *bsf = av_bsf_get_by_name(bsf_name);
@@ -917,13 +1070,15 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeFfmpegBridge_nativeGetVideoAnnex
     jbyteArray out = NULL;
     const uint8_t *data = NULL;
     int size = 0;
-    if (s->video_bsf && s->video_bsf->par_out && s->video_bsf->par_out->extradata_size > 0) {
-        data = s->video_bsf->par_out->extradata;
-        size = s->video_bsf->par_out->extradata_size;
+    if (s->video_annexb_csd && s->video_annexb_csd_size > 0) {
+        data = s->video_annexb_csd;
+        size = s->video_annexb_csd_size;
     } else if (s->video_stream_index >= 0 && s->video_stream_index < s->lane_count) {
         AVCodecParameters *cp = s->fmt_ctx->streams[s->video_stream_index]->codecpar;
-        data = cp->extradata;
-        size = cp->extradata_size;
+        if (is_annexb_prefix(cp->extradata, cp->extradata_size)) {
+            data = cp->extradata;
+            size = cp->extradata_size;
+        }
     }
     if (data && size > 0) {
         out = (*env)->NewByteArray(env, size);
@@ -1186,33 +1341,61 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeFfmpegBridge_nativeReadVideoPack
 
     AVPacket *out_pkt = node->pkt;
     AVPacket *filtered = NULL;
+    bool is_key = (out_pkt->flags & AV_PKT_FLAG_KEY) != 0;
+    int status = 0;
+    int copy_size = 0;
     if (s->video_bsf) {
         if (av_bsf_send_packet(s->video_bsf, node->pkt) == 0) {
             filtered = av_packet_alloc();
             if (filtered && av_bsf_receive_packet(s->video_bsf, filtered) == 0) {
                 out_pkt = filtered;
+                is_key = is_key || ((out_pkt->flags & AV_PKT_FLAG_KEY) != 0);
             } else {
                 av_packet_free(&filtered);
                 filtered = NULL;
             }
         }
-    }
-
-    int copy_size = out_pkt->size;
-    int status = 0;
-    if (copy_size > (int)cap) {
-        meta[0] = copy_size;
-        meta[6] = -2;
-        status = -2;
-    } else {
-        if (copy_size > 0) {
+        copy_size = out_pkt->size;
+        if (copy_size > (int)cap) {
+            meta[0] = copy_size;
+            meta[6] = -2;
+            status = -2;
+        } else if (copy_size > 0) {
             memcpy(dst, out_pkt->data, (size_t)copy_size);
         }
+    } else if (s->video_nal_length_size > 0) {
+        int conv = convert_length_prefixed_to_annexb(
+            s,
+            out_pkt->data,
+            out_pkt->size,
+            is_key,
+            dst,
+            (int)cap
+        );
+        if (conv < 0) {
+            meta[0] = -conv;
+            meta[6] = -2;
+            status = -2;
+        } else {
+            copy_size = conv;
+        }
+    } else {
+        copy_size = out_pkt->size;
+        if (copy_size > (int)cap) {
+            meta[0] = copy_size;
+            meta[6] = -2;
+            status = -2;
+        } else if (copy_size > 0) {
+            memcpy(dst, out_pkt->data, (size_t)copy_size);
+        }
+    }
+
+    if (status == 0) {
         meta[0] = copy_size;
         meta[1] = node->pts_us != INT64_MIN ? node->pts_us : (node->dts_us != INT64_MIN ? node->dts_us : 0);
         meta[2] = node->dts_us != INT64_MIN ? node->dts_us : meta[1];
         meta[3] = node->duration_us;
-        meta[4] = (out_pkt->flags & AV_PKT_FLAG_KEY) ? 1 : 0;
+        meta[4] = is_key ? 1 : 0;
         meta[5] = node->epoch;
         meta[6] = 0;
     }

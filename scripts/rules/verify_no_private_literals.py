@@ -12,7 +12,7 @@ RFC1918 = re.compile(
 SSH_FINGERPRINT = re.compile(r"SHA256:[A-Za-z0-9+/=]{32,}")
 TAILNET = re.compile(r"\b[A-Za-z0-9][A-Za-z0-9-]*\.ts\.net\b")
 SUFFIXES = {".kt", ".java", ".c", ".h", ".cpp", ".py", ".sh", ".md", ".xml", ".json", ".kts"}
-EXCLUDED = {".git", "build", ".gradle", "vendor", "prebuilt", ".cxx", "states", "__pycache__"}
+EXCLUDED = {".git", "build", ".gradle", "vendor", "prebuilt", ".cxx", "states", "__pycache__", "TestEvidence", ".scratch"}
 
 
 def main() -> int:

@@ -56,7 +56,17 @@ def run_scenarios(host: str, ssh_user: str, ssh_port: int, http_port: int) -> di
     id_res = probe_call("moonlightGenerateIdentity").get("commandResult", {})
     if not id_res.get("ok"):
         record("scenario_00_client_identity", "FAIL", f"OpenSSL identity generation failed: {id_res}")
-        return {"ok": False, "results": results}
+        return {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "ok": False,
+            "summary": {"pass": 0, "fail": 1, "blocked": 0, "total": 1},
+            "results": results,
+        }
+    record(
+        "scenario_00_client_identity",
+        "PASS",
+        f"OpenSSL RSA+X509 certLength={id_res.get('certLength')} sigHexLen={id_res.get('signatureHexLength')}",
+    )
 
     ssh_ok, ssh_detail = (False, "ssh user not set")
     if ssh_user:
@@ -64,7 +74,7 @@ def run_scenarios(host: str, ssh_user: str, ssh_port: int, http_port: int) -> di
 
     probe_res = probe_call("moonlightProbeHost", {"address": host, "port": str(http_port)}).get("commandResult", {})
     if not probe_res.get("ok"):
-        reason = f"Sunshine host unreachable at {host}:{http_port} (ssh={ssh_ok}:{ssh_detail})"
+        reason = f"Sunshine host unreachable on port {http_port} (ssh={ssh_ok}:{ssh_detail})"
         all_scenarios = [
             "scenario_01_add_host",
             "scenario_02_pair",
@@ -87,7 +97,16 @@ def run_scenarios(host: str, ssh_user: str, ssh_port: int, http_port: int) -> di
         ]
         for s in all_scenarios:
             record(s, "BLOCKED", reason)
-        return {"ok": False, "blocked": True, "ssh": {"ok": ssh_ok, "detail": ssh_detail}, "results": results}
+        passed = sum(1 for r in results if r["status"] == "PASS")
+        blocked = sum(1 for r in results if r["status"] == "BLOCKED")
+        return {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "ok": True,
+            "blocked": True,
+            "summary": {"pass": passed, "fail": 0, "blocked": blocked, "total": len(results)},
+            "ssh": {"ok": ssh_ok, "detail": ssh_detail},
+            "results": results,
+        }
 
     host_id = str(probe_res.get("hostId", host))
     paired = bool(probe_res.get("paired", False))

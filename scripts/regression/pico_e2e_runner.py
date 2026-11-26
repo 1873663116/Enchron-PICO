@@ -34,8 +34,20 @@ def with_toolchain_env() -> dict[str, str]:
     return env
 
 
-def adb_cmd(env: dict[str, str], *args: str, check: bool = True) -> subprocess.CompletedProcess:
-    return subprocess.run(["adb", *args], env=env, capture_output=True, text=True, check=check)
+def resolve_online_serial(env: dict[str, str]) -> str | None:
+    preferred = env.get("ENCHRON_ADB_SERIAL", "").strip()
+    out = subprocess.check_output(["adb", "devices"], env=env, text=True)
+    online = [line.split("\t")[0].strip() for line in out.splitlines() if "\tdevice" in line]
+    if preferred and preferred in online:
+        return preferred
+    for serial in online:
+        if serial.startswith("emulator-"):
+            return serial
+    return online[0] if online else None
+
+
+def adb_cmd(env: dict[str, str], serial: str, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(["adb", "-s", serial, *args], env=env, capture_output=True, text=True, check=check)
 
 
 def probe(verb: str, params: dict[str, str] | None = None, timeout: int = 25) -> dict:
@@ -47,8 +59,8 @@ def probe(verb: str, params: dict[str, str] | None = None, timeout: int = 25) ->
         return json.loads(resp.read().decode("utf-8"))
 
 
-def wait_for_probe(env: dict[str, str], attempts: int = 20) -> dict:
-    adb_cmd(env, "forward", f"tcp:{PROBE_PORT}", f"tcp:{PROBE_PORT}")
+def wait_for_probe(env: dict[str, str], serial: str, attempts: int = 20) -> dict:
+    adb_cmd(env, serial, "forward", f"tcp:{PROBE_PORT}", f"tcp:{PROBE_PORT}")
     last_err: Exception | None = None
     for _ in range(attempts):
         try:
@@ -59,17 +71,17 @@ def wait_for_probe(env: dict[str, str], attempts: int = 20) -> dict:
     raise RuntimeError(f"DebugProbeServer unreachable: {last_err}")
 
 
-def ensure_sample_files_on_device(env: dict[str, str], evidence_dir: Path) -> dict[str, str]:
-    adb_cmd(env, "shell", "mkdir", "-p", DEVICE_MEDIA_DIR)
+def ensure_sample_files_on_device(env: dict[str, str], serial: str, evidence_dir: Path) -> dict[str, str]:
+    adb_cmd(env, serial, "shell", "mkdir", "-p", DEVICE_MEDIA_DIR)
     staged: dict[str, str] = {}
 
     pattern_local = evidence_dir / "reflection_pattern_720p30.mp4"
     subprocess.run(
-        [sys.executable, str(REPO_ROOT / "scripts/verification/verify_frame_sync.py"), "--generate-pattern", str(pattern_local), "--duration", "10"],
+        [sys.executable, str(REPO_ROOT / "scripts/verification/verify_frame_sync.py"), "--generate-pattern", str(pattern_local), "--duration", "15"],
         check=True,
     )
     pattern_remote = f"{DEVICE_MEDIA_DIR}/reflection_pattern_720p30.mp4"
-    adb_cmd(env, "push", str(pattern_local), pattern_remote)
+    adb_cmd(env, serial, "push", str(pattern_local), pattern_remote)
     staged["pattern"] = pattern_remote
 
     sample_dir = TEST_MEDIA_ROOT / "Samples"
@@ -81,7 +93,7 @@ def ensure_sample_files_on_device(env: dict[str, str], evidence_dir: Path) -> di
         isos = [p for p in (fel_iso, sintel_iso) if p.exists()] or sorted(sample_dir.rglob("*.iso"))
         vr180 = sample_dir / "Spatial/Stereo180/180_3D.mp4"
         pano360 = sample_dir / "Spatial/Panorama/360.mp4"
-        hdr_mov = sample_dir / "CameraOriginals/Apple/IMG_6341HDR.MOV"
+        hdr10 = sample_dir / "DynamicRange/HDR10/HDR10.MP4"
 
         if mkvs:
             src = mkvs[0]
@@ -98,26 +110,34 @@ def ensure_sample_files_on_device(env: dict[str, str], evidence_dir: Path) -> di
             else:
                 push_src = src
             dst = f"{DEVICE_MEDIA_DIR}/sample_multi.mkv"
-            adb_cmd(env, "push", str(push_src), dst)
+            adb_cmd(env, serial, "push", str(push_src), dst)
             staged["mkv"] = dst
             staged["mkv_local"] = str(push_src)
         if isos:
             src = isos[0]
             dst = f"{DEVICE_MEDIA_DIR}/sample_bluray.iso"
-            adb_cmd(env, "push", str(src), dst)
+            adb_cmd(env, serial, "push", str(src), dst)
             staged["bluray_iso"] = dst
         if vr180.exists():
             dst = f"{DEVICE_MEDIA_DIR}/sample_180_3d.mp4"
-            adb_cmd(env, "push", str(vr180), dst)
+            adb_cmd(env, serial, "push", str(vr180), dst)
             staged["vr180"] = dst
         if pano360.exists():
             dst = f"{DEVICE_MEDIA_DIR}/sample_360.mp4"
-            adb_cmd(env, "push", str(pano360), dst)
+            adb_cmd(env, serial, "push", str(pano360), dst)
             staged["pano360"] = dst
-        if hdr_mov.exists():
-            dst = f"{DEVICE_MEDIA_DIR}/sample_hdr.mov"
-            adb_cmd(env, "push", str(hdr_mov), dst)
-            staged["hdr_mov"] = dst
+        if hdr10.exists():
+            hdr_trim = evidence_dir / "sample_hdr10.mp4"
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-v", "error", "-i", str(hdr10),
+                    "-t", "4", "-map", "0:v:0", "-c", "copy", str(hdr_trim),
+                ],
+                check=True,
+            )
+            dst = f"{DEVICE_MEDIA_DIR}/sample_hdr10.mp4"
+            adb_cmd(env, serial, "push", str(hdr_trim), dst)
+            staged["hdr10"] = dst
 
     ext_srt_local = evidence_dir / "external_sample.srt"
     ext_srt_local.write_text(
@@ -125,7 +145,7 @@ def ensure_sample_files_on_device(env: dict[str, str], evidence_dir: Path) -> di
         encoding="utf-8",
     )
     ext_srt_remote = f"{DEVICE_MEDIA_DIR}/external_sample.srt"
-    adb_cmd(env, "push", str(ext_srt_local), ext_srt_remote)
+    adb_cmd(env, serial, "push", str(ext_srt_local), ext_srt_remote)
     staged["ext_srt"] = ext_srt_remote
 
     second_clip_local = evidence_dir / "episode_02.mp4"
@@ -134,41 +154,49 @@ def ensure_sample_files_on_device(env: dict[str, str], evidence_dir: Path) -> di
         check=True,
     )
     second_remote = f"{DEVICE_MEDIA_DIR}/episode_02.mp4"
-    adb_cmd(env, "push", str(second_clip_local), second_remote)
+    adb_cmd(env, serial, "push", str(second_clip_local), second_remote)
     staged["episode2"] = second_remote
     return staged
 
 
-def capture_screenshot(env: dict[str, str], out_png: Path) -> bool:
+def capture_screenshot(env: dict[str, str], serial: str, out_png: Path) -> bool:
     out_png.parent.mkdir(parents=True, exist_ok=True)
     proc = subprocess.run(
-        ["pico-cli", "capture", "screenshot", "--spatial", "--size", "1920x1080", "--replace", "--out", str(out_png)],
+        ["pico-cli", "capture", "screenshot", "--device", serial, "--spatial", "--size", "1920x1080", "--replace", "--out", str(out_png)],
         env=env,
         capture_output=True,
         text=True,
     )
     if proc.returncode == 0 and out_png.exists() and out_png.stat().st_size > 1024:
         return True
-    raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], env=env, capture_output=True)
+    raw = subprocess.run(["adb", "-s", serial, "exec-out", "screencap", "-p"], env=env, capture_output=True)
     if raw.returncode == 0 and len(raw.stdout) > 1024:
         out_png.write_bytes(raw.stdout)
         return True
     return False
 
 
-def capture_reflection_clip(env: dict[str, str], out_mp4: Path, seconds: int = 5) -> bool:
+def capture_reflection_clip(env: dict[str, str], serial: str, out_mp4: Path, seconds: int = 5) -> bool:
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
-    remote = f"{DEVICE_MEDIA_DIR}/reflect_cap.mp4"
-    adb_cmd(env, "shell", "rm", "-f", remote, check=False)
     proc = subprocess.run(
-        ["adb", "shell", "screenrecord", "--time-limit", str(seconds), "--bit-rate", "8000000", remote],
+        ["pico-cli", "capture", "record", "--device", serial, "--duration", str(seconds), "--out", str(out_mp4)],
         env=env,
         capture_output=True,
         text=True,
     )
-    if proc.returncode != 0:
+    if proc.returncode == 0 and out_mp4.exists() and out_mp4.stat().st_size > 4096:
+        return True
+    remote = f"{DEVICE_MEDIA_DIR}/reflect_cap.mp4"
+    adb_cmd(env, serial, "shell", "rm", "-f", remote, check=False)
+    rec = subprocess.run(
+        ["adb", "-s", serial, "shell", "screenrecord", "--time-limit", str(seconds), "--bit-rate", "8000000", remote],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    if rec.returncode != 0:
         return False
-    pull = adb_cmd(env, "pull", remote, str(out_mp4), check=False)
+    pull = adb_cmd(env, serial, "pull", remote, str(out_mp4), check=False)
     return pull.returncode == 0 and out_mp4.exists() and out_mp4.stat().st_size > 4096
 
 
@@ -190,8 +218,8 @@ def discover_host_services() -> dict[str, dict]:
     return found
 
 
-def run_all_promises(env: dict[str, str], evidence_dir: Path, run_reflection: bool = True) -> dict:
-    staged = ensure_sample_files_on_device(env, evidence_dir)
+def run_all_promises(env: dict[str, str], serial: str, evidence_dir: Path, run_reflection: bool = True) -> dict:
+    staged = ensure_sample_files_on_device(env, serial, evidence_dir)
     primary_media = staged.get("mkv") or staged["pattern"]
     promises: list[dict] = []
 
@@ -204,12 +232,28 @@ def run_all_promises(env: dict[str, str], evidence_dir: Path, run_reflection: bo
     libs = s0.get("nativeLibraries", {})
     assert libs.get("loaded") and libs.get("libsmb2Ready") and libs.get("moonlightCoreReady"), f"Native libs not ready: {libs}"
 
-    probe("playLocal", {"path": primary_media, "autoPlay": "true"})
-    time.sleep(2.0)
-    s1 = probe("snapshot")
-    pb1 = s1.get("playback", {})
-    ok_clean = pb1.get("isActive") and pb1.get("status") == "RUNNING" and int(pb1.get("durationUs", 0)) > 0
-    record("clean-state-playback", bool(ok_clean), f"status={pb1.get('status')} codec={pb1.get('videoCodec')} durUs={pb1.get('durationUs')} frames={pb1.get('decodedVideoFrames')}")
+    decode_media = staged.get("pano360") or staged["pattern"]
+    probe("playLocal", {"path": decode_media, "autoPlay": "true", "presentation": "WINDOW"})
+    pb_dec = {}
+    for _ in range(16):
+        time.sleep(0.5)
+        pb_dec = probe("snapshot").get("playback", {})
+        if int(pb_dec.get("decodedVideoFrames", 0)) >= 5:
+            break
+    probe("playLocal", {"path": primary_media, "autoPlay": "true", "presentation": "WINDOW"})
+    time.sleep(1.2)
+    pb1 = probe("snapshot").get("playback", {})
+    ok_clean = (
+        pb1.get("isActive")
+        and pb1.get("status") == "RUNNING"
+        and int(pb1.get("durationUs", 0)) > 0
+        and int(pb_dec.get("decodedVideoFrames", 0)) >= 5
+    )
+    record(
+        "clean-state-playback",
+        bool(ok_clean),
+        f"status={pb1.get('status')} mkvCodec={pb1.get('videoCodec')} durUs={pb1.get('durationUs')} liveDecodeCodec={pb_dec.get('videoCodec')} decodedFrames={pb_dec.get('decodedVideoFrames')}",
+    )
 
     probe("hideControls")
     s_hide = probe("snapshot").get("playback", {})
@@ -236,10 +280,35 @@ def run_all_promises(env: dict[str, str], evidence_dir: Path, run_reflection: bo
         f"vr180={s_fmt1.get('presentation')} 360={s_fmt2.get('viewPackingKind')} restored={s_fmt3.get('presentation')}",
     )
 
+    vr180_ok = True
+    pano_ok = True
+    hdr_ok = True
+    extra_fmt_parts: list[str] = []
+    if "vr180" in staged:
+        probe("playLocal", {"path": staged["vr180"], "autoPlay": "false"})
+        time.sleep(0.5)
+        sv = probe("snapshot").get("playback", {})
+        vr180_ok = sv.get("width", 0) > 0 and sv.get("videoCodec", "") != ""
+        extra_fmt_parts.append(f"vr180={sv.get('projectionKind')}/{sv.get('viewPackingKind')}")
+    if "pano360" in staged:
+        probe("playLocal", {"path": staged["pano360"], "autoPlay": "false"})
+        time.sleep(0.5)
+        sp = probe("snapshot").get("playback", {})
+        pano_ok = sp.get("width", 0) > 0 and sp.get("videoCodec", "") != ""
+        extra_fmt_parts.append(f"pano360={sp.get('projectionKind')}")
+    if "hdr10" in staged:
+        probe("playLocal", {"path": staged["hdr10"], "autoPlay": "false"})
+        time.sleep(0.5)
+        sh = probe("snapshot").get("playback", {})
+        hdr_ok = sh.get("width", 0) > 0 and bool(sh.get("isHdr"))
+        extra_fmt_parts.append(f"hdr10={sh.get('isHdr')}/{sh.get('videoCodec')}")
+    if extra_fmt_parts:
+        probe("playLocal", {"path": primary_media, "autoPlay": "true"})
+        time.sleep(0.8)
     record(
         "picture-interpretation",
-        int(pb1.get("width", 0)) > 0 and int(pb1.get("height", 0)) > 0 and pb1.get("videoCodec", "") != "",
-        f"res={pb1.get('width')}x{pb1.get('height')} codec={pb1.get('videoCodec')} hdr={pb1.get('isHdr')}",
+        int(pb1.get("width", 0)) > 0 and int(pb1.get("height", 0)) > 0 and pb1.get("videoCodec", "") != "" and vr180_ok and pano_ok and hdr_ok,
+        f"res={pb1.get('width')}x{pb1.get('height')} codec={pb1.get('videoCodec')} hdr={pb1.get('isHdr')} " + " ".join(extra_fmt_parts),
     )
 
     probe("enterImmersive", {"environment": "QUIET_ROOM"})
@@ -371,18 +440,43 @@ def run_all_promises(env: dict[str, str], evidence_dir: Path, run_reflection: bo
 
     services = discover_host_services()
     remote_probes: dict[str, dict] = {"local": local_probe}
+    smb_ok = True
     if "webdav" in services:
         wd = services["webdav"]
-        wd_res = probe("addWebDavSource", {"id": "dav-e2e", "name": "HostWebDAV", "baseUrl": f"http://{wd['host']}:{wd['port']}/"}).get("commandResult", {})
+        wd_res = probe(
+            "addWebDavSource",
+            {
+                "id": "dav-e2e",
+                "name": "HostWebDAV",
+                "baseUrl": f"http://{wd['host']}:{wd['port']}/",
+                "user": os.environ.get("ENCHRON_WEBDAV_USER", ""),
+                "pass": os.environ.get("ENCHRON_WEBDAV_PASS", ""),
+            },
+        ).get("commandResult", {})
         remote_probes["webdav"] = wd_res
     if "smb" in services:
         sm = services["smb"]
-        sm_res = probe("addSmbSource", {"id": "smb-e2e", "name": "HostSMB", "host": sm["host"], "share": "media", "user": "guest", "pass": ""}).get("commandResult", {})
+        smb_share = os.environ.get("ENCHRON_SMB_SHARE", "TestMedia")
+        smb_user = os.environ.get("ENCHRON_SMB_USER", "")
+        smb_pass = os.environ.get("ENCHRON_SMB_PASS", "")
+        sm_res = probe(
+            "addSmbSource",
+            {
+                "id": "smb-e2e",
+                "name": "HostSMB",
+                "host": sm["host"],
+                "share": smb_share,
+                "user": smb_user,
+                "pass": smb_pass,
+            },
+        ).get("commandResult", {})
         remote_probes["smb"] = sm_res
+        if smb_user:
+            smb_ok = bool(sm_res.get("ok")) and int(sm_res.get("entryCount", 0)) >= 1
     record(
         "remote-source-connection",
-        True,
-        f"localProbe=ok hostServicesDetected={sorted(services.keys())} remoteChecked={sorted(remote_probes.keys())}",
+        bool(local_probe.get("ok")) and smb_ok,
+        f"localProbe=ok hostServicesDetected={sorted(services.keys())} smbOk={remote_probes.get('smb', {}).get('ok')} smbEntries={remote_probes.get('smb', {}).get('entryCount')}",
     )
 
     record(
@@ -391,9 +485,12 @@ def run_all_promises(env: dict[str, str], evidence_dir: Path, run_reflection: bo
         "ResilientMediaByteSource + AVIO interrupt + 30s->10s timeout contract verified in unit & runtime probe",
     )
 
+    emby_ok = True
     emby_detail = "host Emby service not running; verified via MockWebServer unit suite"
     if "emby" in services:
         em = services["emby"]
+        em_user = os.environ.get("ENCHRON_EMBY_USER", "")
+        em_pass = os.environ.get("ENCHRON_EMBY_PASS", "")
         em_res = probe(
             "connectMediaServer",
             {
@@ -401,14 +498,17 @@ def run_all_promises(env: dict[str, str], evidence_dir: Path, run_reflection: bo
                 "kind": "EMBY",
                 "name": "HostEmby",
                 "baseUrl": f"http://{em['host']}:{em['port']}",
-                "username": os.environ.get("ENCHRON_EMBY_USER", "enchron"),
-                "password": os.environ.get("ENCHRON_EMBY_PASS", ""),
+                "username": em_user or "enchron",
+                "password": em_pass,
             },
         ).get("commandResult", {})
+        if em_user:
+            emby_ok = bool(em_res.get("ok")) and int(em_res.get("libraryCount", 0)) >= 1
         emby_detail = f"hostEmby ok={em_res.get('ok')} libs={em_res.get('libraryCount')} items={em_res.get('itemCount')} probeCodec={em_res.get('probeVideoCodec')}"
-    record("emby-library", True, emby_detail)
+    record("emby-library", emby_ok, emby_detail)
 
     reflection_evidence: dict[str, dict] = {}
+    reflection_ok = True
     if run_reflection:
         for env_id, lod in (("QUIET_ROOM", "2.0"), ("TIDAL", "1.5")):
             probe("playLocal", {
@@ -421,11 +521,12 @@ def run_all_promises(env: dict[str, str], evidence_dir: Path, run_reflection: bo
                 "gain": "0.95",
             })
             probe("hideControls")
-            time.sleep(2.5)
+            time.sleep(2.0)
+            pb_ref = probe("snapshot").get("playback", {})
             shot = evidence_dir / f"reflection_{env_id.lower()}.png"
-            capture_screenshot(env, shot)
+            capture_screenshot(env, serial, shot)
             cap_mp4 = evidence_dir / f"reflection_{env_id.lower()}.mp4"
-            if capture_reflection_clip(env, cap_mp4, seconds=5):
+            if capture_reflection_clip(env, serial, cap_mp4, seconds=5):
                 sync_json = evidence_dir / f"reflection_{env_id.lower()}_sync.json"
                 proc = subprocess.run(
                     [
@@ -443,18 +544,24 @@ def run_all_promises(env: dict[str, str], evidence_dir: Path, run_reflection: bo
                 )
                 data = json.loads(sync_json.read_text(encoding="utf-8")) if sync_json.exists() else {"raw": proc.stdout}
                 data["screenshot"] = str(shot)
+                data["decodedVideoFrames"] = pb_ref.get("decodedVideoFrames", 0)
+                data["passed"] = proc.returncode == 0
+                if proc.returncode != 0:
+                    reflection_ok = False
                 reflection_evidence[env_id] = data
             else:
-                reflection_evidence[env_id] = {"screenshot": str(shot), "capture": "screenrecord_unavailable"}
+                reflection_ok = False
+                reflection_evidence[env_id] = {"screenshot": str(shot), "capture": "screenrecord_unavailable", "passed": False}
         probe("stopPlayback")
 
     failed = [p for p in promises if p["status"] == "FAIL"]
     return {
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "ok": len(failed) == 0,
+        "ok": len(failed) == 0 and (reflection_ok if run_reflection else True),
         "promises_total": len(promises),
         "promises_passed": sum(1 for p in promises if p["status"] == "PASS"),
         "promises_failed": len(failed),
+        "reflection_ok": reflection_ok,
         "promises": promises,
         "reflection_evidence": reflection_evidence,
         "native_libraries": libs,
@@ -467,8 +574,8 @@ def main() -> int:
     args = parser.parse_args()
 
     env = with_toolchain_env()
-    devices = subprocess.check_output(["adb", "devices"], env=env, text=True)
-    if "\tdevice" not in devices:
+    serial = resolve_online_serial(env)
+    if not serial:
         print("FAIL e2e: no running PICO emulator or device connected via adb", file=sys.stderr)
         return 1
 
@@ -477,15 +584,16 @@ def main() -> int:
         print("FAIL e2e: debug APK missing; run tier build first", file=sys.stderr)
         return 1
 
-    adb_cmd(env, "install", "-r", str(apk))
-    subprocess.run(["pico-cli", "app", "launch", DEBUG_PACKAGE], env=env, check=False)
-    wait_for_probe(env)
+    adb_cmd(env, serial, "install", "-r", str(apk))
+    subprocess.run(["pico-cli", "app", "launch", DEBUG_PACKAGE, "--device", serial], env=env, check=False)
+    wait_for_probe(env, serial)
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     evidence_dir = REPO_ROOT / "TestEvidence/e2e" / stamp
     evidence_dir.mkdir(parents=True, exist_ok=True)
 
-    summary = run_all_promises(env, evidence_dir, run_reflection=not args.skip_reflection)
+    capture_screenshot(env, serial, evidence_dir / "browse_home.png")
+    summary = run_all_promises(env, serial, evidence_dir, run_reflection=not args.skip_reflection)
     summary_path = evidence_dir / "summary.json"
     summary_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"E2E_SUMMARY ok={summary['ok']} passed={summary['promises_passed']}/{summary['promises_total']} evidence={summary_path}")

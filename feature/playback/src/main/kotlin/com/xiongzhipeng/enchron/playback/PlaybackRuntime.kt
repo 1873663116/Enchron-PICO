@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -35,6 +36,13 @@ class PlaybackRuntime(
 
     val subtitleFrame: StateFlow<SubtitleOverlayFrame?> = controller.subtitleFrame
 
+    fun currentPipelineSnapshot() = controller.snapshot.value
+
+    private fun syncPipelineSnapshot() {
+        val snap = controller.snapshot.value
+        _uiState.update { it.copy(pipeline = snap) }
+    }
+
     private var autoHideJob: Job? = null
     private var activeSurface: Surface? = null
     private var activeOwner: SurfaceOwnerKind = SurfaceOwnerKind.NONE
@@ -42,8 +50,7 @@ class PlaybackRuntime(
     init {
         scope.launch {
             controller.snapshot.collect { snap ->
-                val cur = _uiState.value
-                val item = cur.currentItem
+                val item = _uiState.value.currentItem
                 if (item != null && snap.durationUs > 0L && snap.positionUs > 0L) {
                     viewingStateStore.recordProgress(item.id, snap.positionUs, snap.durationUs)
                     item.onPlaybackProgress?.invoke(
@@ -52,7 +59,7 @@ class PlaybackRuntime(
                         snap.status.name == "PAUSED"
                     )
                 }
-                _uiState.value = cur.copy(pipeline = snap)
+                _uiState.update { it.copy(pipeline = snap) }
             }
         }
     }
@@ -167,22 +174,27 @@ class PlaybackRuntime(
     fun togglePlayPause() {
         if (_uiState.value.isPlaybackLocked) return
         controller.togglePlayPause()
+        syncPipelineSnapshot()
         summonControls()
     }
 
     fun play() {
         if (_uiState.value.isPlaybackLocked) return
         controller.play()
+        syncPipelineSnapshot()
     }
 
     fun pause() {
         controller.pause()
+        syncPipelineSnapshot()
     }
 
     fun seekTo(targetUs: Long): Boolean {
         if (_uiState.value.isPlaybackLocked) return false
         summonControls()
-        return controller.seek(targetUs)
+        val ok = controller.seek(targetUs)
+        syncPipelineSnapshot()
+        return ok
     }
 
     fun seekRelative(deltaUs: Long): Boolean {
@@ -193,22 +205,26 @@ class PlaybackRuntime(
     fun stepFrames(deltaFrames: Int) {
         if (_uiState.value.isPlaybackLocked) return
         controller.stepFrames(deltaFrames)
+        syncPipelineSnapshot()
         summonControls()
     }
 
     fun setPlaybackRate(rate: Float) {
         if (_uiState.value.isPlaybackLocked) return
         controller.setPlaybackRate(rate)
+        syncPipelineSnapshot()
         summonControls()
     }
 
     fun setVolume(volume: Float, muted: Boolean) {
         controller.setVolume(volume, muted)
+        syncPipelineSnapshot()
     }
 
     fun selectAudioTrack(streamIndex: Int): Boolean {
         if (_uiState.value.isPlaybackLocked) return false
         val ok = controller.selectAudioTrack(streamIndex)
+        syncPipelineSnapshot()
         if (ok) {
             val item = _uiState.value.currentItem
             val track = _uiState.value.pipeline.metadata.audioTracks.firstOrNull { it.streamIndex == streamIndex }
@@ -222,6 +238,7 @@ class PlaybackRuntime(
     fun selectSubtitleTrack(streamIndex: Int?): SubtitleTrackOutcome {
         if (_uiState.value.isPlaybackLocked) return _uiState.value.pipeline.subtitleOutcome
         val outcome = controller.selectSubtitleTrack(streamIndex)
+        syncPipelineSnapshot()
         val item = _uiState.value.currentItem
         if (item?.seriesScopeKey != null) {
             val track = streamIndex?.let { idx ->
@@ -238,7 +255,9 @@ class PlaybackRuntime(
     }
 
     fun addExternalSubtitle(name: String, format: String, bytes: ByteArray): SubtitleTrackOutcome {
-        return controller.addExternalSubtitle(name, format, bytes)
+        val outcome = controller.addExternalSubtitle(name, format, bytes)
+        syncPipelineSnapshot()
+        return outcome
     }
 
     fun setPictureFormat(format: VideoPictureFormat) {
@@ -251,7 +270,7 @@ class PlaybackRuntime(
             !format.projectionKind.isPanoramic && cur == PlaybackPresentation.PANORAMA -> PlaybackPresentation.DOCKED
             else -> cur
         }
-        _uiState.value = _uiState.value.copy(presentation = next)
+        _uiState.value = _uiState.value.copy(presentation = next, pipeline = controller.snapshot.value)
     }
 
     fun enterImmersive(environment: CinemaEnvironmentId? = null): PlaybackPresentation {
@@ -356,44 +375,54 @@ class PlaybackRuntime(
 
     fun reportServerCertificateChanged(host: String, previousFingerprint: String, observedFingerprint: String) {
         controller.pause()
-        _uiState.value = _uiState.value.copy(
-            controlsVisible = true,
-            activeIssue = PlaybackUserVisibleIssue.ServerCertificateChanged(
-                host = host,
-                previousFingerprint = previousFingerprint,
-                observedFingerprint = observedFingerprint
+        val snap = controller.snapshot.value
+        _uiState.update {
+            it.copy(
+                controlsVisible = true,
+                pipeline = snap,
+                activeIssue = PlaybackUserVisibleIssue.ServerCertificateChanged(
+                    host = host,
+                    previousFingerprint = previousFingerprint,
+                    observedFingerprint = observedFingerprint
+                )
             )
-        )
+        }
     }
 
     fun reportIssue(issue: PlaybackUserVisibleIssue) {
         if (issue.locksPlaybackUntilStopped) {
             controller.pause()
         }
-        _uiState.value = _uiState.value.copy(controlsVisible = true, activeIssue = issue)
+        val snap = controller.snapshot.value
+        _uiState.update { it.copy(controlsVisible = true, pipeline = snap, activeIssue = issue) }
     }
 
     fun dismissIssue() {
-        val issue = _uiState.value.activeIssue ?: return
-        if (issue.locksPlaybackUntilStopped) return
-        _uiState.value = _uiState.value.copy(activeIssue = null)
+        _uiState.update { cur ->
+            val issue = cur.activeIssue ?: return@update cur
+            if (issue.locksPlaybackUntilStopped) cur else cur.copy(activeIssue = null)
+        }
     }
 
     fun stopPlayback() {
         autoHideJob?.cancel()
         endExternalVideoSessionInternal()
         controller.stop()
-        _uiState.value = _uiState.value.copy(
-            isActive = false,
-            queue = emptyList(),
-            currentQueueIndex = -1,
-            presentation = PlaybackPresentation.WINDOW,
-            controlsVisible = true,
-            precisionTimelineExpanded = false,
-            activeMenu = PlayerMenuRoute.NONE,
-            externalSession = null,
-            activeIssue = null
-        )
+        val snap = controller.snapshot.value
+        _uiState.update {
+            it.copy(
+                isActive = false,
+                queue = emptyList(),
+                currentQueueIndex = -1,
+                presentation = PlaybackPresentation.WINDOW,
+                controlsVisible = true,
+                precisionTimelineExpanded = false,
+                activeMenu = PlayerMenuRoute.NONE,
+                externalSession = null,
+                activeIssue = null,
+                pipeline = snap
+            )
+        }
     }
 
     fun resetCleanState() {

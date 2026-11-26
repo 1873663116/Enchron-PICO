@@ -52,6 +52,8 @@ class SpatialVideoRig(
     private var subtitleMaterial: UnlitMaterial? = null
     private var lastSubtitleTexture: TextureResource? = null
     private var portalWorldEntity: Entity? = null
+    private var portalApertureEntity: Entity? = null
+    private var stageLightEntity: Entity? = null
     private var quietRoomScene: LoadedQuietRoomScene? = null
     private var tidalScene: LoadedTidalScene? = null
     private var activeEnvironment: CinemaEnvironmentId? = null
@@ -74,6 +76,7 @@ class SpatialVideoRig(
         val sphereMesh = MeshResource.createSphere(SphereOption(4.0f))
         attachVideoMesh(sphereMesh, pictureFormat, enableBlurReflection = false, cullFront = true)
         setEntityPosition(screenEntity, 0f, 0f, 0f)
+        screenEntity.removeFromParent()
         world.addChild(screenEntity)
         portalWorldEntity = world
         rootEntity.addChild(world)
@@ -83,6 +86,7 @@ class SpatialVideoRig(
         val portalMaterial = UnlitMaterial.create(BlendingMode.OPAQUE)
         portalAperture.components.set(ModelComponent(apertureMesh, portalMaterial))
         portalAperture.components.set(PortalComponent(world, true, false, true, false))
+        portalApertureEntity = portalAperture
         rootEntity.addChild(portalAperture)
     }
 
@@ -115,7 +119,7 @@ class SpatialVideoRig(
                         rootEntity.addChild(loaded.rootEntity)
                         loaded.updateReflectionParameters(reflectionLod, reflectionGain)
                     }
-                    addBalancedStageLight(intensity = 1.6f)
+                    addBalancedStageLight(intensity = 0.75f)
                 }
                 CinemaEnvironmentId.TIDAL -> {
                     val loaded = TidalSceneLoader.load(appearance)
@@ -124,10 +128,10 @@ class SpatialVideoRig(
                         rootEntity.addChild(loaded.rootEntity)
                         loaded.updateReflectionParameters(reflectionLod, reflectionGain)
                     }
-                    addBalancedStageLight(intensity = 1.5f)
+                    addBalancedStageLight(intensity = 0.70f)
                 }
                 CinemaEnvironmentId.DARK_THEATER -> {
-                    addBalancedStageLight(intensity = 0.6f)
+                    addBalancedStageLight(intensity = 0.45f)
                 }
             }
         } else {
@@ -240,9 +244,11 @@ class SpatialVideoRig(
     }
 
     private fun addBalancedStageLight(intensity: Float) {
+        stageLightEntity?.removeFromParent()
         val lightEntity = Entity()
         lightEntity.components.set(DirectionalLightComponent(Color4(1f, 1f, 1f, 1f), intensity))
         setEntityPosition(lightEntity, 0f, 5f, 2f)
+        stageLightEntity = lightEntity
         rootEntity.addChild(lightEntity)
     }
 
@@ -262,10 +268,27 @@ class SpatialVideoRig(
     }
 
     private fun clearSceneAttachments() {
-        quietRoomScene?.close()
+        quietRoomScene?.let {
+            runCatching { it.rootEntity.removeFromParent() }
+            it.close()
+        }
         quietRoomScene = null
-        tidalScene?.close()
+        tidalScene?.let {
+            runCatching { it.rootEntity.removeFromParent() }
+            it.close()
+        }
         tidalScene = null
+        stageLightEntity?.let { runCatching { it.removeFromParent() } }
+        stageLightEntity = null
+        portalApertureEntity?.let { runCatching { it.removeFromParent() } }
+        portalApertureEntity = null
+        portalWorldEntity?.let { world ->
+            if (screenEntity.getParent() === world) {
+                runCatching { screenEntity.removeFromParent() }
+                runCatching { rootEntity.addChild(screenEntity) }
+            }
+            runCatching { world.removeFromParent() }
+        }
         portalWorldEntity = null
         activeEnvironment = null
     }
