@@ -1,0 +1,177 @@
+package com.xiongzhipeng.enchron.mediasource
+
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+
+data class NetworkResiliencePolicy(
+    val initialTimeoutMs: Long = 30_000L,
+    val degradedTimeoutMs: Long = 10_000L,
+    val maxRetriesBeforeDegrade: Int = 1
+)
+
+class ResilientMediaByteSource(
+    private val delegate: MediaByteSource,
+    private val policy: NetworkResiliencePolicy = NetworkResiliencePolicy(),
+    private val onTimeoutProfileChanged: ((timeoutMs: Long, degraded: Boolean) -> Unit)? = null
+) : MediaByteSource {
+
+    private val cancelled = AtomicBoolean(false)
+    private val retryCounter = AtomicInteger(0)
+    private val degradedFlag = AtomicBoolean(false)
+    private val bytesReadCounter = AtomicLong(0L)
+
+    override val identifier: String
+        get() = delegate.identifier
+
+    override val declaredLength: Long?
+        get() = delegate.declaredLength
+
+    val retryCount: Int
+        get() = retryCounter.get()
+
+    val isDegraded: Boolean
+        get() = degradedFlag.get()
+
+    val currentTimeoutMs: Long
+        get() = if (degradedFlag.get()) policy.degradedTimeoutMs else policy.initialTimeoutMs
+
+    val totalBytesRead: Long
+        get() = bytesReadCounter.get()
+
+    override fun readAt(offset: Long, buffer: ByteArray, bufferOffset: Int, length: Int): Int {
+        if (cancelled.get()) return -1
+        var attempt = 0
+        val maxAttempts = 1 + policy.maxRetriesBeforeDegrade
+        while (attempt < maxAttempts) {
+            if (cancelled.get()) return -1
+            try {
+                val got = delegate.readAt(offset, buffer, bufferOffset, length)
+                if (got >= 0) {
+                    bytesReadCounter.addAndGet(got.toLong())
+                    return got
+                }
+            } catch (_: IOException) {
+            }
+            attempt++
+            if (attempt < maxAttempts) {
+                retryCounter.incrementAndGet()
+            } else {
+                if (degradedFlag.compareAndSet(false, true)) {
+                    onTimeoutProfileChanged?.invoke(policy.degradedTimeoutMs, true)
+                }
+            }
+        }
+        return -1
+    }
+
+    override fun cancel() {
+        cancelled.set(true)
+        delegate.cancel()
+    }
+
+    override fun close() {
+        cancelled.set(true)
+        delegate.close()
+    }
+}
+
+class HttpRangeByteSource(
+    override val identifier: String,
+    private val url: String,
+    private val client: OkHttpClient,
+    private val headers: Map<String, String> = emptyMap(),
+    private val knownLength: Long? = null
+) : MediaByteSource {
+
+    private val cancelled = AtomicBoolean(false)
+
+    @Volatile
+    private var resolvedLength: Long? = knownLength
+
+    @Volatile
+    private var activeCall: okhttp3.Call? = null
+
+    override val declaredLength: Long?
+        get() {
+            if (resolvedLength == null) {
+                probeLength()
+            }
+            return resolvedLength
+        }
+
+    private fun probeLength() {
+        val reqBuilder = Request.Builder().url(url).head()
+        headers.forEach { (k, v) -> reqBuilder.header(k, v) }
+        val call = client.newCall(reqBuilder.build())
+        activeCall = call
+        runCatching {
+            call.execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val cl = resp.header("Content-Length")?.toLongOrNull()
+                    if (cl != null && cl >= 0L) {
+                        resolvedLength = cl
+                    }
+                }
+            }
+        }
+        activeCall = null
+    }
+
+    override fun readAt(offset: Long, buffer: ByteArray, bufferOffset: Int, length: Int): Int {
+        if (cancelled.get() || offset < 0L || length <= 0) return -1
+        val total = resolvedLength
+        if (total != null && offset >= total) return 0
+        val end = if (total != null) {
+            (offset + length.toLong() - 1L).coerceAtMost(total - 1L)
+        } else {
+            offset + length.toLong() - 1L
+        }
+        val reqBuilder = Request.Builder()
+            .url(url)
+            .get()
+            .header("Range", "bytes=$offset-$end")
+        headers.forEach { (k, v) -> reqBuilder.header(k, v) }
+        val call = client.newCall(reqBuilder.build())
+        activeCall = call
+        return try {
+            call.execute().use { resp ->
+                if (resp.code == 416) return 0
+                if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} reading range $offset-$end")
+                if (resolvedLength == null) {
+                    resp.header("Content-Range")?.substringAfter("/")?.toLongOrNull()?.let {
+                        resolvedLength = it
+                    }
+                }
+                val stream = resp.body?.byteStream() ?: return 0
+                var filled = 0
+                while (filled < length && !cancelled.get()) {
+                    val n = stream.read(buffer, bufferOffset + filled, length - filled)
+                    if (n <= 0) break
+                    filled += n
+                }
+                filled
+            }
+        } finally {
+            activeCall = null
+        }
+    }
+
+    override fun cancel() {
+        cancelled.set(true)
+        activeCall?.cancel()
+    }
+
+    override fun close() {
+        cancel()
+    }
+
+    fun withReadTimeout(timeoutMs: Long): HttpRangeByteSource {
+        val nextClient = client.newBuilder().readTimeout(timeoutMs, TimeUnit.MILLISECONDS).build()
+        return HttpRangeByteSource(identifier, url, nextClient, headers, resolvedLength)
+    }
+}

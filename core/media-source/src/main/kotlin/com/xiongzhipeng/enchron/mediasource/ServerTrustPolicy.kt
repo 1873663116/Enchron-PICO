@@ -1,0 +1,270 @@
+package com.xiongzhipeng.enchron.mediasource
+
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import java.io.File
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
+
+class ServerCertificateChangedException(
+    val host: String,
+    val previousFingerprint: String,
+    val observedFingerprint: String
+) : CertificateException("Certificate changed for $host: expected $previousFingerprint, got $observedFingerprint")
+
+class UntrustedServerCertificateException(
+    val host: String,
+    val observedFingerprint: String,
+    val insideApprovalWindow: Boolean
+) : CertificateException("Untrusted certificate for $host ($observedFingerprint)")
+
+enum class CertificateVerificationOutcome {
+    TRUSTED_SYSTEM,
+    TRUSTED_PINNED,
+    REQUIRES_APPROVAL,
+    REJECTED_OUTSIDE_APPROVAL_WINDOW,
+    CERTIFICATE_CHANGED
+}
+
+data class CertificateVerificationResult(
+    val outcome: CertificateVerificationOutcome,
+    val host: String,
+    val observedFingerprint: String,
+    val previousFingerprint: String? = null
+)
+
+class CertificatePinStore(
+    private val backingFile: File? = null
+) {
+    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+    private val pins = LinkedHashMap<String, String>()
+
+    init {
+        load()
+    }
+
+    @Synchronized
+    fun fingerprintFor(host: String): String? = pins[normalizeHost(host)]
+
+    @Synchronized
+    fun trustFingerprint(host: String, derSha256Hex: String) {
+        pins[normalizeHost(host)] = derSha256Hex.uppercase()
+        save()
+    }
+
+    @Synchronized
+    fun removePin(host: String) {
+        pins.remove(normalizeHost(host))
+        save()
+    }
+
+    @Synchronized
+    fun clear() {
+        pins.clear()
+        backingFile?.delete()
+    }
+
+    @Synchronized
+    fun allPins(): Map<String, String> = LinkedHashMap(pins)
+
+    private fun normalizeHost(host: String): String = host.trim().lowercase()
+
+    private fun load() {
+        val file = backingFile ?: return
+        if (!file.exists()) return
+        runCatching {
+            val loaded = json.decodeFromString(
+                MapSerializer(String.serializer(), String.serializer()),
+                file.readText(Charsets.UTF_8)
+            )
+            pins.putAll(loaded)
+        }
+    }
+
+    private fun save() {
+        val file = backingFile ?: return
+        runCatching {
+            file.parentFile?.mkdirs()
+            file.writeText(
+                json.encodeToString(MapSerializer(String.serializer(), String.serializer()), pins),
+                Charsets.UTF_8
+            )
+        }
+    }
+
+    companion object {
+        fun sha256DerHex(certificate: X509Certificate): String {
+            return sha256Hex(certificate.encoded)
+        }
+
+        fun sha256Hex(derBytes: ByteArray): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(derBytes)
+            return digest.joinToString(":") { "%02X".format(it) }
+        }
+    }
+}
+
+class ServerTrustPolicy(
+    val pinStore: CertificatePinStore = CertificatePinStore(),
+    private val systemTrustManager: X509TrustManager? = loadDefaultTrustManager(),
+    var onApprovalRequested: ((host: String, fingerprint: String) -> Boolean)? = null,
+    var onCertificateChanged: ((host: String, previousFingerprint: String, observedFingerprint: String) -> Unit)? = null
+) {
+    private val approvalWindowDepth = AtomicInteger(0)
+
+    fun enterApprovalWindow() {
+        approvalWindowDepth.incrementAndGet()
+    }
+
+    fun exitApprovalWindow() {
+        approvalWindowDepth.updateAndGet { current -> if (current > 0) current - 1 else 0 }
+    }
+
+    val isInsideApprovalWindow: Boolean
+        get() = approvalWindowDepth.get() > 0
+
+    fun <T> withApprovalWindow(block: () -> T): T {
+        enterApprovalWindow()
+        try {
+            return block()
+        } finally {
+            exitApprovalWindow()
+        }
+    }
+
+    fun evaluate(host: String, observedFingerprint: String, systemTrusted: Boolean): CertificateVerificationResult {
+        val normalizedHost = host.trim().lowercase()
+        val normalizedFp = observedFingerprint.uppercase()
+        val pinned = pinStore.fingerprintFor(normalizedHost)
+        if (pinned != null) {
+            return if (pinned.equals(normalizedFp, ignoreCase = true)) {
+                CertificateVerificationResult(
+                    outcome = CertificateVerificationOutcome.TRUSTED_PINNED,
+                    host = normalizedHost,
+                    observedFingerprint = normalizedFp,
+                    previousFingerprint = pinned
+                )
+            } else {
+                onCertificateChanged?.invoke(normalizedHost, pinned, normalizedFp)
+                CertificateVerificationResult(
+                    outcome = CertificateVerificationOutcome.CERTIFICATE_CHANGED,
+                    host = normalizedHost,
+                    observedFingerprint = normalizedFp,
+                    previousFingerprint = pinned
+                )
+            }
+        }
+        if (systemTrusted) {
+            return CertificateVerificationResult(
+                outcome = CertificateVerificationOutcome.TRUSTED_SYSTEM,
+                host = normalizedHost,
+                observedFingerprint = normalizedFp
+            )
+        }
+        if (!isInsideApprovalWindow) {
+            return CertificateVerificationResult(
+                outcome = CertificateVerificationOutcome.REJECTED_OUTSIDE_APPROVAL_WINDOW,
+                host = normalizedHost,
+                observedFingerprint = normalizedFp
+            )
+        }
+        val approved = onApprovalRequested?.invoke(normalizedHost, normalizedFp) == true
+        if (approved) {
+            pinStore.trustFingerprint(normalizedHost, normalizedFp)
+            return CertificateVerificationResult(
+                outcome = CertificateVerificationOutcome.TRUSTED_PINNED,
+                host = normalizedHost,
+                observedFingerprint = normalizedFp
+            )
+        }
+        return CertificateVerificationResult(
+            outcome = CertificateVerificationOutcome.REQUIRES_APPROVAL,
+            host = normalizedHost,
+            observedFingerprint = normalizedFp
+        )
+    }
+
+    fun buildOkHttpClient(
+        host: String,
+        connectTimeoutSeconds: Long = 15L,
+        readTimeoutSeconds: Long = 30L
+    ): OkHttpClient {
+        val tm = HostBoundTofuTrustManager(host, this, systemTrustManager)
+        val sslContext = SSLContext.getInstance("TLS")
+        sslContext.init(null, arrayOf(tm), SecureRandom())
+        return OkHttpClient.Builder()
+            .connectTimeout(connectTimeoutSeconds, TimeUnit.SECONDS)
+            .readTimeout(readTimeoutSeconds, TimeUnit.SECONDS)
+            .writeTimeout(readTimeoutSeconds, TimeUnit.SECONDS)
+            .sslSocketFactory(sslContext.socketFactory, tm)
+            .hostnameVerifier { hostname, session ->
+                val pinned = pinStore.fingerprintFor(hostname) != null || pinStore.fingerprintFor(host) != null
+                pinned || javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(hostname, session)
+            }
+            .build()
+    }
+
+    private class HostBoundTofuTrustManager(
+        private val host: String,
+        private val policy: ServerTrustPolicy,
+        private val systemTm: X509TrustManager?
+    ) : X509TrustManager {
+        override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+
+        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+            val leaf = chain?.firstOrNull() ?: throw CertificateException("Empty server certificate chain")
+            val fp = CertificatePinStore.sha256DerHex(leaf)
+            val localSys = systemTm
+            val systemTrusted = if (localSys != null) {
+                runCatching {
+                    localSys.checkServerTrusted(chain, authType)
+                    true
+                }.getOrDefault(false)
+            } else {
+                false
+            }
+            val result = policy.evaluate(host, fp, systemTrusted)
+            when (result.outcome) {
+                CertificateVerificationOutcome.TRUSTED_SYSTEM,
+                CertificateVerificationOutcome.TRUSTED_PINNED -> Unit
+                CertificateVerificationOutcome.CERTIFICATE_CHANGED -> throw ServerCertificateChangedException(
+                    host = result.host,
+                    previousFingerprint = result.previousFingerprint.orEmpty(),
+                    observedFingerprint = result.observedFingerprint
+                )
+                CertificateVerificationOutcome.REQUIRES_APPROVAL -> throw UntrustedServerCertificateException(
+                    host = result.host,
+                    observedFingerprint = result.observedFingerprint,
+                    insideApprovalWindow = true
+                )
+                CertificateVerificationOutcome.REJECTED_OUTSIDE_APPROVAL_WINDOW -> throw UntrustedServerCertificateException(
+                    host = result.host,
+                    observedFingerprint = result.observedFingerprint,
+                    insideApprovalWindow = false
+                )
+            }
+        }
+
+        override fun getAcceptedIssuers(): Array<X509Certificate> = systemTm?.acceptedIssuers ?: emptyArray()
+    }
+
+    companion object {
+        private fun loadDefaultTrustManager(): X509TrustManager? {
+            return runCatching {
+                val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+                tmf.init(null as KeyStore?)
+                tmf.trustManagers.filterIsInstance<X509TrustManager>().firstOrNull()
+            }.getOrNull()
+        }
+    }
+}

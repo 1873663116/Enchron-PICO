@@ -14,3 +14,7 @@ TestEvidence/
 formal/states/
 formal/*.old
 .env
+
+scenes/spatial-editor/*/.CacheData/
+scenes/spatial-editor/*/UserSettings/
+scenes/spatial-editor/*/.ProjectData/
