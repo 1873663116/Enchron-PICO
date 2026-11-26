@@ -1,0 +1,79 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.compose.compiler)
+}
+
+android {
+    namespace = "com.xiongzhipeng.enchron"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.xiongzhipeng.enchron"
+        minSdk = 35
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+
+    kotlinOptions {
+        jvmTarget = "11"
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+}
+
+dependencies {
+    implementation(project(":core:media-source"))
+    implementation(project(":core:design-system"))
+    implementation(project(":core:native-media"))
+    implementation(project(":core:playback-core"))
+    implementation(project(":core:environment-contract"))
+    implementation(project(":scene:quiet-room"))
+    implementation(project(":scene:tidal"))
+    implementation(project(":feature:media-library"))
+    implementation(project(":feature:playback"))
+    implementation(project(":feature:media-server"))
+    implementation(project(":feature:game-streaming"))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.annotation)
+    implementation(libs.androidx.appcompat)
+    implementation(platform(libs.spatial.bom))
+    implementation(libs.spatial.core)
+    implementation(libs.spatial.ui.platform)
+    implementation(libs.spatial.ui.foundation)
+    implementation(libs.spatial.ui.design)
+    implementation(libs.spatial.ui.sense)
+    implementation(libs.spatial.ui.tracking)
+
+    testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
+}

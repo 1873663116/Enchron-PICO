@@ -1,0 +1,2 @@
+scene/quiet-room/src/main/assets/quiet-room.bundle filter=lfs diff=lfs merge=lfs -text
+scene/tidal/src/main/assets/tidal.bundle filter=lfs diff=lfs merge=lfs -text

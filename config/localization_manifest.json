@@ -1,0 +1,2697 @@
+{
+  "languages": [
+    "en",
+    "de",
+    "fr",
+    "ja",
+    "ko",
+    "ru",
+    "zh-Hans",
+    "zh-Hant"
+  ],
+  "count": 447,
+  "entries": [
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "\"Open water under a slow sky, the screen mirrored in the swell.\"",
+      "androidKey": "str_open_water_under_a_slow_sky_the_screen_mirro_4fcb5d",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "%@ is outside your local network, so requests to its http:// address travel over the public internet. Your username and password are sent unencrypted, and any device on the path can read them. Use https:// or a private encrypted network instead.",
+      "androidKey": "str_is_outside_your_local_network_so_requests_to_ed45f6",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "%@ of %@",
+      "androidKey": "str_of_88e397",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "%@ → Media Library",
+      "androidKey": "str_media_library_5c3fc8",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "%@, folder",
+      "androidKey": "str_folder_31b178",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "%@, show more",
+      "androidKey": "str_show_more_7fddf7",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "%lld items",
+      "androidKey": "str_lld_items_d79826",
+      "kind": "plural"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "%lld selected",
+      "androidKey": "str_lld_selected_7aeb34",
+      "kind": "plural"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "15 Seconds",
+      "androidKey": "str_k_15_seconds_b2f572",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "5 Seconds",
+      "androidKey": "str_k_5_seconds_8935a6",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "5.1 环绕",
+      "androidKey": "str_k_5_1_c61913",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "7.1 环绕",
+      "androidKey": "str_k_7_1_fbbbd4",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "8 Seconds",
+      "androidKey": "str_k_8_seconds_ab595e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "AD",
+      "androidKey": "str_ad_c7bf4b",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "About",
+      "androidKey": "str_about_4efca0",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Active",
+      "androidKey": "str_active_923406",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Add Files",
+      "androidKey": "str_add_files_7e6977",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Add Folder",
+      "androidKey": "str_add_folder_e23d8e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Add One",
+      "androidKey": "str_add_one_089981",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Add from Photos",
+      "androidKey": "str_add_from_photos_dd9aab",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Add to Media Library",
+      "androidKey": "str_add_to_media_library_b52c62",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Additional content",
+      "androidKey": "str_additional_content_ae8e20",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Address: %@\nCertificate: %@\nFingerprint: %@\nValid: %@ – %@",
+      "androidKey": "str_address_certificate_fingerprint_valid_b8fe44",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Adjust playback position",
+      "androidKey": "str_adjust_playback_position_bb65a5",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Always Resume",
+      "androidKey": "str_always_resume_82f250",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Always Start Over",
+      "androidKey": "str_always_start_over_9deab3",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "App performance",
+      "androidKey": "str_app_performance_3523ce",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Apply",
+      "androidKey": "str_apply_31e392",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Artwork Cache",
+      "androidKey": "str_artwork_cache_2e5aa0",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Ascending",
+      "androidKey": "str_ascending_771845",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Ask Every Time",
+      "androidKey": "str_ask_every_time_139250",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Atmosphere: %@",
+      "androidKey": "str_atmosphere_6c5237",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Audio",
+      "androidKey": "str_audio_bc1b88",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Audio Error",
+      "androidKey": "str_audio_error_ce5939",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Audio Track",
+      "androidKey": "str_audio_track_f3161d",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Audio spectrum",
+      "androidKey": "str_audio_spectrum_888f88",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Auto-Hide Playback Controls",
+      "androidKey": "str_auto_hide_playback_controls_5ef0fa",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Automatic",
+      "androidKey": "str_automatic_d461a4",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Back",
+      "androidKey": "str_back_76900f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Blu-ray disc",
+      "androidKey": "str_blu_ray_disc_1a7f1a",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Browse Files",
+      "androidKey": "str_browse_files_edb76f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Cancel",
+      "androidKey": "str_cancel_19766e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Cannot verify the server certificate",
+      "androidKey": "str_cannot_verify_the_server_certificate_3b6150",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Cast & Crew",
+      "androidKey": "str_cast_crew_13a13a",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Choose Enchron's language in Settings.",
+      "androidKey": "str_choose_enchron_s_language_in_settings_14e6e3",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Choose a server",
+      "androidKey": "str_choose_a_server_89d099",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Clear",
+      "androidKey": "str_clear_83b12c",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Clear All",
+      "androidKey": "str_clear_all_ddceb7",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Clear search",
+      "androidKey": "str_clear_search_3b7ea5",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Cleared",
+      "androidKey": "str_cleared_15f3a2",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Close",
+      "androidKey": "str_close_7d9eb7",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Close Advanced Settings",
+      "androidKey": "str_close_advanced_settings_6df56e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Close Timeline",
+      "androidKey": "str_close_timeline_6f23a7",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Close environment",
+      "androidKey": "str_close_environment_4e0a1a",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Collapsed",
+      "androidKey": "str_collapsed_b322b6",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Completed",
+      "androidKey": "str_completed_22a970",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Connect",
+      "androidKey": "str_connect_1a2303",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Connect Anyway",
+      "androidKey": "str_connect_anyway_35ca09",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Connect as Guest",
+      "androidKey": "str_connect_as_guest_548001",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Connect to %@",
+      "androidKey": "str_connect_to_5f51bf",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Connect to Emby",
+      "androidKey": "str_connect_to_emby_e28321",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Connect to Plex",
+      "androidKey": "str_connect_to_plex_c7e6ac",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Connected",
+      "androidKey": "str_connected_229655",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Connecting…",
+      "androidKey": "str_connecting_72021e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Connection Failed",
+      "androidKey": "str_connection_failed_42aa4e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Container",
+      "androidKey": "str_container_0c7823",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Container Index Cache",
+      "androidKey": "str_container_index_cache_1ca18f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Continue Watching",
+      "androidKey": "str_continue_watching_34d8eb",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Continue from %@ or start from the beginning.",
+      "androidKey": "str_continue_from_or_start_from_the_beginning_34526f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Conversion Failed",
+      "androidKey": "str_conversion_failed_2640f6",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Copied",
+      "androidKey": "str_copied_8d525e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Copy",
+      "androidKey": "str_copy_e21f93",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Create",
+      "androidKey": "str_create_475949",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Custom Angle",
+      "androidKey": "str_custom_angle_81a118",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Dark Mode",
+      "androidKey": "str_dark_mode_df8c7c",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Darken the room around the player window and around environments that request it, without touching the video.",
+      "androidKey": "str_darken_the_room_around_the_player_window_and_db23da",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Default",
+      "androidKey": "str_default_21b111",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Default Speed",
+      "androidKey": "str_default_speed_ae8f31",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Delete",
+      "androidKey": "str_delete_e2d0a5",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Delete %@",
+      "androidKey": "str_delete_93bca9",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Delete Selected",
+      "androidKey": "str_delete_selected_666275",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Delete selected sources",
+      "androidKey": "str_delete_selected_sources_03b358",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Descending",
+      "androidKey": "str_descending_79479a",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Detailed Metrics",
+      "androidKey": "str_detailed_metrics_46b3a6",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Developer",
+      "androidKey": "str_developer_3fb7b3",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Disconnected",
+      "androidKey": "str_disconnected_04dfac",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Dismiss menu",
+      "androidKey": "str_dismiss_menu_df6c93",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Display Name",
+      "androidKey": "str_display_name_18d67c",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Distance",
+      "androidKey": "str_distance_b7bdf7",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Dock",
+      "androidKey": "str_dock_49c1e2",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Done",
+      "androidKey": "str_done_11a676",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Double-tap the playback progress bar",
+      "androidKey": "str_double_tap_the_playback_progress_bar_cbfdb4",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Double-tap the video",
+      "androidKey": "str_double_tap_the_video_d92fed",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Editing",
+      "androidKey": "str_editing_fab453",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Elevation",
+      "androidKey": "str_elevation_8a7d4c",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Email",
+      "androidKey": "str_email_969ccb",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Emby",
+      "androidKey": "str_emby_745833",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Enqueued counts video samples sent to the renderer each second. Dropped is the current video renderer’s cumulative count; replacing the renderer can reset it. Buffer is queued source data.",
+      "androidKey": "str_enqueued_counts_video_samples_sent_to_the_re_64e3a9",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Enter Panorama",
+      "androidKey": "str_enter_panorama_c7e524",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Enter the address and account for your media server.",
+      "androidKey": "str_enter_the_address_and_account_for_your_media_0c93a0",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Environment",
+      "androidKey": "str_environment_9e4719",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Environment 01",
+      "androidKey": "str_environment_01_0e8427",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Environment carousel",
+      "androidKey": "str_environment_carousel_7a1401",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Environments",
+      "androidKey": "str_environments_07437c",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Episodes",
+      "androidKey": "str_episodes_83f972",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Expanded",
+      "androidKey": "str_expanded_e72d5d",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Failed to Load",
+      "androidKey": "str_failed_to_load_0e5b00",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Featured environment card, %@",
+      "androidKey": "str_featured_environment_card_625a02",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Files",
+      "androidKey": "str_files_abc7e9",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Finish selecting",
+      "androidKey": "str_finish_selecting_bf16b6",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Folder name",
+      "androidKey": "str_folder_name_14d34e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Folders",
+      "androidKey": "str_folders_c4d6bb",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Format unknown",
+      "androidKey": "str_format_unknown_3dc612",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Forward",
+      "androidKey": "str_forward_f1c65e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "General",
+      "androidKey": "str_general_c910d4",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Grid view",
+      "androidKey": "str_grid_view_47da4e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Height",
+      "androidKey": "str_height_bfe2ec",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Hold playback speed",
+      "androidKey": "str_hold_playback_speed_a2bc7a",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Home",
+      "androidKey": "str_home_3a7869",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "In This Collection",
+      "androidKey": "str_in_this_collection_01f451",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Inactive",
+      "androidKey": "str_inactive_ac7c94",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Include memory categories and queued video frames.",
+      "androidKey": "str_include_memory_categories_and_queued_video_f_9a0a03",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Item",
+      "androidKey": "str_item_652bcc",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Jellyfin",
+      "androidKey": "str_jellyfin_8e03b3",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Language",
+      "androidKey": "str_language_a4fe65",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Language and app-wide preferences",
+      "androidKey": "str_language_and_app_wide_preferences_fe330d",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Library Unavailable",
+      "androidKey": "str_library_unavailable_7daddf",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "License text is unavailable.",
+      "androidKey": "str_license_text_is_unavailable_de8b93",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Light Mode",
+      "androidKey": "str_light_mode_4d72e7",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Light Mode / Dark Mode",
+      "androidKey": "str_light_mode_dark_mode_914b4a",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Linked Into The App",
+      "androidKey": "str_linked_into_the_app_7744e3",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "List view",
+      "androidKey": "str_list_view_5d8c3e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Loading",
+      "androidKey": "str_loading_dc3808",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Loading files...",
+      "androidKey": "str_loading_files_60801b",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Local Files",
+      "androidKey": "str_local_files_024e95",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Local Storage",
+      "androidKey": "str_local_storage_b99e56",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Lower Ambient Brightness",
+      "androidKey": "str_lower_ambient_brightness_34d702",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Main",
+      "androidKey": "str_main_eb814b",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Manage media library",
+      "androidKey": "str_manage_media_library_402065",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Media Library",
+      "androidKey": "str_media_library_3b414f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Media Library Error",
+      "androidKey": "str_media_library_error_9e693e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Media library tabs",
+      "androidKey": "str_media_library_tabs_231422",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Memory is the app footprint. Scene updates measures RealityKit updates. Main-thread stall is the longest delay in the sampling interval. Detailed metrics add memory categories and queued video frames.",
+      "androidKey": "str_memory_is_the_app_footprint_scene_updates_me_5459d9",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Minimize environments",
+      "androidKey": "str_minimize_environments_c03ab8",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Mode: %@",
+      "androidKey": "str_mode_c595f9",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Moonlight",
+      "androidKey": "str_moonlight_791916",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "More",
+      "androidKey": "str_more_d47d7c",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "More playback settings",
+      "androidKey": "str_more_playback_settings_21931e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "More source actions",
+      "androidKey": "str_more_source_actions_f3b507",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Move To",
+      "androidKey": "str_move_to_459861",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Move to",
+      "androidKey": "str_move_to_beb819",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Move to %@",
+      "androidKey": "str_move_to_12f835",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Move to Media Library",
+      "androidKey": "str_move_to_media_library_eab820",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Navigates to %@",
+      "androidKey": "str_navigates_to_eb976a",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Never",
+      "androidKey": "str_never_6300ef",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "New Library Folder",
+      "androidKey": "str_new_library_folder_91ffb2",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Next Up",
+      "androidKey": "str_next_up_66aa33",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "No Emby titles",
+      "androidKey": "str_no_emby_titles_585790",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "No Options",
+      "androidKey": "str_no_options_20e4f9",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "No Plex media servers are available for this account.",
+      "androidKey": "str_no_plex_media_servers_are_available_for_this_c601f3",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "No folders or playable videos found.",
+      "androidKey": "str_no_folders_or_playable_videos_found_14a287",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "No media",
+      "androidKey": "str_no_media_0f0405",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "No media here yet",
+      "androidKey": "str_no_media_here_yet_51a5d3",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "No titles",
+      "androidKey": "str_no_titles_852dd4",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Not selected",
+      "androidKey": "str_not_selected_df12ae",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "OK",
+      "androidKey": "str_ok_565339",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Ocean",
+      "androidKey": "str_ocean_fed126",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Off",
+      "androidKey": "str_off_ca7981",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Open Plex sign-in",
+      "androidKey": "str_open_plex_sign_in_92b5f8",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Open Settings",
+      "androidKey": "str_open_settings_3f9401",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Open environment",
+      "androidKey": "str_open_environment_6d7cc6",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Open folder",
+      "androidKey": "str_open_folder_6a9084",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Open the precise timeline",
+      "androidKey": "str_open_the_precise_timeline_a13be3",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Open water",
+      "androidKey": "str_open_water_8176bf",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Open-source Licenses",
+      "androidKey": "str_open_source_licenses_7ba619",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Opens folder contents",
+      "androidKey": "str_opens_folder_contents_9e3795",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Opens video details",
+      "androidKey": "str_opens_video_details_50a96d",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Optional",
+      "androidKey": "str_optional_59be71",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Original Audio",
+      "androidKey": "str_original_audio_16203d",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "PC 端播放音频",
+      "androidKey": "str_pc_e0b68f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Password",
+      "androidKey": "str_password_e7cf3e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Performance Overlay",
+      "androidKey": "str_performance_overlay_7fa0dc",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Performance readout in every window and space",
+      "androidKey": "str_performance_readout_in_every_window_and_spac_3c2e72",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Pinch and drag left or right",
+      "androidKey": "str_pinch_and_drag_left_or_right_3c67c4",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Pinch and hold",
+      "androidKey": "str_pinch_and_hold_7d50b9",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Play Next",
+      "androidKey": "str_play_next_3391e4",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Play at the set speed",
+      "androidKey": "str_play_at_the_set_speed_9d29b1",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Play from Start",
+      "androidKey": "str_play_from_start_2d5355",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Play or pause",
+      "androidKey": "str_play_or_pause_a78afa",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Playback",
+      "androidKey": "str_playback_2db1db",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Playback Behavior",
+      "androidKey": "str_playback_behavior_908dcc",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Playback Error",
+      "androidKey": "str_playback_error_2ed17d",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Playback Progress",
+      "androidKey": "str_playback_progress_ed76e1",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Playback Settings",
+      "androidKey": "str_playback_settings_8bfd34",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Playback Speed",
+      "androidKey": "str_playback_speed_4b2f5d",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Playback position",
+      "androidKey": "str_playback_position_c12ff6",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Playback position thumb",
+      "androidKey": "str_playback_position_thumb_b818bf",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Playback shortcuts",
+      "androidKey": "str_playback_shortcuts_f0f54b",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Playback surface",
+      "androidKey": "str_playback_surface_037319",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Player",
+      "androidKey": "str_player_64aee8",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Plex",
+      "androidKey": "str_plex_f9624f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Precision timeline",
+      "androidKey": "str_precision_timeline_8da275",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Previously approved fingerprint: %@",
+      "androidKey": "str_previously_approved_fingerprint_093441",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Privacy Notice",
+      "androidKey": "str_privacy_notice_840b0e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Projection",
+      "androidKey": "str_projection_54be5f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Quiet",
+      "androidKey": "str_quiet_c0ebb7",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Rated",
+      "androidKey": "str_rated_227db2",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Rebuildable cache, playback history, and data handling",
+      "androidKey": "str_rebuildable_cache_playback_history_and_data_78dbf6",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Recently Added in %@",
+      "androidKey": "str_recently_added_in_e886ce",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Reconnecting…",
+      "androidKey": "str_reconnecting_27b803",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Refresh",
+      "androidKey": "str_refresh_0e9161",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Region",
+      "androidKey": "str_region_d3a008",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Related",
+      "androidKey": "str_related_45ca56",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Released",
+      "androidKey": "str_released_f33dee",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Remove %lld selected items from the Media Library? Original media will not be changed.",
+      "androidKey": "str_remove_lld_selected_items_from_the_media_lib_6e1e49",
+      "kind": "plural"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Remove from Library",
+      "androidKey": "str_remove_from_library_8025a3",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Rename",
+      "androidKey": "str_rename_3064d7",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Rename Library Folder",
+      "androidKey": "str_rename_library_folder_eb2afc",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Replay",
+      "androidKey": "str_replay_c8dae6",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Request Video Refresh Rate",
+      "androidKey": "str_request_video_refresh_rate_fcb9ea",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Request a display mode matching the video. Disable to compare system defaults.",
+      "androidKey": "str_request_a_display_mode_matching_the_video_di_958305",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Restore Defaults",
+      "androidKey": "str_restore_defaults_33a392",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Restore environments",
+      "androidKey": "str_restore_environments_49c469",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Resume",
+      "androidKey": "str_resume_d640c7",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Resume Playback",
+      "androidKey": "str_resume_playback_f4e7e3",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Resume Playback?",
+      "androidKey": "str_resume_playback_8eb56f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Resume at %@",
+      "androidKey": "str_resume_at_9eaded",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Retry",
+      "androidKey": "str_retry_942087",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Return to Portal",
+      "androidKey": "str_return_to_portal_7feab4",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Return to Window",
+      "androidKey": "str_return_to_window_ac5e7e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "SDH",
+      "androidKey": "str_sdh_56875c",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Save",
+      "androidKey": "str_save_1509f5",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Saved",
+      "androidKey": "str_saved_b5c120",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Search",
+      "androidKey": "str_search_49c266",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Search Emby",
+      "androidKey": "str_search_emby_d7ef15",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Search active",
+      "androidKey": "str_search_active_af6176",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Search library",
+      "androidKey": "str_search_library_21a933",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Search media...",
+      "androidKey": "str_search_media_75c2a5",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Search unavailable",
+      "androidKey": "str_search_unavailable_23ae80",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Season",
+      "androidKey": "str_season_bad2b8",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Seek preview",
+      "androidKey": "str_seek_preview_103069",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Select Multiple",
+      "androidKey": "str_select_multiple_ac78b0",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Select the remote media libraries to show in the tab bar. Changes take effect immediately.",
+      "androidKey": "str_select_the_remote_media_libraries_to_show_in_fc42f0",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Selected",
+      "androidKey": "str_selected_57fd7a",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Sequences",
+      "androidKey": "str_sequences_ff4eaa",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Server Certificate Changed",
+      "androidKey": "str_server_certificate_changed_e81f04",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Server address",
+      "androidKey": "str_server_address_8be897",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Set as default",
+      "androidKey": "str_set_as_default_d09b4d",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Settings",
+      "androidKey": "str_settings_74a883",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Show Less",
+      "androidKey": "str_show_less_0264d7",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Show More",
+      "androidKey": "str_show_more_ba8a80",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Sign Out",
+      "androidKey": "str_sign_out_0b184b",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Sign in with Plex",
+      "androidKey": "str_sign_in_with_plex_bf7f8a",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Size",
+      "androidKey": "str_size_1af851",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Sort",
+      "androidKey": "str_sort_bec690",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Sources",
+      "androidKey": "str_sources_caf85b",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Special Features",
+      "androidKey": "str_special_features_81bed0",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Stereo Layout",
+      "androidKey": "str_stereo_layout_abd967",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Still images",
+      "androidKey": "str_still_images_f9329e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Stops playback and returns to browser",
+      "androidKey": "str_stops_playback_and_returns_to_browser_7aafcd",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Storage",
+      "androidKey": "str_storage_a69c4d",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Storage & Privacy",
+      "androidKey": "str_storage_privacy_547547",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Streaming Information",
+      "androidKey": "str_streaming_information_5b485f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Studios",
+      "androidKey": "str_studios_e41cca",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Subtitle Error",
+      "androidKey": "str_subtitle_error_585e53",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Subtitles",
+      "androidKey": "str_subtitles_0ee695",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Support & Feedback",
+      "androidKey": "str_support_feedback_e3487f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Tap left half for grid, right half for list",
+      "androidKey": "str_tap_left_half_for_grid_right_half_for_list_b031fd",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "The server certificate has changed",
+      "androidKey": "str_the_server_certificate_has_changed_af7ceb",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "This App",
+      "androidKey": "str_this_app_054d12",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "This address will not encrypt your password",
+      "androidKey": "str_this_address_will_not_encrypt_your_password_ba184f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "This location does not currently expose any browsable folders or supported video files.",
+      "androidKey": "str_this_location_does_not_currently_expose_any_63ac4a",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Tidal",
+      "androidKey": "str_tidal_f8251b",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Timeline zoom",
+      "androidKey": "str_timeline_zoom_23878e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Total Bitrate",
+      "androidKey": "str_total_bitrate_c4a812",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Trust",
+      "androidKey": "str_trust_ade924",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Unable to Change Display",
+      "androidKey": "str_unable_to_change_display_f481c3",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Unable to Change Format",
+      "androidKey": "str_unable_to_change_format_c5b83c",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Unable to Play",
+      "androidKey": "str_unable_to_play_765d58",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Unconscious pinches may be recognized as playback commands.",
+      "androidKey": "str_unconscious_pinches_may_be_recognized_as_pla_7d5e2e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Unknown",
+      "androidKey": "str_unknown_b764cd",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Use another account",
+      "androidKey": "str_use_another_account_fdce40",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Used While Building",
+      "androidKey": "str_used_while_building_bc8d11",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Username",
+      "androidKey": "str_username_e3b89e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Version",
+      "androidKey": "str_version_dd1679",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Version & Build",
+      "androidKey": "str_version_build_d5bd9a",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Version, support, and feedback",
+      "androidKey": "str_version_support_and_feedback_6ee536",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Video Format",
+      "androidKey": "str_video_format_5a25e1",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Video and display",
+      "androidKey": "str_video_and_display_dc9df5",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Video and display, playback, and app performance in separate rows.",
+      "androidKey": "str_video_and_display_playback_and_app_performan_e2d628",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Video format %u",
+      "androidKey": "str_video_format_u_96d7d7",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Video is the source frame rate. Requested is a preference submitted to the system, not confirmation of a mode switch. DisplayLink measures app display updates, not the physical panel refresh rate. Verify the panel’s current refresh rate using the Display timeline in Apple Instruments; DisplayLink alone does not confirm whether the requested display mode was applied.",
+      "androidKey": "str_video_is_the_source_frame_rate_requested_is_8aad43",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Videos",
+      "androidKey": "str_videos_c9a963",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "View",
+      "androidKey": "str_view_dcc839",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "View in an environment",
+      "androidKey": "str_view_in_an_environment_b69609",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "Waiting for Plex sign-in…",
+      "androidKey": "str_waiting_for_plex_sign_in_92d4a4",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "When Playback Ends",
+      "androidKey": "str_when_playback_ends_53d1e1",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "You approved a different certificate for this address before. Unless the server changed certificates recently, this one may come from something impersonating it.",
+      "androidKey": "str_you_approved_a_different_certificate_for_thi_7688a3",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "grid",
+      "androidKey": "str_grid_0f2a69",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "list",
+      "androidKey": "str_list_a33039",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "上限",
+      "androidKey": "str_entry_8e7ddb",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "下一次连接使用的配置",
+      "androidKey": "str_entry_94071f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "串流中断",
+      "androidKey": "str_entry_bdd5f3",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "串流已退出",
+      "androidKey": "str_entry_589413",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "串流时在画面角落显示帧率、码率与延迟。",
+      "androidKey": "str_entry_f2633f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "串流结束异常",
+      "androidKey": "str_entry_802e71",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机",
+      "androidKey": "str_entry_e87d9f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机上没有可恢复的会话",
+      "androidKey": "str_entry_d2e6fb",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机不再发送画面数据",
+      "androidKey": "str_entry_6aec90",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机不可达",
+      "androidKey": "str_entry_977c7c",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机不存在",
+      "androidKey": "str_entry_f56312",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机与 Enchron 在同一网络时可自动发现；也可以直接输入主机地址。",
+      "androidKey": "str_enchron_36a2b6",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机地址",
+      "androidKey": "str_entry_317c13",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机当前输出 SDR",
+      "androidKey": "str_sdr_b98cb2",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机拒绝了启动请求",
+      "androidKey": "str_entry_d70986",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机未声明 HDR 支持；开启后仍可能只收到 SDR 画面。",
+      "androidKey": "str_hdr_sdr_5fee3c",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机未提供该条目",
+      "androidKey": "str_entry_1135fe",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机未配对",
+      "androidKey": "str_entry_08d2e5",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机正被其他会话占用，未启动请求的应用",
+      "androidKey": "str_entry_5aaa38",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机没有可用应用",
+      "androidKey": "str_entry_60d6ac",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机没有正在运行的应用",
+      "androidKey": "str_entry_e5824c",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机请求失败",
+      "androidKey": "str_entry_d57427",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机连接与串流画面配置",
+      "androidKey": "str_entry_990cbf",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "主机长时间没有新画面",
+      "androidKey": "str_entry_e6e095",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "交换 ABXY",
+      "androidKey": "str_abxy_c4de08",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "从左侧选择主机",
+      "androidKey": "str_entry_ad8082",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "优化游戏设置",
+      "androidKey": "str_entry_93a3a3",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "会话不存在",
+      "androidKey": "str_entry_2d9832",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "先结束主机上正在运行的会话，或改选另一个应用。",
+      "androidKey": "str_entry_5fc85e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "分辨率",
+      "androidKey": "str_entry_b92421",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "分辨率与请求不一致",
+      "androidKey": "str_entry_5d1c0e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "协商中",
+      "androidKey": "str_entry_398c4c",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "协议栈错误",
+      "androidKey": "str_entry_d76aab",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "单指拖动直接落到手势所在位置；关闭时拖动按位移推动指针，适合射击与转视角。",
+      "androidKey": "str_entry_74bf87",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "发现",
+      "androidKey": "str_entry_10493d",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "发现主机",
+      "androidKey": "str_entry_8e7454",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "取消",
+      "androidKey": "str_entry_2cd0f3",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "受保护内容无法解码",
+      "androidKey": "str_entry_fbf791",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "可选",
+      "androidKey": "str_entry_537352",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "同一网络内的主机",
+      "androidKey": "str_entry_3dcead",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "启动串流失败",
+      "androidKey": "str_entry_6f411f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "启用",
+      "androidKey": "str_entry_f4f0ea",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "启用自定义码率？",
+      "androidKey": "str_entry_cca00e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "唤醒主机",
+      "androidKey": "str_entry_6bb95a",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "回到运行中的应用",
+      "androidKey": "str_entry_bbd090",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "在主机上删除本设备的配对记录，然后重新配对。",
+      "androidKey": "str_entry_d2801c",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "在主机端的配对页面输入该 PIN 并确认，例如 Sunshine 的 Web UI。",
+      "androidKey": "str_pin_sunshine_web_ui_c6d1ce",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "地址无效",
+      "androidKey": "str_entry_5cc09f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "声道",
+      "androidKey": "str_entry_3a79be",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "声音留在主机扬声器，不串流到本机。",
+      "androidKey": "str_entry_b68532",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "外接鼠标直接控制主机指针：转发移动、按键与滚轮。",
+      "androidKey": "str_entry_fd6443",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "如 192.168.1.20 或 主机名",
+      "androidKey": "str_k_192_168_1_20_0cc20d",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "实验性功能。需要 Sunshine 或兼容的 GameStream 服务端。",
+      "androidKey": "str_sunshine_gamestream_46d023",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "宽度",
+      "androidKey": "str_entry_3b730d",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "宽高相乘不能超过 7680 × 4320",
+      "androidKey": "str_k_7680_4320_48c85b",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "尚未开始",
+      "androidKey": "str_entry_541e65",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "已取消",
+      "androidKey": "str_entry_a37778",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "已添加",
+      "androidKey": "str_entry_889839",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "已请求 HDR，但主机没有提供 HDR 视频信号；画面按 SDR 解释。",
+      "androidKey": "str_hdr_hdr_sdr_9f4fdd",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "已配对",
+      "androidKey": "str_entry_841d07",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "帧率",
+      "androidKey": "str_entry_f9404b",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "帧调度",
+      "androidKey": "str_entry_8d42c7",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "平滑优先",
+      "androidKey": "str_entry_ef1651",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "应用列表读取失败",
+      "androidKey": "str_entry_7fc138",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "应用列表读取失败，请确认主机已配对并在线。",
+      "androidKey": "str_entry_a015b5",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "应用图标读取失败",
+      "androidKey": "str_entry_5fb5c8",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "延迟优先",
+      "androidKey": "str_entry_338e09",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "开始配对",
+      "androidKey": "str_entry_7d1042",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "当前会话实际协商配置",
+      "androidKey": "str_entry_3e09d8",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "恢复运行中的应用失败",
+      "androidKey": "str_entry_706027",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "手动添加",
+      "androidKey": "str_entry_ddfe2c",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "按显示刷新节奏安排帧呈现。",
+      "androidKey": "str_entry_4977af",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "接收 HDR 视频并交由系统以 HDR 呈现。需要主机启用 HDR，并提供 HDR 视频信号。不支持 H.264 编码。",
+      "androidKey": "str_hdr_hdr_hdr_hdr_h_264_52a844",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "播放窗口正在播放媒体文件，先结束播放再开始串流",
+      "androidKey": "str_entry_ee9612",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "无法启动串流",
+      "androidKey": "str_entry_ebb049",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "无法启动应用",
+      "androidKey": "str_entry_53206b",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "无法建立串流",
+      "androidKey": "str_entry_404e02",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "无法读取应用列表",
+      "androidKey": "str_entry_af5bed",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "无法连接主机",
+      "androidKey": "str_entry_b0fef5",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "无法连接到主机",
+      "androidKey": "str_entry_334fbd",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "显示名称",
+      "androidKey": "str_entry_a98585",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "服务端可能仍在运行该应用。",
+      "androidKey": "str_entry_93de68",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "未知应用",
+      "androidKey": "str_entry_544fb6",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "本机没有 HDR 解码能力，HDR 不可用。",
+      "androidKey": "str_hdr_hdr_428817",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "本机硬件解码上限为 1080p，更高的分辨率不会出现在列表中。",
+      "androidKey": "str_k_1080p_084f7c",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "桌面",
+      "androidKey": "str_entry_f48d33",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "模拟后端不提供图标",
+      "androidKey": "str_entry_5f91d3",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "没有发现主机。确认主机与 Enchron 在同一网络，或改用手动添加。",
+      "androidKey": "str_enchron_8a28ee",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "没有可重试的启动请求",
+      "androidKey": "str_entry_180470",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "没有待启动的应用",
+      "androidKey": "str_entry_f89cf2",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "添加",
+      "androidKey": "str_entry_7a8a11",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "添加主机",
+      "androidKey": "str_entry_03c9fc",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "添加主机失败",
+      "androidKey": "str_entry_5fa4fc",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "添加同一网络内的主机，配对后从它的应用入口开始串流。",
+      "androidKey": "str_entry_fc8ead",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "画面格式转换失败",
+      "androidKey": "str_entry_f69198",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "相对",
+      "androidKey": "str_entry_d33878",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "码率",
+      "androidKey": "str_entry_339543",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "确认",
+      "androidKey": "str_entry_36f33a",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "确认主机已开机且与本机在同一网络，然后重试。",
+      "androidKey": "str_entry_f9b13d",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "移除",
+      "androidKey": "str_entry_6135d4",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "移除主机失败",
+      "androidKey": "str_entry_126b76",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "移除主机应用卡片",
+      "androidKey": "str_entry_330223",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "移除主机？",
+      "androidKey": "str_entry_59c4ce",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "移除后可以重新添加该主机。主机上正在运行的游戏不会退出。",
+      "androidKey": "str_entry_82e191",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "立体声",
+      "androidKey": "str_entry_3acc93",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "等待主机确认",
+      "androidKey": "str_entry_67ac6c",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "结束占用后启动失败",
+      "androidKey": "str_entry_6ceb88",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "结束占用并启动",
+      "androidKey": "str_entry_635fb4",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "结束并启动",
+      "androidKey": "str_entry_202804",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "结束正在运行的应用？",
+      "androidKey": "str_entry_ea10fb",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "绝对",
+      "androidKey": "str_entry_8ff925",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "统计浮层",
+      "androidKey": "str_entry_ace95a",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "编码格式",
+      "androidKey": "str_entry_1111e6",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "网络不稳：画面与操作可能延迟",
+      "androidKey": "str_entry_ec3820",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "网络恢复后可以重新连接，串流会重新协商。",
+      "androidKey": "str_entry_844bbd",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "自动",
+      "androidKey": "str_entry_7eb336",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "自定义",
+      "androidKey": "str_entry_4eafa9",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "自定义码率",
+      "androidKey": "str_entry_b27283",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "该主机已存在",
+      "androidKey": "str_entry_4a0dc9",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "该主机有进行中的会话",
+      "androidKey": "str_entry_f6f494",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "请求主机为串流调整游戏内设置；仅 GeForce Experience 主机响应。",
+      "androidKey": "str_geforce_experience_351b4f",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "请求主机按多声道编码；主机没有对应的扬声器配置时仍然是立体声。",
+      "androidKey": "str_entry_b709ab",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "请输入数值",
+      "androidKey": "str_entry_275555",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "请输入正整数",
+      "androidKey": "str_entry_845eae",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "超过档位上限的码率会让主机编码与头显解码更吃力，可能造成卡顿、掉帧与设备发热。只有在网络与设备都余量充足时才建议开启。",
+      "androidKey": "str_entry_e677e0",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "还没有主机",
+      "androidKey": "str_entry_ee9fc2",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "这类失败没有可用的恢复动作。",
+      "androidKey": "str_entry_c7f1d3",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "连接被提前关闭",
+      "androidKey": "str_entry_656c29",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "退出应用失败",
+      "androidKey": "str_entry_74f431",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "适配任天堂式按键布局：A 与 B、X 与 Y 互换。",
+      "androidKey": "str_a_b_x_y_aad25a",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "配对",
+      "androidKey": "str_entry_7c5cc4",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "配对 PIN",
+      "androidKey": "str_pin_553259",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "配对失败",
+      "androidKey": "str_entry_aea73b",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "配对无法开始",
+      "androidKey": "str_entry_f4755e",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "配对被主机拒绝",
+      "androidKey": "str_entry_4e7e67",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "重新连接",
+      "androidKey": "str_entry_68891a",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "重试",
+      "androidKey": "str_entry_b8784c",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "重试启动失败",
+      "androidKey": "str_entry_718ef9",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "高度",
+      "androidKey": "str_entry_968dd0",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "高码率会让主机编码与头显解码更吃力，可能造成卡顿与发热。",
+      "androidKey": "str_entry_dfc8ce",
+      "kind": "string"
+    },
+    {
+      "source": "Localizable.xcstrings",
+      "appleKey": "鼠标跟踪",
+      "androidKey": "str_entry_9cceb2",
+      "kind": "string"
+    },
+    {
+      "source": "InfoPlist.xcstrings",
+      "appleKey": "Advanced SubStation Alpha subtitle",
+      "androidKey": "plist_advanced_substation_alpha_subtitle_18372e",
+      "kind": "string"
+    },
+    {
+      "source": "InfoPlist.xcstrings",
+      "appleKey": "CFBundleName",
+      "androidKey": "plist_cfbundlename_416163",
+      "kind": "string"
+    },
+    {
+      "source": "InfoPlist.xcstrings",
+      "appleKey": "NSHandsTrackingUsageDescription",
+      "androidKey": "plist_nshandstrackingusagedescription_54e53c",
+      "kind": "string"
+    },
+    {
+      "source": "InfoPlist.xcstrings",
+      "appleKey": "NSLocalNetworkUsageDescription",
+      "androidKey": "plist_nslocalnetworkusagedescription_b7f330",
+      "kind": "string"
+    },
+    {
+      "source": "InfoPlist.xcstrings",
+      "appleKey": "NSWorldSensingUsageDescription",
+      "androidKey": "plist_nsworldsensingusagedescription_5ab185",
+      "kind": "string"
+    },
+    {
+      "source": "InfoPlist.xcstrings",
+      "appleKey": "SubRip subtitle",
+      "androidKey": "plist_subrip_subtitle_1ba14c",
+      "kind": "string"
+    }
+  ]
+}

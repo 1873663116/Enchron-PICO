@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+python3 scripts/pico_console.py tier static
+python3 scripts/pico_console.py tier unit

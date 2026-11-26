@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider
+            android:name="com.xiongzhipeng.enchron.debug.DebugProbeInitProvider"
+            android:authorities="${applicationId}.debugprobe"
+            android:exported="false" />
+        <receiver
+            android:name="com.xiongzhipeng.enchron.debug.DebugCommandReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.xiongzhipeng.enchron.debug.COMMAND" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
