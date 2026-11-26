@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -30,8 +31,13 @@ dependencies {
     api(project(":core:design-system"))
     api(project(":feature:playback"))
     api(project(":core:native-media"))
+    implementation(libs.okhttp)
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
     implementation(platform(libs.spatial.bom))
     implementation(libs.spatial.ui.sense)
     implementation(libs.spatial.ui.tracking)
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
 }

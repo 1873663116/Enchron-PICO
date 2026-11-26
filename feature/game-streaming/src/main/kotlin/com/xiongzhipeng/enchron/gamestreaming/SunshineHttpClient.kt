@@ -1,0 +1,294 @@
+package com.xiongzhipeng.enchron.gamestreaming
+
+import com.xiongzhipeng.enchron.nativemedia.NativeClientIdentity
+import com.xiongzhipeng.enchron.nativemedia.NativeMoonlightClient
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.ByteArrayInputStream
+import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.URLEncoder
+import java.security.KeyFactory
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import java.security.spec.PKCS8EncodedKeySpec
+import java.util.Base64
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import javax.net.ssl.X509TrustManager
+
+data class SunshineServerInfo(
+    val hostname: String,
+    val uniqueId: String,
+    val appVersion: String,
+    val gfeVersion: String,
+    val macAddress: String,
+    val httpsPort: Int,
+    val pairStatus: Boolean,
+    val currentGameId: Int,
+    val serverCodecModeSupport: Int
+)
+
+data class SunshineLaunchResult(
+    val ok: Boolean,
+    val rtspSessionUrl: String,
+    val errorMessage: String = ""
+)
+
+object WakeOnLanPacket {
+    fun buildMagicPacket(macAddress: String): ByteArray {
+        val hex = macAddress.replace(":", "").replace("-", "").trim()
+        require(hex.length == 12) { "Invalid MAC address: $macAddress" }
+        val macBytes = ByteArray(6) { i -> hex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
+        val packet = ByteArray(6 + 16 * 6)
+        for (i in 0 until 6) packet[i] = 0xFF.toByte()
+        for (rep in 0 until 16) {
+            System.arraycopy(macBytes, 0, packet, 6 + rep * 6, 6)
+        }
+        return packet
+    }
+
+    fun send(macAddress: String, broadcastHost: String = "255.255.255.255", port: Int = 9): Boolean {
+        return runCatching {
+            val payload = buildMagicPacket(macAddress)
+            DatagramSocket().use { sock ->
+                sock.broadcast = true
+                val pkt = DatagramPacket(payload, payload.size, InetAddress.getByName(broadcastHost), port)
+                sock.send(pkt)
+            }
+            true
+        }.getOrDefault(false)
+    }
+}
+
+class SunshineHttpClient(
+    private val clientUniqueId: String = "0123456789ABCDEF",
+    private val customHttpClient: OkHttpClient? = null
+) {
+    private val plainClient: OkHttpClient = customHttpClient ?: OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .build()
+
+    fun fetchServerInfo(address: String, httpPort: Int = 47989, httpsPort: Int? = null, identity: NativeClientIdentity? = null): SunshineServerInfo {
+        val (scheme, port, client) = if (httpsPort != null && identity != null && identity.ok) {
+            Triple("https", httpsPort, buildMtlsClient(identity))
+        } else {
+            Triple("http", httpPort, plainClient)
+        }
+        val url = "$scheme://$address:$port/serverinfo?uniqueid=$clientUniqueId&uuid=${UUID.randomUUID()}"
+        val xml = executeGet(client, url)
+        return parseServerInfoXml(xml)
+    }
+
+    fun fetchAppList(host: MoonlightHostRecord, identity: NativeClientIdentity): List<MoonlightAppEntry> {
+        val client = customHttpClient ?: buildMtlsClient(identity)
+        val scheme = if (customHttpClient != null) "http" else "https"
+        val port = if (customHttpClient != null) host.httpPort else host.httpsPort
+        val url = "$scheme://${host.address}:$port/applist?uniqueid=$clientUniqueId&uuid=${UUID.randomUUID()}"
+        val xml = executeGet(client, url)
+        return parseAppListXml(xml)
+    }
+
+    fun launchOrResume(
+        host: MoonlightHostRecord,
+        identity: NativeClientIdentity,
+        appId: Int,
+        settings: MoonlightStreamSettings,
+        riAesKey: ByteArray,
+        riAesKeyId: Int,
+        resume: Boolean
+    ): SunshineLaunchResult {
+        val client = customHttpClient ?: buildMtlsClient(identity)
+        val scheme = if (customHttpClient != null) "http" else "https"
+        val port = if (customHttpClient != null) host.httpPort else host.httpsPort
+        val verb = if (resume) "resume" else "launch"
+        val riKeyHex = bytesToHex(riAesKey)
+        val sops = if (settings.width >= 1280) 1 else 0
+        val surroundInfo = if (settings.enableSurroundAudio) 0x003F0006 else 0x00030002
+        val mode = "${settings.width}x${settings.height}x${settings.fps}"
+        val url = "$scheme://${host.address}:$port/$verb?uniqueid=$clientUniqueId&uuid=${UUID.randomUUID()}" +
+            "&appid=$appId&mode=$mode&additionalStates=1&sops=$sops" +
+            "&rikey=$riKeyHex&rikeyid=$riAesKeyId&localAudioPlayMode=${if (settings.playAudioOnHost) 1 else 0}" +
+            "&surroundAudioInfo=$surroundInfo&remoteControllersBitmap=1&gcmap=1&gcpersist=1"
+        val xml = executeGet(client, url)
+        val sessionUrl = extractXmlTag(xml, "sessionUrl0").orEmpty()
+        val statusCode = extractXmlAttr(xml, "status_code")?.toIntOrNull() ?: 200
+        val statusMsg = extractXmlAttr(xml, "status_message").orEmpty()
+        val ok = statusCode == 200 && (sessionUrl.isNotBlank() || extractXmlTag(xml, "gamesession") == "1" || extractXmlTag(xml, "resume") == "1")
+        return SunshineLaunchResult(ok = ok, rtspSessionUrl = sessionUrl, errorMessage = statusMsg)
+    }
+
+    fun cancelActiveApp(host: MoonlightHostRecord, identity: NativeClientIdentity): Boolean {
+        val client = customHttpClient ?: buildMtlsClient(identity)
+        val scheme = if (customHttpClient != null) "http" else "https"
+        val port = if (customHttpClient != null) host.httpPort else host.httpsPort
+        val url = "$scheme://${host.address}:$port/cancel?uniqueid=$clientUniqueId&uuid=${UUID.randomUUID()}"
+        return runCatching {
+            val xml = executeGet(client, url)
+            extractXmlTag(xml, "cancel") == "1" || extractXmlAttr(xml, "status_code") == "200"
+        }.getOrDefault(false)
+    }
+
+    fun pairWithPin(
+        address: String,
+        httpPort: Int,
+        httpsPort: Int,
+        pin: String,
+        identity: NativeClientIdentity
+    ): String {
+        val random = SecureRandom()
+        val salt = ByteArray(16).also { random.nextBytes(it) }
+        val saltedPin = salt + pin.toByteArray(Charsets.US_ASCII)
+        val aesKey = MessageDigest.getInstance("SHA-256").digest(saltedPin).copyOf(16)
+        val certHex = bytesToHex(identity.certPem.toByteArray(Charsets.UTF_8))
+
+        val step1Url = "http://$address:$httpPort/pair?uniqueid=$clientUniqueId&devicename=roth&updateState=1&phrase=getservercert&salt=${bytesToHex(salt)}&clientcert=$certHex"
+        val step1Xml = executeGet(plainClient, step1Url)
+        if (extractXmlTag(step1Xml, "paired") != "1") {
+            throw IOException("Pairing phase 1 rejected")
+        }
+        val serverCertHex = extractXmlTag(step1Xml, "plaincert")
+            ?: throw IOException("Missing server certificate in pairing phase 1")
+        val serverCertPem = String(hexToBytes(serverCertHex), Charsets.UTF_8)
+
+        val clientChallenge = ByteArray(16).also { random.nextBytes(it) }
+        val encChallenge = NativeMoonlightClient.aes128EcbEncrypt(aesKey, clientChallenge)
+            ?: throw IOException("AES encrypt failed")
+        val step2Url = "http://$address:$httpPort/pair?uniqueid=$clientUniqueId&devicename=roth&updateState=1&clientchallenge=${bytesToHex(encChallenge)}"
+        val step2Xml = executeGet(plainClient, step2Url)
+        if (extractXmlTag(step2Xml, "paired") != "1") {
+            throw IOException("Pairing phase 2 rejected")
+        }
+        val encServerResp = hexToBytes(extractXmlTag(step2Xml, "challengeresponse") ?: throw IOException("Missing challengeresponse"))
+        val decServerResp = NativeMoonlightClient.aes128EcbDecrypt(aesKey, encServerResp)
+            ?: throw IOException("AES decrypt failed")
+        if (decServerResp.size < 48) {
+            throw IOException("Server challenge response too short")
+        }
+        val serverChallenge = decServerResp.copyOfRange(32, 48)
+
+        val clientSecret = ByteArray(16).also { random.nextBytes(it) }
+        val clientSigBytes = hexToBytes(identity.signatureHex)
+        val challengeHashInput = serverChallenge + clientSigBytes + clientSecret
+        val challengeHash = MessageDigest.getInstance("SHA-256").digest(challengeHashInput)
+        val encResp = NativeMoonlightClient.aes128EcbEncrypt(aesKey, challengeHash)
+            ?: throw IOException("AES encrypt failed in phase 3")
+        val step3Url = "http://$address:$httpPort/pair?uniqueid=$clientUniqueId&devicename=roth&updateState=1&serverchallengeresp=${bytesToHex(encResp)}"
+        val step3Xml = executeGet(plainClient, step3Url)
+        if (extractXmlTag(step3Xml, "paired") != "1") {
+            throw IOException("Pairing phase 3 rejected")
+        }
+
+        val signedSecret = NativeMoonlightClient.signSha256Rsa(identity.keyPem, clientSecret)
+            ?: throw IOException("RSA sign failed in phase 4")
+        val clientSecretResp = clientSecret + signedSecret
+        val step4Url = "http://$address:$httpPort/pair?uniqueid=$clientUniqueId&devicename=roth&updateState=1&clientpairingsecret=${bytesToHex(clientSecretResp)}"
+        val step4Xml = executeGet(plainClient, step4Url)
+        if (extractXmlTag(step4Xml, "paired") != "1") {
+            throw IOException("Pairing phase 4 rejected")
+        }
+
+        val mtls = buildMtlsClient(identity)
+        val step5Url = "https://$address:$httpsPort/pair?uniqueid=$clientUniqueId&devicename=roth&updateState=1&phrase=pairchallenge"
+        val step5Xml = executeGet(mtls, step5Url)
+        if (extractXmlTag(step5Xml, "paired") != "1") {
+            throw IOException("Pairing phase 5 HTTPS challenge rejected")
+        }
+        return serverCertPem
+    }
+
+    private fun executeGet(client: OkHttpClient, url: String): String {
+        val req = Request.Builder().url(url).get().build()
+        return client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw IOException("Sunshine HTTP ${resp.code} for $url")
+            resp.body?.string().orEmpty()
+        }
+    }
+
+    private fun buildMtlsClient(identity: NativeClientIdentity): OkHttpClient {
+        val certFactory = CertificateFactory.getInstance("X.509")
+        val cert = certFactory.generateCertificate(ByteArrayInputStream(identity.certPem.toByteArray(Charsets.UTF_8))) as X509Certificate
+        val keyBase64 = identity.keyPem
+            .replace("-----BEGIN PRIVATE KEY-----", "")
+            .replace("-----END PRIVATE KEY-----", "")
+            .replace("-----BEGIN RSA PRIVATE KEY-----", "")
+            .replace("-----END RSA PRIVATE KEY-----", "")
+            .replace(Regex("\\s+"), "")
+        val keyBytes = Base64.getDecoder().decode(keyBase64)
+        val privateKey = KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(keyBytes))
+
+        val ks = KeyStore.getInstance(KeyStore.getDefaultType())
+        ks.load(null, null)
+        ks.setKeyEntry("client", privateKey, charArrayOf(), arrayOf(cert))
+        val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
+        kmf.init(ks, charArrayOf())
+
+        val trustAll = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        }
+        val ssl = SSLContext.getInstance("TLS")
+        ssl.init(kmf.keyManagers, arrayOf(trustAll), SecureRandom())
+        return OkHttpClient.Builder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .sslSocketFactory(ssl.socketFactory, trustAll)
+            .hostnameVerifier { _, _ -> true }
+            .build()
+    }
+
+    companion object {
+        fun parseServerInfoXml(xml: String): SunshineServerInfo {
+            return SunshineServerInfo(
+                hostname = extractXmlTag(xml, "hostname") ?: "Sunshine Host",
+                uniqueId = extractXmlTag(xml, "uniqueid").orEmpty(),
+                appVersion = extractXmlTag(xml, "appversion") ?: "7.1.431.-1",
+                gfeVersion = extractXmlTag(xml, "GfeVersion") ?: "3.23.0.74",
+                macAddress = extractXmlTag(xml, "mac").orEmpty(),
+                httpsPort = extractXmlTag(xml, "HttpsPort")?.toIntOrNull() ?: 47984,
+                pairStatus = extractXmlTag(xml, "PairStatus") == "1",
+                currentGameId = extractXmlTag(xml, "currentgame")?.toIntOrNull() ?: 0,
+                serverCodecModeSupport = extractXmlTag(xml, "ServerCodecModeSupport")?.toIntOrNull() ?: 0x101
+            )
+        }
+
+        fun parseAppListXml(xml: String): List<MoonlightAppEntry> {
+            val appRegex = Regex("""<App>(.*?)</App>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+            return appRegex.findAll(xml).mapNotNull { match ->
+                val block = match.groupValues[1]
+                val id = extractXmlTag(block, "ID")?.toIntOrNull() ?: return@mapNotNull null
+                val title = extractXmlTag(block, "AppTitle") ?: "App $id"
+                val hdr = extractXmlTag(block, "IsHdrSupported") == "1"
+                MoonlightAppEntry(id = id, title = title, isHdrSupported = hdr)
+            }.toList()
+        }
+
+        fun extractXmlTag(xml: String, tag: String): String? {
+            val regex = Regex("""<$tag\b[^>]*>(.*?)</$tag>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+            return regex.find(xml)?.groupValues?.get(1)?.trim()
+        }
+
+        fun extractXmlAttr(xml: String, attr: String): String? {
+            val regex = Regex("""$attr="([^"]*)"""")
+            return regex.find(xml)?.groupValues?.get(1)
+        }
+
+        fun bytesToHex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
+
+        fun hexToBytes(hex: String): ByteArray {
+            val clean = hex.trim()
+            return ByteArray(clean.length / 2) { i ->
+                clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+            }
+        }
+    }
+}

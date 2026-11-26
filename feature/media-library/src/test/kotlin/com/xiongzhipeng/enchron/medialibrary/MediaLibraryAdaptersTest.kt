@@ -37,8 +37,9 @@ class MediaLibraryAdaptersTest {
         val sorted = MediaFileEntrySorter.sort(raw, FileSortKey.NAME)
         assertEquals("Extras", sorted[0].name)
         assertTrue(sorted[0].isDirectory)
-        assertEquals("Episode 2.mkv", sorted[1].name)
-        assertEquals(1, sorted[1].sidecarSubtitles.size)
+        assertEquals("Episode 2.ass", sorted[1].name)
+        assertEquals("Episode 2.mkv", sorted[2].name)
+        assertEquals(1, sorted[2].sidecarSubtitles.size)
         assertEquals("Episode 10.mkv", sorted[3].name)
 
         val folderOnly = listOf(sorted[0])
