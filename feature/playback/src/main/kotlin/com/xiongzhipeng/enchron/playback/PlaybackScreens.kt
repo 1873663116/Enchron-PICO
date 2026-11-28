@@ -1,32 +1,263 @@
 package com.xiongzhipeng.enchron.playback
 
+import android.graphics.Bitmap
+import android.graphics.SurfaceTexture
+import android.view.Surface
+import android.view.TextureView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.viewinterop.AndroidView
+import com.pico.spatial.core.ecs.AttachmentPanelComponent
+import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.ui.foundation.content.SpatialView
+import com.pico.spatial.ui.foundation.geometry.DpOffset3D
+import com.pico.spatial.ui.foundation.geometry.NormalizedPoint3D
+import com.pico.spatial.ui.foundation.window.Augment
+import com.pico.spatial.ui.foundation.window.AugmentContentAlignment
 import com.xiongzhipeng.enchron.designsystem.DesignTokens
+import com.xiongzhipeng.enchron.designsystem.EnchronTransitions
+import com.xiongzhipeng.enchron.playbackcore.SubtitleOverlayFrame
 import com.xiongzhipeng.enchron.playbackcore.SurfaceOwnerKind
+import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
+import java.nio.ByteBuffer
 
 @Composable
 fun PlayerWindowScreen(
     runtime: PlaybackRuntime,
     onEnterImmersiveStage: () -> Unit,
     onClosePlayerWindow: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    developerStatsEnabled: Boolean = false
 ) {
     val state by runtime.uiState.collectAsState()
     val subtitleFrame by runtime.subtitleFrame.collectAsState()
+    val useSpatialRig = state.presentation == PlaybackPresentation.PORTAL ||
+        state.pipeline.pictureFormat.projectionKind.isPanoramic ||
+        state.pipeline.pictureFormat.viewPackingKind != VideoViewPackingKind.MONO
+    val safeAspect = state.pipeline.metadata.naturalAspectRatio.takeIf { it > 0.2f && it < 5.0f } ?: (16f / 9f)
+    val tapInteraction = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(DesignTokens.Surface.playerBackdrop)
+            .clickable(
+                interactionSource = tapInteraction,
+                indication = null
+            ) {
+                runtime.summonControls()
+            }
+            .semantics { testTag = "PlayerWindowRoot" }
+    ) {
+        if (!useSpatialRig) {
+            FlatWindowVideoSurface(
+                runtime = runtime,
+                aspectRatio = safeAspect,
+                subtitleFrame = subtitleFrame,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        } else {
+            SpatialWindowVideoSurface(
+                runtime = runtime,
+                state = state,
+                aspectRatio = safeAspect,
+                subtitleFrame = subtitleFrame,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        AnimatedVisibility(
+            visible = state.controlsVisible || developerStatsEnabled,
+            enter = EnchronTransitions.chromeFadeIn,
+            exit = EnchronTransitions.chromeFadeOut,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(
+                    start = DesignTokens.Window.playerTopChromePaddingH,
+                    end = DesignTokens.Window.playerTopChromePaddingH,
+                    top = DesignTokens.Window.playerTopChromePaddingTop
+                )
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)
+            ) {
+                if (developerStatsEnabled) {
+                    PlayerDeveloperStatsHud(state = state)
+                }
+                if (state.controlsVisible) {
+                    PlayerTopChromeBar(
+                        state = state,
+                        onClosePlayback = {
+                            runtime.stopPlayback()
+                            onClosePlayerWindow()
+                        },
+                        onToggleImmersive = {
+                            runtime.enterImmersive()
+                            onEnterImmersiveStage()
+                        },
+                        onSelectEnvironmentAndEnter = { env, appearance ->
+                            runtime.setEnvironment(env)
+                            if (appearance != null) {
+                                runtime.setAppearance(appearance)
+                            }
+                            runtime.enterImmersive(env)
+                            onEnterImmersiveStage()
+                        },
+                        onUpdatePictureFormat = { runtime.setPictureFormat(it) },
+                        onRestoreAutomaticFormat = { runtime.restoreAutomaticPictureFormat() },
+                        onSelectAudio = { runtime.selectAudioTrack(it) },
+                        onSelectSubtitle = { runtime.selectSubtitleTrack(it) },
+                        onSetRate = { runtime.setPlaybackRate(it) },
+                        onSelectEpisode = { runtime.selectQueueIndex(it) }
+                    )
+                }
+            }
+        }
+
+        Augment(
+            anchor = NormalizedPoint3D.Bottom,
+            alignment = AugmentContentAlignment.Center,
+            offset = DpOffset3D(
+                x = DesignTokens.Window.zero,
+                y = DesignTokens.Window.augmentBottomOffsetY,
+                z = DesignTokens.Window.augmentFrontOffsetZ
+            ),
+            enableMaterialBackground = false
+        ) {
+            AnimatedVisibility(
+                visible = state.controlsVisible,
+                enter = EnchronTransitions.chromeFadeIn,
+                exit = EnchronTransitions.chromeFadeOut
+            ) {
+                WindowPlaybackBottomDeck(
+                    state = state,
+                    onTogglePlayPause = { runtime.togglePlayPause() },
+                    onSeekTo = { runtime.seekTo(it) },
+                    onSeekRelative = { runtime.seekRelative(it) },
+                    onStepFrames = { runtime.stepFrames(it) },
+                    onTogglePrecisionTimeline = { runtime.togglePrecisionTimeline() },
+                    onClosePlayback = {
+                        runtime.stopPlayback()
+                        onClosePlayerWindow()
+                    },
+                    onDismissIssue = { runtime.dismissIssue() }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlatWindowVideoSurface(
+    runtime: PlaybackRuntime,
+    aspectRatio: Float,
+    subtitleFrame: SubtitleOverlayFrame?,
+    modifier: Modifier = Modifier
+) {
+    var ownedSurface by remember { mutableStateOf<Surface?>(null) }
+
+    DisposableEffect(runtime) {
+        runtime.attachSpatialAudioEntity(null)
+        onDispose {
+            runtime.detachSurface(SurfaceOwnerKind.WINDOW)
+            ownedSurface?.release()
+            ownedSurface = null
+        }
+    }
+
+    val subtitleBitmap = remember(subtitleFrame?.changeId) {
+        subtitleFrame?.let { frame ->
+            runCatching {
+                val bmp = Bitmap.createBitmap(frame.canvasWidth, frame.canvasHeight, Bitmap.Config.ARGB_8888)
+                bmp.copyPixelsFromBuffer(ByteBuffer.wrap(frame.rgbaBytes))
+                bmp.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .aspectRatio(aspectRatio)
+            .fillMaxSize()
+    ) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { context ->
+                TextureView(context).apply {
+                    isOpaque = true
+                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                        override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+                            ownedSurface?.release()
+                            val surface = Surface(st)
+                            ownedSurface = surface
+                            runtime.attachSurface(SurfaceOwnerKind.WINDOW, surface)
+                        }
+
+                        override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) = Unit
+
+                        override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                            runtime.detachSurface(SurfaceOwnerKind.WINDOW)
+                            ownedSurface?.release()
+                            ownedSurface = null
+                            return true
+                        }
+
+                        override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
+                    }
+                }
+            }
+        )
+
+        if (subtitleBitmap != null) {
+            Image(
+                bitmap = subtitleBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpatialWindowVideoSurface(
+    runtime: PlaybackRuntime,
+    state: PlaybackUiState,
+    aspectRatio: Float,
+    subtitleFrame: SubtitleOverlayFrame?,
+    modifier: Modifier = Modifier
+) {
     val rig = remember { SpatialVideoRig() }
 
     DisposableEffect(rig) {
@@ -40,63 +271,42 @@ fun PlayerWindowScreen(
         }
     }
 
-    LaunchedEffect(state.presentation, state.pipeline.pictureFormat, state.pipeline.metadata.naturalAspectRatio) {
-        if (state.presentation == PlaybackPresentation.PORTAL) {
-            rig.configureForPortalWindow(state.pipeline.pictureFormat)
-        } else {
-            rig.configureForFlatWindow(state.pipeline.metadata.naturalAspectRatio, state.pipeline.pictureFormat)
+    BoxWithConstraints(modifier = modifier) {
+        val targetWidthMeters = (maxWidth.value * DesignTokens.Window.dpToMetersScale)
+            .coerceAtLeast(DesignTokens.Window.playerFlatFallbackWidthMeters * 0.4f)
+        val targetHeightMeters = (maxHeight.value * DesignTokens.Window.dpToMetersScale)
+            .coerceAtLeast(DesignTokens.Window.playerFlatFallbackHeightMeters * 0.4f)
+        val fitHeight = minOf(targetHeightMeters, targetWidthMeters / aspectRatio)
+        val fitWidth = fitHeight * aspectRatio
+
+        LaunchedEffect(
+            state.presentation,
+            state.pipeline.pictureFormat,
+            fitWidth,
+            fitHeight
+        ) {
+            if (state.presentation == PlaybackPresentation.PORTAL || state.pipeline.pictureFormat.projectionKind.isPanoramic) {
+                rig.configureForPortalWindow(state.pipeline.pictureFormat)
+            } else {
+                rig.configureForFlatWindow(
+                    widthMeters = fitWidth,
+                    heightMeters = fitHeight,
+                    cornerRadiusMeters = DesignTokens.Window.playerCornerRadiusMeters,
+                    pictureFormat = state.pipeline.pictureFormat
+                )
+            }
         }
-    }
 
-    LaunchedEffect(subtitleFrame) {
-        rig.updateSubtitleOverlay(subtitleFrame)
-    }
+        LaunchedEffect(subtitleFrame) {
+            rig.updateSubtitleOverlay(subtitleFrame)
+        }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .clickable { runtime.summonControls() }
-            .semantics { testTag = "PlayerWindowRoot" }
-    ) {
         SpatialView(
             modifier = Modifier.fillMaxSize(),
             initial = { content, _ ->
                 content.addEntity(rig.rootEntity)
             }
         )
-
-        if (state.controlsVisible) {
-            PlaybackControlOverlay(
-                state = state,
-                onTogglePlayPause = { runtime.togglePlayPause() },
-                onSeekTo = { runtime.seekTo(it) },
-                onSeekRelative = { runtime.seekRelative(it) },
-                onStepFrames = { runtime.stepFrames(it) },
-                onNext = { runtime.playNextInQueue() },
-                onPrevious = { runtime.playPreviousInQueue() },
-                onTogglePrecisionTimeline = { runtime.togglePrecisionTimeline() },
-                onOpenMenu = { runtime.openMenu(it) },
-                onSelectAudio = { runtime.selectAudioTrack(it) },
-                onSelectSubtitle = { runtime.selectSubtitleTrack(it) },
-                onUpdatePictureFormat = { runtime.setPictureFormat(it) },
-                onSetRate = { runtime.setPlaybackRate(it) },
-                onSelectEnvironment = { runtime.setEnvironment(it) },
-                onSelectAppearance = { runtime.setAppearance(it) },
-                onUpdateReflection = { lod, gain -> runtime.setReflectionTuning(lod, gain) },
-                onToggleImmersive = {
-                    runtime.enterImmersive()
-                    onEnterImmersiveStage()
-                },
-                onClosePlayback = {
-                    runtime.stopPlayback()
-                    onClosePlayerWindow()
-                },
-                onDismissIssue = { runtime.dismissIssue() },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = DesignTokens.Spacing.xl)
-            )
-        }
     }
 }
 
@@ -105,7 +315,8 @@ fun ImmersiveCinemaStage(
     runtime: PlaybackRuntime,
     onExitImmersiveStage: () -> Unit,
     onClosePlayback: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    developerStatsEnabled: Boolean = false
 ) {
     val state by runtime.uiState.collectAsState()
     val subtitleFrame by runtime.subtitleFrame.collectAsState()
@@ -144,6 +355,16 @@ fun ImmersiveCinemaStage(
         rig.updateSubtitleOverlay(subtitleFrame)
     }
 
+    val density = LocalDensity.current
+    val immersivePanelSizePx = remember(density) {
+        with(density) {
+            IntSize(
+                DesignTokens.Window.immersivePanelWidthDp.roundToPx(),
+                DesignTokens.Window.immersivePanelHeightDp.roundToPx()
+            )
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -152,42 +373,82 @@ fun ImmersiveCinemaStage(
     ) {
         SpatialView(
             modifier = Modifier.fillMaxSize(),
-            initial = { content, _ ->
+            attachments = {
+                AttachmentPanel(
+                    id = IMMERSIVE_CONTROLS_PANEL_ID,
+                    size = immersivePanelSizePx,
+                    alignment = AttachmentPanelComponent.Alignment.BOTTOM_CENTER
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)
+                        ) {
+                            if (developerStatsEnabled) {
+                                PlayerDeveloperStatsHud(state = state)
+                            }
+                            AnimatedVisibility(
+                                visible = state.controlsVisible,
+                                enter = EnchronTransitions.chromeFadeIn,
+                                exit = EnchronTransitions.chromeFadeOut
+                            ) {
+                                PlaybackControlOverlay(
+                                    state = state,
+                                    onTogglePlayPause = { runtime.togglePlayPause() },
+                                    onSeekTo = { runtime.seekTo(it) },
+                                    onSeekRelative = { runtime.seekRelative(it) },
+                                    onStepFrames = { runtime.stepFrames(it) },
+                                    onTogglePrecisionTimeline = { runtime.togglePrecisionTimeline() },
+                                    onOpenMenu = { runtime.openMenu(it) },
+                                    onSelectAudio = { runtime.selectAudioTrack(it) },
+                                    onSelectSubtitle = { runtime.selectSubtitleTrack(it) },
+                                    onSetRate = { runtime.setPlaybackRate(it) },
+                                    onSelectEpisode = { runtime.selectQueueIndex(it) },
+                                    onUpdateDockedPlacement = { h, d, e -> runtime.updateDockedPlacement(h, d, e) },
+                                    onResetDockedPlacement = { runtime.resetDockedPlacement() },
+                                    onExitImmersive = {
+                                        runtime.exitImmersive()
+                                        onExitImmersiveStage()
+                                    },
+                                    onClosePlayback = {
+                                        runtime.stopPlayback()
+                                        onClosePlayback()
+                                    },
+                                    onDismissIssue = { runtime.dismissIssue() }
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            initial = { content, attachments ->
                 content.addEntity(rig.rootEntity)
+                attachments.entity(IMMERSIVE_CONTROLS_PANEL_ID)?.let { panelEntity ->
+                    panelEntity.components.set(
+                        TransformComponent().apply {
+                            setPosition(Vector3(0f, 1.14f, -1.10f))
+                        }
+                    )
+                    if (state.controlsVisible || developerStatsEnabled) {
+                        content.addEntity(panelEntity)
+                    }
+                }
+            },
+            update = { content, attachments ->
+                attachments.entity(IMMERSIVE_CONTROLS_PANEL_ID)?.let { panelEntity ->
+                    val shouldShow = state.controlsVisible || developerStatsEnabled
+                    if (shouldShow && !panelEntity.hasParent()) {
+                        content.addEntity(panelEntity)
+                    } else if (!shouldShow && panelEntity.hasParent()) {
+                        panelEntity.removeFromParent()
+                    }
+                }
             }
         )
-
-        if (state.controlsVisible) {
-            PlaybackControlOverlay(
-                state = state,
-                onTogglePlayPause = { runtime.togglePlayPause() },
-                onSeekTo = { runtime.seekTo(it) },
-                onSeekRelative = { runtime.seekRelative(it) },
-                onStepFrames = { runtime.stepFrames(it) },
-                onNext = { runtime.playNextInQueue() },
-                onPrevious = { runtime.playPreviousInQueue() },
-                onTogglePrecisionTimeline = { runtime.togglePrecisionTimeline() },
-                onOpenMenu = { runtime.openMenu(it) },
-                onSelectAudio = { runtime.selectAudioTrack(it) },
-                onSelectSubtitle = { runtime.selectSubtitleTrack(it) },
-                onUpdatePictureFormat = { runtime.setPictureFormat(it) },
-                onSetRate = { runtime.setPlaybackRate(it) },
-                onSelectEnvironment = { runtime.setEnvironment(it) },
-                onSelectAppearance = { runtime.setAppearance(it) },
-                onUpdateReflection = { lod, gain -> runtime.setReflectionTuning(lod, gain) },
-                onToggleImmersive = {
-                    runtime.exitImmersive()
-                    onExitImmersiveStage()
-                },
-                onClosePlayback = {
-                    runtime.stopPlayback()
-                    onClosePlayback()
-                },
-                onDismissIssue = { runtime.dismissIssue() },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = DesignTokens.Spacing.xxl)
-            )
-        }
     }
 }
+
+private const val IMMERSIVE_CONTROLS_PANEL_ID: String = "immersive_controls_panel"

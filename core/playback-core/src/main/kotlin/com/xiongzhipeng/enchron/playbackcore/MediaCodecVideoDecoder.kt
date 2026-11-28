@@ -169,6 +169,9 @@ class MediaCodecVideoDecoder(
 
     fun detachSurface(owner: SurfaceOwnerKind) {
         synchronized(lock) {
+            if (ownershipMachine.currentState().activeOwner != owner) {
+                return
+            }
             ownershipMachine.detach(owner)
             activeSurface = null
             releaseCodecLocked()

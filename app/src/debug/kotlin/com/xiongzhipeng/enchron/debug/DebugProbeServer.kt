@@ -112,8 +112,12 @@ object DebugProbeServer {
                 out.put("ok", true)
             }
             "selectTab" -> {
-                val tab = runCatching { EnchronPrimaryTab.valueOf(params["tab"].orEmpty().uppercase()) }
-                    .getOrDefault(EnchronPrimaryTab.FILES)
+                val rawTab = params["tab"].orEmpty().uppercase()
+                val tab = if (rawTab == "MEDIA_SERVERS") {
+                    EnchronPrimaryTab.EMBY
+                } else {
+                    runCatching { EnchronPrimaryTab.valueOf(rawTab) }.getOrDefault(EnchronPrimaryTab.FILES)
+                }
                 graph.selectTab(tab)
                 out.put("ok", true)
             }

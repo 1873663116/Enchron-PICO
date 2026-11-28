@@ -42,6 +42,14 @@ data class MediaServerExternalSubtitle(
     val deliveryUrl: String
 )
 
+data class MediaServerPerson(
+    val id: String? = null,
+    val name: String,
+    val role: String? = null,
+    val type: String? = null,
+    val avatarUrl: String? = null
+)
+
 data class MediaServerVersion(
     val id: String,
     val name: String,
@@ -50,7 +58,12 @@ data class MediaServerVersion(
     val bitrate: Long,
     val supportsDirectPlay: Boolean,
     val streamUrl: String,
-    val externalSubtitles: List<MediaServerExternalSubtitle> = emptyList()
+    val externalSubtitles: List<MediaServerExternalSubtitle> = emptyList(),
+    val videoResolution: String = "",
+    val videoCodec: String = "",
+    val videoRange: String = "",
+    val audioSummary: String = "",
+    val subtitleSummary: String = ""
 )
 
 data class MediaServerItem(
@@ -71,8 +84,25 @@ data class MediaServerItem(
     val primaryExtraKey: String? = null,
     val versions: List<MediaServerVersion> = emptyList(),
     val primaryArtworkUrl: String? = null,
+    val thumbUrl: String? = null,
     val backdropUrl: String? = null,
-    val logoUrl: String? = null
+    val logoUrl: String? = null,
+    val genres: List<String> = emptyList(),
+    val officialRating: String? = null,
+    val communityRating: Double? = null,
+    val people: List<MediaServerPerson> = emptyList(),
+    val unplayedCount: Int? = null
+)
+
+data class MediaServerDetailBundle(
+    val item: MediaServerItem,
+    val seasons: List<MediaServerItem> = emptyList(),
+    val selectedSeasonId: String? = null,
+    val episodes: List<MediaServerItem> = emptyList(),
+    val specialFeatures: List<MediaServerItem> = emptyList(),
+    val relatedItems: List<MediaServerItem> = emptyList(),
+    val primaryPlaybackItem: MediaServerItem? = null,
+    val isLoading: Boolean = false
 )
 
 data class MediaServerAuthSession(

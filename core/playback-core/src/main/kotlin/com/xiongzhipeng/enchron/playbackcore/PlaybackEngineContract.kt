@@ -29,7 +29,8 @@ enum class SurfaceOwnerKind {
 enum class VideoProjectionKind {
     RECTANGULAR,
     VR180,
-    EQUIRECTANGULAR360;
+    EQUIRECTANGULAR360,
+    CUSTOM_ANGLE;
 
     val isPanoramic: Boolean
         get() = this != RECTANGULAR
@@ -39,6 +40,7 @@ enum class VideoProjectionKind {
             return when (raw.lowercase()) {
                 "vr180" -> VR180
                 "equirectangular360", "360" -> EQUIRECTANGULAR360
+                "custom_angle", "custom" -> CUSTOM_ANGLE
                 else -> RECTANGULAR
             }
         }
@@ -64,6 +66,8 @@ enum class VideoViewPackingKind {
 data class VideoPictureFormat(
     val projectionKind: VideoProjectionKind = VideoProjectionKind.RECTANGULAR,
     val viewPackingKind: VideoViewPackingKind = VideoViewPackingKind.MONO,
+    val horizontalFieldOfViewDegrees: Int = 200,
+    val isUserOverride: Boolean = false,
     val aspectRatioOverride: Float? = null,
     val dolbyVisionProfile: Int = -1,
     val colorPrimaries: String = "unknown",

@@ -1,9 +1,15 @@
 package com.xiongzhipeng.enchron.environment
 
 enum class CinemaEnvironmentId {
-    DARK_THEATER,
     QUIET_ROOM,
-    TIDAL
+    OCEAN,
+    TIDAL;
+
+    val isCardEnvironment: Boolean
+        get() = this == OCEAN || this == TIDAL
+
+    val supportsDarkAppearance: Boolean
+        get() = this == OCEAN || this == TIDAL
 }
 
 enum class EnvironmentAppearance {

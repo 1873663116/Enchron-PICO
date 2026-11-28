@@ -6,12 +6,15 @@ import org.junit.Test
 
 class EnvironmentSceneContractTest {
     @Test
-    fun definesExpectedV1EnvironmentsWithoutOcean() {
+    fun definesCanonicalEnvironments() {
         val ids = CinemaEnvironmentId.entries.toSet()
         assertEquals(
-            setOf(CinemaEnvironmentId.DARK_THEATER, CinemaEnvironmentId.QUIET_ROOM, CinemaEnvironmentId.TIDAL),
+            setOf(CinemaEnvironmentId.QUIET_ROOM, CinemaEnvironmentId.OCEAN, CinemaEnvironmentId.TIDAL),
             ids
         )
+        assertTrue(CinemaEnvironmentId.OCEAN.isCardEnvironment)
+        assertTrue(CinemaEnvironmentId.TIDAL.isCardEnvironment)
+        assertTrue(!CinemaEnvironmentId.QUIET_ROOM.isCardEnvironment)
         val spec = EnvironmentReflectionSpec(
             sampleName = "MainVideo",
             blurEnabled = true,

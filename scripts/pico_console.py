@@ -17,6 +17,8 @@ TOOLCHAIN_ENV = Path(os.environ.get("PICO_TOOLCHAIN_ROOT", "/Volumes/Cortisol/De
 STATIC_RULES = (
     "scripts/rules/verify_zero_product_comments.py",
     "scripts/rules/verify_design_tokens.py",
+    "scripts/rules/verify_gaze_hover_only.py",
+    "scripts/rules/verify_glass_usage.py",
     "scripts/rules/verify_debug_boundary.py",
     "scripts/rules/verify_network_security_config.py",
     "scripts/rules/verify_no_private_literals.py",

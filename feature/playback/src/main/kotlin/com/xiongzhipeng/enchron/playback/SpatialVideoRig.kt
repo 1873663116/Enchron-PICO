@@ -60,13 +60,30 @@ class SpatialVideoRig(
     private var lastSubtitleChangeId: Long = -1L
 
     fun configureForFlatWindow(aspectRatio: Float, pictureFormat: VideoPictureFormat) {
+        val heightMeters = 0.54f
+        val widthMeters = heightMeters * aspectRatio.coerceIn(0.5f, 3.0f)
+        configureForFlatWindow(
+            widthMeters = widthMeters,
+            heightMeters = heightMeters,
+            cornerRadiusMeters = 0.024f,
+            pictureFormat = pictureFormat
+        )
+    }
+
+    fun configureForFlatWindow(
+        widthMeters: Float,
+        heightMeters: Float,
+        cornerRadiusMeters: Float,
+        pictureFormat: VideoPictureFormat
+    ) {
         clearSceneAttachments()
-        val heightMeters = 0.72f
-        val widthMeters = (heightMeters * aspectRatio.coerceIn(0.5f, 3.0f))
-        val mesh = MeshResource.createVideoPanel(widthMeters, heightMeters, 0.0f)
+        val safeW = widthMeters.coerceIn(0.32f, 4.0f)
+        val safeH = heightMeters.coerceIn(0.18f, 2.4f)
+        val safeCorner = cornerRadiusMeters.coerceIn(0f, minOf(safeW, safeH) * 0.25f)
+        val mesh = MeshResource.createVideoPanel(safeW, safeH, safeCorner)
         attachVideoMesh(mesh, pictureFormat, enableBlurReflection = false)
-        setEntityPosition(screenEntity, 0f, 0f, -0.02f)
-        configureSubtitleQuad(widthMeters, heightMeters, 0f, 0f, -0.01f)
+        setEntityPosition(screenEntity, 0f, 0f, -0.08f)
+        configureSubtitleQuad(safeW, safeH, 0f, 0f, -0.06f)
     }
 
     fun configureForPortalWindow(pictureFormat: VideoPictureFormat) {
@@ -130,8 +147,14 @@ class SpatialVideoRig(
                     }
                     addBalancedStageLight(intensity = 0.70f)
                 }
-                CinemaEnvironmentId.DARK_THEATER -> {
-                    addBalancedStageLight(intensity = 0.45f)
+                CinemaEnvironmentId.OCEAN -> {
+                    val loaded = QuietRoomSceneLoader.load()
+                    if (loaded != null) {
+                        quietRoomScene = loaded
+                        rootEntity.addChild(loaded.rootEntity)
+                        loaded.updateReflectionParameters(reflectionLod, reflectionGain)
+                    }
+                    addBalancedStageLight(intensity = if (appearance == EnvironmentAppearance.DARK) 0.50f else 0.90f)
                 }
             }
         } else {
@@ -142,8 +165,7 @@ class SpatialVideoRig(
 
         val pose = restPoseFor(environment)
         val mesh = MeshResource.createVideoPanel(pose.widthMeters, pose.heightMeters, 0.0f)
-        val wantsReflection = environment != CinemaEnvironmentId.DARK_THEATER
-        attachVideoMesh(mesh, pictureFormat, enableBlurReflection = wantsReflection)
+        attachVideoMesh(mesh, pictureFormat, enableBlurReflection = true)
         setEntityPosition(
             screenEntity,
             pose.positionMeters.x,
@@ -262,8 +284,8 @@ class SpatialVideoRig(
     private fun restPoseFor(environment: CinemaEnvironmentId): EnvironmentScreenRestPose {
         return when (environment) {
             CinemaEnvironmentId.QUIET_ROOM -> QuietRoomEnvironmentDescriptor.screenRestPose
+            CinemaEnvironmentId.OCEAN -> QuietRoomEnvironmentDescriptor.screenRestPose
             CinemaEnvironmentId.TIDAL -> TidalEnvironmentDescriptor.screenRestPose
-            CinemaEnvironmentId.DARK_THEATER -> QuietRoomEnvironmentDescriptor.screenRestPose
         }
     }
 

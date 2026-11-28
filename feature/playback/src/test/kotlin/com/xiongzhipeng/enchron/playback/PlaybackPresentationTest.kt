@@ -19,9 +19,16 @@ class PlaybackPresentationTest {
     }
 
     @Test
-    fun resolvesQuietRoomAndTidalSceneContracts() {
-        assertNull(EnvironmentSceneRegistry.descriptorFor(CinemaEnvironmentId.DARK_THEATER))
+    fun resolvesCanonicalEnvironmentSceneContractsAndPlacementBounds() {
         assertNotNull(EnvironmentSceneRegistry.descriptorFor(CinemaEnvironmentId.QUIET_ROOM))
+        assertNotNull(EnvironmentSceneRegistry.descriptorFor(CinemaEnvironmentId.OCEAN))
         assertNotNull(EnvironmentSceneRegistry.descriptorFor(CinemaEnvironmentId.TIDAL))
+        val tidal = DockedPlacementBounds.forEnvironment(CinemaEnvironmentId.TIDAL)
+        assertEquals(false, tidal.heightEnabled)
+        assertEquals(false, tidal.distanceEnabled)
+        assertEquals(true, tidal.elevationEnabled)
+        val ocean = DockedPlacementBounds.forEnvironment(CinemaEnvironmentId.OCEAN)
+        assertEquals(true, ocean.heightEnabled)
+        assertEquals(true, ocean.distanceEnabled)
     }
 }

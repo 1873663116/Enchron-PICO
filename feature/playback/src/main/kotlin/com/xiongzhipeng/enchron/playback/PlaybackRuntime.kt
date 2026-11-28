@@ -171,6 +171,12 @@ class PlaybackRuntime(
         return enqueueAndPlay(st.queue, st.currentQueueIndex - 1, autoPlay = true, preferredPresentation = st.presentation)
     }
 
+    fun selectQueueIndex(index: Int): Boolean {
+        val st = _uiState.value
+        if (index !in st.queue.indices || st.isPlaybackLocked) return false
+        return enqueueAndPlay(st.queue, index, autoPlay = true, preferredPresentation = st.presentation)
+    }
+
     fun togglePlayPause() {
         if (_uiState.value.isPlaybackLocked) return
         controller.togglePlayPause()
@@ -273,14 +279,24 @@ class PlaybackRuntime(
         _uiState.value = _uiState.value.copy(presentation = next, pipeline = controller.snapshot.value)
     }
 
+    fun restoreAutomaticPictureFormat() {
+        val sourceFormat = _uiState.value.pipeline.metadata.pictureFormat.copy(isUserOverride = false)
+        setPictureFormat(sourceFormat)
+    }
+
     fun enterImmersive(environment: CinemaEnvironmentId? = null): PlaybackPresentation {
         val cur = _uiState.value
         val target = cur.presentation.enterImmersiveTarget() ?: cur.presentation
         val chosenEnv = environment ?: cur.environment
         val desc = EnvironmentSceneRegistry.descriptorFor(chosenEnv)
+        val bounds = DockedPlacementBounds.forEnvironment(chosenEnv)
         _uiState.value = cur.copy(
             presentation = target,
             environment = chosenEnv,
+            cardEnvironment = if (chosenEnv.isCardEnvironment) chosenEnv else cur.cardEnvironment,
+            dockedHeightMeters = bounds.defaultHeight,
+            dockedDistanceMeters = bounds.defaultDistance,
+            dockedElevationDegrees = bounds.defaultElevation,
             reflectionLod = desc?.reflectionSpec?.defaultReflectionLod ?: cur.reflectionLod,
             activeMenu = PlayerMenuRoute.NONE
         )
@@ -299,9 +315,49 @@ class PlaybackRuntime(
 
     fun setEnvironment(env: CinemaEnvironmentId) {
         val desc = EnvironmentSceneRegistry.descriptorFor(env)
+        val bounds = DockedPlacementBounds.forEnvironment(env)
         _uiState.value = _uiState.value.copy(
             environment = env,
+            cardEnvironment = if (env.isCardEnvironment) env else _uiState.value.cardEnvironment,
+            dockedHeightMeters = bounds.defaultHeight,
+            dockedDistanceMeters = bounds.defaultDistance,
+            dockedElevationDegrees = bounds.defaultElevation,
             reflectionLod = desc?.reflectionSpec?.defaultReflectionLod ?: _uiState.value.reflectionLod
+        )
+    }
+
+    fun setCardEnvironment(env: CinemaEnvironmentId) {
+        if (!env.isCardEnvironment) return
+        _uiState.value = _uiState.value.copy(cardEnvironment = env)
+    }
+
+    fun updateDockedPlacement(heightMeters: Float, distanceMeters: Float, elevationDegrees: Float) {
+        val bounds = DockedPlacementBounds.forEnvironment(_uiState.value.environment)
+        _uiState.value = _uiState.value.copy(
+            dockedHeightMeters = heightMeters.coerceIn(bounds.heightRange.start, bounds.heightRange.endInclusive),
+            dockedDistanceMeters = distanceMeters.coerceIn(bounds.distanceRange.start, bounds.distanceRange.endInclusive),
+            dockedElevationDegrees = elevationDegrees.coerceIn(bounds.elevationRange.start, bounds.elevationRange.endInclusive)
+        )
+    }
+
+    fun resetDockedPlacement() {
+        val bounds = DockedPlacementBounds.forEnvironment(_uiState.value.environment)
+        _uiState.value = _uiState.value.copy(
+            dockedHeightMeters = bounds.defaultHeight,
+            dockedDistanceMeters = bounds.defaultDistance,
+            dockedElevationDegrees = bounds.defaultElevation
+        )
+    }
+
+    fun setAutoHideSeconds(seconds: Int) {
+        _uiState.value = _uiState.value.copy(autoHideSeconds = seconds.coerceAtLeast(0))
+        if (seconds <= 0) autoHideJob?.cancel() else scheduleControlsAutoHide()
+    }
+
+    fun setPlaybackShortcutsEnabled(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(
+            playbackShortcutsEnabled = enabled,
+            precisionTimelineExpanded = if (enabled) _uiState.value.precisionTimelineExpanded else false
         )
     }
 
@@ -464,10 +520,13 @@ class PlaybackRuntime(
 
     private fun scheduleControlsAutoHide() {
         autoHideJob?.cancel()
+        val seconds = _uiState.value.autoHideSeconds
+        if (seconds <= 0) return
         autoHideJob = scope.launch {
-            delay(CONTROLS_AUTO_HIDE_MS)
+            delay(seconds * 1_000L)
             val st = _uiState.value
             if (st.isActive &&
+                st.autoHideSeconds > 0 &&
                 st.activeMenu == PlayerMenuRoute.NONE &&
                 !st.precisionTimelineExpanded &&
                 !st.isPlaybackLocked &&
@@ -479,6 +538,6 @@ class PlaybackRuntime(
     }
 
     companion object {
-        const val CONTROLS_AUTO_HIDE_MS: Long = 5_000L
+        const val CONTROLS_AUTO_HIDE_MS: Long = 8_000L
     }
 }

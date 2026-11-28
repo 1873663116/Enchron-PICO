@@ -70,9 +70,53 @@ enum class PlaybackPresentation {
 object EnvironmentSceneRegistry {
     fun descriptorFor(id: CinemaEnvironmentId): EnvironmentSceneContract? {
         return when (id) {
-            CinemaEnvironmentId.DARK_THEATER -> null
             CinemaEnvironmentId.QUIET_ROOM -> QuietRoomEnvironmentDescriptor
+            CinemaEnvironmentId.OCEAN -> QuietRoomEnvironmentDescriptor
             CinemaEnvironmentId.TIDAL -> TidalEnvironmentDescriptor
+        }
+    }
+}
+
+data class DockedPlacementBounds(
+    val heightRange: ClosedFloatingPointRange<Float>,
+    val defaultHeight: Float,
+    val distanceRange: ClosedFloatingPointRange<Float>,
+    val defaultDistance: Float,
+    val elevationRange: ClosedFloatingPointRange<Float>,
+    val defaultElevation: Float
+) {
+    val heightEnabled: Boolean get() = heightRange.endInclusive > heightRange.start
+    val distanceEnabled: Boolean get() = distanceRange.endInclusive > distanceRange.start
+    val elevationEnabled: Boolean get() = elevationRange.endInclusive > elevationRange.start
+
+    companion object {
+        fun forEnvironment(environment: CinemaEnvironmentId): DockedPlacementBounds {
+            return when (environment) {
+                CinemaEnvironmentId.QUIET_ROOM -> DockedPlacementBounds(
+                    heightRange = -1.0f..3.0f,
+                    defaultHeight = 0.5f,
+                    distanceRange = 5.0f..18.0f,
+                    defaultDistance = 12.0f,
+                    elevationRange = 0f..90f,
+                    defaultElevation = 0f
+                )
+                CinemaEnvironmentId.OCEAN -> DockedPlacementBounds(
+                    heightRange = -3.0f..5.0f,
+                    defaultHeight = 1.0f,
+                    distanceRange = 12.0f..47.0f,
+                    defaultDistance = 30.0f,
+                    elevationRange = 0f..90f,
+                    defaultElevation = 0f
+                )
+                CinemaEnvironmentId.TIDAL -> DockedPlacementBounds(
+                    heightRange = 0.0f..0.0f,
+                    defaultHeight = 0.0f,
+                    distanceRange = 14.45f..14.45f,
+                    defaultDistance = 14.45f,
+                    elevationRange = 0f..90f,
+                    defaultElevation = 0f
+                )
+            }
         }
     }
 }

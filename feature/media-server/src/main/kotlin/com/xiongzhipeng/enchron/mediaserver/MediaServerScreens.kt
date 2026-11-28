@@ -1,152 +1,495 @@
 package com.xiongzhipeng.enchron.mediaserver
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.pico.spatial.ui.design.Button
+import com.pico.spatial.ui.design.CircularProgressIndicator
 import com.pico.spatial.ui.design.PicoTheme
+import com.pico.spatial.ui.design.SideNavigation
+import com.pico.spatial.ui.design.SideNavigationItem
 import com.pico.spatial.ui.design.Text
+import com.pico.spatial.ui.design.TextField
+import com.pico.spatial.ui.design.TitleAlignment
+import com.pico.spatial.ui.design.TitleBar
+import com.pico.spatial.ui.design.menu.Menu
+import com.pico.spatial.ui.design.menu.MenuItem
+import com.pico.spatial.ui.design.menu.rememberMenuPositionProvider
+import com.pico.spatial.ui.design.windows.popup.HorizontalPlacement
+import com.pico.spatial.ui.design.windows.popup.VerticalPlacement
+import com.pico.spatial.ui.foundation.customscoll.rememberSpatialScrollBehavior
 import com.xiongzhipeng.enchron.designsystem.DesignTokens
-import com.xiongzhipeng.enchron.designsystem.EnchronMenuRow
-import com.xiongzhipeng.enchron.designsystem.EnchronPillButton
+import com.xiongzhipeng.enchron.designsystem.enchronGazeHighlight
+import com.xiongzhipeng.enchron.designsystem.EnchronArtworkImage
+import com.xiongzhipeng.enchron.designsystem.EnchronButtonStyles
+import com.xiongzhipeng.enchron.designsystem.EnchronCircleIconButton
+import com.xiongzhipeng.enchron.designsystem.EnchronEmptyState
+import com.xiongzhipeng.enchron.designsystem.EnchronExpandableSearchField
+import com.xiongzhipeng.enchron.designsystem.EnchronFloatingGlassCircleButton
+import com.xiongzhipeng.enchron.designsystem.EnchronIconView
+import com.xiongzhipeng.enchron.designsystem.EnchronIcons
+import com.xiongzhipeng.enchron.designsystem.EnchronMediaCard
+import com.xiongzhipeng.enchron.designsystem.EnchronSidebarSplitLayout
 import com.xiongzhipeng.enchron.designsystem.EnchronStatusBanner
+import com.xiongzhipeng.enchron.designsystem.EnchronTextSegmentedCapsule
+import com.xiongzhipeng.enchron.designsystem.EnchronTransitions
+import com.xiongzhipeng.enchron.designsystem.EnchronVibrant
 import com.xiongzhipeng.enchron.designsystem.FlowGridLayout
-import com.xiongzhipeng.enchron.designsystem.GridCard
 import com.xiongzhipeng.enchron.designsystem.LevelContent
-import com.xiongzhipeng.enchron.designsystem.enchronCardSurface
+import com.xiongzhipeng.enchron.designsystem.enchronContentPane
+import com.xiongzhipeng.enchron.designsystem.enchronVerticalScroll
 import com.xiongzhipeng.enchron.playback.PlaybackQueueItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun MediaServerScreen(
     controller: MediaServerController,
     onPlayItem: (PlaybackQueueItem) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    filterKind: MediaServerKind? = null
 ) {
     val state by controller.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var sidebarVisible by rememberSaveable { mutableStateOf(true) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
-    val detail = state.selectedItemDetail
-    if (detail != null) {
-        MediaItemDetailView(
-            item = detail,
-            onBack = { controller.closeItemDetail() },
-            onPlayVersion = { version ->
-                controller.buildPlaybackQueueItem(detail, version)?.let(onPlayItem)
-            },
+    val filteredServers = remember(state.servers, filterKind) {
+        if (filterKind == null) state.servers else state.servers.filter { it.kind == filterKind }
+    }
+
+    LaunchedEffect(filterKind, filteredServers) {
+        val currentSelected = state.selectedServerId
+        val matchesCurrent = filteredServers.any { it.id == currentSelected }
+        if (!matchesCurrent && filteredServers.isNotEmpty()) {
+            controller.selectServer(filteredServers.first().id)
+        }
+    }
+
+    val brandName = when (filterKind) {
+        MediaServerKind.EMBY -> "Emby"
+        MediaServerKind.PLEX -> "Plex"
+        MediaServerKind.JELLYFIN -> "Jellyfin"
+        null -> "Media Servers"
+    }
+    val brandIcon = when (filterKind) {
+        MediaServerKind.EMBY -> EnchronIcons.BrandEmby
+        MediaServerKind.PLEX -> EnchronIcons.BrandPlex
+        MediaServerKind.JELLYFIN -> EnchronIcons.BrandJellyfin
+        null -> EnchronIcons.LibraryStackFilled
+    }
+
+    if (filteredServers.isEmpty()) {
+        Box(
             modifier = modifier
-        )
+                .fillMaxSize()
+                .enchronContentPane()
+                .semantics { testTag = "MediaServerScreen" },
+            contentAlignment = Alignment.Center
+        ) {
+            InlineMediaServerSignInCard(
+                kind = filterKind ?: MediaServerKind.EMBY,
+                brandName = brandName,
+                brandIcon = brandIcon,
+                controller = controller
+            )
+        }
         return
     }
 
-    Row(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(DesignTokens.Spacing.lg)
-            .semantics { testTag = "MediaServerScreen" },
-        horizontalArrangement = Arrangement.spacedBy(DesignTokens.SourceSidebar.trailingContentGap)
-    ) {
-        Column(
-            modifier = Modifier
-                .width(DesignTokens.SourceSidebar.width)
-                .fillMaxHeight()
-                .enchronCardSurface()
-                .padding(DesignTokens.Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)
-        ) {
-            Text(
-                text = "Media Servers",
-                color = DesignTokens.Theme.accent,
-                style = PicoTheme.typography.titleMedium
+    val activeBundle = state.detailBundle?.takeIf { filterKind == null || it.item.serverKind == filterKind }
+        ?: state.selectedItemDetail?.takeIf { filterKind == null || it.serverKind == filterKind }?.let {
+            MediaServerDetailBundle(
+                item = it,
+                primaryPlaybackItem = it.takeIf { item -> item.versions.isNotEmpty() }
             )
-            state.servers.forEach { srv ->
-                EnchronMenuRow(
-                    label = srv.displayName,
-                    value = srv.kind.name,
-                    selected = srv.id == state.selectedServerId,
-                    tag = "ServerRow_${srv.id}",
-                    onClick = { controller.selectServer(srv.id) }
-                )
-            }
         }
 
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md)
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                state.libraries.forEach { lib ->
-                    EnchronPillButton(
-                        label = lib.title,
-                        selected = lib.id == state.selectedLibraryId,
-                        onClick = { controller.selectLibrary(lib.id) }
-                    )
-                }
-            }
+    val activeServer = filteredServers.firstOrNull { it.id == state.selectedServerId } ?: filteredServers.first()
+    val displayedItems = remember(state.items, state.homeShelves, searchQuery, state.sortAlphabetical, state.selectedLibraryId) {
+        val q = searchQuery.trim()
+        val sourceList = if (state.selectedLibraryId != null) {
+            state.items
+        } else {
+            state.homeShelves.flatMap { it.items }.distinctBy { it.id }
+        }
+        val matched = if (q.isEmpty()) sourceList else sourceList.filter { it.title.contains(q, ignoreCase = true) }
+        if (state.sortAlphabetical) matched.sortedBy { it.title.lowercase() } else matched
+    }
 
-            if (!state.errorMessage.isNullOrBlank()) {
-                EnchronStatusBanner(
-                    title = "Server error",
-                    detail = state.errorMessage.orEmpty(),
-                    isError = true
-                )
-            }
+    EnchronSidebarSplitLayout(
+        sidebarVisible = sidebarVisible && activeBundle == null,
+        modifier = modifier.semantics { testTag = "MediaServerScreen" },
+        sidebar = {
+            Column(modifier = Modifier.fillMaxSize()) {
+                SideNavigation(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    header = {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = DesignTokens.Spacing.xs,
+                                    top = DesignTokens.Spacing.xl,
+                                    bottom = DesignTokens.Spacing.md
+                                ),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = activeServer.displayName,
+                                style = PicoTheme.typography.titleLarge,
+                                color = EnchronVibrant.primaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs)
+                    ) {
+                        SideNavigationItem(
+                            selected = state.selectedLibraryId == null,
+                            leading = {
+                                EnchronIconView(icon = EnchronIcons.HomeFilled, contentDescription = null)
+                            },
+                            modifier = Modifier
+                                .enchronGazeHighlight()
+                                .clickable {
+                                    searchQuery = ""
+                                    controller.selectServer(activeServer.id)
+                                }
+                                .semantics { testTag = "ServerRow_${activeServer.id}" }
+                        ) {
+                            Text(
+                                text = "Home",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
 
-            LevelContent(
-                levelKey = state.selectedLibraryId ?: "none",
-                isReady = !state.isLoading,
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.lg)) {
-                    if (state.continueWatching.isNotEmpty()) {
-                        Text(
-                            text = "Continue Watching",
-                            color = DesignTokens.Theme.accent,
-                            style = PicoTheme.typography.titleMedium
-                        )
-                        FlowGridLayout(modifier = Modifier.fillMaxWidth()) {
-                            state.continueWatching.forEach { item ->
-                                val progress = if (item.runtimeUs > 0L) {
-                                    (item.resumePositionUs.toFloat() / item.runtimeUs.toFloat()).coerceIn(0f, 1f)
-                                } else 0f
-                                GridCard(
-                                    title = item.title,
-                                    subtitle = item.seriesName ?: item.year?.toString(),
-                                    badge = item.serverKind.name,
-                                    watchedFraction = progress,
-                                    onClick = { controller.openItemDetail(item) }
+                        state.libraries.forEach { lib ->
+                            SideNavigationItem(
+                                selected = lib.id == state.selectedLibraryId,
+                                leading = {
+                                    EnchronIconView(icon = EnchronIcons.LibraryStackFilled, contentDescription = null)
+                                },
+                                modifier = Modifier
+                                    .enchronGazeHighlight()
+                                    .clickable {
+                                        searchQuery = ""
+                                        controller.selectLibrary(lib.id)
+                                    }
+                                    .semantics { testTag = "LibraryRow_${lib.id}" }
+                            ) {
+                                Text(
+                                    text = lib.title,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                     }
+                }
 
-                    FlowGridLayout(modifier = Modifier.fillMaxWidth()) {
-                        state.items.forEach { item ->
-                            GridCard(
-                                title = item.title,
-                                subtitle = item.year?.toString() ?: item.kind.name,
-                                badge = item.versions.firstOrNull()?.container?.uppercase(),
-                                tag = "ServerItem_${item.id}",
-                                onClick = { controller.openItemDetail(item) }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(DesignTokens.Stroke.subtle)
+                        .background(DesignTokens.Surface.detailLightDivider)
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = DesignTokens.SourceSidebar.listPaddingH,
+                            vertical = DesignTokens.Spacing.sm
+                        )
+                ) {
+                    SideNavigationItem(
+                        selected = false,
+                        leading = {
+                            EnchronIconView(icon = EnchronIcons.SignOut, contentDescription = null)
+                        },
+                        modifier = Modifier
+                            .enchronGazeHighlight()
+                            .clickable { controller.removeServer(activeServer.id) }
+                            .semantics { testTag = "MediaServerSignOut" }
+                    ) {
+                        Text(
+                            text = "Sign Out",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    ) {
+        AnimatedContent(
+            targetState = activeBundle?.item?.id,
+            transitionSpec = {
+                fadeIn(
+                    animationSpec = tween(
+                        durationMillis = DesignTokens.EmbyDetail.backdropEntranceDurationMs,
+                        easing = FastOutSlowInEasing
+                    )
+                ) togetherWith fadeOut(
+                    animationSpec = tween(
+                        durationMillis = DesignTokens.AnimationToken.levelExitDurationMs,
+                        easing = FastOutSlowInEasing
+                    )
+                )
+            },
+            label = "MediaServerDetailHandoff",
+            modifier = Modifier.fillMaxSize()
+        ) { activeDetailId ->
+            if (activeDetailId != null && activeBundle != null) {
+                MediaItemDetailView(
+                    bundle = activeBundle,
+                    onBack = { controller.closeItemDetail() },
+                    onSelectSeason = { controller.selectDetailSeason(it) },
+                    onOpenRelated = { controller.openItemDetail(it) },
+                    onPlayTarget = { targetItem, version ->
+                        scope.launch {
+                            controller.preparePlaybackQueueItem(targetItem, version)?.let(onPlayItem)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .enchronContentPane()
+                ) {
+                    val activeLibraryTitle = state.libraries.firstOrNull { it.id == state.selectedLibraryId }?.title ?: "Home"
+                    TitleBar(
+                        leadingActions = {
+                            EnchronCircleIconButton(
+                                icon = if (sidebarVisible) EnchronIcons.SidebarVisible else EnchronIcons.SidebarHidden,
+                                contentDescription = "Toggle Sidebar",
+                                onClick = { sidebarVisible = !sidebarVisible }
                             )
+                        },
+                        title = {
+                            Text(
+                                text = if (searchQuery.isNotBlank()) "Search" else activeLibraryTitle,
+                                style = PicoTheme.typography.titleLarge,
+                                color = EnchronVibrant.primaryText,
+                                maxLines = 1
+                            )
+                        },
+                        trailingActions = {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Interactive.buttonSpacing),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (searchQuery.isBlank() && state.selectedLibraryId != null) {
+                                    EnchronTextSegmentedCapsule(
+                                        labels = listOf("Recently Added", "Alphabetical"),
+                                        selectedIndex = if (state.sortAlphabetical) 1 else 0,
+                                        onSelect = { controller.setSortAlphabetical(it == 1) },
+                                        modifier = Modifier.width(DesignTokens.Interactive.mediaServerSortSegmentWidth)
+                                    )
+                                }
+                                EnchronExpandableSearchField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    placeholder = "Search",
+                                    tag = "MediaServerSearchField"
+                                )
+                            }
+                        },
+                        titleAlignment = TitleAlignment.Center
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = DesignTokens.Spacing.xl, vertical = DesignTokens.Spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md)
+                    ) {
+                        if (!state.errorMessage.isNullOrBlank()) {
+                            EnchronStatusBanner(
+                                title = "Server error",
+                                detail = state.errorMessage.orEmpty(),
+                                isError = true
+                            )
+                        }
+
+                        LevelContent(
+                            levelKey = state.selectedLibraryId ?: "${activeServer.id}_home",
+                            isReady = !state.isLoading,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            val showHomeShelves = state.selectedLibraryId == null && searchQuery.isBlank()
+                            if (showHomeShelves) {
+                                if (state.homeShelves.isEmpty()) {
+                                    EnchronEmptyState(
+                                        icon = brandIcon,
+                                        title = "Nothing on Home Yet",
+                                        description = "Select a library from the sidebar to browse media."
+                                    )
+                                } else {
+                                    val shelfScroll = rememberSpatialScrollBehavior()
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .enchronVerticalScroll(rememberScrollState()),
+                                        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xl)
+                                    ) {
+                                        state.homeShelves.forEach { shelf ->
+                                            Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)) {
+                                                Text(
+                                                    text = shelf.title,
+                                                    style = PicoTheme.typography.titleMedium,
+                                                    color = EnchronVibrant.headlineText
+                                                )
+                                                LazyRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Card.gridSpacing),
+                                                    contentPadding = PaddingValues(end = DesignTokens.Spacing.md),
+                                                    flingBehavior = shelfScroll
+                                                ) {
+                                                    items(shelf.items, key = { "${shelf.id}_${it.id}" }) { item ->
+                                                        val progress = if (item.runtimeUs > 0L) {
+                                                            (item.resumePositionUs.toFloat() / item.runtimeUs.toFloat()).coerceIn(0f, 1f)
+                                                        } else 0f
+                                                        if (shelf.isStillShelf) {
+                                                            EnchronMediaCard(
+                                                                title = item.title,
+                                                                subtitle = item.seriesName ?: item.year?.toString(),
+                                                                artworkUrl = item.thumbUrl ?: item.backdropUrl ?: item.primaryArtworkUrl,
+                                                                fallbackIcon = brandIcon,
+                                                                watchedFraction = progress,
+                                                                cardWidth = DesignTokens.Card.stillWidth,
+                                                                cardHeight = DesignTokens.Card.stillHeight,
+                                                                onClick = { controller.openItemDetail(item) }
+                                                            )
+                                                        } else {
+                                                            EnchronMediaCard(
+                                                                title = item.title,
+                                                                subtitle = item.year?.toString(),
+                                                                badge = item.unplayedCount?.takeIf { it > 0 }?.toString(),
+                                                                badgeAlwaysVisible = true,
+                                                                artworkUrl = item.primaryArtworkUrl,
+                                                                fallbackIcon = brandIcon,
+                                                                watchedFraction = progress,
+                                                                cardWidth = DesignTokens.Card.posterWidth,
+                                                                cardHeight = DesignTokens.Card.posterHeight,
+                                                                onClick = { controller.openItemDetail(item) }
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(DesignTokens.Spacing.xl))
+                                    }
+                                }
+                            } else if (displayedItems.isEmpty()) {
+                                EnchronEmptyState(
+                                    icon = brandIcon,
+                                    title = if (searchQuery.isNotBlank()) "No Matching Titles" else "Library Is Empty",
+                                    description = if (searchQuery.isNotBlank()) {
+                                        "No titles match \"$searchQuery\"."
+                                    } else {
+                                        "This library does not contain any playable items."
+                                    }
+                                )
+                            } else {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .enchronVerticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xl)
+                                ) {
+                                    FlowGridLayout(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        minItemWidth = DesignTokens.Card.posterWidth
+                                    ) {
+                                        displayedItems.forEach { item ->
+                                            val progress = if (item.runtimeUs > 0L) {
+                                                (item.resumePositionUs.toFloat() / item.runtimeUs.toFloat()).coerceIn(0f, 1f)
+                                            } else 0f
+                                            EnchronMediaCard(
+                                                title = item.title,
+                                                subtitle = item.year?.toString(),
+                                                badge = item.unplayedCount?.takeIf { it > 0 }?.toString(),
+                                                badgeAlwaysVisible = true,
+                                                artworkUrl = item.primaryArtworkUrl,
+                                                fallbackIcon = brandIcon,
+                                                watchedFraction = progress,
+                                                cardWidth = DesignTokens.Card.posterWidth,
+                                                cardHeight = DesignTokens.Card.posterHeight,
+                                                tag = "ServerItem_${item.id}",
+                                                onClick = { controller.openItemDetail(item) }
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(DesignTokens.Spacing.xl))
+                                }
+                            }
                         }
                     }
                 }
@@ -156,50 +499,910 @@ fun MediaServerScreen(
 }
 
 @Composable
-private fun MediaItemDetailView(
-    item: MediaServerItem,
-    onBack: () -> Unit,
-    onPlayVersion: (MediaServerVersion) -> Unit,
-    modifier: Modifier = Modifier
+private fun InlineMediaServerSignInCard(
+    kind: MediaServerKind,
+    brandName: String,
+    brandIcon: com.xiongzhipeng.enchron.designsystem.EnchronIcon,
+    controller: MediaServerController
 ) {
+    var serverAddress by rememberSaveable(kind) { mutableStateOf("") }
+    var username by rememberSaveable(kind) { mutableStateOf("") }
+    var password by remember(kind) { mutableStateOf("") }
+    var plexToken by remember(kind) { mutableStateOf("") }
+    var isConnecting by remember(kind) { mutableStateOf(false) }
+    var errorText by remember(kind) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    val cardWidth = if (kind == MediaServerKind.PLEX) {
+        DesignTokens.SignIn.plexCardWidth
+    } else {
+        DesignTokens.SignIn.standardCardWidth
+    }
+    val canSubmit = !isConnecting && serverAddress.trim().isNotEmpty() && when (kind) {
+        MediaServerKind.PLEX -> plexToken.trim().isNotEmpty()
+        MediaServerKind.EMBY, MediaServerKind.JELLYFIN -> username.trim().isNotEmpty()
+    }
+
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(DesignTokens.Spacing.xxl)
-            .verticalScroll(rememberScrollState())
-            .semantics { testTag = "MediaItemDetailView" },
-        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.lg)
+        modifier = Modifier
+            .width(cardWidth)
+            .clip(DesignTokens.ShapeToken.card)
+            .background(DesignTokens.Surface.detailLightCardFill)
+            .border(DesignTokens.Stroke.subtle, DesignTokens.Surface.detailLightDivider, DesignTokens.ShapeToken.card)
+            .padding(DesignTokens.Spacing.xxl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md)
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            EnchronPillButton(label = "Back", onClick = onBack)
-            Text(
-                text = item.title,
-                color = DesignTokens.Theme.accent,
-                style = PicoTheme.typography.titleLarge
-            )
-        }
-        if (item.overview.isNotBlank()) {
-            Text(
-                text = item.overview,
-                color = DesignTokens.Surface.accessoryText,
-                style = PicoTheme.typography.bodyMedium
-            )
-        }
-        Text(
-            text = "Direct Play Versions (${item.versions.size})",
-            color = DesignTokens.Surface.selectionHeaderText,
-            style = PicoTheme.typography.titleMedium
+        EnchronIconView(
+            icon = brandIcon,
+            contentDescription = null,
+            tint = EnchronVibrant.primaryText,
+            modifier = Modifier.size(DesignTokens.SignIn.brandIconSize)
         )
-        item.versions.forEach { version ->
-            EnchronMenuRow(
-                label = "${version.name} (${version.container})",
-                value = "${version.sizeBytes / (1024 * 1024)} MB",
-                tag = "PlayVersion_${version.id}",
-                onClick = { onPlayVersion(version) }
+        Text(
+            text = "Connect to $brandName",
+            style = PicoTheme.typography.headlineSmall,
+            color = EnchronVibrant.headlineText
+        )
+        TextField(
+            value = serverAddress,
+            onValueChange = { serverAddress = it },
+            placeholder = { Text(text = "Server address (e.g. media.example.local:8096)") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (kind == MediaServerKind.PLEX) {
+            TextField(
+                value = plexToken,
+                onValueChange = { plexToken = it },
+                placeholder = { Text(text = "X-Plex-Token") },
+                modifier = Modifier.fillMaxWidth()
             )
+        } else {
+            TextField(
+                value = username,
+                onValueChange = { username = it },
+                placeholder = { Text(text = "Username") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            TextField(
+                value = password,
+                onValueChange = { password = it },
+                placeholder = { Text(text = "Password") },
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (!errorText.isNullOrBlank()) {
+            Text(
+                text = errorText.orEmpty(),
+                style = PicoTheme.typography.bodySmall,
+                color = EnchronVibrant.destructiveColor,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        Button(
+            enabled = canSubmit,
+            colors = EnchronButtonStyles.accent(),
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                isConnecting = true
+                errorText = null
+                val rawAddress = serverAddress.trim().trimEnd('/')
+                val normalizedUrl = if (rawAddress.contains("://")) rawAddress else "http://$rawAddress"
+                val label = normalizedUrl.substringAfter("://").substringBefore('/')
+                val id = "${kind.name.lowercase()}_${normalizedUrl.hashCode().toUInt()}"
+                val baseCfg = MediaServerConfig(
+                    id = id,
+                    kind = kind,
+                    displayName = label,
+                    baseUrl = normalizedUrl
+                )
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            if (kind == MediaServerKind.PLEX) {
+                                Triple(baseCfg, plexToken.trim(), "")
+                            } else {
+                                val auth = MediaBrowserClient(baseCfg).authenticateByName(username.trim(), password)
+                                Triple(baseCfg.copy(userId = auth.userId), auth.accessToken, auth.userId)
+                            }
+                        }
+                    }
+                    isConnecting = false
+                    result.onSuccess { (cfg, token, uid) ->
+                        controller.addOrUpdateServer(cfg, accessToken = token, username = username.trim(), userId = uid)
+                        controller.selectServer(cfg.id)
+                    }.onFailure { err ->
+                        errorText = err.message ?: err.javaClass.simpleName
+                    }
+                }
+            }
+        ) {
+            if (isConnecting) {
+                CircularProgressIndicator()
+            } else {
+                Text(text = "Connect")
+            }
         }
     }
+}
+
+@Composable
+private fun StaggeredDetailLayer(
+    revealed: Boolean,
+    layerIndex: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val delayMs = layerIndex * DesignTokens.EmbyDetail.entranceStaggerMs
+    val alpha by animateFloatAsState(
+        targetValue = if (revealed) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = DesignTokens.EmbyDetail.entranceDurationMs,
+            delayMillis = if (revealed) delayMs else 0,
+            easing = FastOutSlowInEasing
+        ),
+        label = "DetailLayerAlpha_$layerIndex"
+    )
+    val offsetY by animateDpAsState(
+        targetValue = if (revealed) DesignTokens.Window.zero else DesignTokens.EmbyDetail.entranceTravel,
+        animationSpec = tween(
+            durationMillis = DesignTokens.EmbyDetail.entranceDurationMs,
+            delayMillis = if (revealed) delayMs else 0,
+            easing = FastOutSlowInEasing
+        ),
+        label = "DetailLayerOffset_$layerIndex"
+    )
+    Box(
+        modifier = modifier
+            .offset(y = offsetY)
+            .alpha(alpha)
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun MediaItemDetailView(
+    bundle: MediaServerDetailBundle,
+    onBack: () -> Unit,
+    onSelectSeason: (String) -> Unit,
+    onOpenRelated: (MediaServerItem) -> Unit,
+    onPlayTarget: (MediaServerItem, MediaServerVersion?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val item = bundle.item
+    val primaryTarget = bundle.primaryPlaybackItem ?: item.takeIf {
+        it.versions.isNotEmpty() || it.kind == MediaServerItemKind.MOVIE || it.kind == MediaServerItemKind.EPISODE
+    }
+    var selectedVersionId by remember(item.id, primaryTarget?.id) {
+        mutableStateOf(primaryTarget?.versions?.firstOrNull()?.id)
+    }
+    val selectedVersion = remember(primaryTarget, selectedVersionId) {
+        primaryTarget?.versions?.firstOrNull { it.id == selectedVersionId }
+            ?: primaryTarget?.versions?.firstOrNull()
+    }
+
+    var overviewExpanded by remember(item.id) { mutableStateOf(false) }
+    var versionMenuExpanded by remember(item.id) { mutableStateOf(false) }
+    var seasonMenuExpanded by remember(item.id) { mutableStateOf(false) }
+
+    var backdropRevealed by remember(item.id) { mutableStateOf(false) }
+    var contentRevealed by remember(item.id) { mutableStateOf(false) }
+
+    LaunchedEffect(item.id) {
+        backdropRevealed = false
+        contentRevealed = false
+        backdropRevealed = true
+        delay(DesignTokens.EmbyDetail.heroEntranceDelayMs.toLong())
+        contentRevealed = true
+    }
+
+    val backdropAlpha by animateFloatAsState(
+        targetValue = if (backdropRevealed) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = DesignTokens.EmbyDetail.backdropEntranceDurationMs,
+            easing = FastOutSlowInEasing
+        ),
+        label = "DetailBackdropEntrance"
+    )
+
+    val scrollState = rememberScrollState()
+    val rowFling = rememberSpatialScrollBehavior()
+    val density = LocalDensity.current
+
+    val actors = remember(item.people) {
+        item.people.filter { it.type.equals("Actor", ignoreCase = true) || it.type.isNullOrBlank() }
+    }
+    val directors = remember(item.people) {
+        item.people.filter { it.type.equals("Director", ignoreCase = true) }
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .enchronContentPane()
+            .semantics { testTag = "MediaItemDetailView" }
+    ) {
+        val heroHeight = maxOf(
+            DesignTokens.EmbyDetail.heroMinimumHeight,
+            maxHeight * DesignTokens.EmbyDetail.heroHeightFraction
+        )
+        val travelPx = with(density) { (heroHeight + DesignTokens.Spacing.xxl).toPx() }.coerceAtLeast(1f)
+        val scrollProgress = (scrollState.value.toFloat() / travelPx).coerceIn(0f, 1f)
+        val backdropScrollOpacity = (1f - (scrollProgress / DesignTokens.EmbyDetail.backdropFadeFraction).coerceIn(0f, 1f))
+        val heroScrollOpacity = (1f - scrollProgress).coerceIn(0f, 1f)
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(backdropAlpha * backdropScrollOpacity)
+        ) {
+            EnchronArtworkImage(
+                url = item.backdropUrl ?: item.primaryArtworkUrl,
+                contentDescription = item.title,
+                fallbackIcon = EnchronIcons.MediaPlaceholder
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .enchronVerticalScroll(scrollState)
+                .padding(horizontal = DesignTokens.EmbyDetail.detailHorizontalPadding),
+            verticalArrangement = Arrangement.spacedBy(DesignTokens.EmbyDetail.detailSectionSpacing)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = heroHeight)
+                    .alpha(heroScrollOpacity),
+                contentAlignment = Alignment.BottomStart
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.radialGradient(
+                                0.0f to DesignTokens.Surface.playerBackdrop.copy(alpha = DesignTokens.EmbyDetail.titleWashStrength),
+                                0.55f to DesignTokens.Surface.playerBackdrop.copy(alpha = DesignTokens.EmbyDetail.titleWashStrength * 0.45f),
+                                1.0f to Color.Transparent
+                            )
+                        )
+                        .padding(
+                            top = DesignTokens.EmbyDetail.topContentInset,
+                            bottom = DesignTokens.EmbyDetail.heroBottomPadding
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md, Alignment.Bottom)
+                ) {
+                StaggeredDetailLayer(revealed = contentRevealed, layerIndex = 0) {
+                    if (!item.logoUrl.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .widthIn(max = DesignTokens.EmbyDetail.logoMaxWidth)
+                                .heightIn(max = DesignTokens.EmbyDetail.logoMaxHeight)
+                        ) {
+                            EnchronArtworkImage(
+                                url = item.logoUrl,
+                                contentDescription = item.title,
+                                fallbackIcon = EnchronIcons.MediaPlaceholder,
+                                contentScale = ContentScale.Fit
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = item.title,
+                            style = PicoTheme.typography.headlineLarge.copy(
+                                fontSize = DesignTokens.TypographySizes.detailHeroTitle,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = DesignTokens.Surface.detailHeroTitle,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                StaggeredDetailLayer(revealed = contentRevealed, layerIndex = 1) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val kindAndGenres = buildList {
+                            add(formatKindLabel(item.kind))
+                            item.genres.take(3).forEach { add(it) }
+                        }.joinToString(" · ")
+                        Text(
+                            text = kindAndGenres,
+                            style = PicoTheme.typography.titleSmall,
+                            color = DesignTokens.Surface.accessoryText
+                        )
+                        if (!item.officialRating.isNullOrBlank()) {
+                            DetailMetadataBadge(label = item.officialRating)
+                        }
+                    }
+                }
+
+                if (item.overview.isNotBlank()) {
+                    StaggeredDetailLayer(revealed = contentRevealed, layerIndex = 2) {
+                        Column(
+                            modifier = Modifier.widthIn(max = DesignTokens.EmbyDetail.overviewMaxWidth),
+                            verticalArrangement = Arrangement.spacedBy(DesignTokens.EmbyDetail.overviewExpandToggleTopPadding)
+                        ) {
+                            Text(
+                                text = item.overview,
+                                style = PicoTheme.typography.bodyLarge,
+                                color = DesignTokens.Surface.accessoryText,
+                                maxLines = if (overviewExpanded) Int.MAX_VALUE else 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (item.overview.length > 140) {
+                                Text(
+                                    text = if (overviewExpanded) "Show Less" else "Show More",
+                                    style = PicoTheme.typography.labelLarge,
+                                    color = DesignTokens.Theme.accent,
+                                    modifier = Modifier.clickable { overviewExpanded = !overviewExpanded }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                StaggeredDetailLayer(revealed = contentRevealed, layerIndex = 3) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val summaryParts = buildList {
+                            item.year?.let { add(it.toString()) }
+                            val effectiveRuntime = item.runtimeUs.takeIf { it > 0L } ?: primaryTarget?.runtimeUs ?: 0L
+                            if (effectiveRuntime > 0L) add(formatRuntimeUs(effectiveRuntime))
+                            item.communityRating?.let { add("★ %.1f".format(it)) }
+                        }
+                        if (summaryParts.isNotEmpty()) {
+                            Text(
+                                text = summaryParts.joinToString(" · "),
+                                style = PicoTheme.typography.labelLarge,
+                                color = DesignTokens.Surface.supportingText
+                            )
+                        }
+                        selectedVersion?.videoResolution?.takeIf { it.isNotBlank() }?.let {
+                            DetailMetadataBadge(label = it)
+                        }
+                        selectedVersion?.videoRange?.takeIf { it.isNotBlank() && !it.equals("SDR", ignoreCase = true) }?.let {
+                            DetailMetadataBadge(label = it)
+                        }
+                        selectedVersion?.videoCodec?.takeIf { it.isNotBlank() }?.let {
+                            DetailMetadataBadge(label = it)
+                        }
+                    }
+                }
+
+                StaggeredDetailLayer(revealed = contentRevealed, layerIndex = 4) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (primaryTarget != null) {
+                                Button(
+                                    onClick = { onPlayTarget(primaryTarget, selectedVersion) },
+                                    colors = EnchronButtonStyles.accent(),
+                                    leadingIcon = {
+                                        EnchronIconView(
+                                            icon = EnchronIcons.PlayFilled,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(DesignTokens.ButtonIcon.standardArtwork)
+                                        )
+                                    },
+                                    modifier = Modifier.semantics { testTag = "DetailPrimaryPlayButton" }
+                                ) {
+                                    Text(text = "Play")
+                                }
+                                if (primaryTarget.versions.size > 1 && selectedVersion != null) {
+                                    Box {
+                                        Button(
+                                            onClick = { versionMenuExpanded = true },
+                                            colors = EnchronButtonStyles.neutral(),
+                                            trailingIcon = {
+                                                EnchronIconView(
+                                                    icon = EnchronIcons.ChevronDown,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(DesignTokens.ButtonIcon.compactArtwork)
+                                                )
+                                            },
+                                            modifier = Modifier.widthIn(max = DesignTokens.Interactive.versionPickerMaxWidth)
+                                        ) {
+                                            Text(
+                                                text = selectedVersion.name,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        if (versionMenuExpanded) {
+                                            Menu(
+                                                onDismissRequest = { versionMenuExpanded = false },
+                                                positionProvider = rememberMenuPositionProvider(
+                                                    horizontalPlacement = HorizontalPlacement.alignStart(),
+                                                    verticalPlacement = VerticalPlacement.below(offset = DesignTokens.Window.popupOffsetBelow)
+                                                )
+                                            ) {
+                                                primaryTarget.versions.forEach { ver ->
+                                                    val mb = ver.sizeBytes / (1024L * 1024L)
+                                                    MenuItem(
+                                                        title = { Text(text = ver.name) },
+                                                        subtitle = {
+                                                            Text(text = "${ver.container.uppercase()} · $mb MB")
+                                                        },
+                                                        trailingIcon = if (ver.id == selectedVersion.id) {
+                                                            {
+                                                                EnchronIconView(
+                                                                    icon = EnchronIcons.Check,
+                                                                    contentDescription = null,
+                                                                    modifier = Modifier.size(DesignTokens.ButtonIcon.compactArtwork)
+                                                                )
+                                                            }
+                                                        } else null,
+                                                        onClick = {
+                                                            selectedVersionId = ver.id
+                                                            versionMenuExpanded = false
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (bundle.isLoading) {
+                                CircularProgressIndicator()
+                            }
+                        }
+
+                        if (actors.isNotEmpty() || directors.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier.widthIn(max = DesignTokens.EmbyDetail.creditMaxWidth),
+                                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                if (actors.isNotEmpty()) {
+                                    Text(
+                                        text = "Starring ${actors.take(3).joinToString(", ") { it.name }}",
+                                        style = PicoTheme.typography.bodySmall,
+                                        color = DesignTokens.Surface.supportingText,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (directors.isNotEmpty()) {
+                                    Text(
+                                        text = "Directed by ${directors.take(2).joinToString(", ") { it.name }}",
+                                        style = PicoTheme.typography.bodySmall,
+                                        color = DesignTokens.Surface.supportingText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            }
+
+            if (bundle.seasons.isNotEmpty() || bundle.episodes.isNotEmpty()) {
+                StaggeredDetailLayer(revealed = contentRevealed, layerIndex = 5) {
+                    Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (bundle.seasons.size > 1) {
+                                val currentSeason = bundle.seasons.firstOrNull { it.id == bundle.selectedSeasonId }
+                                    ?: bundle.seasons.first()
+                                Box {
+                                    Button(
+                                        onClick = { seasonMenuExpanded = true },
+                                        colors = EnchronButtonStyles.neutral(),
+                                        trailingIcon = {
+                                            EnchronIconView(
+                                                icon = EnchronIcons.ChevronDown,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(DesignTokens.ButtonIcon.compactArtwork)
+                                            )
+                                        }
+                                    ) {
+                                        Text(text = currentSeason.title)
+                                    }
+                                    if (seasonMenuExpanded) {
+                                        Menu(
+                                            onDismissRequest = { seasonMenuExpanded = false },
+                                            positionProvider = rememberMenuPositionProvider(
+                                                horizontalPlacement = HorizontalPlacement.alignStart(),
+                                                verticalPlacement = VerticalPlacement.below(offset = DesignTokens.Window.popupOffsetBelow)
+                                            )
+                                        ) {
+                                            bundle.seasons.forEach { season ->
+                                                MenuItem(
+                                                    title = { Text(text = season.title) },
+                                                    trailingIcon = if (season.id == currentSeason.id) {
+                                                        {
+                                                            EnchronIconView(
+                                                                icon = EnchronIcons.Check,
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(DesignTokens.ButtonIcon.compactArtwork)
+                                                            )
+                                                        }
+                                                    } else null,
+                                                    onClick = {
+                                                        seasonMenuExpanded = false
+                                                        onSelectSeason(season.id)
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = bundle.seasons.firstOrNull()?.title ?: "Episodes",
+                                    style = PicoTheme.typography.titleLarge,
+                                    color = EnchronVibrant.headlineText
+                                )
+                            }
+                            Text(
+                                text = "${bundle.episodes.size} Episodes",
+                                style = PicoTheme.typography.labelLarge,
+                                color = EnchronVibrant.secondaryText
+                            )
+                        }
+
+                        AnimatedContent(
+                            targetState = bundle.selectedSeasonId to bundle.episodes,
+                            contentKey = { it.first },
+                            transitionSpec = EnchronTransitions.screenFade(),
+                            label = "SeasonEpisodesCrossfade"
+                        ) { (_, episodes) ->
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Card.gridSpacing),
+                                contentPadding = PaddingValues(end = DesignTokens.Spacing.xl),
+                                flingBehavior = rowFling
+                            ) {
+                                items(episodes, key = { it.id }) { ep ->
+                                    val epProgress = if (ep.runtimeUs > 0L) {
+                                        (ep.resumePositionUs.toFloat() / ep.runtimeUs.toFloat()).coerceIn(0f, 1f)
+                                    } else 0f
+                                    val epBadge = ep.episodeNumber?.let { "E%02d".format(it) }
+                                    val epSubtitle = buildList {
+                                        if (ep.runtimeUs > 0L) add(formatRuntimeUs(ep.runtimeUs))
+                                        ep.versions.firstOrNull()?.videoResolution?.takeIf { it.isNotBlank() }?.let { add(it) }
+                                    }.joinToString(" · ").ifBlank { ep.overview.take(60) }
+                                    EnchronMediaCard(
+                                        title = ep.title,
+                                        subtitle = epSubtitle,
+                                        badge = epBadge,
+                                        artworkUrl = ep.thumbUrl ?: ep.primaryArtworkUrl ?: ep.backdropUrl,
+                                        fallbackIcon = EnchronIcons.PlayFilled,
+                                        watchedFraction = epProgress,
+                                        cardWidth = DesignTokens.Card.stillWidth,
+                                        cardHeight = DesignTokens.Card.stillHeight,
+                                        tag = "EpisodeCard_${ep.id}",
+                                        onClick = {
+                                            onPlayTarget(ep, ep.versions.firstOrNull())
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (bundle.specialFeatures.isNotEmpty()) {
+                StaggeredDetailLayer(revealed = contentRevealed, layerIndex = 6) {
+                    Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md)) {
+                        Text(
+                            text = "Special Features",
+                            style = PicoTheme.typography.titleLarge,
+                            color = EnchronVibrant.headlineText
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Card.gridSpacing),
+                            contentPadding = PaddingValues(end = DesignTokens.Spacing.xl),
+                            flingBehavior = rowFling
+                        ) {
+                            items(bundle.specialFeatures, key = { it.id }) { extra ->
+                                EnchronMediaCard(
+                                    title = extra.title,
+                                    subtitle = if (extra.runtimeUs > 0L) formatRuntimeUs(extra.runtimeUs) else null,
+                                    artworkUrl = extra.primaryArtworkUrl ?: extra.backdropUrl,
+                                    fallbackIcon = EnchronIcons.PlayFilled,
+                                    cardWidth = DesignTokens.Card.posterWidth,
+                                    cardHeight = DesignTokens.Card.posterHeight,
+                                    onClick = {
+                                        if (extra.versions.isNotEmpty()) {
+                                            onPlayTarget(extra, extra.versions.firstOrNull())
+                                        } else {
+                                            onOpenRelated(extra)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (bundle.relatedItems.isNotEmpty()) {
+                StaggeredDetailLayer(revealed = contentRevealed, layerIndex = 7) {
+                    Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md)) {
+                        Text(
+                            text = "Related",
+                            style = PicoTheme.typography.titleLarge,
+                            color = EnchronVibrant.headlineText
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Card.gridSpacing),
+                            contentPadding = PaddingValues(end = DesignTokens.Spacing.xl),
+                            flingBehavior = rowFling
+                        ) {
+                            items(bundle.relatedItems, key = { it.id }) { rel ->
+                                EnchronMediaCard(
+                                    title = rel.title,
+                                    subtitle = rel.year?.toString() ?: formatKindLabel(rel.kind),
+                                    artworkUrl = rel.primaryArtworkUrl,
+                                    fallbackIcon = EnchronIcons.MediaPlaceholder,
+                                    cardWidth = DesignTokens.Card.posterWidth,
+                                    cardHeight = DesignTokens.Card.posterHeight,
+                                    onClick = { onOpenRelated(rel) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (item.people.isNotEmpty()) {
+                StaggeredDetailLayer(revealed = contentRevealed, layerIndex = 8) {
+                    Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md)) {
+                        Text(
+                            text = "Cast & Crew",
+                            style = PicoTheme.typography.titleLarge,
+                            color = EnchronVibrant.headlineText
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.lg),
+                            contentPadding = PaddingValues(end = DesignTokens.Spacing.xl),
+                            flingBehavior = rowFling
+                        ) {
+                            items(item.people.take(18), key = { "${it.id ?: it.name}_${it.role.orEmpty()}" }) { person ->
+                                Column(
+                                    modifier = Modifier.width(DesignTokens.EmbyDetail.castCardWidth),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(DesignTokens.EmbyDetail.castAvatarSize)
+                                            .clip(CircleShape)
+                                            .background(DesignTokens.Surface.detailLightCardFill)
+                                            .border(DesignTokens.Stroke.subtle, DesignTokens.Surface.detailLightDivider, CircleShape)
+                                    ) {
+                                        EnchronArtworkImage(
+                                            url = person.avatarUrl,
+                                            contentDescription = person.name,
+                                            fallbackIcon = EnchronIcons.CircleOutline
+                                        )
+                                    }
+                                    Text(
+                                        text = person.name,
+                                        style = PicoTheme.typography.titleSmall,
+                                        color = EnchronVibrant.headlineText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val roleLabel = person.role?.takeIf { it.isNotBlank() } ?: person.type
+                                    if (!roleLabel.isNullOrBlank()) {
+                                        Text(
+                                            text = roleLabel,
+                                            style = PicoTheme.typography.bodySmall,
+                                            color = EnchronVibrant.secondaryText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            StaggeredDetailLayer(revealed = contentRevealed, layerIndex = 9) {
+                Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.lg)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(DesignTokens.Spacing.hairline)
+                            .background(DesignTokens.Surface.detailLightDivider)
+                    )
+                    Text(
+                        text = "About",
+                        style = PicoTheme.typography.titleLarge,
+                        color = EnchronVibrant.headlineText
+                    )
+                    if (item.overview.isNotBlank()) {
+                        Column(
+                            modifier = Modifier
+                                .widthIn(max = DesignTokens.EmbyDetail.aboutCardWidth)
+                                .fillMaxWidth()
+                                .clip(DesignTokens.ShapeToken.element)
+                                .background(DesignTokens.Surface.detailLightCardFill)
+                                .border(
+                                    DesignTokens.Stroke.subtle,
+                                    DesignTokens.Surface.detailLightDivider,
+                                    DesignTokens.ShapeToken.element
+                                )
+                                .padding(DesignTokens.Spacing.lg),
+                            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)
+                        ) {
+                            Text(
+                                text = item.title,
+                                style = PicoTheme.typography.titleMedium,
+                                color = EnchronVibrant.headlineText
+                            )
+                            Text(
+                                text = item.overview,
+                                style = PicoTheme.typography.bodyMedium,
+                                color = EnchronVibrant.secondaryText
+                            )
+                        }
+                    }
+                    FlowGridLayout(
+                        modifier = Modifier.fillMaxWidth(),
+                        minItemWidth = DesignTokens.EmbyDetail.aboutColumnWidth,
+                        spacing = DesignTokens.Spacing.xl
+                    ) {
+                        DetailInfoColumn(
+                            title = "Information",
+                            rows = buildList {
+                                add("Type" to formatKindLabel(item.kind))
+                                add("Source" to item.serverKind.name)
+                                item.year?.let { add("Released" to it.toString()) }
+                                if (item.genres.isNotEmpty()) add("Genres" to item.genres.joinToString(", "))
+                                item.officialRating?.let { add("Rating" to it) }
+                            }
+                        )
+                        if (selectedVersion != null) {
+                            DetailInfoColumn(
+                                title = "Video",
+                                rows = buildList {
+                                    if (selectedVersion.videoResolution.isNotBlank()) {
+                                        add("Resolution" to selectedVersion.videoResolution)
+                                    }
+                                    if (selectedVersion.videoCodec.isNotBlank()) {
+                                        add("Codec" to selectedVersion.videoCodec)
+                                    }
+                                    if (selectedVersion.videoRange.isNotBlank()) {
+                                        add("Dynamic Range" to selectedVersion.videoRange)
+                                    }
+                                }
+                            )
+                            DetailInfoColumn(
+                                title = "Audio & Subtitles",
+                                rows = buildList {
+                                    if (selectedVersion.audioSummary.isNotBlank()) {
+                                        add("Audio" to selectedVersion.audioSummary)
+                                    }
+                                    val subText = selectedVersion.subtitleSummary.ifBlank {
+                                        if (selectedVersion.externalSubtitles.isNotEmpty()) {
+                                            "${selectedVersion.externalSubtitles.size} external tracks"
+                                        } else {
+                                            "None"
+                                        }
+                                    }
+                                    add("Subtitles" to subText)
+                                }
+                            )
+                            DetailInfoColumn(
+                                title = "File",
+                                rows = buildList {
+                                    if (selectedVersion.container.isNotBlank()) {
+                                        add("Container" to selectedVersion.container.uppercase())
+                                    }
+                                    if (selectedVersion.sizeBytes > 0L) {
+                                        val gb = selectedVersion.sizeBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
+                                        val sizeText = if (gb >= 1.0) "%.2f GB".format(gb) else "${selectedVersion.sizeBytes / (1024L * 1024L)} MB"
+                                        add("Size" to sizeText)
+                                    }
+                                    if (selectedVersion.bitrate > 0L) {
+                                        val mbps = selectedVersion.bitrate.toDouble() / 1_000_000.0
+                                        add("Bitrate" to "%.1f Mbps".format(mbps))
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(DesignTokens.Spacing.xxxl))
+                }
+            }
+        }
+
+        EnchronFloatingGlassCircleButton(
+            icon = EnchronIcons.Back,
+            contentDescription = "Back",
+            onClick = onBack,
+            tag = "MediaDetailBackButton",
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(DesignTokens.Spacing.xl)
+        )
+    }
+}
+
+@Composable
+private fun DetailMetadataBadge(label: String) {
+    Box(
+        modifier = Modifier
+            .clip(DesignTokens.ShapeToken.detailBadge)
+            .background(DesignTokens.Surface.detailBadgeFill)
+            .padding(horizontal = DesignTokens.Spacing.xs, vertical = DesignTokens.Spacing.xxs)
+    ) {
+        Text(
+            text = label,
+            style = PicoTheme.typography.labelSmall,
+            color = DesignTokens.Surface.selectionHeaderText
+        )
+    }
+}
+
+@Composable
+private fun DetailInfoColumn(
+    title: String,
+    rows: List<Pair<String, String>>
+) {
+    if (rows.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)) {
+        Text(
+            text = title,
+            style = PicoTheme.typography.titleMedium,
+            color = EnchronVibrant.headlineText
+        )
+        rows.forEach { (k, v) ->
+            Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs)) {
+                Text(
+                    text = k,
+                    style = PicoTheme.typography.labelMedium,
+                    color = EnchronVibrant.secondaryText
+                )
+                Text(
+                    text = v,
+                    style = PicoTheme.typography.bodyMedium,
+                    color = EnchronVibrant.primaryText
+                )
+            }
+        }
+    }
+}
+
+private fun formatKindLabel(kind: MediaServerItemKind): String {
+    return when (kind) {
+        MediaServerItemKind.MOVIE -> "Movie"
+        MediaServerItemKind.SERIES -> "Series"
+        MediaServerItemKind.SEASON -> "Season"
+        MediaServerItemKind.EPISODE -> "Episode"
+        MediaServerItemKind.FOLDER -> "Collection"
+        MediaServerItemKind.OTHER -> "Media"
+    }
+}
+
+private fun formatRuntimeUs(runtimeUs: Long): String {
+    val totalMinutes = (runtimeUs / 60_000_000L).toInt().coerceAtLeast(1)
+    val hours = totalMinutes / 60
+    val minutes = totalMinutes % 60
+    return if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
 }

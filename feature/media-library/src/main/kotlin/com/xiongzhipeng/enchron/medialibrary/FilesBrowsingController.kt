@@ -27,6 +27,7 @@ data class FilesBrowserUiState(
     val sources: List<FileSourceConfig> = emptyList(),
     val selectedSourceId: String? = null,
     val navigationStack: List<BrowseLocation> = emptyList(),
+    val forwardStack: List<BrowseLocation> = emptyList(),
     val entries: List<MediaFileEntry> = emptyList(),
     val virtualLibraryEntries: List<MediaFileEntry> = emptyList(),
     val sortKey: FileSortKey = FileSortKey.NAME,
@@ -40,6 +41,9 @@ data class FilesBrowserUiState(
     val canNavigateBack: Boolean
         get() = navigationStack.size > 1
 
+    val canNavigateForward: Boolean
+        get() = forwardStack.isNotEmpty()
+
     val availableSortKeys: List<FileSortKey>
         get() = MediaFileEntrySorter.availableSortKeys(entries)
 }
@@ -52,6 +56,7 @@ class FilesBrowsingController(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+    private val locationCache = LinkedHashMap<String, List<MediaFileEntry>>()
 
     private val _state = MutableStateFlow(FilesBrowserUiState())
     val state: StateFlow<FilesBrowserUiState> = _state.asStateFlow()
@@ -103,12 +108,32 @@ class FilesBrowsingController(
         persistSources(current)
     }
 
+    fun removeSources(sourceIds: Set<String>) {
+        if (sourceIds.isEmpty()) return
+        sourceIds.forEach { credentialStore.remove(it) }
+        val updated = _state.value.sources.filterNot { it.id in sourceIds }
+        val currentSelected = _state.value.selectedSourceId
+        val nextSelected = if (currentSelected in sourceIds) updated.firstOrNull()?.id else currentSelected
+        _state.value = _state.value.copy(
+            sources = updated,
+            selectedSourceId = nextSelected,
+            navigationStack = if (currentSelected in sourceIds) emptyList() else _state.value.navigationStack,
+            forwardStack = if (currentSelected in sourceIds) emptyList() else _state.value.forwardStack,
+            entries = if (currentSelected in sourceIds) emptyList() else _state.value.entries
+        )
+        persistSources(updated)
+        if (currentSelected in sourceIds && nextSelected != null) {
+            selectSource(nextSelected)
+        }
+    }
+
     fun selectSource(sourceId: String) {
         val src = _state.value.sources.firstOrNull { it.id == sourceId } ?: return
         val root = BrowseLocation(sourceId = src.id, path = src.rootPath, title = src.displayName)
         _state.value = _state.value.copy(
             selectedSourceId = src.id,
             navigationStack = listOf(root),
+            forwardStack = emptyList(),
             errorMessage = null
         )
         loadLocation(src, root)
@@ -120,6 +145,7 @@ class FilesBrowsingController(
         val next = BrowseLocation(sourceId = src.id, path = entry.path, title = entry.name)
         _state.value = _state.value.copy(
             navigationStack = _state.value.navigationStack + next,
+            forwardStack = emptyList(),
             errorMessage = null
         )
         loadLocation(src, next)
@@ -128,12 +154,82 @@ class FilesBrowsingController(
     fun navigateUp(): Boolean {
         val stack = _state.value.navigationStack
         if (stack.size <= 1) return false
+        val poppedTop = stack.last()
         val popped = stack.dropLast(1)
         val loc = popped.last()
         val src = _state.value.sources.firstOrNull { it.id == loc.sourceId } ?: return false
-        _state.value = _state.value.copy(navigationStack = popped, errorMessage = null)
+        _state.value = _state.value.copy(
+            navigationStack = popped,
+            forwardStack = _state.value.forwardStack + poppedTop,
+            errorMessage = null
+        )
         loadLocation(src, loc)
         return true
+    }
+
+    fun navigateForward(): Boolean {
+        val fwd = _state.value.forwardStack
+        if (fwd.isEmpty()) return false
+        val target = fwd.last()
+        val src = _state.value.sources.firstOrNull { it.id == target.sourceId } ?: return false
+        _state.value = _state.value.copy(
+            navigationStack = _state.value.navigationStack + target,
+            forwardStack = fwd.dropLast(1),
+            errorMessage = null
+        )
+        loadLocation(src, target)
+        return true
+    }
+
+    fun refreshCurrentLocation() {
+        val loc = _state.value.currentLocation ?: return
+        val src = _state.value.sources.firstOrNull { it.id == loc.sourceId } ?: return
+        synchronized(locationCache) { locationCache.remove("${src.id}::${loc.path}") }
+        loadLocation(src, loc)
+    }
+
+    fun createLocalSubfolder(folderName: String): Boolean {
+        val clean = folderName.trim()
+        if (clean.isEmpty() || clean.contains('/')) return false
+        val loc = _state.value.currentLocation ?: return false
+        val src = _state.value.sources.firstOrNull { it.id == loc.sourceId } ?: return false
+        if (src.kind != FileSourceKind.LOCAL_FOLDER) return false
+        val targetDir = File(loc.path, clean)
+        val ok = targetDir.mkdirs() || targetDir.isDirectory
+        if (ok) refreshCurrentLocation()
+        return ok
+    }
+
+    fun renameLocalEntry(entry: MediaFileEntry, newName: String): Boolean {
+        val clean = newName.trim()
+        if (clean.isEmpty() || clean.contains('/')) return false
+        val src = _state.value.sources.firstOrNull { it.id == entry.sourceId } ?: return false
+        if (src.kind != FileSourceKind.LOCAL_FOLDER) return false
+        val file = File(entry.path)
+        val dest = File(file.parentFile, clean)
+        val ok = file.exists() && !dest.exists() && file.renameTo(dest)
+        if (ok) refreshCurrentLocation()
+        return ok
+    }
+
+    fun removeLocalEntries(entries: List<MediaFileEntry>): Boolean {
+        if (entries.isEmpty()) return false
+        var anyRemoved = false
+        entries.forEach { entry ->
+            val src = _state.value.sources.firstOrNull { it.id == entry.sourceId }
+            if (src?.kind == FileSourceKind.LOCAL_FOLDER) {
+                val f = File(entry.path)
+                val deleted = if (f.isDirectory) f.deleteRecursively() else f.delete()
+                if (deleted) anyRemoved = true
+            }
+        }
+        if (anyRemoved) refreshCurrentLocation()
+        return anyRemoved
+    }
+
+    fun addRemoteEntryToLibrary(entry: MediaFileEntry) {
+        val updated = (_state.value.virtualLibraryEntries.filterNot { it.id == entry.id }) + entry
+        _state.value = _state.value.copy(virtualLibraryEntries = updated)
     }
 
     fun setSort(sortKey: FileSortKey, ascending: Boolean = true) {
@@ -185,19 +281,33 @@ class FilesBrowsingController(
     }
 
     private fun loadLocation(src: FileSourceConfig, loc: BrowseLocation) {
-        _state.value = _state.value.copy(isLoading = true, errorMessage = null)
+        val cacheKey = "${src.id}::${loc.path}"
+        val cached = synchronized(locationCache) { locationCache[cacheKey] }
+        if (cached != null) {
+            val sortedCached = MediaFileEntrySorter.sort(cached, _state.value.sortKey, _state.value.sortAscending)
+            _state.value = _state.value.copy(entries = sortedCached, isLoading = false, errorMessage = null)
+        } else {
+            _state.value = _state.value.copy(entries = emptyList(), isLoading = true, errorMessage = null)
+        }
         scope.launch {
             runCatching {
                 fetchEntriesSync(src, loc.path)
             }.onSuccess { raw ->
-                val sorted = MediaFileEntrySorter.sort(raw, _state.value.sortKey, _state.value.sortAscending)
-                _state.value = _state.value.copy(entries = sorted, isLoading = false, errorMessage = null)
+                synchronized(locationCache) { locationCache[cacheKey] = raw }
+                val latest = _state.value.currentLocation
+                if (latest?.sourceId == loc.sourceId && latest.path == loc.path) {
+                    val sorted = MediaFileEntrySorter.sort(raw, _state.value.sortKey, _state.value.sortAscending)
+                    _state.value = _state.value.copy(entries = sorted, isLoading = false, errorMessage = null)
+                }
             }.onFailure { err ->
-                _state.value = _state.value.copy(
-                    entries = emptyList(),
-                    isLoading = false,
-                    errorMessage = err.message ?: err.javaClass.simpleName
-                )
+                val latest = _state.value.currentLocation
+                if (latest?.sourceId == loc.sourceId && latest.path == loc.path) {
+                    _state.value = _state.value.copy(
+                        entries = cached ?: emptyList(),
+                        isLoading = false,
+                        errorMessage = err.message ?: err.javaClass.simpleName
+                    )
+                }
             }
         }
     }
@@ -230,6 +340,9 @@ class FilesBrowsingController(
         runCatching {
             val list = json.decodeFromString(ListSerializer(FileSourceConfig.serializer()), f.readText(Charsets.UTF_8))
             _state.value = _state.value.copy(sources = list)
+            if (list.isNotEmpty() && _state.value.selectedSourceId == null) {
+                selectSource(list.first().id)
+            }
         }
     }
 

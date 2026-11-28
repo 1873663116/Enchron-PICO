@@ -161,10 +161,11 @@ class PlaybackSessionController(
     }
 
     fun detachOutputSurface(owner: SurfaceOwnerKind) {
-        if (activeSurfaceOwner == owner) {
-            activeSurface = null
-            activeSurfaceOwner = SurfaceOwnerKind.NONE
+        if (activeSurfaceOwner != owner) {
+            return
         }
+        activeSurface = null
+        activeSurfaceOwner = SurfaceOwnerKind.NONE
         videoDecoder.detachSurface(owner)
         updateSnapshot {
             it.copy(

@@ -11,7 +11,40 @@ import kotlin.math.min
 
 object DesignTokens {
 
+    object Window {
+        val minWidth: Dp = 1088.dp
+        val minHeight: Dp = 612.dp
+        val defaultWidth: Dp = 1536.dp
+        val defaultHeight: Dp = 864.dp
+        val playerMinWidth: Dp = 750.dp
+        val playerMinHeight: Dp = 422.dp
+        val playerDefaultWidth: Dp = 1280.dp
+        val playerDefaultHeight: Dp = 720.dp
+        val toolbarCornerRadius: Dp = 37.dp
+        val sheetWidth: Dp = 480.dp
+        val sheetWideWidth: Dp = 640.dp
+        val popupOffsetAbove: Dp = (-16).dp
+        val popupOffsetBelow: Dp = 12.dp
+        val popupMinWidth: Dp = 260.dp
+        val popupMinHeight: Dp = 64.dp
+        val zero: Dp = 0.dp
+        val augmentTopOffsetY: Dp = (-24).dp
+        val augmentBottomOffsetY: Dp = (-20).dp
+        val augmentFrontOffsetZ: Dp = 48.dp
+        val playerTopChromePaddingH: Dp = 24.dp
+        val playerTopChromePaddingTop: Dp = 20.dp
+        const val playerCornerRadiusMeters: Float = 0.024f
+        const val playerFlatFallbackWidthMeters: Float = 0.96f
+        const val playerFlatFallbackHeightMeters: Float = 0.54f
+        const val playerFlatDepthMeters: Float = -0.08f
+        const val playerFlatSubtitleDepthMeters: Float = -0.06f
+        const val dpToMetersScale: Float = 0.00075f
+        val immersivePanelWidthDp: Dp = 1024.dp
+        val immersivePanelHeightDp: Dp = 580.dp
+    }
+
     object Spacing {
+        val hairline: Dp = 1.dp
         val xxs: Dp = 4.dp
         val xs: Dp = 8.dp
         val sm: Dp = 12.dp
@@ -26,7 +59,9 @@ object DesignTokens {
         val panel: Dp = 40.dp
         val card: Dp = 32.dp
         val element: Dp = 24.dp
+        val group: Dp = 16.dp
         val small: Dp = 12.dp
+        val badge: Dp = 8.dp
 
         fun concentric(outer: Dp, padding: Dp): Dp {
             return max(outer.value - padding.value, 0f).dp
@@ -37,11 +72,15 @@ object DesignTokens {
         val panel = RoundedCornerShape(Radius.panel)
         val card = RoundedCornerShape(Radius.card)
         val element = RoundedCornerShape(Radius.element)
+        val group = RoundedCornerShape(Radius.group)
         val small = RoundedCornerShape(Radius.small)
+        val badge = RoundedCornerShape(Radius.badge)
         val sourceSidebarRow = RoundedCornerShape(SourceSidebar.rowCornerRadius)
         val menuRow = CircleShape
         val menuNumber = RoundedCornerShape(Radius.small)
         val menuNumberTarget = RoundedCornerShape(Radius.small + Spacing.xs)
+        val detailBadge = RoundedCornerShape(6.dp)
+        val titleWell = RoundedCornerShape(20.dp)
 
         fun menu(containerRadius: Dp = 0.dp): RoundedCornerShape {
             val resolved = max(Menu.cornerRadius.value, containerRadius.value).dp
@@ -53,9 +92,11 @@ object DesignTokens {
         val mini: Dp = 28.dp
         val compact: Dp = 36.dp
         val regular: Dp = 44.dp
+        val iconButton: Dp = 44.dp
         val large: Dp = 60.dp
         val xl: Dp = 64.dp
         val rowHeight: Dp = 60.dp
+        val settingRowHeight: Dp = 68.dp
         val buttonSpacing: Dp = 16.dp
         const val inactiveSelectionOpacity: Float = 0.6f
         const val viewModeInactiveOpacity: Float = 0.45f
@@ -67,12 +108,26 @@ object DesignTokens {
         val selectionIndicatorSize: Dp = 22.dp
         val statusDotSize: Dp = 8.dp
         val menuRowVisualHeight: Dp = regular
+        val searchFieldWidth: Dp = 280.dp
+        val searchFieldCompactWidth: Dp = 196.dp
+        val searchCollapsedSize: Dp = 44.dp
+        val searchExpandedWidth: Dp = 224.dp
+        val viewModeSegmentWidth: Dp = 88.dp
+        val twoOptionSegmentWidth: Dp = 176.dp
+        val mediaServerSortSegmentWidth: Dp = 360.dp
+        val segmentHeight: Dp = 44.dp
+        val segmentPadding: Dp = 4.dp
+        val segmentItemGap: Dp = 4.dp
+        val versionPickerMaxWidth: Dp = 220.dp
     }
 
     object AnimationToken {
         const val controlsTransitionMs: Int = 400
         const val panelSpringDurationMs: Int = 700
         const val panelSpringBounce: Float = 0.15f
+        const val selectionSpringDurationMs: Int = 400
+        const val selectionSpringDampingRatio: Float = 0.85f
+        const val selectionSpringStiffness: Float = 380f
         const val environmentPlateMorphDurationMs: Int = 1000
         const val environmentPlateMorphBounce: Float = 0.08f
         const val environmentContentFadeDurationMs: Int = 150
@@ -82,12 +137,12 @@ object DesignTokens {
         const val panelContentExitMs: Int = 315
         const val panelContentEntranceMs: Int = 438
         const val panelContentEntranceDelayMs: Int = 210
-        const val fadeInMs: Int = 250
-        const val levelTransitionMs: Int = 250
-        const val levelExitDurationMs: Int = 120
-        const val levelEnterDurationMs: Int = 250
+        const val fadeInMs: Int = 400
+        const val levelTransitionMs: Int = 360
+        const val levelExitDurationMs: Int = 240
+        const val levelEnterDurationMs: Int = 360
         const val levelPlaceholderThresholdMs: Int = 400
-        const val informationRevealMs: Int = 200
+        const val informationRevealMs: Int = 260
         const val skeletonCycleMs: Int = 1000
         const val symbolRotateSpeed: Float = 2.0f
     }
@@ -138,6 +193,8 @@ object DesignTokens {
     }
 
     object LoadingSpinner {
+        val diameter: Dp = 44.dp
+        val strokeWidth: Dp = 3.5.dp
         const val glowOpacity: Float = 0.15f
         const val foregroundOpacity: Float = 0.9f
         const val cycleDurationMs: Int = 5400
@@ -152,6 +209,7 @@ object DesignTokens {
 
     object Theme {
         val accent: Color = Color(0xFFF4E0E8)
+        val accentOnDark: Color = Color(0xFF1F161A)
         val surfaceContainerHighest: Color = Color.White.copy(alpha = 0.12f)
         val onSurfaceVariant: Color = Color.White.copy(alpha = 0.68f)
         val tertiary: Color = accent
@@ -210,6 +268,36 @@ object DesignTokens {
         val focusBorder: Color = Theme.accent
         const val edgeStrokeOpacity: Float = 0.25f
         val chromeBorder: Color = Theme.accent.copy(alpha = edgeStrokeOpacity)
+        val quietRoomTop: Color = Color(0xFF151822)
+        val quietRoomBottom: Color = Color(0xFF2B2233)
+        val tidalDarkTop: Color = Color(0xFF0A1020)
+        val tidalDarkBottom: Color = Color(0xFF192B3E)
+        val tidalLightTop: Color = Color(0xFF8FA7BD)
+        val tidalLightBottom: Color = Color(0xFF476078)
+        val oceanLightTop: Color = Color(0xFF7FA6C4)
+        val oceanLightBottom: Color = Color(0xFF2F5573)
+        val oceanDarkTop: Color = Color(0xFF0E1D30)
+        val oceanDarkBottom: Color = Color(0xFF1D3550)
+        val placeholderTop: Color = Color(0xFF2D303A)
+        val placeholderBottom: Color = Color(0xFF1C1E26)
+        val statusOnline: Color = Color(0xFF4ADE80)
+        val statusIdle: Color = Color(0xFF94A3B8)
+        val playerBackdrop: Color = Color.Black
+        val detailHeroTitle: Color = Color.White
+        val detailBackdropBase: Color = Color(0xFF0B0C10)
+        val detailWashTop: Color = Color.Black.copy(alpha = 0.08f)
+        val detailWashMid: Color = Color.Black.copy(alpha = 0.48f)
+        val detailWashBottom: Color = Color(0xFF0B0C10)
+        val detailLightHeroScrim: Color = Color.Black.copy(alpha = 0.42f)
+        val detailLightFadeSurface: Color = Color(0xFFE6E6E8)
+        val detailLightCardFill: Color = Color.Black.copy(alpha = 0.05f)
+        val detailLightDivider: Color = Color.Black.copy(alpha = 0.10f)
+        val detailBadgeFill: Color = Color.White.copy(alpha = 0.18f)
+        val detailAboutCardFill: Color = Color.White.copy(alpha = 0.08f)
+        val detailSectionDivider: Color = Color.White.copy(alpha = 0.12f)
+        val segmentTrack: Color = Color.White.copy(alpha = 0.12f)
+        val segmentSelectedPill: Color = Color.White.copy(alpha = 0.24f)
+        val segmentSelectedPillLight: Color = Color.White.copy(alpha = 0.86f)
 
         fun textScrimKeyframes(leadFraction: Double): List<ScrimKeyframe> {
             return listOf(
@@ -228,6 +316,7 @@ object DesignTokens {
         val subtle: Dp = 0.5.dp
         val regular: Dp = 1.0.dp
         val bold: Dp = 1.5.dp
+        val selectedRing: Dp = 2.5.dp
     }
 
     object Layout {
@@ -244,17 +333,24 @@ object DesignTokens {
         val videoFormatEditorWidth: Dp = 520.dp
         val environmentMenuWidth: Dp = 360.dp
         val settingsReadingColumnWidth: Dp = 820.dp
+        val settingsContentPaddingH: Dp = 48.dp
+        val heroBannerHeight: Dp = 460.dp
+        val licenseSheetHeight: Dp = 520.dp
+        val devStatsMaxWidth: Dp = 720.dp
     }
 
     object TypographySizes {
-        val monospacedDetail = 9.sp
+        val monospacedDetail = 11.sp
+        val detailHeroTitle = 52.sp
     }
 
     object ButtonIcon {
         val compactArtwork: Dp = 16.dp
         val standardArtwork: Dp = 20.dp
+        val mediumArtwork: Dp = 24.dp
         val primaryArtwork: Dp = 32.dp
         val labelArtwork: Dp = 14.dp
+        val emptyStateArtwork: Dp = 56.dp
     }
 
     object Card {
@@ -263,6 +359,7 @@ object DesignTokens {
         val paddingH: Dp = Spacing.md
         val paddingV: Dp = 14.dp
         val gridMin: Dp = 224.dp
+        val fileCardHeight: Dp = 188.dp
         val posterWidth: Dp = 180.dp
         val posterHeight: Dp = (180f * 3f / 2f).dp
         val stillWidth: Dp = 304.dp
@@ -278,6 +375,8 @@ object DesignTokens {
     object EnvironmentCard {
         val width: Dp = 390.dp
         val height: Dp = 428.dp
+        val compactCardWidth: Dp = 340.dp
+        val compactCardHeight: Dp = 380.dp
         val informationHeight: Dp = 128.dp
         val cornerRadius: Dp = Radius.card
         val chromePadding: Dp = 18.dp
@@ -337,6 +436,19 @@ object DesignTokens {
         val dragDistance: Dp = 250.dp
         val edgeSlideOutDistance: Dp = 300.dp
         val edgeDepthRetreat: Dp = 42.dp
+        val activeZOffset: Dp = 44.dp
+        val sideZOffset: Dp = 0.dp
+        const val sideCardScale: Float = 0.88f
+        const val sideCardAlpha: Float = 0.85f
+        const val snapThreshold: Float = 0.32f
+        const val maximumStepPerGesture: Float = 3.0f
+        const val fullOpacityDistance: Float = 0.15f
+        const val firstSideOpacityDistance: Float = 1.0f
+        const val fullFadeDistance: Float = 1.95f
+        const val detailRevealStart: Float = 0.45f
+        const val detailRevealComplete: Float = 0.12f
+        const val edgeExitStart: Float = 1.0f
+        const val edgeExitEnd: Float = 1.85f
 
         data class Metrics(
             val stageWidth: Dp,
@@ -400,7 +512,14 @@ object DesignTokens {
         const val entranceStaggerMs: Int = 150
         val entranceTravel: Dp = 40.dp
         const val entrancePrefetchCount: Int = 12
+        val castAvatarSize: Dp = 132.dp
+        val castCardWidth: Dp = 150.dp
         const val sidebarHandoffDelayMs: Int = 450
+        val detailHorizontalPadding: Dp = 48.dp
+        val detailSectionSpacing: Dp = 40.dp
+        val heroBottomPadding: Dp = 32.dp
+        val overviewExpandToggleTopPadding: Dp = 6.dp
+        val metadataSectionLabelWidth: Dp = 120.dp
     }
 
     object Collapsible {
@@ -454,6 +573,8 @@ object DesignTokens {
         val maximumContentHeight: Dp = Layout.expandedMediaInformationMaximumHeight
         val videoFormatContentWidth: Dp = Layout.videoFormatEditorWidth - glassPadding * 2
         val environmentContentWidth: Dp = Layout.environmentMenuWidth - glassPadding * 2
+        val environmentThumbnailSize: Dp = 48.dp
+        val environmentRowMinHeight: Dp = 68.dp
     }
 
     object ControlBar {
@@ -462,8 +583,23 @@ object DesignTokens {
         val paddingH: Dp = Spacing.xxl
         val paddingV: Dp = Spacing.sm
         val outerWidth: Dp = contentWidth + paddingH * 2
+        val windowDeckWidth: Dp = 640.dp
+        val deckPaddingH: Dp = paddingH
+        val deckPaddingV: Dp = paddingV
+        val morphOvershootMargin: Dp = Spacing.md
+        val morphEnvelopeWidth: Dp = Layout.expandedPlayerControlsContentWidth + paddingH * 2 + morphOvershootMargin
+        val morphEnvelopeHeight: Dp = Layout.expandedMediaInformationMaximumHeight + paddingV * 2 + morphOvershootMargin
+        val titleWellPaddingH: Dp = Spacing.xl
+        val titleWellPaddingV: Dp = 10.dp
+        val titleWellHoverOffsetY: Dp = (-8).dp
         val primaryFill: Color = Color.White.copy(alpha = 0.72f)
         val primarySymbol: Color = Color.Black.copy(alpha = 0.78f)
+    }
+
+    object SignIn {
+        val standardCardWidth: Dp = 520.dp
+        val plexCardWidth: Dp = 420.dp
+        val brandIconSize: Dp = Interactive.regular
     }
 
     object ProgressBar {
@@ -480,14 +616,16 @@ object DesignTokens {
         val timeBubblePaddingH: Dp = Spacing.xs
         val timeBubblePaddingV: Dp = Spacing.xxs
         val timeBubbleRadius: Dp = Radius.small
-        val thumbStroke: Color = Color.Black.copy(alpha = 0.18f)
+        val thumbStroke: Color = Color.Black.copy(alpha = 0.22f)
         val thumbStrokeWidth: Dp = Stroke.regular
-        val playedColor: Color = Color.White.copy(alpha = 0.72f)
-        val playedHoverColor: Color = Color.White.copy(alpha = 0.95f)
+        val unplayedColor: Color = Color.Black.copy(alpha = 0.14f)
+        val playedColor: Color = Color.Black.copy(alpha = 0.45f)
+        val playedHoverColor: Color = Color.Black.copy(alpha = 0.78f)
     }
 
     object PrecisionTimeline {
         val expandedWidth: Dp = 1152.dp
+        val compactMaxWidth: Dp = 960.dp
         val expansionGap: Dp = Spacing.lg
         val dismissMargin: Dp = Spacing.xxxl
         val headerHeight: Dp = 64.dp
@@ -518,19 +656,19 @@ object DesignTokens {
         const val previewDurationSeconds: Double = 8894.0
         const val previewFrameRate: Double = 24.0
         const val collapsedScale: Float = 0.72f
-        val timecodeColor: Color = Color.White.copy(alpha = 0.92f)
-        val secondaryTextColor: Color = Color.White.copy(alpha = 0.46f)
-        val minorTickColor: Color = Color.White.copy(alpha = 0.22f)
-        val majorTickColor: Color = Color.White.copy(alpha = 0.46f)
-        val playheadColor: Color = Color.White.copy(alpha = 0.95f)
-        val playheadShadow: Color = Color.Black.copy(alpha = 0.5f)
-        val filmStripHighlight: Color = Color.White.copy(alpha = 0.092f)
-        val filmStripBase: Color = Color.Black.copy(alpha = 0.38f)
-        val filmStripBand: Color = Color.Black.copy(alpha = 0.472f)
-        val sprocketFill: Color = Color.Black.copy(alpha = 0.648f)
-        val filmStripSeparator: Color = Color.Black.copy(alpha = 0.348f)
-        val zoomRailFill: Color = Color.White.copy(alpha = 0.12f)
-        val zoomRailActiveFill: Color = Theme.accent.copy(alpha = 0.72f)
+        val timecodeColor: Color = Color(0xFF1C1C1E)
+        val secondaryTextColor: Color = Color.Black.copy(alpha = 0.56f)
+        val minorTickColor: Color = Color.Black.copy(alpha = 0.24f)
+        val majorTickColor: Color = Color.Black.copy(alpha = 0.52f)
+        val playheadColor: Color = Color(0xFF1C1C1E)
+        val playheadShadow: Color = Color.White.copy(alpha = 0.65f)
+        val filmStripHighlight: Color = Color.White.copy(alpha = 0.16f)
+        val filmStripBase: Color = Color.Black.copy(alpha = 0.08f)
+        val filmStripBand: Color = Color.Black.copy(alpha = 0.06f)
+        val sprocketFill: Color = Color.Black.copy(alpha = 0.22f)
+        val filmStripSeparator: Color = Color.Black.copy(alpha = 0.18f)
+        val zoomRailFill: Color = Color.Black.copy(alpha = 0.12f)
+        val zoomRailActiveFill: Color = Color.Black.copy(alpha = 0.56f)
         val thumbnailPalette: List<Color> = listOf(
             Color(0.104f, 0.244f, 0.324f),
             Color(0.228f, 0.176f, 0.324f),

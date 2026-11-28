@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -132,6 +133,11 @@ class PlexClient(
         return parseMetadataArray(container["Metadata"]?.jsonArray).firstOrNull()
     }
 
+    fun listChildren(ratingKey: String): List<MediaServerItem> {
+        val container = getMediaContainer("$base/library/metadata/$ratingKey/children")
+        return parseMetadataArray(container["Metadata"]?.jsonArray)
+    }
+
     fun listRelatedItems(ratingKey: String): List<MediaServerItem> {
         val container = getMediaContainer("$base/hubs/metadata/$ratingKey/related")
         val hubs = container["Hub"]?.jsonArray ?: JsonArray(emptyList())
@@ -194,12 +200,44 @@ class PlexClient(
                     sizeBytes = part["size"]?.jsonPrimitive?.longOrNull ?: 0L,
                     bitrate = m["bitrate"]?.jsonPrimitive?.longOrNull ?: 0L,
                     supportsDirectPlay = true,
-                    streamUrl = "$base$partKey$tokenQuery"
+                    streamUrl = "$base$partKey$tokenQuery",
+                    videoResolution = m["videoResolution"]?.jsonPrimitive?.contentOrNull?.uppercase().orEmpty(),
+                    videoCodec = m["videoCodec"]?.jsonPrimitive?.contentOrNull?.uppercase().orEmpty(),
+                    audioSummary = m["audioCodec"]?.jsonPrimitive?.contentOrNull?.uppercase().orEmpty()
                 )
             }
             val thumb = obj["thumb"]?.jsonPrimitive?.contentOrNull
             val art = obj["art"]?.jsonPrimitive?.contentOrNull
             val tokenSuffix = token?.takeIf { it.isNotBlank() }?.let { "?X-Plex-Token=${encode(it)}" }.orEmpty()
+            val genres = obj["Genre"]?.jsonArray?.mapNotNull { it.jsonObject["tag"]?.jsonPrimitive?.contentOrNull } ?: emptyList()
+            val people = buildList {
+                obj["Role"]?.jsonArray?.forEach { el ->
+                    val r = el.jsonObject
+                    val name = r["tag"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+                    add(
+                        MediaServerPerson(
+                            id = r["id"]?.jsonPrimitive?.contentOrNull,
+                            name = name,
+                            role = r["role"]?.jsonPrimitive?.contentOrNull,
+                            type = "Actor",
+                            avatarUrl = r["thumb"]?.jsonPrimitive?.contentOrNull
+                        )
+                    )
+                }
+                obj["Director"]?.jsonArray?.forEach { el ->
+                    val d = el.jsonObject
+                    val name = d["tag"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+                    add(
+                        MediaServerPerson(
+                            id = d["id"]?.jsonPrimitive?.contentOrNull,
+                            name = name,
+                            role = "Director",
+                            type = "Director",
+                            avatarUrl = d["thumb"]?.jsonPrimitive?.contentOrNull
+                        )
+                    )
+                }
+            }
             MediaServerItem(
                 id = ratingKey,
                 serverId = config.id,
@@ -218,7 +256,13 @@ class PlexClient(
                 primaryExtraKey = obj["primaryExtraKey"]?.jsonPrimitive?.contentOrNull,
                 versions = versions,
                 primaryArtworkUrl = thumb?.let { "$base$it$tokenSuffix" },
-                backdropUrl = art?.let { "$base$it$tokenSuffix" }
+                thumbUrl = thumb?.let { "$base$it$tokenSuffix" },
+                backdropUrl = art?.let { "$base$it$tokenSuffix" },
+                genres = genres,
+                officialRating = obj["contentRating"]?.jsonPrimitive?.contentOrNull,
+                communityRating = obj["audienceRating"]?.jsonPrimitive?.doubleOrNull
+                    ?: obj["rating"]?.jsonPrimitive?.doubleOrNull,
+                people = people
             )
         }
     }
