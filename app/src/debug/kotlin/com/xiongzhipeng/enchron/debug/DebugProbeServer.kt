@@ -27,6 +27,7 @@ import com.xiongzhipeng.enchron.nativemedia.NativeFfmpegSession
 import com.xiongzhipeng.enchron.nativemedia.NativeMediaRuntime
 import com.xiongzhipeng.enchron.nativemedia.NativeMoonlightClient
 import com.xiongzhipeng.enchron.playback.MediaOriginKind
+import com.xiongzhipeng.enchron.playback.StagePoseMetrics
 import com.xiongzhipeng.enchron.playback.PlaybackPresentation
 import com.xiongzhipeng.enchron.playback.PlaybackQueueItem
 import com.xiongzhipeng.enchron.playback.PlayerMenuRoute
@@ -281,6 +282,14 @@ object DebugProbeServer {
                     val cur = graph.playbackRuntime.uiState.value
                     graph.playbackRuntime.setReflectionTuning(lod ?: cur.reflectionLod, gain ?: cur.reflectionGain)
                 }
+                out.put("ok", true)
+            }
+            "setDockedPlacement" -> {
+                val cur = graph.playbackRuntime.uiState.value
+                val height = params["heightMeters"]?.toFloatOrNull() ?: cur.dockedHeightMeters
+                val distance = params["distanceMeters"]?.toFloatOrNull() ?: cur.dockedDistanceMeters
+                val elevation = params["elevationDegrees"]?.toFloatOrNull() ?: cur.dockedElevationDegrees
+                graph.playbackRuntime.updateDockedPlacement(height, distance, elevation)
                 out.put("ok", true)
             }
             "summonControls" -> {
@@ -663,6 +672,13 @@ object DebugProbeServer {
             pbObj.put("viewPackingKind", p.pictureFormat.viewPackingKind.name)
             pbObj.put("isHdr", p.pictureFormat.isHdr)
             pbObj.put("lastError", p.lastError ?: "")
+            val placement = graph.playbackRuntime.uiState.value
+            pbObj.put("dockedHeightMeters", placement.dockedHeightMeters.toDouble())
+            pbObj.put("dockedDistanceMeters", placement.dockedDistanceMeters.toDouble())
+            pbObj.put("dockedElevationDegrees", placement.dockedElevationDegrees.toDouble())
+            for ((key, value) in StagePoseMetrics.values) {
+                pbObj.put("stage" + key.replaceFirstChar { it.uppercase() }, value.toDouble())
+            }
             val audioArr = JSONArray()
             p.metadata.audioTracks.forEach { t ->
                 audioArr.put(JSONObject().put("index", t.streamIndex).put("lang", t.language).put("codec", t.codecName).put("channels", t.channels))

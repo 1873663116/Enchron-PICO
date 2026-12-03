@@ -338,8 +338,12 @@ fun ImmersiveCinemaStage(
         state.environment,
         state.appearance,
         state.pipeline.pictureFormat,
+        state.pipeline.metadata.naturalAspectRatio,
         state.reflectionLod,
-        state.reflectionGain
+        state.reflectionGain,
+        state.dockedHeightMeters,
+        state.dockedDistanceMeters,
+        state.dockedElevationDegrees
     ) {
         rig.configureForImmersiveStage(
             presentation = state.presentation,
@@ -347,7 +351,11 @@ fun ImmersiveCinemaStage(
             appearance = state.appearance,
             pictureFormat = state.pipeline.pictureFormat,
             reflectionLod = state.reflectionLod,
-            reflectionGain = state.reflectionGain
+            reflectionGain = state.reflectionGain,
+            aspectRatio = state.pipeline.metadata.naturalAspectRatio,
+            stageDistanceMeters = state.dockedDistanceMeters,
+            stageViewerHeightMeters = state.dockedHeightMeters,
+            stageElevationDegrees = state.dockedElevationDegrees
         )
     }
 

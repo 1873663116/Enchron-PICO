@@ -21,6 +21,7 @@ import com.pico.spatial.core.ecs.video.VideoBlurConfig
 import com.pico.spatial.core.ecs.video.VideoDimensionMode
 import com.pico.spatial.core.ecs.video.VideoTextureSampleMode
 import com.pico.spatial.core.math.Color4
+import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
@@ -36,6 +37,13 @@ import com.xiongzhipeng.enchron.scene.tidal.LoadedTidalScene
 import com.xiongzhipeng.enchron.scene.tidal.TidalEnvironmentDescriptor
 import com.xiongzhipeng.enchron.scene.tidal.TidalSceneLoader
 import java.nio.ByteBuffer
+
+private const val PLAYER_EYE_HEIGHT_METERS = 1.6f
+
+object StagePoseMetrics {
+    @Volatile
+    var values: Map<String, Float> = emptyMap()
+}
 
 class SpatialVideoRig(
     private val widthPx: Int = 1920,
@@ -58,6 +66,8 @@ class SpatialVideoRig(
     private var tidalScene: LoadedTidalScene? = null
     private var activeEnvironment: CinemaEnvironmentId? = null
     private var lastSubtitleChangeId: Long = -1L
+    private var stagedScreenWidthMeters: Float = 0f
+
 
     fun configureForFlatWindow(aspectRatio: Float, pictureFormat: VideoPictureFormat) {
         val heightMeters = 0.54f
@@ -113,7 +123,11 @@ class SpatialVideoRig(
         appearance: EnvironmentAppearance,
         pictureFormat: VideoPictureFormat,
         reflectionLod: Float,
-        reflectionGain: Float
+        reflectionGain: Float,
+        aspectRatio: Float = 0f,
+        stageDistanceMeters: Float = 0f,
+        stageViewerHeightMeters: Float = 0f,
+        stageElevationDegrees: Float = 0f
     ) {
         if (presentation == PlaybackPresentation.PANORAMA || pictureFormat.projectionKind.isPanoramic) {
             clearSceneAttachments()
@@ -163,6 +177,19 @@ class SpatialVideoRig(
             tidalScene?.updateReflectionParameters(reflectionLod, reflectionGain)
         }
 
+        val stage = quietRoomScene
+        if (stage != null) {
+            applyDockedStage(
+                scene = stage,
+                aspectRatio = aspectRatio,
+                distanceMeters = stageDistanceMeters,
+                viewerHeightMeters = stageViewerHeightMeters,
+                elevationDegrees = stageElevationDegrees,
+                pictureFormat = pictureFormat
+            )
+            return
+        }
+
         val pose = restPoseFor(environment)
         val mesh = MeshResource.createVideoPanel(pose.widthMeters, pose.heightMeters, 0.0f)
         attachVideoMesh(mesh, pictureFormat, enableBlurReflection = true)
@@ -179,6 +206,79 @@ class SpatialVideoRig(
             y = pose.positionMeters.y,
             z = pose.positionMeters.z + 0.04f
         )
+    }
+
+    private fun applyDockedStage(
+        scene: LoadedQuietRoomScene,
+        aspectRatio: Float,
+        distanceMeters: Float,
+        viewerHeightMeters: Float,
+        elevationDegrees: Float,
+        pictureFormat: VideoPictureFormat
+    ) {
+        val ratio = if (aspectRatio > 0.2f && aspectRatio < 5f) aspectRatio else 16f / 9f
+        val halfHeight = scene.screen.heightMeters * 0.5f
+        val halfWidth = halfHeight * ratio
+        val restDistance = -scene.screen.centerMeters.z
+        val distance = if (distanceMeters > 0f) distanceMeters else restDistance
+        val theta = Math.toRadians(elevationDegrees.toDouble()).toFloat()
+        val sinTheta = kotlin.math.sin(theta)
+        val cosTheta = kotlin.math.cos(theta)
+        val lift = PLAYER_EYE_HEIGHT_METERS - scene.screen.centerMeters.y - viewerHeightMeters
+        val shiftZ = restDistance - distance
+        val center = Vector3(
+            scene.screen.centerMeters.x,
+            scene.screen.centerMeters.y * cosTheta + distance * sinTheta + lift,
+            scene.screen.centerMeters.y * sinTheta - distance * cosTheta
+        )
+        val forward = Vector3(0f, -sinTheta, cosTheta)
+        val roomPosition = Vector3(
+            0f,
+            -shiftZ * sinTheta + lift,
+            shiftZ * cosTheta
+        )
+
+        if (kotlin.math.abs(halfWidth * 2f - stagedScreenWidthMeters) > 1e-4f) {
+            val mesh = MeshResource.createVideoPanel(halfWidth * 2f, halfHeight * 2f, 0.0f)
+            attachVideoMesh(mesh, pictureFormat, enableBlurReflection = true)
+            stagedScreenWidthMeters = halfWidth * 2f
+        }
+        setEntityPosition(screenEntity, center.x, center.y, center.z)
+        setEntityRotation(screenEntity, theta)
+        setEntityPosition(scene.rootEntity, roomPosition.x, roomPosition.y, roomPosition.z)
+        setEntityRotation(scene.rootEntity, theta)
+        configureSubtitleQuad(
+            width = halfWidth * 2f,
+            height = halfHeight * 2f,
+            x = center.x,
+            y = center.y,
+            z = center.z + 0.04f
+        )
+        val glow = scene.updateScreen(center, forward, halfWidth, halfHeight)
+        StagePoseMetrics.values = mapOf(
+            "screenCenterY" to center.y,
+            "screenHalfWidth" to halfWidth,
+            "screenHalfHeight" to halfHeight,
+            "screenBottomY" to (center.y - halfHeight),
+            "screenTopY" to (center.y + halfHeight),
+            "roomPositionY" to roomPosition.y,
+            "floorY" to (roomPosition.y + scene.floorOffsetY),
+            "ceilingY" to (roomPosition.y + scene.ceilingOffsetY),
+            "distanceMeters" to distance,
+            "elevationDegrees" to elevationDegrees,
+            "viewerHeightMeters" to viewerHeightMeters,
+            "glowScreenHalfWidth" to glow.screenHalfWidth,
+            "glowSpillTopHalfWidth" to glow.spillTopHalfWidth,
+            "glowAttenuationDistance" to glow.attenuationDistance,
+            "glowRoomHalfWidth" to glow.roomHalfWidth
+        )
+    }
+
+    private fun setEntityRotation(entity: Entity, radians: Float) {
+        val tc = entity.components.get(TransformComponent::class.java) ?: TransformComponent().also {
+            entity.components.set(it)
+        }
+        tc.setQuaternion(Quat(Vector3(1f, 0f, 0f), radians))
     }
 
     fun updateSubtitleOverlay(frame: SubtitleOverlayFrame?) {
@@ -295,6 +395,7 @@ class SpatialVideoRig(
             it.close()
         }
         quietRoomScene = null
+        stagedScreenWidthMeters = 0f
         tidalScene?.let {
             runCatching { it.rootEntity.removeFromParent() }
             it.close()

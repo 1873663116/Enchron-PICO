@@ -94,7 +94,7 @@ data class DockedPlacementBounds(
             return when (environment) {
                 CinemaEnvironmentId.QUIET_ROOM -> DockedPlacementBounds(
                     heightRange = -1.0f..3.0f,
-                    defaultHeight = 0.5f,
+                    defaultHeight = 0.0f,
                     distanceRange = 5.0f..18.0f,
                     defaultDistance = 12.0f,
                     elevationRange = 0f..90f,
