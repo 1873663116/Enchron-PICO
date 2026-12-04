@@ -72,7 +72,7 @@ static void register_fonts_from_dir(EnchronAssRenderer *r, const char *dir_path)
         char full[512];
         snprintf(full, sizeof(full), "%s/%s", dir_path, ent->d_name);
         struct stat st;
-        if (stat(full, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > 24 * 1024 * 1024) {
+        if (stat(full, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > 64 * 1024 * 1024) {
             continue;
         }
         if (r->fallback_font_path[0] == '\0') {

@@ -29,6 +29,8 @@
 #define ENCHRON_AVIO_BUFFER_SIZE 65536
 #define ENCHRON_MAX_QUEUE_PACKETS 512
 #define ENCHRON_MAX_FORWARD_BYTES (64LL * 1024LL * 1024LL)
+#define ENCHRON_MAX_SUBTITLE_HISTORY_PACKETS 2048
+#define ENCHRON_MAX_SUBTITLE_HISTORY_BYTES (4LL * 1024LL * 1024LL)
 
 typedef struct EnchronPktNode {
     AVPacket *pkt;
@@ -42,12 +44,17 @@ typedef struct EnchronPktNode {
 typedef struct EnchronStreamLane {
     int stream_index;
     bool subscribed;
+    bool is_subtitle;
     uint64_t owner_token;
     int64_t min_pts_us;
     EnchronPktNode *head;
     EnchronPktNode *tail;
     int count;
     int64_t bytes;
+    EnchronPktNode *history_head;
+    EnchronPktNode *history_tail;
+    int history_count;
+    int64_t history_bytes;
     uint64_t dropped_packets;
 } EnchronStreamLane;
 
@@ -245,7 +252,26 @@ static int64_t session_start_time_us(const EnchronDemuxSession *s) {
     return s->fmt_ctx->start_time;
 }
 
-static void lane_push(EnchronStreamLane *lane, AVPacket *pkt, int64_t epoch, AVRational tb, int64_t start_time_us) {
+static void lane_history_clear(EnchronStreamLane *lane) {
+    EnchronPktNode *n = lane->history_head;
+    while (n) {
+        EnchronPktNode *next = n->next;
+        if (n->pkt) {
+            av_packet_free(&n->pkt);
+        }
+        free(n);
+        n = next;
+    }
+    lane->history_head = NULL;
+    lane->history_tail = NULL;
+    lane->history_count = 0;
+    lane->history_bytes = 0;
+}
+
+static void lane_history_record(EnchronStreamLane *lane, const AVPacket *pkt, int64_t epoch, AVRational tb, int64_t start_time_us) {
+    if (!lane || !pkt || pkt->size <= 0) {
+        return;
+    }
     int64_t pts_us = rescale_to_us(pkt->pts, tb);
     int64_t dts_us = rescale_to_us(pkt->dts, tb);
     if (pts_us != INT64_MIN && start_time_us != 0) {
@@ -254,8 +280,65 @@ static void lane_push(EnchronStreamLane *lane, AVPacket *pkt, int64_t epoch, AVR
     if (dts_us != INT64_MIN && start_time_us != 0) {
         dts_us -= start_time_us;
     }
+    int64_t duration_us = pkt->duration > 0 ? rescale_to_us(pkt->duration, tb) : 0;
+    for (EnchronPktNode *cur = lane->history_head; cur != NULL; cur = cur->next) {
+        if (cur->pts_us == pts_us && cur->dts_us == dts_us && cur->pkt && cur->pkt->size == pkt->size &&
+            (pkt->pos < 0 || cur->pkt->pos == pkt->pos)) {
+            return;
+        }
+    }
+    while (lane->history_count >= ENCHRON_MAX_SUBTITLE_HISTORY_PACKETS ||
+           lane->history_bytes + pkt->size > ENCHRON_MAX_SUBTITLE_HISTORY_BYTES) {
+        EnchronPktNode *old = lane->history_head;
+        if (!old) {
+            break;
+        }
+        lane->history_head = old->next;
+        if (!lane->history_head) {
+            lane->history_tail = NULL;
+        }
+        lane->history_count--;
+        lane->history_bytes -= old->pkt ? old->pkt->size : 0;
+        if (old->pkt) {
+            av_packet_free(&old->pkt);
+        }
+        free(old);
+    }
+    AVPacket *cloned = av_packet_clone(pkt);
+    if (!cloned) {
+        return;
+    }
+    EnchronPktNode *node = (EnchronPktNode *)calloc(1, sizeof(EnchronPktNode));
+    if (!node) {
+        av_packet_free(&cloned);
+        return;
+    }
+    node->pkt = cloned;
+    node->epoch = epoch;
+    node->pts_us = pts_us;
+    node->dts_us = dts_us;
+    node->duration_us = duration_us;
+    if (lane->history_tail) {
+        lane->history_tail->next = node;
+    } else {
+        lane->history_head = node;
+    }
+    lane->history_tail = node;
+    lane->history_count++;
+    lane->history_bytes += cloned->size;
+}
+
+static void lane_push_prepared(
+    EnchronStreamLane *lane,
+    AVPacket *pkt,
+    int64_t epoch,
+    int64_t pts_us,
+    int64_t dts_us,
+    int64_t duration_us
+) {
     int64_t eff_ts = pts_us != INT64_MIN ? pts_us : dts_us;
-    if (lane->min_pts_us != INT64_MIN && eff_ts != INT64_MIN && eff_ts < lane->min_pts_us) {
+    int64_t end_ts = (eff_ts != INT64_MIN && duration_us > 0) ? (eff_ts + duration_us) : eff_ts;
+    if (lane->min_pts_us != INT64_MIN && end_ts != INT64_MIN && end_ts < lane->min_pts_us) {
         lane->dropped_packets++;
         av_packet_free(&pkt);
         return;
@@ -286,7 +369,7 @@ static void lane_push(EnchronStreamLane *lane, AVPacket *pkt, int64_t epoch, AVR
     node->epoch = epoch;
     node->pts_us = pts_us;
     node->dts_us = dts_us;
-    node->duration_us = pkt->duration > 0 ? rescale_to_us(pkt->duration, tb) : 0;
+    node->duration_us = duration_us;
     if (lane->tail) {
         lane->tail->next = node;
     } else {
@@ -295,6 +378,41 @@ static void lane_push(EnchronStreamLane *lane, AVPacket *pkt, int64_t epoch, AVR
     lane->tail = node;
     lane->count++;
     lane->bytes += pkt->size;
+}
+
+static void lane_push(EnchronStreamLane *lane, AVPacket *pkt, int64_t epoch, AVRational tb, int64_t start_time_us) {
+    int64_t pts_us = rescale_to_us(pkt->pts, tb);
+    int64_t dts_us = rescale_to_us(pkt->dts, tb);
+    if (pts_us != INT64_MIN && start_time_us != 0) {
+        pts_us -= start_time_us;
+    }
+    if (dts_us != INT64_MIN && start_time_us != 0) {
+        dts_us -= start_time_us;
+    }
+    int64_t duration_us = pkt->duration > 0 ? rescale_to_us(pkt->duration, tb) : 0;
+    lane_push_prepared(lane, pkt, epoch, pts_us, dts_us, duration_us);
+}
+
+static void lane_replay_history(EnchronStreamLane *lane, int64_t epoch, bool spanning_only, int64_t target_us) {
+    for (EnchronPktNode *cur = lane->history_head; cur != NULL; cur = cur->next) {
+        if (!cur->pkt) {
+            continue;
+        }
+        int64_t eff_ts = cur->pts_us != INT64_MIN ? cur->pts_us : cur->dts_us;
+        int64_t end_ts = (eff_ts != INT64_MIN && cur->duration_us > 0) ? (eff_ts + cur->duration_us) : eff_ts;
+        if (spanning_only) {
+            if (eff_ts == INT64_MIN || eff_ts > target_us || end_ts < target_us) {
+                continue;
+            }
+        } else if (lane->min_pts_us != INT64_MIN && end_ts != INT64_MIN && end_ts < lane->min_pts_us) {
+            continue;
+        }
+        AVPacket *cloned = av_packet_clone(cur->pkt);
+        if (!cloned) {
+            continue;
+        }
+        lane_push_prepared(lane, cloned, epoch, cur->pts_us, cur->dts_us, cur->duration_us);
+    }
 }
 
 static EnchronPktNode *lane_pop(EnchronStreamLane *lane) {
@@ -353,6 +471,7 @@ static void destroy_session(EnchronDemuxSession *s) {
     if (s->lanes) {
         for (int i = 0; i < s->lane_count; ++i) {
             lane_clear(&s->lanes[i]);
+            lane_history_clear(&s->lanes[i]);
         }
         free(s->lanes);
         s->lanes = NULL;
@@ -417,9 +536,17 @@ static int pump_until_lane_has_packet_locked(EnchronDemuxSession *s, int target_
             return ret;
         }
         int idx = pkt->stream_index;
-        if (idx >= 0 && idx < s->lane_count && s->lanes[idx].subscribed) {
+        if (idx >= 0 && idx < s->lane_count) {
             AVRational tb = s->fmt_ctx->streams[idx]->time_base;
-            lane_push(&s->lanes[idx], pkt, s->epoch, tb, session_start_time_us(s));
+            int64_t start_us = session_start_time_us(s);
+            if (s->lanes[idx].is_subtitle) {
+                lane_history_record(&s->lanes[idx], pkt, s->epoch, tb, start_us);
+            }
+            if (s->lanes[idx].subscribed) {
+                lane_push(&s->lanes[idx], pkt, s->epoch, tb, start_us);
+            } else {
+                av_packet_free(&pkt);
+            }
         } else {
             av_packet_free(&pkt);
         }
@@ -437,6 +564,9 @@ static const char *projection_kind_for_stream(const AVStream *st) {
         return "rectangular";
     }
     const AVSphericalMapping *map = (const AVSphericalMapping *)sd->data;
+    if (map->projection == AV_SPHERICAL_HALF_EQUIRECTANGULAR) {
+        return "vr180";
+    }
     if (map->projection == AV_SPHERICAL_EQUIRECTANGULAR ||
         map->projection == AV_SPHERICAL_EQUIRECTANGULAR_TILE) {
         uint32_t bound_h = map->bound_left + map->bound_right;
@@ -467,6 +597,8 @@ static const char *view_packing_for_stream(const AVStream *st) {
             return "side_by_side";
         case AV_STEREO3D_TOPBOTTOM:
             return "top_and_bottom";
+        case AV_STEREO3D_UNSPEC:
+            return (s3d->view == AV_STEREO3D_VIEW_PACKED) ? "side_by_side" : "mono";
         case AV_STEREO3D_2D:
         default:
             return "mono";
@@ -513,6 +645,7 @@ static bool init_session_format(EnchronDemuxSession *s, const char *path_or_null
         for (int i = 0; i < s->lane_count; ++i) {
             s->lanes[i].stream_index = i;
             s->lanes[i].min_pts_us = INT64_MIN;
+            s->lanes[i].is_subtitle = (s->fmt_ctx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE);
         }
     }
     s->video_stream_index = av_find_best_stream(s->fmt_ctx, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0);
@@ -1240,6 +1373,7 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeFfmpegBridge_nativeTakeOverSubti
     lane->owner_token = ++s->next_token;
     lane->min_pts_us = (minPtsUs >= 0) ? (int64_t)minPtsUs : INT64_MIN;
     s->subtitle_stream_index = streamIndex;
+    lane_replay_history(lane, s->epoch, false, 0);
     uint64_t token = lane->owner_token;
     pthread_mutex_unlock(&s->lock);
     return (jlong)token;
@@ -1311,6 +1445,9 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeFfmpegBridge_nativeSeek(
     }
     s->eof_reached = false;
     s->epoch = (int64_t)newEpoch;
+    if (s->subtitle_stream_index >= 0 && s->subtitle_stream_index < s->lane_count) {
+        lane_replay_history(&s->lanes[s->subtitle_stream_index], s->epoch, true, (int64_t)targetUs);
+    }
     pthread_mutex_unlock(&s->lock);
     return ret >= 0 ? JNI_TRUE : JNI_FALSE;
 }
@@ -1562,35 +1699,44 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeFfmpegBridge_nativePollSubtitleP
         pthread_mutex_unlock(&s->lock);
         return 1;
     }
+    EnchronPktNode *peek = s->lanes[s->subtitle_stream_index].head;
+    if (!peek) {
+        meta[5] = s->eof_reached ? 1 : 2;
+        pthread_mutex_unlock(&s->lock);
+        (*env)->SetLongArrayRegion(env, metaOut, 0, 6, meta);
+        return (jint)meta[5];
+    }
+    int peek_size = peek->pkt ? peek->pkt->size : 0;
+    if (peek_size > (int)cap) {
+        meta[0] = peek_size;
+        meta[5] = -2;
+        pthread_mutex_unlock(&s->lock);
+        (*env)->SetLongArrayRegion(env, metaOut, 0, 6, meta);
+        return -2;
+    }
     EnchronPktNode *node = lane_pop(&s->lanes[s->subtitle_stream_index]);
-    if (!node) {
+    if (!node || !node->pkt) {
         meta[5] = s->eof_reached ? 1 : 2;
         pthread_mutex_unlock(&s->lock);
         (*env)->SetLongArrayRegion(env, metaOut, 0, 6, meta);
         return (jint)meta[5];
     }
     int copy_size = node->pkt->size;
-    int status = 0;
-    if (copy_size > (int)cap) {
-        status = -2;
-        meta[0] = copy_size;
-    } else {
-        if (copy_size > 0) {
-            memcpy(dst, node->pkt->data, (size_t)copy_size);
-        }
-        meta[0] = copy_size;
-        meta[1] = node->pts_us != INT64_MIN ? node->pts_us : 0;
-        meta[2] = node->duration_us;
-        meta[3] = s->subtitle_stream_index;
-        meta[4] = node->epoch;
-        meta[5] = 0;
+    if (copy_size > 0) {
+        memcpy(dst, node->pkt->data, (size_t)copy_size);
     }
+    meta[0] = copy_size;
+    meta[1] = node->pts_us != INT64_MIN ? node->pts_us : 0;
+    meta[2] = node->duration_us;
+    meta[3] = s->subtitle_stream_index;
+    meta[4] = node->epoch;
+    meta[5] = 0;
     av_packet_free(&node->pkt);
     free(node);
     pthread_mutex_unlock(&s->lock);
 
     (*env)->SetLongArrayRegion(env, metaOut, 0, 6, meta);
-    return status;
+    return 0;
 }
 
 JNIEXPORT jintArray JNICALL

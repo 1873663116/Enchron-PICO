@@ -390,13 +390,8 @@ object DebugProbeServer {
             "addLocalSource" -> {
                 val id = params["id"] ?: "local-test"
                 val path = params["path"] ?: error("missing path")
-                graph.filesController.addSource(
-                    FileSourceConfig(id = id, kind = FileSourceKind.LOCAL_FOLDER, displayName = params["name"] ?: id, rootPath = path)
-                )
-                val entries = graph.filesController.fetchEntriesSync(
-                    FileSourceConfig(id = id, kind = FileSourceKind.LOCAL_FOLDER, displayName = id, rootPath = path),
-                    path
-                )
+                val cfg = FileSourceConfig(id = id, kind = FileSourceKind.LOCAL_FOLDER, displayName = params["name"] ?: id, rootPath = path)
+                val entries = graph.filesController.addAndLoadSourceSync(cfg, pathOverride = path)
                 out.put("ok", true)
                 out.put("entryCount", entries.size)
             }
@@ -410,10 +405,14 @@ object DebugProbeServer {
                     host = params["host"] ?: error("missing host"),
                     port = params["port"]?.toIntOrNull() ?: 445,
                     shareName = params["share"] ?: error("missing share"),
-                    username = params["user"].orEmpty()
+                    username = (params["user"] ?: params["username"]).orEmpty()
                 )
-                graph.filesController.addSource(cfg, password = params["pass"])
-                val entries = graph.filesController.fetchEntriesSync(cfg, params["path"].orEmpty())
+                val password = params["pass"] ?: params["password"]
+                val entries = graph.filesController.addAndLoadSourceSync(
+                    config = cfg,
+                    password = password,
+                    pathOverride = params["path"].orEmpty()
+                )
                 out.put("ok", true)
                 out.put("entryCount", entries.size)
                 val names = JSONArray()
@@ -424,18 +423,24 @@ object DebugProbeServer {
                 val id = params["id"] ?: "webdav-test"
                 val baseUrl = params["baseUrl"] ?: error("missing baseUrl")
                 val uri = URI(baseUrl)
+                val scheme = uri.scheme ?: "http"
+                val defaultPort = if (scheme.equals("https", ignoreCase = true)) 443 else 80
                 val cfg = FileSourceConfig(
                     id = id,
                     kind = FileSourceKind.WEBDAV,
                     displayName = params["name"] ?: id,
-                    scheme = uri.scheme ?: "http",
+                    scheme = scheme,
                     host = uri.host ?: "localhost",
-                    port = if (uri.port > 0) uri.port else 80,
+                    port = if (uri.port > 0) uri.port else defaultPort,
                     rootPath = uri.rawPath.ifBlank { "/" },
-                    username = params["user"].orEmpty()
+                    username = (params["user"] ?: params["username"]).orEmpty()
                 )
-                graph.filesController.addSource(cfg, password = params["pass"])
-                val entries = graph.filesController.fetchEntriesSync(cfg, params["path"].orEmpty())
+                val password = params["pass"] ?: params["password"]
+                val entries = graph.filesController.addAndLoadSourceSync(
+                    config = cfg,
+                    password = password,
+                    pathOverride = params["path"].orEmpty()
+                )
                 out.put("ok", true)
                 out.put("entryCount", entries.size)
                 val names = JSONArray()
@@ -494,12 +499,17 @@ object DebugProbeServer {
                     token = auth.accessToken
                     userId = auth.userId
                 }
-                graph.mediaServerController.addOrUpdateServer(cfg, accessToken = token, username = params["username"].orEmpty(), userId = userId)
+                val synced = graph.mediaServerController.connectAndLoadServerSync(
+                    config = cfg,
+                    accessToken = token,
+                    username = params["username"].orEmpty(),
+                    userId = userId
+                )
                 val resolvedCfg = cfg.copy(userId = userId)
                 if (kind == MediaServerKind.EMBY || kind == MediaServerKind.JELLYFIN) {
                     val client = MediaBrowserClient(resolvedCfg, token, graph.trustPolicy, graph.cleartextPolicy)
-                    val libs = client.listLibraries(userId)
-                    val items = libs.flatMap { client.listItems(userId, it.id) }
+                    val libs = synced.libraries
+                    val items = synced.items
                     out.put("ok", true)
                     out.put("libraryCount", libs.size)
                     out.put("itemCount", items.size)
@@ -759,8 +769,7 @@ object DebugProbeServer {
                     kind = FileSourceKind.LOCAL_FOLDER,
                     rootPath = dirPath
                 )
-                graph.filesController.addSource(cfg)
-                val entries = graph.filesController.fetchEntriesSync(cfg, dirPath)
+                val entries = graph.filesController.addAndLoadSourceSync(cfg, pathOverride = dirPath)
                 out.put("ok", File(dirPath).exists())
                 out.put("path", dirPath)
                 out.put("entryCount", entries.size)
@@ -858,8 +867,17 @@ object DebugProbeServer {
                 out.put("ok", auth.isSuccess)
                 if (auth.isSuccess) {
                     val result = auth.getOrThrow()
-                    graph.mediaServerController.addOrUpdateServer(cfg, accessToken = result.accessToken, username = user, userId = result.userId)
+                    val synced = runCatching {
+                        graph.mediaServerController.connectAndLoadServerSync(
+                            config = cfg,
+                            accessToken = result.accessToken,
+                            username = user,
+                            userId = result.userId
+                        )
+                    }.getOrNull()
                     out.put("userId", result.userId)
+                    out.put("libraryCount", synced?.libraries?.size ?: 0)
+                    out.put("itemCount", synced?.items?.size ?: 0)
                 } else {
                     out.put("error", auth.exceptionOrNull()?.message ?: "auth failed")
                 }
@@ -980,6 +998,7 @@ object DebugProbeServer {
             filesObj.put("entriesCount", fs.entries.size)
             filesObj.put("sortKey", fs.sortKey.name)
             filesObj.put("currentPath", fs.currentLocation?.path.orEmpty())
+            filesObj.put("errorMessage", fs.errorMessage.orEmpty())
             root.put("files", filesObj)
 
             val ms = graph.mediaServerController.state.value

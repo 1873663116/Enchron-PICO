@@ -59,7 +59,6 @@ add_library(enchron_native SHARED
     enchron_bluray_jni.c
     enchron_smb2_jni.c
     enchron_moonlight_jni.c
-    enchron_surface_blit_jni.c
 )
 
 target_include_directories(enchron_native PRIVATE
@@ -93,5 +92,4 @@ target_link_libraries(enchron_native
     z
     m
     log
-    android
 )

@@ -195,7 +195,8 @@ class SmbMediaByteSource(
     private val relativePath: String,
     private val username: String?,
     private val password: String?,
-    private val domain: String? = null
+    private val domain: String? = null,
+    private val port: Int = 445
 ) : MediaByteSource {
     private val cancelled = AtomicBoolean(false)
     private var session: NativeSmb2Session? = null
@@ -203,8 +204,10 @@ class SmbMediaByteSource(
     private var fileSize: Long? = null
 
     init {
-        val s = NativeSmb2Session.connect(host, share, username, password, domain)
-            ?: throw IOException("Failed to connect to SMB share //$host/$share")
+        val (s, err) = NativeSmb2Session.connectResult(host, share, username, password, domain, port)
+        if (s == null) {
+            throw IOException("Failed to connect to SMB share //$host:$port/$share: $err")
+        }
         val opened = s.openFile(relativePath)
         if (opened == null) {
             s.close()
@@ -258,18 +261,27 @@ class SmbDataSourceAdapter(
     private val share: String,
     private val username: String?,
     private val password: String?,
-    private val domain: String? = null
+    private val domain: String? = null,
+    private val port: Int = 445
 ) {
     fun listShares(): List<String> {
-        val res = NativeSmb2Session.listShares(host, username, password, domain)
+        val res = NativeSmb2Session.listShares(host, username, password, domain, port)
+        if (!res.ok) {
+            throw IOException(res.error.ifBlank { "SMB share enumeration failed for $host:$port" })
+        }
         return res.shares.filterNot { it.endsWith("$") }
     }
 
     fun listDirectory(relativePath: String): List<MediaFileEntry> {
-        val session = NativeSmb2Session.connect(host, share, username, password, domain) ?: return emptyList()
+        val (session, connectError) = NativeSmb2Session.connectResult(host, share, username, password, domain, port)
+        if (session == null) {
+            throw IOException(connectError)
+        }
         return session.use { s ->
             val listing = s.listDirectory(relativePath)
-            if (!listing.ok) return emptyList()
+            if (!listing.ok) {
+                throw IOException(listing.error.ifBlank { "SMB directory listing failed for //$host:$port/$share/$relativePath" })
+            }
             val prefix = relativePath.trim('/')
             listing.entries.map { ent ->
                 val childPath = if (prefix.isEmpty()) ent.name else "$prefix/${ent.name}"
@@ -290,13 +302,14 @@ class SmbDataSourceAdapter(
 
     fun openByteSource(relativePath: String): MediaByteSource {
         val raw = SmbMediaByteSource(
-            identifier = "smb://$host/$share/$relativePath",
+            identifier = "smb://$host:$port/$share/$relativePath",
             host = host,
             share = share,
             relativePath = relativePath,
             username = username,
             password = password,
-            domain = domain
+            domain = domain,
+            port = port
         )
         return ResilientMediaByteSource(raw)
     }
@@ -336,12 +349,22 @@ class WebDavDataSourceAdapter(
         } else {
             "$normalizedBaseUrl${encodePathSegments(relClean)}/"
         }
-        var entries = executePropfind(client, collectionUrl, relClean)
-        if (entries.isEmpty() && relClean.isNotEmpty()) {
-            val noSlashUrl = collectionUrl.trimEnd('/')
-            entries = executePropfind(client, noSlashUrl, relClean)
+        if (relClean.isEmpty()) {
+            return executePropfind(client, collectionUrl, relClean)
         }
-        return entries
+        val firstAttempt = runCatching { executePropfind(client, collectionUrl, relClean) }
+        val firstEntries = firstAttempt.getOrNull()
+        if (firstEntries != null && firstEntries.isNotEmpty()) {
+            return firstEntries
+        }
+        val noSlashUrl = collectionUrl.trimEnd('/')
+        return runCatching { executePropfind(client, noSlashUrl, relClean) }.getOrElse { fallbackErr ->
+            if (firstAttempt.isSuccess) {
+                firstEntries.orEmpty()
+            } else {
+                throw firstAttempt.exceptionOrNull() ?: fallbackErr
+            }
+        }
     }
 
     fun openByteSource(relativePath: String, knownLength: Long? = null): MediaByteSource {
@@ -366,7 +389,9 @@ class WebDavDataSourceAdapter(
             .header("Depth", "1")
         authHeaders().forEach { (k, v) -> reqBuilder.header(k, v) }
         val xml = client.newCall(reqBuilder.build()).execute().use { resp ->
-            if (!resp.isSuccessful && resp.code != 207) return emptyList()
+            if (!resp.isSuccessful && resp.code != 207) {
+                throw IOException("WebDAV PROPFIND failed: HTTP ${resp.code} ${resp.message.trim()} ($targetUrl)".trim())
+            }
             resp.body?.string().orEmpty()
         }
         return parsePropfindXml(xml, targetUrl, relParent)

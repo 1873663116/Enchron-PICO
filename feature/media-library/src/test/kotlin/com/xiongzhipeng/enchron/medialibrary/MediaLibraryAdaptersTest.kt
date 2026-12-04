@@ -91,4 +91,72 @@ class MediaLibraryAdaptersTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun webDav404ThrowsAndReportsSourceErrorAndHealthySyncPopulatesEntries() {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.path?.startsWith("/missing") == true) {
+                    return MockResponse().setResponseCode(404).setBody("Not Found")
+                }
+                val xml = """
+                    <?xml version="1.0" encoding="utf-8"?>
+                    <D:multistatus xmlns:D="DAV:">
+                      <D:response>
+                        <D:href>/ok/</D:href>
+                        <D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop></D:propstat>
+                      </D:response>
+                      <D:response>
+                        <D:href>/ok/sample.mp4</D:href>
+                        <D:propstat><D:prop><D:resourcetype/><D:getcontentlength>1024</D:getcontentlength></D:prop></D:propstat>
+                      </D:response>
+                    </D:multistatus>
+                """.trimIndent()
+                return MockResponse().setResponseCode(207).setBody(xml)
+            }
+        }
+        server.start()
+        try {
+            val reportedErrors = mutableListOf<String>()
+            val controller = FilesBrowsingController(
+                onSourceError = { title, err -> reportedErrors.add("$title:${err.message}") }
+            )
+            val missingCfg = FileSourceConfig(
+                id = "dav-404",
+                kind = FileSourceKind.WEBDAV,
+                displayName = "Missing DAV",
+                scheme = "http",
+                host = server.hostName,
+                port = server.port,
+                rootPath = "/missing/"
+            )
+            var threw = false
+            try {
+                controller.addAndLoadSourceSync(missingCfg)
+            } catch (_: Exception) {
+                threw = true
+            }
+            assertTrue(threw)
+            assertEquals(1, reportedErrors.size)
+            assertTrue(reportedErrors.first().contains("404"))
+            assertEquals(0, controller.state.value.entries.size)
+
+            val okCfg = FileSourceConfig(
+                id = "dav-ok",
+                kind = FileSourceKind.WEBDAV,
+                displayName = "Healthy DAV",
+                scheme = "http",
+                host = server.hostName,
+                port = server.port,
+                rootPath = "/ok/"
+            )
+            val entries = controller.addAndLoadSourceSync(okCfg)
+            assertEquals(1, entries.size)
+            assertEquals(1, controller.state.value.entries.size)
+            assertEquals("sample.mp4", controller.state.value.entries.first().name)
+        } finally {
+            server.shutdown()
+        }
+    }
 }

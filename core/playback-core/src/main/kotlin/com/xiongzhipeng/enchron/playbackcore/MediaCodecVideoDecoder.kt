@@ -6,14 +6,14 @@ import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.util.Log
 import android.view.Surface
-import com.xiongzhipeng.enchron.nativemedia.NativeSurfaceBlitter
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 object VideoCodecMimeMapper {
     const val MIMETYPE_VIDEO_MVHEVC: String = "video/x-mvhevc"
-    const val STALL_FALLBACK_MIN_QUEUED_PACKETS: Long = 48L
+    private const val MIN_INPUT_BUFFER_BYTES: Long = 256L * 1024L
+    private const val MAX_INPUT_BUFFER_BYTES: Long = 16L * 1024L * 1024L
 
     fun mimeForCodecName(codecName: String): String? {
         return when (codecName.lowercase()) {
@@ -29,19 +29,11 @@ object VideoCodecMimeMapper {
         }
     }
 
-    fun shouldAttemptSoftwareFallback(
-        activeCodecName: String,
-        decodedFrameCount: Long,
-        queuedPacketCount: Long,
-        fallbackAttempted: Boolean
-    ): Boolean {
-        if (fallbackAttempted || decodedFrameCount > 0L) {
-            return false
-        }
-        if (queuedPacketCount < STALL_FALLBACK_MIN_QUEUED_PACKETS) {
-            return false
-        }
-        return activeCodecName.contains("goldfish", ignoreCase = true)
+    fun recommendedMaxInputSize(width: Int, height: Int, bitDepth: Int = 8): Int {
+        val pixels = width.toLong().coerceAtLeast(16L) * height.toLong().coerceAtLeast(16L)
+        val scaleNumerator = if (bitDepth > 8) 3L else 2L
+        val estimated = (pixels * scaleNumerator) / 2L
+        return estimated.coerceIn(MIN_INPUT_BUFFER_BYTES, MAX_INPUT_BUFFER_BYTES).toInt()
     }
 
     fun supportsHighBitDepthHevcProfiles(profiles: Collection<Int>): Boolean {
@@ -50,15 +42,6 @@ object VideoCodecMimeMapper {
                 it == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10 ||
                 it == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus
         }
-    }
-
-    fun shouldUseSoftwareRgbaSurfaceBlit(
-        isSoftwareOnly: Boolean,
-        isVendor: Boolean,
-        bitDepth: Int,
-        preferSdrOutput: Boolean
-    ): Boolean {
-        return isSoftwareOnly && !isVendor && bitDepth > 8 && preferSdrOutput
     }
 
     fun splitAnnexBNals(data: ByteArray): List<ByteArray> {
@@ -112,12 +95,10 @@ class MediaCodecVideoDecoder(
     private var csdBytes: ByteArray? = null
     private var lowLatency: Boolean = false
     private var activeSurface: Surface? = null
-    private var softwareBlitMode: Boolean = false
     private var awaitingKeyframe: Boolean = false
     private var skippedNonKeyframeCount: Int = 0
     private var queuedPacketCount: Long = 0L
     private var consecutiveDrops: Int = 0
-    private var fallbackAttempted: Boolean = false
     private val currentEpoch = AtomicLong(1L)
     private val ptsToEpoch = ConcurrentHashMap<Long, Long>()
 
@@ -153,7 +134,6 @@ class MediaCodecVideoDecoder(
             consecutiveDrops = 0
             skippedNonKeyframeCount = 0
             awaitingKeyframe = false
-            fallbackAttempted = false
         }
     }
 
@@ -192,7 +172,6 @@ class MediaCodecVideoDecoder(
             skippedNonKeyframeCount = 0
             queuedPacketCount = 0L
             consecutiveDrops = 0
-            fallbackAttempted = false
             decodedFrameCount = 0L
             droppedFrameCount = 0L
             lastDisplayedPtsUs = 0L
@@ -218,10 +197,6 @@ class MediaCodecVideoDecoder(
                 return startCodecLocked(newSurface)
             }
             if (prevState.phase == SurfaceOwnershipPhase.SWITCHING_DYNAMIC) {
-                if (softwareBlitMode) {
-                    ownershipMachine.completeDynamicSwitch(true)
-                    return true
-                }
                 val switched = runCatching {
                     activeCodec.setOutputSurface(newSurface)
                     true
@@ -292,11 +267,16 @@ class MediaCodecVideoDecoder(
             }
             val inputBuf = activeCodec.getInputBuffer(inputIdx) ?: return false
             inputBuf.clear()
-            val copyLen = size.coerceAtMost(inputBuf.remaining())
-            inputBuf.put(data, offset, copyLen)
+            if (size > inputBuf.remaining()) {
+                Log.e("EnchronVideoDecoder", "Input packet ($size bytes) exceeds $activeCodecName buffer (${inputBuf.remaining()} bytes)")
+                runCatching { activeCodec.queueInputBuffer(inputIdx, 0, 0, 0L, 0) }
+                return false
+            }
+            inputBuf.put(data, offset, size)
             val flags = if (isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
             ptsToEpoch[ptsUs] = epoch
-            activeCodec.queueInputBuffer(inputIdx, 0, copyLen, ptsUs.coerceAtLeast(0L), flags)
+            activeCodec.queueInputBuffer(inputIdx, 0, size, ptsUs.coerceAtLeast(0L), flags)
+            queuedPacketCount++
             if (isKeyframe) {
                 awaitingKeyframe = false
             }
@@ -330,14 +310,19 @@ class MediaCodecVideoDecoder(
             }
             val inputBuf = activeCodec.getInputBuffer(inputIdx) ?: return false
             inputBuf.clear()
+            if (size > inputBuf.remaining()) {
+                Log.e("EnchronVideoDecoder", "Direct packet ($size bytes) exceeds $activeCodecName buffer (${inputBuf.remaining()} bytes)")
+                runCatching { activeCodec.queueInputBuffer(inputIdx, 0, 0, 0L, 0) }
+                return false
+            }
             val dup = directBuffer.duplicate()
             dup.position(0)
-            dup.limit(size.coerceAtMost(inputBuf.remaining()))
+            dup.limit(size)
             inputBuf.put(dup)
             val flags = if (isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
             ptsToEpoch[ptsUs] = epoch
             val queuedOk = runCatching {
-                activeCodec.queueInputBuffer(inputIdx, 0, dup.limit(), ptsUs.coerceAtLeast(0L), flags)
+                activeCodec.queueInputBuffer(inputIdx, 0, size, ptsUs.coerceAtLeast(0L), flags)
                 true
             }.onFailure { err ->
                 Log.w("EnchronVideoDecoder", "queueInputBuffer failed on $activeCodecName: ${err.message}")
@@ -350,46 +335,6 @@ class MediaCodecVideoDecoder(
                 awaitingKeyframe = false
             }
             return true
-        }
-    }
-
-    fun trySoftwareFallbackIfStalled(): Boolean {
-        synchronized(lock) {
-            if (!VideoCodecMimeMapper.shouldAttemptSoftwareFallback(
-                    activeCodecName = activeCodecName,
-                    decodedFrameCount = decodedFrameCount,
-                    queuedPacketCount = queuedPacketCount,
-                    fallbackAttempted = fallbackAttempted
-                )
-            ) {
-                return false
-            }
-            val mime = mimeType ?: return false
-            val surface = activeSurface ?: return false
-            fallbackAttempted = true
-            val alt = runCatching {
-                MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos
-                    .filter { info ->
-                        !info.isEncoder &&
-                            !info.name.equals(activeCodecName, ignoreCase = true) &&
-                            info.supportedTypes.any { it.equals(mime, ignoreCase = true) } &&
-                            candidateSupportsBitDepth(info, mime, bitDepth)
-                    }
-                    .map { it.name }
-            }.getOrDefault(emptyList())
-            for (name in alt) {
-                releaseCodecLocked()
-                if (tryStartCodecByFactory({ MediaCodec.createByCodecName(name) }, mime, surface)) {
-                    activeCodecName = name
-                    queuedPacketCount = 0L
-                    consecutiveDrops = 0
-                    ptsToEpoch.clear()
-                    awaitingKeyframe = true
-                    skippedNonKeyframeCount = 0
-                    return true
-                }
-            }
-            return false
         }
     }
 
@@ -439,38 +384,12 @@ class MediaCodecVideoDecoder(
                 consecutiveDrops++
                 return ptsUs
             }
-            val released = if (softwareBlitMode) {
-                val targetSurface = activeSurface
-                val blitted = if (targetSurface != null && targetSurface.isValid) {
-                    val image = runCatching { activeCodec.getOutputImage(outIdx) }.getOrNull()
-                    if (image != null) {
-                        try {
-                            NativeSurfaceBlitter.blitImageToSurface(
-                                surface = targetSurface,
-                                image = image,
-                                colorPrimaries = colorPrimaries,
-                                colorTransfer = colorTransfer,
-                                colorRange = colorRange
-                            )
-                        } finally {
-                            runCatching { image.close() }
-                        }
-                    } else {
-                        false
-                    }
-                } else {
-                    false
-                }
-                runCatching { activeCodec.releaseOutputBuffer(outIdx, false) }
-                blitted
-            } else {
-                runCatching {
-                    activeCodec.releaseOutputBuffer(outIdx, true)
-                    true
-                }.onFailure { err ->
-                    Log.w("EnchronVideoDecoder", "releaseOutputBuffer failed on $activeCodecName: ${err.message}")
-                }.getOrDefault(false)
-            }
+            val released = runCatching {
+                activeCodec.releaseOutputBuffer(outIdx, true)
+                true
+            }.onFailure { err ->
+                Log.w("EnchronVideoDecoder", "releaseOutputBuffer failed on $activeCodecName: ${err.message}")
+            }.getOrDefault(false)
             if (!released) {
                 return null
             }
@@ -490,8 +409,12 @@ class MediaCodecVideoDecoder(
         return bytes.size >= 3 && bytes[0].toInt() == 0 && bytes[1].toInt() == 0 && bytes[2].toInt() == 1
     }
 
-    private fun buildMediaFormat(mime: String, softwareBlit: Boolean = false): MediaFormat {
+    private fun buildMediaFormat(mime: String): MediaFormat {
         val format = MediaFormat.createVideoFormat(mime, width, height)
+        format.setInteger(
+            MediaFormat.KEY_MAX_INPUT_SIZE,
+            VideoCodecMimeMapper.recommendedMaxInputSize(width, height, bitDepth)
+        )
         if (lowLatency) {
             format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
             format.setInteger(MediaFormat.KEY_PRIORITY, 0)
@@ -509,9 +432,7 @@ class MediaCodecVideoDecoder(
             "pc", "full" -> format.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_FULL)
             "tv", "limited" -> format.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
         }
-        if (softwareBlit) {
-            format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
-        } else if (preferSdrOutput && bitDepth > 8) {
+        if (preferSdrOutput && bitDepth > 8) {
             format.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
         }
         csdBytes?.let { raw ->
@@ -536,62 +457,39 @@ class MediaCodecVideoDecoder(
         var created: MediaCodec? = null
         return runCatching {
             created = factory()
-            val codecInfo = runCatching { created!!.codecInfo }.getOrNull()
-            val useSoftBlit = surface != null && codecInfo != null &&
-                VideoCodecMimeMapper.shouldUseSoftwareRgbaSurfaceBlit(
-                    isSoftwareOnly = codecInfo.isSoftwareOnly,
-                    isVendor = codecInfo.isVendor,
-                    bitDepth = bitDepth,
-                    preferSdrOutput = preferSdrOutput
-                )
-            if (useSoftBlit) {
-                val configured = runCatching {
-                    created!!.configure(buildMediaFormat(mime, softwareBlit = true), null, null, 0)
-                    true
-                }.getOrDefault(false)
-                if (!configured) {
-                    created!!.configure(buildMediaFormat(mime, softwareBlit = false), null, null, 0)
-                }
-            } else {
-                created!!.configure(buildMediaFormat(mime, softwareBlit = false), surface, null, 0)
-            }
+            created!!.configure(buildMediaFormat(mime), surface, null, 0)
             created!!.start()
             codec = created
-            softwareBlitMode = useSoftBlit
             activeCodecName = runCatching { created!!.name }.getOrDefault("")
             true
         }.getOrElse {
             runCatching { created?.release() }
-            softwareBlitMode = false
             false
         }
     }
 
     private fun startCodecLocked(surface: Surface?): Boolean {
         val mime = mimeType ?: return false
-        val candidates = runCatching {
+        val allCandidates = runCatching {
             MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos
                 .filter { info -> !info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) } }
-                .map { it.name }
         }.getOrDefault(emptyList())
-        val ordered = if (mime == MediaFormat.MIMETYPE_VIDEO_AVC &&
-            candidates.any { it.contains("goldfish", ignoreCase = true) } &&
-            candidates.any { it.equals("c2.android.avc.decoder", ignoreCase = true) }
-        ) {
-            listOf("c2.android.avc.decoder") + candidates.filterNot { it.equals("c2.android.avc.decoder", ignoreCase = true) }
-        } else {
-            emptyList()
-        }
-        for (name in ordered) {
-            if (tryStartCodecByFactory({ MediaCodec.createByCodecName(name) }, mime, surface)) {
-                return true
+        if (bitDepth > 8) {
+            val highBitDepthPreferred = allCandidates
+                .filter { candidateSupportsBitDepth(it, mime, bitDepth) }
+                .sortedBy { if (it.isHardwareAccelerated) 0 else 1 }
+                .map { it.name }
+            for (name in highBitDepthPreferred) {
+                if (tryStartCodecByFactory({ MediaCodec.createByCodecName(name) }, mime, surface)) {
+                    return true
+                }
             }
         }
         if (tryStartCodecByFactory({ MediaCodec.createDecoderByType(mime) }, mime, surface)) {
             return true
         }
-        for (name in candidates) {
-            if (tryStartCodecByFactory({ MediaCodec.createByCodecName(name) }, mime, surface)) {
+        for (info in allCandidates.sortedBy { if (it.isHardwareAccelerated) 0 else 1 }) {
+            if (tryStartCodecByFactory({ MediaCodec.createByCodecName(info.name) }, mime, surface)) {
                 return true
             }
         }
@@ -601,7 +499,6 @@ class MediaCodecVideoDecoder(
     private fun releaseCodecLocked() {
         val old = codec
         codec = null
-        softwareBlitMode = false
         if (old != null) {
             runCatching { old.stop() }
             runCatching { old.release() }

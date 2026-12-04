@@ -266,6 +266,7 @@ fun PlayerTopChromeBar(
 private fun PlaybackMorphingDeckShell(
     mode: DeckExpansionMode,
     modifier: Modifier = Modifier,
+    useFixedEnvelope: Boolean = true,
     content: @Composable (DeckExpansionMode) -> Unit
 ) {
     val density = LocalDensity.current
@@ -372,11 +373,17 @@ private fun PlaybackMorphingDeckShell(
         Modifier
     }
 
-    Box(
-        modifier = modifier.size(
+    val shellModifier = if (useFixedEnvelope) {
+        modifier.size(
             width = DesignTokens.ControlBar.morphEnvelopeWidth,
             height = DesignTokens.ControlBar.morphEnvelopeHeight
-        ),
+        )
+    } else {
+        modifier
+    }
+
+    Box(
+        modifier = shellModifier,
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -514,7 +521,7 @@ fun WindowPlaybackBottomDeck(
             onDismissIssue = onDismissIssue
         )
 
-        PlaybackMorphingDeckShell(mode = expansionMode) { mode ->
+        PlaybackMorphingDeckShell(mode = expansionMode, useFixedEnvelope = false) { mode ->
             when (mode) {
                 DeckExpansionMode.PRECISION_TIMELINE -> {
                     EnchronPrecisionTimeline(
@@ -648,7 +655,7 @@ fun PlaybackControlOverlay(
             onDismissIssue = onDismissIssue
         )
 
-        PlaybackMorphingDeckShell(mode = expansionMode) { mode ->
+        PlaybackMorphingDeckShell(mode = expansionMode, useFixedEnvelope = false) { mode ->
             when (mode) {
                 DeckExpansionMode.PRECISION_TIMELINE -> {
                     EnchronPrecisionTimeline(

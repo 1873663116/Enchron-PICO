@@ -69,6 +69,7 @@ class SubtitleTrackScheduler(
     private var isPlainTextPackets: Boolean = false
     private var rgbaBuffer: ByteBuffer = ByteBuffer.allocateDirect(canvasWidth * canvasHeight * 4)
     private var activeBitmapFrame: SubtitleOverlayFrame? = null
+    private var lastEvaluatedFrame: SubtitleOverlayFrame? = null
     private var activeBitmapStartMs: Long = -1L
     private var activeBitmapEndMs: Long = -1L
 
@@ -139,6 +140,7 @@ class SubtitleTrackScheduler(
         synchronized(lock) {
             assRenderer?.flushEvents()
             activeBitmapFrame = null
+            lastEvaluatedFrame = null
             activeBitmapStartMs = -1L
             activeBitmapEndMs = -1L
         }
@@ -178,19 +180,21 @@ class SubtitleTrackScheduler(
     fun evaluateAt(playbackTimeMs: Long, nowWallMs: Long = System.currentTimeMillis()): SubtitleOverlayFrame? {
         synchronized(lock) {
             if (!stateMachine.shouldReevaluate(nowWallMs)) {
-                return activeBitmapFrame
+                return lastEvaluatedFrame
             }
             if (isBitmapMode) {
                 val frame = activeBitmapFrame
                 val visible = frame != null &&
                     (activeBitmapEndMs <= activeBitmapStartMs || playbackTimeMs in activeBitmapStartMs..activeBitmapEndMs)
                 stateMachine.onFrameEvaluated(visible, nowWallMs)
-                return if (visible) frame else null
+                lastEvaluatedFrame = if (visible) frame else null
+                return lastEvaluatedFrame
             }
             val renderer = assRenderer ?: return null
             val meta = renderer.renderFrame(playbackTimeMs, rgbaBuffer)
             if (!meta.hasFrame) {
                 stateMachine.onFrameEvaluated(false, nowWallMs)
+                lastEvaluatedFrame = null
                 return null
             }
             val bytes = ByteArray(canvasWidth * canvasHeight * 4)
@@ -199,7 +203,7 @@ class SubtitleTrackScheduler(
             dup.get(bytes)
             val id = changeCounter.incrementAndGet()
             stateMachine.onFrameEvaluated(true, nowWallMs)
-            return SubtitleOverlayFrame(
+            val rendered = SubtitleOverlayFrame(
                 rgbaBytes = bytes,
                 canvasWidth = meta.canvasWidth,
                 canvasHeight = meta.canvasHeight,
@@ -209,6 +213,8 @@ class SubtitleTrackScheduler(
                 contentHeight = meta.contentHeight,
                 changeId = id
             )
+            lastEvaluatedFrame = rendered
+            return rendered
         }
     }
 
@@ -218,6 +224,7 @@ class SubtitleTrackScheduler(
         bitmapDecoder?.close()
         bitmapDecoder = null
         activeBitmapFrame = null
+        lastEvaluatedFrame = null
         activeBitmapStartMs = -1L
         activeBitmapEndMs = -1L
     }

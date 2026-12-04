@@ -10,6 +10,7 @@ import com.xiongzhipeng.enchron.playback.MediaOriginKind
 import com.xiongzhipeng.enchron.playback.PlaybackQueueItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +43,13 @@ data class MediaServerUiState(
     val errorMessage: String? = null
 )
 
+data class MediaServerSyncResult(
+    val libraries: List<MediaServerLibrary>,
+    val continueWatching: List<MediaServerItem>,
+    val homeShelves: List<MediaServerHomeShelf>,
+    val items: List<MediaServerItem>
+)
+
 class MediaServerController(
     private val credentialStore: CredentialStore = InMemoryCredentialStore(),
     private val trustPolicy: ServerTrustPolicy = ServerTrustPolicy(),
@@ -51,6 +59,8 @@ class MediaServerController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val libraryCache = LinkedHashMap<String, List<MediaServerItem>>()
+    @Volatile
+    private var loadJob: Job? = null
 
     private val _state = MutableStateFlow(MediaServerUiState())
     val state: StateFlow<MediaServerUiState> = _state.asStateFlow()
@@ -60,6 +70,50 @@ class MediaServerController(
     }
 
     fun addOrUpdateServer(config: MediaServerConfig, accessToken: String, username: String = "", userId: String = config.userId) {
+        val resolved = saveServerConfig(config, accessToken, username, userId)
+        if (_state.value.selectedServerId == null) {
+            selectServer(resolved.id)
+        }
+    }
+
+    fun connectAndLoadServerSync(
+        config: MediaServerConfig,
+        accessToken: String,
+        username: String = "",
+        userId: String = config.userId
+    ): MediaServerSyncResult {
+        loadJob?.cancel()
+        val resolved = saveServerConfig(config, accessToken, username, userId)
+        return runCatching {
+            fetchServerSnapshotSync(resolved, accessToken, userId)
+        }.onSuccess { res ->
+            _state.value = _state.value.copy(
+                selectedServerId = resolved.id,
+                libraries = res.libraries,
+                selectedLibraryId = null,
+                continueWatching = res.continueWatching,
+                homeShelves = res.homeShelves,
+                items = res.items,
+                selectedItemDetail = null,
+                detailBundle = null,
+                isLoading = false,
+                errorMessage = null
+            )
+        }.onFailure { err ->
+            _state.value = _state.value.copy(
+                selectedServerId = resolved.id,
+                isLoading = false,
+                errorMessage = err.message ?: err.javaClass.simpleName
+            )
+        }.getOrThrow()
+    }
+
+    private fun saveServerConfig(
+        config: MediaServerConfig,
+        accessToken: String,
+        username: String,
+        userId: String
+    ): MediaServerConfig {
         val resolved = config.copy(userId = userId)
         credentialStore.put(
             StoredCredential(
@@ -72,8 +126,60 @@ class MediaServerController(
         val updated = _state.value.servers.filterNot { it.id == resolved.id } + resolved
         _state.value = _state.value.copy(servers = updated)
         persistServers(updated)
-        if (_state.value.selectedServerId == null) {
-            selectServer(resolved.id)
+        return resolved
+    }
+
+    private fun fetchServerSnapshotSync(
+        srv: MediaServerConfig,
+        accessToken: String?,
+        userIdOverride: String?
+    ): MediaServerSyncResult {
+        val uid = userIdOverride?.ifBlank { srv.userId } ?: srv.userId
+        return when (srv.kind) {
+            MediaServerKind.EMBY, MediaServerKind.JELLYFIN -> {
+                val client = MediaBrowserClient(srv, accessToken, trustPolicy, cleartextPolicy)
+                val libs = client.listLibraries(uid)
+                val resume = runCatching { client.listContinueWatching(uid) }.getOrDefault(emptyList())
+                val nextUp = runCatching { client.listHomeNextUp(uid) }.getOrDefault(emptyList())
+                val shelves = buildList {
+                    if (resume.isNotEmpty()) {
+                        add(MediaServerHomeShelf("continue", "Continue Watching", true, resume))
+                    }
+                    if (nextUp.isNotEmpty()) {
+                        add(MediaServerHomeShelf("nextup", "Next Up", false, nextUp))
+                    }
+                    libs.forEach { lib ->
+                        val latest = runCatching { client.listLatest(uid, lib.id) }.getOrDefault(emptyList())
+                        if (latest.isNotEmpty()) {
+                            add(MediaServerHomeShelf("latest_${lib.id}", "Recently Added in ${lib.title}", false, latest))
+                        }
+                    }
+                }
+                val allItems = libs.flatMap { lib ->
+                    runCatching { client.listItems(userId = uid, parentId = lib.id) }.getOrDefault(emptyList())
+                }.distinctBy { it.id }
+                MediaServerSyncResult(libs, resume, shelves, allItems)
+            }
+            MediaServerKind.PLEX -> {
+                val client = PlexClient(srv, accessToken, trustPolicy = trustPolicy, cleartextPolicy = cleartextPolicy)
+                val libs = client.listLibraries()
+                val resume = runCatching { client.listContinueWatching() }.getOrDefault(emptyList())
+                val allItems = mutableListOf<MediaServerItem>()
+                val shelves = buildList {
+                    if (resume.isNotEmpty()) {
+                        add(MediaServerHomeShelf("continue", "Continue Watching", true, resume))
+                    }
+                    libs.forEach { lib ->
+                        val sectionItems = runCatching { client.listSectionItems(lib.id) }.getOrDefault(emptyList())
+                        allItems.addAll(sectionItems)
+                        val preview = sectionItems.take(20)
+                        if (preview.isNotEmpty()) {
+                            add(MediaServerHomeShelf("latest_${lib.id}", "Recently Added in ${lib.title}", false, preview))
+                        }
+                    }
+                }
+                MediaServerSyncResult(libs, resume, shelves, allItems.distinctBy { it.id })
+            }
         }
     }
 
@@ -93,6 +199,7 @@ class MediaServerController(
 
     fun selectServer(serverId: String) {
         val srv = _state.value.servers.firstOrNull { it.id == serverId } ?: return
+        loadJob?.cancel()
         _state.value = _state.value.copy(
             selectedServerId = srv.id,
             selectedLibraryId = null,
@@ -100,65 +207,29 @@ class MediaServerController(
             isLoading = true,
             errorMessage = null
         )
-        scope.launch {
+        loadJob = scope.launch {
             runCatching {
                 val cred = credentialStore.get(srv.id)
-                val uid = cred?.userId?.ifBlank { srv.userId } ?: srv.userId
-                when (srv.kind) {
-                    MediaServerKind.EMBY, MediaServerKind.JELLYFIN -> {
-                        val client = MediaBrowserClient(srv, cred?.accessToken, trustPolicy, cleartextPolicy)
-                        val libs = client.listLibraries(uid)
-                        val resume = runCatching { client.listContinueWatching(uid) }.getOrDefault(emptyList())
-                        val nextUp = runCatching { client.listHomeNextUp(uid) }.getOrDefault(emptyList())
-                        val shelves = buildList {
-                            if (resume.isNotEmpty()) {
-                                add(MediaServerHomeShelf("continue", "Continue Watching", true, resume))
-                            }
-                            if (nextUp.isNotEmpty()) {
-                                add(MediaServerHomeShelf("nextup", "Next Up", false, nextUp))
-                            }
-                            libs.forEach { lib ->
-                                val latest = runCatching { client.listLatest(uid, lib.id) }.getOrDefault(emptyList())
-                                if (latest.isNotEmpty()) {
-                                    add(MediaServerHomeShelf("latest_${lib.id}", "Recently Added in ${lib.title}", false, latest))
-                                }
-                            }
-                        }
-                        Triple(libs, resume, shelves)
-                    }
-                    MediaServerKind.PLEX -> {
-                        val client = PlexClient(srv, cred?.accessToken, trustPolicy = trustPolicy, cleartextPolicy = cleartextPolicy)
-                        val libs = client.listLibraries()
-                        val resume = runCatching { client.listContinueWatching() }.getOrDefault(emptyList())
-                        val shelves = buildList {
-                            if (resume.isNotEmpty()) {
-                                add(MediaServerHomeShelf("continue", "Continue Watching", true, resume))
-                            }
-                            libs.forEach { lib ->
-                                val items = runCatching { client.listSectionItems(lib.id).take(20) }.getOrDefault(emptyList())
-                                if (items.isNotEmpty()) {
-                                    add(MediaServerHomeShelf("latest_${lib.id}", "Recently Added in ${lib.title}", false, items))
-                                }
-                            }
-                        }
-                        Triple(libs, resume, shelves)
-                    }
+                fetchServerSnapshotSync(srv, cred?.accessToken, cred?.userId)
+            }.onSuccess { res ->
+                if (_state.value.selectedServerId == srv.id) {
+                    _state.value = _state.value.copy(
+                        libraries = res.libraries,
+                        selectedLibraryId = null,
+                        continueWatching = res.continueWatching,
+                        homeShelves = res.homeShelves,
+                        items = res.items,
+                        isLoading = false,
+                        errorMessage = null
+                    )
                 }
-            }.onSuccess { (libs, resume, shelves) ->
-                _state.value = _state.value.copy(
-                    libraries = libs,
-                    selectedLibraryId = null,
-                    continueWatching = resume,
-                    homeShelves = shelves,
-                    items = emptyList(),
-                    isLoading = false,
-                    errorMessage = null
-                )
             }.onFailure { err ->
-                _state.value = _state.value.copy(
-                    isLoading = false,
-                    errorMessage = err.message ?: err.javaClass.simpleName
-                )
+                if (_state.value.selectedServerId == srv.id) {
+                    _state.value = _state.value.copy(
+                        isLoading = false,
+                        errorMessage = err.message ?: err.javaClass.simpleName
+                    )
+                }
             }
         }
     }
@@ -180,10 +251,11 @@ class MediaServerController(
         scope.launch {
             runCatching {
                 val cred = credentialStore.get(srv.id)
+                val uid = cred?.userId?.ifBlank { srv.userId } ?: srv.userId
                 when (srv.kind) {
                     MediaServerKind.EMBY, MediaServerKind.JELLYFIN ->
                         MediaBrowserClient(srv, cred?.accessToken, trustPolicy, cleartextPolicy)
-                            .listItems(parentId = libraryId, sortAlphabetical = alphabetical)
+                            .listItems(userId = uid, parentId = libraryId, sortAlphabetical = alphabetical)
                     MediaServerKind.PLEX ->
                         PlexClient(srv, cred?.accessToken, trustPolicy = trustPolicy, cleartextPolicy = cleartextPolicy)
                             .listSectionItems(libraryId)
@@ -439,7 +511,9 @@ class MediaServerController(
     }
 
     fun resetCleanState() {
+        loadJob?.cancel()
         _state.value.servers.forEach { credentialStore.remove(it.id) }
+        synchronized(libraryCache) { libraryCache.clear() }
         serversFile?.delete()
         _state.value = MediaServerUiState()
     }

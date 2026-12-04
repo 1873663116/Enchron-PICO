@@ -8,6 +8,7 @@ import com.xiongzhipeng.enchron.mediasource.ServerTrustPolicy
 import com.xiongzhipeng.enchron.mediasource.StoredCredential
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,11 +53,14 @@ class FilesBrowsingController(
     private val credentialStore: CredentialStore = InMemoryCredentialStore(),
     private val trustPolicy: ServerTrustPolicy = ServerTrustPolicy(),
     private val cleartextPolicy: CleartextExposurePolicy = CleartextExposurePolicy(),
-    private val sourcesFile: File? = null
+    private val sourcesFile: File? = null,
+    private val onSourceError: ((sourceTitle: String, error: Throwable) -> Unit)? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val locationCache = LinkedHashMap<String, List<MediaFileEntry>>()
+    @Volatile
+    private var loadJob: Job? = null
 
     private val _state = MutableStateFlow(FilesBrowserUiState())
     val state: StateFlow<FilesBrowserUiState> = _state.asStateFlow()
@@ -66,6 +70,50 @@ class FilesBrowsingController(
     }
 
     fun addSource(config: FileSourceConfig, password: String? = null) {
+        saveSourceConfig(config, password)
+        if (_state.value.selectedSourceId == null) {
+            selectSource(config.id)
+        }
+    }
+
+    fun addAndLoadSourceSync(
+        config: FileSourceConfig,
+        password: String? = null,
+        pathOverride: String? = null
+    ): List<MediaFileEntry> {
+        loadJob?.cancel()
+        saveSourceConfig(config, password)
+        val targetPath = pathOverride ?: rootLocationPath(config)
+        val displayPath = if (config.kind == FileSourceKind.WEBDAV && targetPath.isEmpty()) config.rootPath else targetPath
+        val root = BrowseLocation(sourceId = config.id, path = displayPath, title = config.displayName)
+        return runCatching {
+            fetchEntriesSync(config, targetPath)
+        }.onSuccess { raw ->
+            val cacheKey = "${config.id}::$displayPath"
+            synchronized(locationCache) { locationCache[cacheKey] = raw }
+            val sorted = MediaFileEntrySorter.sort(raw, _state.value.sortKey, _state.value.sortAscending)
+            _state.value = _state.value.copy(
+                selectedSourceId = config.id,
+                navigationStack = listOf(root),
+                forwardStack = emptyList(),
+                entries = sorted,
+                isLoading = false,
+                errorMessage = null
+            )
+        }.onFailure { err ->
+            _state.value = _state.value.copy(
+                selectedSourceId = config.id,
+                navigationStack = listOf(root),
+                forwardStack = emptyList(),
+                entries = emptyList(),
+                isLoading = false,
+                errorMessage = err.message ?: err.javaClass.simpleName
+            )
+            onSourceError?.invoke(config.displayName, err)
+        }.getOrThrow()
+    }
+
+    private fun saveSourceConfig(config: FileSourceConfig, password: String?) {
         if (!password.isNullOrEmpty() || config.username.isNotEmpty()) {
             credentialStore.put(
                 StoredCredential(
@@ -78,9 +126,10 @@ class FilesBrowsingController(
         val updated = _state.value.sources.filterNot { it.id == config.id } + config
         _state.value = _state.value.copy(sources = updated)
         persistSources(updated)
-        if (_state.value.selectedSourceId == null) {
-            selectSource(config.id)
-        }
+    }
+
+    private fun rootLocationPath(src: FileSourceConfig): String {
+        return if (src.kind == FileSourceKind.WEBDAV) "" else src.rootPath
     }
 
     fun removeSource(sourceId: String) {
@@ -129,7 +178,7 @@ class FilesBrowsingController(
 
     fun selectSource(sourceId: String) {
         val src = _state.value.sources.firstOrNull { it.id == sourceId } ?: return
-        val root = BrowseLocation(sourceId = src.id, path = src.rootPath, title = src.displayName)
+        val root = BrowseLocation(sourceId = src.id, path = rootLocationPath(src), title = src.displayName)
         _state.value = _state.value.copy(
             selectedSourceId = src.id,
             navigationStack = listOf(root),
@@ -249,7 +298,8 @@ class FilesBrowsingController(
                 host = src.host,
                 share = src.shareName,
                 username = cred?.username ?: src.username,
-                password = cred?.password
+                password = cred?.password,
+                port = src.port
             ).openByteSource(entry.path)
             FileSourceKind.WEBDAV -> WebDavDataSourceAdapter(
                 sourceId = src.id,
@@ -266,7 +316,7 @@ class FilesBrowsingController(
         scope.launch {
             val aggregated = mutableListOf<MediaFileEntry>()
             for (src in _state.value.sources) {
-                val list = runCatching { fetchEntriesSync(src, src.rootPath) }.getOrDefault(emptyList())
+                val list = runCatching { fetchEntriesSync(src, rootLocationPath(src)) }.getOrDefault(emptyList())
                 aggregated.addAll(list.filter { it.isVideoFile || it.isBluRayDisc })
             }
             val sorted = MediaFileEntrySorter.sort(aggregated, FileSortKey.NAME, ascending = true)
@@ -275,12 +325,15 @@ class FilesBrowsingController(
     }
 
     fun resetCleanState() {
+        loadJob?.cancel()
         _state.value.sources.forEach { credentialStore.remove(it.id) }
+        synchronized(locationCache) { locationCache.clear() }
         sourcesFile?.delete()
         _state.value = FilesBrowserUiState()
     }
 
     private fun loadLocation(src: FileSourceConfig, loc: BrowseLocation) {
+        loadJob?.cancel()
         val cacheKey = "${src.id}::${loc.path}"
         val cached = synchronized(locationCache) { locationCache[cacheKey] }
         if (cached != null) {
@@ -289,7 +342,7 @@ class FilesBrowsingController(
         } else {
             _state.value = _state.value.copy(entries = emptyList(), isLoading = true, errorMessage = null)
         }
-        scope.launch {
+        loadJob = scope.launch {
             runCatching {
                 fetchEntriesSync(src, loc.path)
             }.onSuccess { raw ->
@@ -308,6 +361,7 @@ class FilesBrowsingController(
                         errorMessage = err.message ?: err.javaClass.simpleName
                     )
                 }
+                onSourceError?.invoke(src.displayName, err)
             }
         }
     }
@@ -321,7 +375,8 @@ class FilesBrowsingController(
                 host = src.host,
                 share = src.shareName,
                 username = cred?.username ?: src.username,
-                password = cred?.password
+                password = cred?.password,
+                port = src.port
             ).listDirectory(path)
             FileSourceKind.WEBDAV -> WebDavDataSourceAdapter(
                 sourceId = src.id,

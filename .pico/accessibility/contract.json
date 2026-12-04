@@ -1,28 +1,68 @@
 {
   "contractVersion": 1,
-  "components": [],
-  "unresolved": [
+  "components": [
     {
+      "contractId": "attachment:0013983212698f19",
+      "semanticAnchor": "0013983212698f19",
+      "kind": "attachment",
       "source": {
         "file": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackScreens.kt",
-        "line": 447,
-        "endLine": 447,
+        "line": 455,
+        "endLine": 471,
         "symbol": "ImmersiveCinemaStage"
       },
-      "candidateId": "attachment:f2544ba6ba8977d8",
-      "code": "UNRESOLVED_CANDIDATE",
-      "message": "Spatial owner is user-operable or owns Attachment content but has no readable AccessibilityComponent and setAccessibilityActions declaration."
-    },
-    {
-      "source": {
-        "file": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackScreens.kt",
-        "line": 459,
-        "endLine": 459,
-        "symbol": "ImmersiveCinemaStage"
+      "semanticId": "enchron_immersive_controls_panel",
+      "label": "Immersive Playback Controls",
+      "runtimeSelector": {
+        "semanticId": "enchron_immersive_controls_panel"
       },
-      "candidateId": "attachment:f2544ba6ba8977d8",
-      "code": "UNRESOLVED_CANDIDATE",
-      "message": "Spatial owner is user-operable or owns Attachment content but has no readable AccessibilityComponent and setAccessibilityActions declaration."
+      "stateSources": [
+        "value"
+      ],
+      "actions": [
+        {
+          "key": "click",
+          "parameters": []
+        },
+        {
+          "key": "play_or_pause",
+          "parameters": []
+        },
+        {
+          "key": "exit_immersive_stage",
+          "parameters": []
+        }
+      ],
+      "binding": {
+        "kind": "spatial",
+        "ownerExpression": "panelEntity",
+        "sdkComponentDeclaration": true,
+        "sdkActionRegistration": true,
+        "actionHandlers": [
+          {
+            "key": "click",
+            "body": "{\n                            runtime.toggleControls()\n                            true\n                        }",
+            "symbols": [
+              "ImmersiveCinemaStage"
+            ]
+          },
+          {
+            "key": "play_or_pause",
+            "body": "{\n                                runtime.togglePlayPause()\n                                true\n                            }",
+            "symbols": [
+              "ImmersiveCinemaStage"
+            ]
+          },
+          {
+            "key": "exit_immersive_stage",
+            "body": "{\n                                runtime.exitImmersive()\n                                onExitImmersiveStage()\n                                true\n                            }",
+            "symbols": [
+              "ImmersiveCinemaStage"
+            ]
+          }
+        ]
+      }
     }
-  ]
+  ],
+  "unresolved": []
 }

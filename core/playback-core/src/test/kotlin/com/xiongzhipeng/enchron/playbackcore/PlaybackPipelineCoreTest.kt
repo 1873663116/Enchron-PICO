@@ -74,7 +74,7 @@ class PlaybackPipelineCoreTest {
     }
 
     @Test
-    fun mapsAllPicoSpaceProHardwareCodecMimesAndGuardsFallbackPolicy() {
+    fun mapsAllPicoSpaceProHardwareCodecMimesAndScalesInputBuffers() {
         assertEquals("video/avc", VideoCodecMimeMapper.mimeForCodecName("h264"))
         assertEquals("video/hevc", VideoCodecMimeMapper.mimeForCodecName("hevc"))
         assertEquals("video/x-mvhevc", VideoCodecMimeMapper.mimeForCodecName("mvhevc"))
@@ -82,72 +82,64 @@ class PlaybackPipelineCoreTest {
         assertEquals("video/x-vnd.on2.vp9", VideoCodecMimeMapper.mimeForCodecName("vp9"))
         assertEquals("video/x-vnd.on2.vp8", VideoCodecMimeMapper.mimeForCodecName("vp8"))
 
-        assertFalse(
-            VideoCodecMimeMapper.shouldAttemptSoftwareFallback(
-                activeCodecName = "c2.goldfish.hevc.decoder",
-                decodedFrameCount = 0L,
-                queuedPacketCount = 16L,
-                fallbackAttempted = false
-            )
-        )
-        assertTrue(
-            VideoCodecMimeMapper.shouldAttemptSoftwareFallback(
-                activeCodecName = "c2.goldfish.hevc.decoder",
-                decodedFrameCount = 0L,
-                queuedPacketCount = 48L,
-                fallbackAttempted = false
-            )
-        )
-        assertFalse(
-            VideoCodecMimeMapper.shouldAttemptSoftwareFallback(
-                activeCodecName = "c2.goldfish.hevc.decoder",
-                decodedFrameCount = 1L,
-                queuedPacketCount = 64L,
-                fallbackAttempted = false
-            )
-        )
         assertFalse(VideoCodecMimeMapper.supportsHighBitDepthHevcProfiles(listOf(1, 4)))
         assertTrue(VideoCodecMimeMapper.supportsHighBitDepthHevcProfiles(listOf(1, 2)))
 
-        assertTrue(
-            VideoCodecMimeMapper.shouldUseSoftwareRgbaSurfaceBlit(
-                isSoftwareOnly = true,
-                isVendor = false,
-                bitDepth = 10,
-                preferSdrOutput = true
-            )
+        val buf1080p = VideoCodecMimeMapper.recommendedMaxInputSize(1920, 1080, bitDepth = 8)
+        val buf4k = VideoCodecMimeMapper.recommendedMaxInputSize(3840, 2160, bitDepth = 8)
+        val buf8k = VideoCodecMimeMapper.recommendedMaxInputSize(8192, 4096, bitDepth = 8)
+        val buf8k10bit = VideoCodecMimeMapper.recommendedMaxInputSize(8192, 4096, bitDepth = 10)
+        assertEquals(1920 * 1080, buf1080p)
+        assertEquals(3840 * 2160, buf4k)
+        assertEquals(16 * 1024 * 1024, buf8k)
+        assertEquals(16 * 1024 * 1024, buf8k10bit)
+    }
+
+    @Test
+    fun resolvesProjectionAndPackingFromProbeAndSourceName() {
+        val vr180 = VideoPictureFormat.resolveFromProbeAndSource(
+            probeProjection = "rectangular",
+            probeViewPacking = "mono",
+            sourceIdentifier = "/sdcard/TestMedia/180_3D.mp4",
+            width = 8192,
+            height = 4096
         )
-        assertFalse(
-            VideoCodecMimeMapper.shouldUseSoftwareRgbaSurfaceBlit(
-                isSoftwareOnly = false,
-                isVendor = true,
-                bitDepth = 10,
-                preferSdrOutput = true
-            )
+        assertEquals(VideoProjectionKind.VR180, vr180.projectionKind)
+        assertEquals(VideoViewPackingKind.SIDE_BY_SIDE, vr180.viewPackingKind)
+        assertEquals(180, vr180.horizontalFieldOfViewDegrees)
+
+        val vr180Tb = VideoPictureFormat.resolveFromProbeAndSource(
+            probeProjection = "rectangular",
+            probeViewPacking = "mono",
+            sourceIdentifier = "/sdcard/TestMedia/180_3D_TB.mp4",
+            width = 8192,
+            height = 4096
         )
-        assertFalse(
-            VideoCodecMimeMapper.shouldUseSoftwareRgbaSurfaceBlit(
-                isSoftwareOnly = true,
-                isVendor = true,
-                bitDepth = 10,
-                preferSdrOutput = true
-            )
+        assertEquals(VideoProjectionKind.VR180, vr180Tb.projectionKind)
+        assertEquals(VideoViewPackingKind.TOP_AND_BOTTOM, vr180Tb.viewPackingKind)
+
+        val pano360 = VideoPictureFormat.resolveFromProbeAndSource(
+            probeProjection = "rectangular",
+            probeViewPacking = "mono",
+            sourceIdentifier = "/sdcard/TestMedia/360.mp4",
+            width = 3840,
+            height = 2160
         )
-        assertFalse(
-            VideoCodecMimeMapper.shouldUseSoftwareRgbaSurfaceBlit(
-                isSoftwareOnly = true,
-                isVendor = false,
-                bitDepth = 8,
-                preferSdrOutput = true
-            )
+        assertEquals(VideoProjectionKind.EQUIRECTANGULAR360, pano360.projectionKind)
+        assertEquals(VideoViewPackingKind.MONO, pano360.viewPackingKind)
+        assertEquals(360, pano360.horizontalFieldOfViewDegrees)
+
+        val flat = VideoPictureFormat.resolveFromProbeAndSource(
+            probeProjection = "rectangular",
+            probeViewPacking = "mono",
+            sourceIdentifier = "/sdcard/TestMedia/clip_360p_640x360.mkv",
+            width = 640,
+            height = 360
         )
-        assertFalse(
-            VideoCodecMimeMapper.shouldUseSoftwareRgbaSurfaceBlit(
-                isSoftwareOnly = true,
-                isVendor = false,
-                bitDepth = 10,
-                preferSdrOutput = false
-            )
-        )
+        assertEquals(VideoProjectionKind.RECTANGULAR, flat.projectionKind)
+        assertEquals(VideoViewPackingKind.MONO, flat.viewPackingKind)
+
+        assertEquals(VideoProjectionKind.VR180, VideoProjectionKind.fromProbe("half-equirectangular"))
+        assertEquals(VideoProjectionKind.EQUIRECTANGULAR360, VideoProjectionKind.fromProbe("equirectangular"))
     }
 }

@@ -30,15 +30,18 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
+import com.pico.spatial.core.ecs.AccessibilityComponent
 import com.pico.spatial.core.ecs.AttachmentPanelComponent
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.ui.foundation.content.SpatialView
+import com.pico.spatial.ui.foundation.content.setAccessibilityActions
 import com.pico.spatial.ui.foundation.geometry.DpOffset3D
 import com.pico.spatial.ui.foundation.geometry.NormalizedPoint3D
 import com.pico.spatial.ui.foundation.window.Augment
@@ -75,7 +78,7 @@ fun PlayerWindowScreen(
                 interactionSource = tapInteraction,
                 indication = null
             ) {
-                runtime.summonControls()
+                runtime.toggleControls()
             }
             .semantics {
                 testTagsAsResourceId = true
@@ -371,7 +374,7 @@ fun ImmersiveCinemaStage(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .clickable { runtime.summonControls() }
+            .clickable { runtime.toggleControls() }
             .semantics {
                 testTagsAsResourceId = true
                 testTag = "ImmersiveStageRoot"
@@ -386,7 +389,12 @@ fun ImmersiveCinemaStage(
                     alignment = AttachmentPanelComponent.Alignment.BOTTOM_CENTER
                 ) {
                     Box(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .semantics {
+                                testTagsAsResourceId = true
+                                testTag = "ImmersiveControlsPanel"
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
@@ -438,6 +446,29 @@ fun ImmersiveCinemaStage(
                             setPosition(Vector3(0f, 1.14f, -1.10f))
                         }
                     )
+                    panelEntity.components.set(
+                        AccessibilityComponent(
+                            label = IMMERSIVE_CONTROLS_A11Y_LABEL,
+                            value = if (state.controlsVisible || developerStatsEnabled) "Visible" else "Hidden"
+                        )
+                    )
+                    content.setAccessibilityActions(panelEntity, semanticId = IMMERSIVE_CONTROLS_SEMANTIC_ID) {
+                        onClick(label = IMMERSIVE_CONTROLS_TOGGLE_ACTION_LABEL) {
+                            runtime.toggleControls()
+                            true
+                        }
+                        customActions = listOf(
+                            CustomAccessibilityAction(IMMERSIVE_CONTROLS_PLAY_PAUSE_ACTION_LABEL) {
+                                runtime.togglePlayPause()
+                                true
+                            },
+                            CustomAccessibilityAction(IMMERSIVE_CONTROLS_EXIT_ACTION_LABEL) {
+                                runtime.exitImmersive()
+                                onExitImmersiveStage()
+                                true
+                            }
+                        )
+                    }
                     if (state.controlsVisible || developerStatsEnabled) {
                         content.addEntity(panelEntity)
                     }
@@ -446,6 +477,12 @@ fun ImmersiveCinemaStage(
             update = { content, attachments ->
                 attachments.entity(IMMERSIVE_CONTROLS_PANEL_ID)?.let { panelEntity ->
                     val shouldShow = state.controlsVisible || developerStatsEnabled
+                    panelEntity.components.set(
+                        AccessibilityComponent(
+                            label = IMMERSIVE_CONTROLS_A11Y_LABEL,
+                            value = if (shouldShow) "Visible" else "Hidden"
+                        )
+                    )
                     if (shouldShow && !panelEntity.hasParent()) {
                         content.addEntity(panelEntity)
                     } else if (!shouldShow && panelEntity.hasParent()) {
@@ -458,3 +495,8 @@ fun ImmersiveCinemaStage(
 }
 
 private const val IMMERSIVE_CONTROLS_PANEL_ID: String = "immersive_controls_panel"
+private const val IMMERSIVE_CONTROLS_SEMANTIC_ID: String = "enchron_immersive_controls_panel"
+private const val IMMERSIVE_CONTROLS_A11Y_LABEL: String = "Immersive Playback Controls"
+private const val IMMERSIVE_CONTROLS_TOGGLE_ACTION_LABEL: String = "Toggle Playback Controls"
+private const val IMMERSIVE_CONTROLS_PLAY_PAUSE_ACTION_LABEL: String = "Play or Pause"
+private const val IMMERSIVE_CONTROLS_EXIT_ACTION_LABEL: String = "Exit Immersive Stage"

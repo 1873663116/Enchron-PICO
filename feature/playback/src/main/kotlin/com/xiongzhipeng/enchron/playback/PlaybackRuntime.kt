@@ -384,6 +384,17 @@ class PlaybackRuntime(
         scheduleControlsAutoHide()
     }
 
+    fun toggleControls() {
+        val current = _uiState.value
+        if (current.controlsVisible) {
+            if (!current.isPlaybackLocked) {
+                hideControls()
+            }
+        } else {
+            summonControls()
+        }
+    }
+
     fun hideControls() {
         autoHideJob?.cancel()
         _uiState.value = _uiState.value.copy(

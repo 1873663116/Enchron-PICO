@@ -21,6 +21,7 @@ import com.xiongzhipeng.enchron.mediasource.EncryptedCredentialStore
 import com.xiongzhipeng.enchron.mediasource.ServerTrustPolicy
 import com.xiongzhipeng.enchron.playback.PlaybackPresentation
 import com.xiongzhipeng.enchron.playback.PlaybackRuntime
+import com.xiongzhipeng.enchron.playback.PlaybackUserVisibleIssue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -142,7 +143,15 @@ class EnchronAppGraph(
         credentialStore = credentialStore,
         trustPolicy = trustPolicy,
         cleartextPolicy = cleartextPolicy,
-        sourcesFile = File(storageDir, "file_sources.json")
+        sourcesFile = File(storageDir, "file_sources.json"),
+        onSourceError = { sourceTitle, err ->
+            playbackRuntime.reportIssue(
+                PlaybackUserVisibleIssue.SourceUnavailable(
+                    title = "Source unavailable: $sourceTitle",
+                    detail = err.message ?: err.javaClass.simpleName
+                )
+            )
+        }
     )
     val mediaServerController: MediaServerController = MediaServerController(
         credentialStore = credentialStore,
