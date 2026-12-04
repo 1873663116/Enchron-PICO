@@ -1,0 +1,163 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+import known
+from report import EXIT_KNOWN, EXIT_OK, EXIT_TERMINAL, write_json
+
+CODE_ONLY_RULES = (
+    ("zero-product-comments", "scripts/rules/verify_zero_product_comments.py"),
+    ("design-tokens", "scripts/rules/verify_design_tokens.py"),
+    ("gaze-hover-only", "scripts/rules/verify_gaze_hover_only.py"),
+    ("glass-usage", "scripts/rules/verify_glass_usage.py"),
+    ("debug-boundary", "scripts/rules/verify_debug_boundary.py"),
+    ("network-security-config", "scripts/rules/verify_network_security_config.py"),
+    ("no-private-literals", "scripts/rules/verify_no_private_literals.py"),
+    ("localization-coverage", "scripts/rules/verify_localization_coverage.py"),
+)
+
+FULL_EXTRA_RULES = (
+    ("upstream-parity", "scripts/rules/verify_upstream_parity.py"),
+    ("regression-core-layering", "scripts/rules/verify_regression_core_layering.py"),
+    ("harness-primitives-gate", "scripts/rules/harness_primitives_gate.py"),
+    ("known-defects-ratchet", "scripts/rules/check_known_defects_ratchet.py"),
+    ("test-service-identities", "scripts/rules/verify_test_service_identities.py"),
+)
+
+OPTIONAL_RULES = (
+    ("guard-selftests", "scripts/rules/verify_guard_selftests.py"),
+    ("scripts-inventory", "scripts/rules/verify_scripts_inventory.py"),
+    ("rubric-predicate-coverage", "scripts/rules/check_rubric_predicate_coverage.py"),
+    ("regression-fact-provenance", "scripts/rules/verify_regression_fact_provenance.py"),
+    ("regression-oracle-producers", "scripts/rules/verify_regression_oracle_producers.py"),
+    ("regression-related-results-arity", "scripts/rules/verify_regression_related_results_arity.py"),
+    ("regression-element-targeting", "scripts/rules/verify_regression_element_targeting.py"),
+    ("preparation-no-judgement", "scripts/rules/check_preparation_no_judgement.py"),
+    ("precondition-contract-alignment", "scripts/rules/check_precondition_contract_alignment.py"),
+    ("operation-evidence-payloads", "scripts/rules/verify_operation_evidence_payloads.py"),
+    ("orphan-verbs", "scripts/rules/check_orphan_verbs.py"),
+    ("one-verb-one-action", "scripts/rules/check_one_verb_one_action.py"),
+)
+
+
+def _source_fingerprint(root: Path) -> str:
+    h = hashlib.sha256()
+    proc = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--", "app/src", "core", "feature", "scene", "scripts/rules", "config"],
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return ""
+    for raw in proc.stdout.split(b"\x00"):
+        if not raw:
+            continue
+        rel = raw.decode("utf-8", "ignore")
+        p = root / rel
+        if p.is_file():
+            st = p.stat()
+            h.update(f"{rel}:{st.st_mtime_ns}:{st.st_size}\n".encode("utf-8"))
+    return "sha256:" + h.hexdigest()
+
+
+def active_rules(root: Path, code_only: bool) -> list[tuple[str, Path]]:
+    chosen = list(CODE_ONLY_RULES)
+    if not code_only:
+        chosen.extend(FULL_EXTRA_RULES)
+        for name, rel in OPTIONAL_RULES:
+            if (root / rel).is_file():
+                chosen.append((name, rel))
+    return [(name, root / rel) for name, rel in chosen if (root / rel).is_file()]
+
+
+def run_static(
+    root: Path,
+    code_only: bool = False,
+    gate: bool = False,
+    as_json: bool = False,
+) -> tuple[int, dict[str, Any]]:
+    gate_file = root / ".scratch/console/static-gate.json"
+    fp = _source_fingerprint(root) if gate else ""
+    if gate and fp and gate_file.is_file():
+        try:
+            cached = json.loads(gate_file.read_text(encoding="utf-8"))
+            if cached.get("fingerprint") == fp and cached.get("verdict") == "passed":
+                payload = {"tier": "static", "verdict": "passed", "cached": True, "fingerprint": fp, "checks": []}
+                if not as_json:
+                    print("PASS static --code-only --gate (cached)")
+                return EXIT_OK, payload
+        except Exception:
+            pass
+
+    started = time.monotonic()
+    checks: list[dict[str, Any]] = []
+    red_failures: list[str] = []
+    known_failures: list[str] = []
+
+    for name, script in active_rules(root, code_only=code_only):
+        t0 = time.monotonic()
+        proc = subprocess.run(
+            [sys.executable, str(script)],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        ms = int((time.monotonic() - t0) * 1000)
+        combined = (proc.stdout + "\n" + proc.stderr).strip()
+        ok = proc.returncode == 0
+        matched_known = None if ok else known.checker_matching(root, name, combined)
+        if not ok:
+            if matched_known is not None:
+                known_failures.append(name)
+            else:
+                red_failures.append(name)
+        checks.append(
+            {
+                "name": name,
+                "script": script.relative_to(root).as_posix(),
+                "ok": ok,
+                "known": matched_known is not None,
+                "durationMs": ms,
+                "exitCode": proc.returncode,
+                "output": combined[-800:],
+            }
+        )
+        if not as_json:
+            status = "PASS" if ok else ("KNOWN" if matched_known is not None else "FAIL")
+            print(f"{status} {name} ({ms} ms)")
+            if not ok and combined:
+                print(combined, file=sys.stderr)
+
+    duration_ms = int((time.monotonic() - started) * 1000)
+    if not red_failures and not known_failures:
+        verdict = "passed"
+        exit_code = EXIT_OK
+    elif not red_failures and known_failures:
+        verdict = "known"
+        exit_code = EXIT_KNOWN
+    else:
+        verdict = "failed"
+        exit_code = EXIT_TERMINAL
+
+    payload: dict[str, Any] = {
+        "tier": "static",
+        "mode": "code-only" if code_only else "full",
+        "verdict": verdict,
+        "durationMs": duration_ms,
+        "total": len(checks),
+        "failed": red_failures,
+        "knownFailed": known_failures,
+        "checks": checks,
+    }
+    out_name = "code-only.json" if code_only else "last-run.json"
+    write_json(root / "TestEvidence/console/static" / out_name, payload)
+    if gate and fp and verdict == "passed":
+        write_json(gate_file, {"fingerprint": fp, "verdict": "passed"})
+    return exit_code, payload

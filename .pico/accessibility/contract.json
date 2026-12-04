@@ -1,0 +1,28 @@
+{
+  "contractVersion": 1,
+  "components": [],
+  "unresolved": [
+    {
+      "source": {
+        "file": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackScreens.kt",
+        "line": 447,
+        "endLine": 447,
+        "symbol": "ImmersiveCinemaStage"
+      },
+      "candidateId": "attachment:f2544ba6ba8977d8",
+      "code": "UNRESOLVED_CANDIDATE",
+      "message": "Spatial owner is user-operable or owns Attachment content but has no readable AccessibilityComponent and setAccessibilityActions declaration."
+    },
+    {
+      "source": {
+        "file": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackScreens.kt",
+        "line": 459,
+        "endLine": 459,
+        "symbol": "ImmersiveCinemaStage"
+      },
+      "candidateId": "attachment:f2544ba6ba8977d8",
+      "code": "UNRESOLVED_CANDIDATE",
+      "message": "Spatial owner is user-operable or owns Attachment content but has no readable AccessibilityComponent and setAccessibilityActions declaration."
+    }
+  ]
+}

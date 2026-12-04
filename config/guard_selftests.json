@@ -1,0 +1,293 @@
+{
+  "schema": "enchron-pico.guard-selftests@1",
+  "samples": [
+    {
+      "guard": "zero-product-comments",
+      "script": "scripts/rules/verify_zero_product_comments.py",
+      "mutations": [
+        {
+          "kind": "write",
+          "path": "app/src/main/kotlin/com/xiongzhipeng/enchron/BadCommentSample.kt",
+          "content": "package com.xiongzhipeng.enchron\n// forbidden comment\nclass BadCommentSample\n"
+        }
+      ],
+      "expectedReason": "BadCommentSample.kt"
+    },
+    {
+      "guard": "design-tokens",
+      "script": "scripts/rules/verify_design_tokens.py",
+      "mutations": [
+        {
+          "kind": "write",
+          "path": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/BadTokenSample.kt",
+          "content": "package com.xiongzhipeng.enchron.playback\nval raw = 12.dp\n"
+        }
+      ],
+      "expectedReason": "BadTokenSample.kt"
+    },
+    {
+      "guard": "gaze-hover-only",
+      "script": "scripts/rules/verify_gaze_hover_only.py",
+      "mutations": [
+        {
+          "kind": "write",
+          "path": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/BadHoverSample.kt",
+          "content": "package com.xiongzhipeng.enchron.playback\nval x = \"collectIsHoveredAsState\"\nfun f() { Modifier.hoverable(null) }\n"
+        }
+      ],
+      "expectedReason": "BadHoverSample.kt"
+    },
+    {
+      "guard": "glass-usage",
+      "script": "scripts/rules/verify_glass_usage.py",
+      "mutations": [
+        {
+          "kind": "write",
+          "path": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/BadGlassSample.kt",
+          "content": "package com.xiongzhipeng.enchron.playback\nimport com.pico.spatial.ui.foundation.backgroundMaterial\nfun f() { Modifier.enchronGlassPanel() }\n"
+        }
+      ],
+      "expectedReason": "BadGlassSample.kt"
+    },
+    {
+      "guard": "debug-boundary",
+      "script": "scripts/rules/verify_debug_boundary.py",
+      "mutations": [
+        {
+          "kind": "write",
+          "path": "app/src/main/kotlin/com/xiongzhipeng/enchron/BadDebugLeak.kt",
+          "content": "package com.xiongzhipeng.enchron\nval leak = \"DebugProbeServer\"\n"
+        }
+      ],
+      "expectedReason": "debug-only symbol referenced in main source set"
+    },
+    {
+      "guard": "network-security-config",
+      "script": "scripts/rules/verify_network_security_config.py",
+      "mutations": [
+        {
+          "kind": "replace",
+          "path": "app/src/main/AndroidManifest.xml",
+          "old": "android:allowBackup=\"false\"",
+          "new": "android:allowBackup=\"true\""
+        }
+      ],
+      "expectedReason": "allowBackup"
+    },
+    {
+      "guard": "no-private-literals",
+      "script": "scripts/rules/verify_no_private_literals.py",
+      "mutations": [
+        {
+          "kind": "write",
+          "path": "app/src/main/kotlin/com/xiongzhipeng/enchron/BadIpSample.kt",
+          "contentParts": ["package com.xiongzhipeng.enchron\nval host = \"192", ".168", ".50.99\"\n"]
+        }
+      ],
+      "expectedReason": "literal RFC1918 address found"
+    },
+    {
+      "guard": "localization-coverage",
+      "script": "scripts/rules/verify_localization_coverage.py",
+      "mutations": [
+        {
+          "kind": "replace",
+          "path": "app/src/main/res/values-ja/strings.xml",
+          "old": "</resources>",
+          "new": ""
+        }
+      ],
+      "expectedReason": ""
+    },
+    {
+      "guard": "upstream-parity",
+      "script": "scripts/rules/verify_upstream_parity.py",
+      "mutations": [
+        {
+          "kind": "append",
+          "path": "scripts/regression/core/digest.py",
+          "content": "\nMUTATED = True\n"
+        }
+      ],
+      "expectedReason": "sha256-mismatch"
+    },
+    {
+      "guard": "regression-core-layering",
+      "script": "scripts/rules/verify_regression_core_layering.py",
+      "mutations": [
+        {
+          "kind": "append",
+          "path": "scripts/regression/core/errors.py",
+          "content": "\nfrom regression.core import runtime\n"
+        }
+      ],
+      "expectedReason": "errors.py"
+    },
+    {
+      "guard": "harness-primitives-gate",
+      "script": "scripts/rules/harness_primitives_gate.py",
+      "mutations": [
+        {
+          "kind": "write",
+          "path": "scripts/verification/bad_primitive_sample.py",
+          "content": "import subprocess\nsubprocess.run(['echo', 'hi'])\n"
+        }
+      ],
+      "expectedReason": "forbidden primitive 'subprocess'"
+    },
+    {
+      "guard": "known-defects-ratchet",
+      "script": "scripts/rules/check_known_defects_ratchet.py",
+      "mutations": [
+        {
+          "kind": "write",
+          "path": "config/regression/known_defects.json",
+          "content": "{\"schema\":\"enchron.regression.known-defects\",\"schemaVersion\":1,\"defects\":[{\"id\":\"d1\",\"expiresOn\":\"2020-01-01\"}]}\n"
+        }
+      ],
+      "expectedReason": "ratchet exceeded"
+    },
+    {
+      "guard": "test-service-identities",
+      "script": "scripts/rules/verify_test_service_identities.py",
+      "mutations": [
+        {
+          "kind": "write",
+          "path": "scripts/services/bad_cred_sample.py",
+          "contentParts": ["URL = 'https", "://alice", ":supersecret@", "example.com/dav'\n"]
+        }
+      ],
+      "expectedReason": "url-embedded-creds"
+    },
+    {
+      "guard": "scripts-inventory",
+      "script": "scripts/rules/verify_scripts_inventory.py",
+      "mutations": [
+        {
+          "kind": "write",
+          "path": "scripts/rules/stray_helper.py",
+          "content": "X = 1\n"
+        }
+      ],
+      "expectedReason": "uncategorized-rule-script"
+    },
+    {
+      "guard": "rubric-predicate-coverage",
+      "script": "scripts/rules/check_rubric_predicate_coverage.py",
+      "mutations": [
+        {
+          "kind": "write",
+          "path": "config/rubric_predicate_baseline.json",
+          "content": "{\"minimumCompiledPredicates\": 9999}\n"
+        }
+      ],
+      "expectedReason": "rubric-predicate-regression"
+    },
+    {
+      "guard": "regression-fact-provenance",
+      "script": "scripts/rules/verify_regression_fact_provenance.py",
+      "mutations": [
+        {
+          "kind": "delete",
+          "path": "regression/facts/runtime-catalog-scope-included.md"
+        }
+      ],
+      "expectedReason": "undeclared-fact-ref"
+    },
+    {
+      "guard": "regression-oracle-producers",
+      "script": "scripts/rules/verify_regression_oracle_producers.py",
+      "mutations": [
+        {
+          "kind": "delete",
+          "path": "regression/oracles/oracle-agent-visual-2.md"
+        }
+      ],
+      "expectedReason": "unknown oracle"
+    },
+    {
+      "guard": "regression-related-results-arity",
+      "script": "scripts/rules/verify_regression_related_results_arity.py",
+      "mutations": [
+        {
+          "kind": "write",
+          "path": "regression/preparations/bad-ref.md",
+          "content": "---\n{\"id\":\"preparation:bad\",\"operations\":[{\"callId\":\"c1\",\"arguments\":{\"x\":\"result://missing-call/field\"}}]}\n---\n"
+        }
+      ],
+      "expectedReason": "forward or missing result reference"
+    },
+    {
+      "guard": "regression-element-targeting",
+      "script": "scripts/rules/verify_regression_element_targeting.py",
+      "mutations": [
+        {
+          "kind": "write",
+          "path": "regression/journeys/local-media-lifecycle/scenarios/bad-target.md",
+          "content": "---\n{\"id\":\"scenario:bad\",\"operations\":[{\"callId\":\"c1\",\"operation\":\"operation:accessibility.activate@2\",\"arguments\":{}}]}\n---\n"
+        }
+      ],
+      "expectedReason": "missing element target"
+    },
+    {
+      "guard": "preparation-no-judgement",
+      "script": "scripts/rules/check_preparation_no_judgement.py",
+      "mutations": [
+        {
+          "kind": "write",
+          "path": "regression/preparations/bad-judge.md",
+          "content": "---\n{\"id\":\"preparation:bad\",\"promiseRefs\":[\"promise:foo:c01\"]}\n---\n"
+        }
+      ],
+      "expectedReason": "judgement key 'promiseRefs'"
+    },
+    {
+      "guard": "precondition-contract-alignment",
+      "script": "scripts/rules/check_precondition_contract_alignment.py",
+      "mutations": [
+        {
+          "kind": "write",
+          "path": "regression/operations/bad-op.md",
+          "content": "---\n{\"id\":\"operation:bad@1\",\"role\":\"invalid-role\",\"implementation\":{\"locator\":\"wrong/path.py\"}}\n---\n"
+        }
+      ],
+      "expectedReason": "invalid operation role"
+    },
+    {
+      "guard": "operation-evidence-payloads",
+      "script": "scripts/rules/verify_operation_evidence_payloads.py",
+      "mutations": [
+        {
+          "kind": "write",
+          "path": "regression/operations/unimplemented-op.md",
+          "content": "---\n{\"id\":\"operation:unimplemented.fake@1\"}\n---\n"
+        }
+      ],
+      "expectedReason": "unimplemented-operation"
+    },
+    {
+      "guard": "orphan-verbs",
+      "script": "scripts/rules/check_orphan_verbs.py",
+      "mutations": [
+        {
+          "kind": "append",
+          "path": "scripts/console/vocab.py",
+          "content": "\nVERBS['device.orphan-test'] = Verb(name='device.orphan-test', tier='e2e', capabilities=frozenset({'python'}), lane='device', parameter=(), evidence=None, budget_ms=1000)\n"
+        }
+      ],
+      "expectedReason": "orphan-console-verb"
+    },
+    {
+      "guard": "one-verb-one-action",
+      "script": "scripts/rules/check_one_verb_one_action.py",
+      "mutations": [
+        {
+          "kind": "append",
+          "path": "scripts/console/vocab.py",
+          "content": "\nVERBS['device.dup'] = Verb(name='device.dup', tier='e2e', capabilities=frozenset({'python'}), lane='device', parameter=('action',), evidence=None, budget_ms=1000, choices={'action': ('tap', 'tap')})\n"
+        }
+      ],
+      "expectedReason": "duplicate-choice"
+    }
+  ]
+}

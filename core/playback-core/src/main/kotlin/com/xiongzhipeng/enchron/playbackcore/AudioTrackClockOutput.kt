@@ -56,7 +56,15 @@ class AudioMasterClock {
     }
 }
 
+fun interface AudioPcmObserver {
+    fun onPcmWritten(samples: FloatArray, count: Int, sampleRate: Int, channelCount: Int)
+}
+
 class AudioTrackClockOutput : AutoCloseable {
+    companion object {
+        @Volatile
+        var pcmObserver: AudioPcmObserver? = null
+    }
     private val lock = Any()
     private val clock = AudioMasterClock()
     private var audioTrack: AudioTrack? = null
@@ -176,6 +184,7 @@ class AudioTrackClockOutput : AutoCloseable {
         dup.asFloatBuffer().get(floatArr)
         val written = runCatching { track.write(floatArr, 0, floatCount, AudioTrack.WRITE_BLOCKING) }.getOrDefault(0)
         if (written > 0 && channels > 0) {
+            pcmObserver?.onPcmWritten(floatArr, written, sampleRate, channels)
             synchronized(lock) {
                 framesWritten += (written / channels)
                 if (audioTrack === track) {
@@ -193,6 +202,7 @@ class AudioTrackClockOutput : AutoCloseable {
             val floats = FloatArray(samples.size) { i -> samples[i].toFloat() / 32768f }
             val written = track.write(floats, 0, floats.size, AudioTrack.WRITE_NON_BLOCKING)
             if (written > 0 && channelCount > 0) {
+                pcmObserver?.onPcmWritten(floats, written, sampleRate, channelCount)
                 framesWritten += (written / channelCount)
             }
             return written

@@ -1,0 +1,34 @@
+{
+  "schema": "enchron.console.skipped-scenarios",
+  "schemaVersion": 1,
+  "skipped": [
+    {
+      "scenario": "scenario:library-management:files-picker-import-route",
+      "lane": "simulator",
+      "disposition": "excluded-platform-boundary",
+      "reason": "Android SAF system document picker (ACTION_OPEN_DOCUMENT_TREE) runs outside package com.xiongzhipeng.enchron.debug; pico-cli interact --package cannot automate external system picker UI. Measured on emulator-5554 (browse controls expose Add Folder button triggering SAF).",
+      "measuredAt": "2026-12-03T07:35:35Z"
+    },
+    {
+      "scenario": "scenario:dynamic-range-interpretation:dolby-vision-cross-compatibility-switch",
+      "lane": "device",
+      "disposition": "device-only-hardware-display",
+      "reason": "Requires physical PICO Space Pro HDR/Dolby Vision display hardware; cannot be judged on emulator.",
+      "measuredAt": "2026-12-03T07:35:35Z"
+    },
+    {
+      "scenario": "scenario:dynamic-range-interpretation:dolby-vision-profile-matrix",
+      "lane": "device",
+      "disposition": "device-only-hardware-display",
+      "reason": "Requires physical PICO Space Pro HDR/Dolby Vision display hardware; cannot be judged on emulator.",
+      "measuredAt": "2026-12-03T07:35:35Z"
+    },
+    {
+      "scenario": "scenario:dynamic-range-interpretation:hdr10-hlg-interpretation",
+      "lane": "device",
+      "disposition": "device-only-hardware-display",
+      "reason": "Requires physical PICO Space Pro HDR/Dolby Vision display hardware; cannot be judged on emulator.",
+      "measuredAt": "2026-12-03T07:35:35Z"
+    }
+  ]
+}

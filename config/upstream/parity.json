@@ -1,0 +1,1462 @@
+{
+  "schema": "enchron-pico.upstream-parity@1",
+  "upstreamCommit": "713877baf6604a46611a811365dddd904f4194f9",
+  "trackedRoots": [
+    "scripts/regression/core",
+    "scripts/regression/tools",
+    "scripts/verification/harness",
+    "scripts/console",
+    "regression/promises",
+    "regression/facts",
+    "regression/rubrics"
+  ],
+  "entries": [
+    {
+      "path": "regression/facts/fixture-approved-high-resolution-180.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/facts/fixture-approved-high-resolution-180.md",
+      "sha256": "3af812ed517a18e453f45f1c0a95f2775dc0919ec8e7ff17401a91002a1defa8"
+    },
+    {
+      "path": "regression/facts/format-dv10-dv20-have-product-entry.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/facts/format-dv10-dv20-have-product-entry.md",
+      "sha256": "924d2d61042cbf804d546007a46ced3de1306a7e86fe2d32ccee3437adb09604"
+    },
+    {
+      "path": "regression/facts/input-device-hub-window-pinch-proves-delivery.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/facts/input-device-hub-window-pinch-proves-delivery.md",
+      "sha256": "5b676688fa5fa63b9576d31ed26b2a2d9abde27968f898bef585811e16a369cc"
+    },
+    {
+      "path": "regression/facts/network-prefetch-target-seconds.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/facts/network-prefetch-target-seconds.md",
+      "sha256": "d2dbb3bb07979797779e45ace17ad9918ccafeccea15e1beb5163815dac08633"
+    },
+    {
+      "path": "regression/facts/network-reconnect-backoff-millis.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/facts/network-reconnect-backoff-millis.md",
+      "sha256": "28f5b24e7e4a2bd840248cdeb319d2558c216f3e06ae424e74d08a8b8ac8b000"
+    },
+    {
+      "path": "regression/facts/runtime-catalog-scope-included.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/facts/runtime-catalog-scope-included.md",
+      "sha256": "5ba969dcfc70e13ce491af938528164d25e09f7471467b0123e750293f0828db"
+    },
+    {
+      "path": "regression/facts/runtime-no-human-or-wearer.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/facts/runtime-no-human-or-wearer.md",
+      "sha256": "e0212ef1e80b70080ce8acfed41a1264ff6f8d0233a6b95d5a5556bc946f1e47"
+    },
+    {
+      "path": "regression/facts/system-picker-permission-policy.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/facts/system-picker-permission-policy.md",
+      "sha256": "0b3edbb30c284291f76d7a6fa334bbcbdbdbdeec6526362e561a0ad1d742f179"
+    },
+    {
+      "path": "regression/facts/viewing-minimum-media-duration-seconds.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/facts/viewing-minimum-media-duration-seconds.md",
+      "sha256": "a760b1f26e1ce5bf53f00b08c276f525cbd7c6bbd24c6bc7c2847deb628756b2"
+    },
+    {
+      "path": "regression/facts/viewing-minimum-observed-seconds.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/facts/viewing-minimum-observed-seconds.md",
+      "sha256": "8b85e14f978f7144df7d99d34783c2dc46af63f3db442242afa31f3166d7ac28"
+    },
+    {
+      "path": "regression/promises/cache-and-artwork.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/promises/cache-and-artwork.md",
+      "sha256": "e370762bc0019c2ee475942d0c9791a05ccf0d3881ad5251aa0b1a36becbd385"
+    },
+    {
+      "path": "regression/promises/clean-state-playback.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/promises/clean-state-playback.md",
+      "sha256": "89d0c34ad57d73ee35c825a7c20b220ec13f824c89ff86e1dffb97b495a571f7"
+    },
+    {
+      "path": "regression/promises/controls-summon.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/promises/controls-summon.md",
+      "sha256": "de1edafed9f5c35103e173dd3ff151031805b435057ce8b6649f6d665b05c668"
+    },
+    {
+      "path": "regression/promises/emby-library.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/promises/emby-library.md",
+      "sha256": "55141c5cae7362053c1b7a8123e7197670b902a305a6d8c05bee458f873fb487"
+    },
+    {
+      "path": "regression/promises/format-editing.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/promises/format-editing.md",
+      "sha256": "f95713fbd97abab1d80daa4a60eb3a55124ca18e0685f2209f8b8a571110ebab"
+    },
+    {
+      "path": "regression/promises/format-support.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/promises/format-support.md",
+      "sha256": "119306f116474a3feed3559cf0961f8dc5d874984f9dd424eaec031d7a1effbd"
+    },
+    {
+      "path": "regression/promises/issue-surface.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/promises/issue-surface.md",
+      "sha256": "374fb8524fad588ea783af66d55548b00979440b69b357448df6645ba9b19b2e"
+    },
+    {
+      "path": "regression/promises/library-management.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/promises/library-management.md",
+      "sha256": "3c4ac1234d88bb8fcd921bae045fe4bb15bc6c980e866d48edbb79ae948e131d"
+    },
+    {
+      "path": "regression/promises/media-import.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/promises/media-import.md",
+      "sha256": "01e2c57ba3e42ff16439a6d35770234e031bfcd851bbeceaa41a650fcd261fba"
+    },
+    {
+      "path": "regression/promises/mode-transitions.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/promises/mode-transitions.md",
+      "sha256": "081f9252b09c6e7a3c19efad6482a3f7d2fc662b11f495d0a29f310cf5ceb356"
+    },
+    {
+      "path": "regression/promises/network-resilience.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/promises/network-resilience.md",
+      "sha256": "5eed36111b1a641c37932e7b2a5f3b3aff5db86157831fd9e2a6df6625986b1a"
+    },
+    {
+      "path": "regression/promises/picture-interpretation.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/promises/picture-interpretation.md",
+      "sha256": "4f8ca7ca4123a79c825bc05067b1d1102a30c590adde5bb7f72e7f28e936ea50"
+    },
+    {
+      "path": "regression/promises/playback-queue.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/promises/playback-queue.md",
+      "sha256": "d9a4c9df28d11c388b529397883b1f22cd1717f602f693ad4fa71e917f984fb6"
+    },
+    {
+      "path": "regression/promises/remote-source-connection.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/promises/remote-source-connection.md",
+      "sha256": "c6896d9cff75a19fb374250b33a1b5e9013e806e96af7f496fbc742c570b54d8"
+    },
+    {
+      "path": "regression/promises/track-selection.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/promises/track-selection.md",
+      "sha256": "996bd6bab57afa294034fff329806ab6c68abec4004bb7da31d3b3a647cfd2c5"
+    },
+    {
+      "path": "regression/promises/viewing-state.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/promises/viewing-state.md",
+      "sha256": "106dd9d3950eac6ee75b3fa3700b86f8eea94eb93981b8ad2822896a26d03ce9"
+    },
+    {
+      "path": "regression/rubrics/rubric-audio-only-playback-secondary-menu-pins-audio-controls-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-audio-only-playback-secondary-menu-pins-audio-controls-o01-1.md",
+      "sha256": "253c6ba09d3c732c8fcea3e428beb5b9b37caa89daba1208dfacb676d9442b6a"
+    },
+    {
+      "path": "regression/rubrics/rubric-dynamic-range-interpretation-docked-hlg-audio-integrity-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-dynamic-range-interpretation-docked-hlg-audio-integrity-o01-1.md",
+      "sha256": "89d08b6f404fc16496d2d40f41826c7fe7dcef79333899ef06dd80f97e4f48fc"
+    },
+    {
+      "path": "regression/rubrics/rubric-dynamic-range-interpretation-docked-hlg-audio-integrity-o02-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-dynamic-range-interpretation-docked-hlg-audio-integrity-o02-1.md",
+      "sha256": "55e20562d23a16fe217808b54fe6886919c953efc3e21043e47f936420f38b7f"
+    },
+    {
+      "path": "regression/rubrics/rubric-dynamic-range-interpretation-dolby-vision-cross-compatibility-switch-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-dynamic-range-interpretation-dolby-vision-cross-compatibility-switch-o01-1.md",
+      "sha256": "17c69539c3da86299e7c12216e9a6ae54c890749a7df20781d308d53dd01aeec"
+    },
+    {
+      "path": "regression/rubrics/rubric-dynamic-range-interpretation-dolby-vision-profile-matrix-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-dynamic-range-interpretation-dolby-vision-profile-matrix-o01-1.md",
+      "sha256": "2fa64656347a8d66eaf2e5a671c9c0f9c1827a23a6baf92df072fa8b38a2d8c8"
+    },
+    {
+      "path": "regression/rubrics/rubric-dynamic-range-interpretation-hdr10-hlg-interpretation-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-dynamic-range-interpretation-hdr10-hlg-interpretation-o01-1.md",
+      "sha256": "dcc32c6add5afd87b783a08a6740594b45c3ea24d1a921e59ace1a75280fcb20"
+    },
+    {
+      "path": "regression/rubrics/rubric-emby-server-lifecycle-artwork-by-image-tag-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-emby-server-lifecycle-artwork-by-image-tag-o01-1.md",
+      "sha256": "ce6e74859b4d91a47d1318fc1ab25af632ba64279a5ecdcc1777b07d73ce99da"
+    },
+    {
+      "path": "regression/rubrics/rubric-emby-server-lifecycle-artwork-by-image-tag-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-emby-server-lifecycle-artwork-by-image-tag-o02.md",
+      "sha256": "4d9859bc8f3fc0fec1ffa1e27cb8c242cef7ed5f70226008195ec53fd9c614c8"
+    },
+    {
+      "path": "regression/rubrics/rubric-emby-server-lifecycle-emby-artwork-bypasses-loopback-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-emby-server-lifecycle-emby-artwork-bypasses-loopback-o01-1.md",
+      "sha256": "57c6ce69e32665af8555f1ad5d7cfb621aa2eef4d79a5bf632ce0fa5a5cc7a49"
+    },
+    {
+      "path": "regression/rubrics/rubric-emby-server-lifecycle-emby-artwork-bypasses-loopback-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-emby-server-lifecycle-emby-artwork-bypasses-loopback-o02.md",
+      "sha256": "e32d3777452ccb73ecdd2df1c4ca9cc8579d8a7153546beac0c6a58991d36a02"
+    },
+    {
+      "path": "regression/rubrics/rubric-emby-server-lifecycle-emby-resume-entry-semantics-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-emby-server-lifecycle-emby-resume-entry-semantics-o01-1.md",
+      "sha256": "7af6e011c5424d3271cbc9dd96825ddd6282c52d7a372fe4a084dd8614cc9080"
+    },
+    {
+      "path": "regression/rubrics/rubric-emby-server-lifecycle-emby-resume-entry-semantics-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-emby-server-lifecycle-emby-resume-entry-semantics-o02.md",
+      "sha256": "db08e5988d6eb79079fde3024e18e8b9aa0173197b10ee0ac18cbb3bba90b28b"
+    },
+    {
+      "path": "regression/rubrics/rubric-emby-server-lifecycle-episode-resume-and-start-actions-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-emby-server-lifecycle-episode-resume-and-start-actions-o01-1.md",
+      "sha256": "af6dfba4c622fafdd2af14bc4d8c3a5e45771b33c9d00a19627968af636e1ff3"
+    },
+    {
+      "path": "regression/rubrics/rubric-emby-server-lifecycle-episode-resume-and-start-actions-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-emby-server-lifecycle-episode-resume-and-start-actions-o02.md",
+      "sha256": "c5487adaf981d90602a21f292a0124e58b77a32f8cb48be3a0f05f4918201b41"
+    },
+    {
+      "path": "regression/rubrics/rubric-emby-server-lifecycle-home-poster-and-next-up-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-emby-server-lifecycle-home-poster-and-next-up-o01-1.md",
+      "sha256": "235f349f3c310d6aaa0f8a2faad830d131fedb90fccc9b82c37232005377c272"
+    },
+    {
+      "path": "regression/rubrics/rubric-emby-server-lifecycle-home-poster-and-next-up-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-emby-server-lifecycle-home-poster-and-next-up-o02.md",
+      "sha256": "0439c28862653b4372cf9d00d31b7114e8a9142ab9c99629dfde893c0adfab5c"
+    },
+    {
+      "path": "regression/rubrics/rubric-emby-server-lifecycle-progress-authority-server-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-emby-server-lifecycle-progress-authority-server-o01-1.md",
+      "sha256": "65521736e55ebb4fd2b49b4e7cd0e527bde8687a8d1c12f31723a4dae7cf5bc1"
+    },
+    {
+      "path": "regression/rubrics/rubric-emby-server-lifecycle-progress-authority-server-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-emby-server-lifecycle-progress-authority-server-o02.md",
+      "sha256": "0adfb74bd9645f138240e66eb18c4697a1be732162349f50a0a1f50e6254288e"
+    },
+    {
+      "path": "regression/rubrics/rubric-emby-server-lifecycle-series-season-episode-navigation-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-emby-server-lifecycle-series-season-episode-navigation-o01-1.md",
+      "sha256": "222bb4d27a7a0b036a0db588acf04d40ea611477facf66a4db4bd0c93a642680"
+    },
+    {
+      "path": "regression/rubrics/rubric-emby-server-lifecycle-series-season-episode-navigation-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-emby-server-lifecycle-series-season-episode-navigation-o02.md",
+      "sha256": "3cc0fd2d88d91857591bf5785559b0e25df063aad2d59d7cf496565e8448f95f"
+    },
+    {
+      "path": "regression/rubrics/rubric-format-coverage-audio-delivery-codec-matrix-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-format-coverage-audio-delivery-codec-matrix-o01-1.md",
+      "sha256": "7ae0ab3b3144cd381c9af51e8fc049e1bd29c7f71d83c276dbe08ccf348e3e1c"
+    },
+    {
+      "path": "regression/rubrics/rubric-format-coverage-audio-retirement-on-failure-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-format-coverage-audio-retirement-on-failure-o01-1.md",
+      "sha256": "28463b358563bc986817c165f30d900fa3c9945faf1d5ebe2b31c1de30b26ea2"
+    },
+    {
+      "path": "regression/rubrics/rubric-format-coverage-signalled-media-classification-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-format-coverage-signalled-media-classification-o01-1.md",
+      "sha256": "f22e2542f65eaabb82da9b7da22945bee2c7375b5e407abc78c6c07dd9c0f645"
+    },
+    {
+      "path": "regression/rubrics/rubric-format-coverage-subtitle-follows-seek-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-format-coverage-subtitle-follows-seek-o01-1.md",
+      "sha256": "7bc19d2090176b3af6c3749be73309c736422a2325ef49eea8c83aa648200448"
+    },
+    {
+      "path": "regression/rubrics/rubric-format-coverage-unsupported-codec-guidance-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-format-coverage-unsupported-codec-guidance-o01-1.md",
+      "sha256": "caf8d8a08954646178f54ee21256a147c15e359d447e81c70779f30e8b2a3c24"
+    },
+    {
+      "path": "regression/rubrics/rubric-issue-surface-behavior-source-failure-guidance-matrix-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-issue-surface-behavior-source-failure-guidance-matrix-o01-1.md",
+      "sha256": "73e21e6d9def6782682b05ed9480d1474438de975a39efc3ad89ca8d27992a6c"
+    },
+    {
+      "path": "regression/rubrics/rubric-issue-surface-behavior-typed-single-slot-contract-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-issue-surface-behavior-typed-single-slot-contract-o01-1.md",
+      "sha256": "75d01664ef27c44bff87b57acdede456101ffdf5b90f29a30ca65a5294fd6bd8"
+    },
+    {
+      "path": "regression/rubrics/rubric-issue-surface-behavior-typed-single-slot-contract-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-issue-surface-behavior-typed-single-slot-contract-o02.md",
+      "sha256": "8e78a4fa36c8ea3ed9b567cd4c6b337e4e7992dbd569ea5eff0d0d12af96ba18"
+    },
+    {
+      "path": "regression/rubrics/rubric-library-management-confirmed-batch-deletion-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-library-management-confirmed-batch-deletion-o01-1.md",
+      "sha256": "c4eaecbd5e62fa812d9ae64428db4e2207c31601a910d44374b9f8bc0caa35a6"
+    },
+    {
+      "path": "regression/rubrics/rubric-library-management-current-folder-search-counts-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-library-management-current-folder-search-counts-o01-1.md",
+      "sha256": "bdab14da1aa760b3d82b58eb5e7baa8f0ab15829abc94d7bfa387736548cffbf"
+    },
+    {
+      "path": "regression/rubrics/rubric-library-management-files-picker-import-route-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-library-management-files-picker-import-route-o01-1.md",
+      "sha256": "3ce097ae96494d06042b5bf599d0446d9b311b687e039f4b354272bdd8e54437"
+    },
+    {
+      "path": "regression/rubrics/rubric-library-management-folder-delete-rehomes-references-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-library-management-folder-delete-rehomes-references-o01-1.md",
+      "sha256": "7ca0780e3378ec7255f0fa782eb78f874f6e5b659bd61aef3ede5f9f7c0b9d5b"
+    },
+    {
+      "path": "regression/rubrics/rubric-library-management-folder-naming-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-library-management-folder-naming-o01-1.md",
+      "sha256": "6d7a2e4c1034e646e09f7eff1e3bf1e83e989477304b6e6f106d074c137b57fb"
+    },
+    {
+      "path": "regression/rubrics/rubric-library-management-move-references-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-library-management-move-references-o01-1.md",
+      "sha256": "aab3d468cae6e9feafdf5fae57b97d88f800f226cd826e7d7b69b1929af5553f"
+    },
+    {
+      "path": "regression/rubrics/rubric-local-media-lifecycle-artwork-captured-on-exit-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-local-media-lifecycle-artwork-captured-on-exit-o01-1.md",
+      "sha256": "4b6cfb693929ad8685714a905a6ca7248b01b017e5bba7a7dbe27029d5420552"
+    },
+    {
+      "path": "regression/rubrics/rubric-local-media-lifecycle-audio-track-switch-same-session-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-local-media-lifecycle-audio-track-switch-same-session-o01-1.md",
+      "sha256": "c5e6a11664d9b762b9473149eabf0d64ae6ad9730d7973379917c602359f5277"
+    },
+    {
+      "path": "regression/rubrics/rubric-local-media-lifecycle-automatic-play-next-resume-policy-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-local-media-lifecycle-automatic-play-next-resume-policy-o01-1.md",
+      "sha256": "6a1b47b3450f47c1ee6c15e592b7e8aaf60a5ad083e7dedb9dc9e8b8ef4dca59"
+    },
+    {
+      "path": "regression/rubrics/rubric-local-media-lifecycle-clean-flat-playback-main-gate-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-local-media-lifecycle-clean-flat-playback-main-gate-o01-1.md",
+      "sha256": "aa5d1caffbd6b9fcef813202cfe876920eb7dc82ab6655c0a65bd7e63ed2d24f"
+    },
+    {
+      "path": "regression/rubrics/rubric-local-media-lifecycle-clean-flat-playback-main-gate-o02-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-local-media-lifecycle-clean-flat-playback-main-gate-o02-1.md",
+      "sha256": "68069cbc11f62a029ae9182991963cf5609f5b9614604a97c4eb7aa464e0756b"
+    },
+    {
+      "path": "regression/rubrics/rubric-local-media-lifecycle-clean-start-position-zero-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-local-media-lifecycle-clean-start-position-zero-o01-1.md",
+      "sha256": "9b4d13eadc7d4f88a56499cbb2e568a44ca8ce8b64ace9f0c116c45de0d5863f"
+    },
+    {
+      "path": "regression/rubrics/rubric-local-media-lifecycle-external-subtitle-source-matrix-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-local-media-lifecycle-external-subtitle-source-matrix-o01-1.md",
+      "sha256": "e87874b7552ef7ea9caa1ed00c618e7993b23319cd097b6cea5f2fffae2e79ff"
+    },
+    {
+      "path": "regression/rubrics/rubric-local-media-lifecycle-injected-import-rejoins-ingest-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-local-media-lifecycle-injected-import-rejoins-ingest-o01-1.md",
+      "sha256": "bc93a4dea40490dc340bfc8d722e7ce4707acb1c4caa0883a64ba0cbd9853169"
+    },
+    {
+      "path": "regression/rubrics/rubric-local-media-lifecycle-injected-import-rejoins-ingest-o02-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-local-media-lifecycle-injected-import-rejoins-ingest-o02-1.md",
+      "sha256": "1e204dbb8cd61150f29f94f051ffbe430c1c1365d82af2fe99c24ad024ef833a"
+    },
+    {
+      "path": "regression/rubrics/rubric-local-media-lifecycle-subtitle-switch-and-off-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-local-media-lifecycle-subtitle-switch-and-off-o01-1.md",
+      "sha256": "4a7195b45b38cbfcf27d6d1c9f5c34b169103c9ac09821c10f9eb7b09a2e3361"
+    },
+    {
+      "path": "regression/rubrics/rubric-network-resilience-buffered-reconnect-has-no-indicator-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-network-resilience-buffered-reconnect-has-no-indicator-o01-1.md",
+      "sha256": "f433f88f8a76259d2eb612c80d1b133ed73f5e1a5491e3ec4b6fcd591f5ad29f"
+    },
+    {
+      "path": "regression/rubrics/rubric-network-resilience-certificate-change-stops-without-trust-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-network-resilience-certificate-change-stops-without-trust-o01-1.md",
+      "sha256": "d10f6244e95a20d994a95a57a636063e0f7185354f46d91eafd3d45d8ea55634"
+    },
+    {
+      "path": "regression/rubrics/rubric-network-resilience-certificate-change-stops-without-trust-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-network-resilience-certificate-change-stops-without-trust-o02.md",
+      "sha256": "ba6fa6f059757ddf2a3935fb913612f54f36904334338665e7dfc38bc92dab97"
+    },
+    {
+      "path": "regression/rubrics/rubric-network-resilience-finite-backoff-reconnect-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-network-resilience-finite-backoff-reconnect-o01-1.md",
+      "sha256": "2ec3e734906bf30a4e1fa7481e1c62a0acb553b30feba1ba1a098f7262d4ac66"
+    },
+    {
+      "path": "regression/rubrics/rubric-network-resilience-finite-backoff-reconnect-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-network-resilience-finite-backoff-reconnect-o02.md",
+      "sha256": "b1bfef6886c84e93c8317cb5f944f398c7d2fda510bd547112bd45e69ad05ac4"
+    },
+    {
+      "path": "regression/rubrics/rubric-network-resilience-playback-failure-category-matrix-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-network-resilience-playback-failure-category-matrix-o01-1.md",
+      "sha256": "7d91526c5960e63a7c9bad1690d552dbb69e4e3482eddfa36703365296f82803"
+    },
+    {
+      "path": "regression/rubrics/rubric-network-resilience-prefetch-without-waiting-consumer-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-network-resilience-prefetch-without-waiting-consumer-o01-1.md",
+      "sha256": "62776ca54c5a6f4c15124c6b8ff23a730cd8b1ec0ea098e4e6278ac4a55705f9"
+    },
+    {
+      "path": "regression/rubrics/rubric-network-resilience-prefetch-without-waiting-consumer-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-network-resilience-prefetch-without-waiting-consumer-o02.md",
+      "sha256": "0f08509e16515e0d2263b4e474ea54429c7248a95c3900d6dee4e50889d11bcd"
+    },
+    {
+      "path": "regression/rubrics/rubric-network-resilience-recoverable-read-resumes-from-checkpoint-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-network-resilience-recoverable-read-resumes-from-checkpoint-o01-1.md",
+      "sha256": "ae0408596b9917e6733e10dc591ebadc845e1b8e6cb11536acd78dd02492246c"
+    },
+    {
+      "path": "regression/rubrics/rubric-network-resilience-recoverable-read-resumes-from-checkpoint-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-network-resilience-recoverable-read-resumes-from-checkpoint-o02.md",
+      "sha256": "77f147623a85b283c332c5ee2e65b45c4549bd122eb5954bb9e7487bc21b9149"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-automatic-source-provenance-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-automatic-source-provenance-o01-1.md",
+      "sha256": "6b7872b6634ce842944643e586d81eb239286aa194c09005d844143003fbb11d"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-automatic-source-provenance-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-automatic-source-provenance-o02.md",
+      "sha256": "93bd004142addc5b73505c702060ac8e120eca82d057e578b13ecc95c9ed5556"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-docked-episode-switch-settles-and-exits-o01-2.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-docked-episode-switch-settles-and-exits-o01-2.md",
+      "sha256": "60ef8e50dee14efbcfd9346fa12d2e369d9db47c537ef773f351e6b02f8e42a6"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-docked-episode-switch-settles-and-exits-o02-2.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-docked-episode-switch-settles-and-exits-o02-2.md",
+      "sha256": "2644993c09439c6499d57f2cdf473fc6f0c733bdbbfeccf6033bc98306806c3c"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-format-application-route-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-format-application-route-o01-1.md",
+      "sha256": "5f1d369274901976c5418b879588c5fc65601154f535517255cbe9d327279b33"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-format-editor-hosts-window-and-portal-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-format-editor-hosts-window-and-portal-o01-1.md",
+      "sha256": "4e0bec21c61e67a89a57f8eb8eceb1a5cc3f0f71891a6d03d74c1323dba4883e"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-initial-presentation-routing-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-initial-presentation-routing-o01-1.md",
+      "sha256": "4a3e5c47d3c1e04d2bb84d63da6bc7cafb149cb87b4e8b5b85d18e1d0184a1d9"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-panorama-episode-switch-settles-with-pixels-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-panorama-episode-switch-settles-with-pixels-o01-1.md",
+      "sha256": "4eb533ef3f04e7e30ace921db65e138f55afc7ccc03e2e85b2815d1f559ae5ce"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-panorama-episode-switch-settles-with-pixels-o02-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-panorama-episode-switch-settles-with-pixels-o02-1.md",
+      "sha256": "b1f379bee6ca136322defbe4d042f83ee50974b306d38cf0fdacde720935b25c"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-panorama-to-portal-exit-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-panorama-to-portal-exit-o01-1.md",
+      "sha256": "1228bc358df457b35acbb67e84fba819b5a7018255909942e63497907d078101"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-panorama-to-portal-exit-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-panorama-to-portal-exit-o02.md",
+      "sha256": "3dfe7cbdf29fd00a5bad9eaf5bc1a93b51c13aae405effc2e5e2fe639df0173b"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-portal-episode-switch-lands-in-window-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-portal-episode-switch-lands-in-window-o01-1.md",
+      "sha256": "d70691cfb0430da7e8fd0e5eb81d6cae15f0b88e257ff9d75cf129f8317d6b26"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-portal-episode-switch-lands-in-window-o02-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-portal-episode-switch-lands-in-window-o02-1.md",
+      "sha256": "5e392359d3df7e1743d62305507cefbb0f94349641be3e0fe0b2a1556451e01d"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-portal-format-and-panorama-actions-coexist-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-portal-format-and-panorama-actions-coexist-o01-1.md",
+      "sha256": "5d27ef4de4af8efe2107f380458668c5bb51f10337093be488391683d3233f16"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-portal-format-and-panorama-actions-coexist-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-portal-format-and-panorama-actions-coexist-o02.md",
+      "sha256": "d8c92c4caec790bc4bba09bd7e0a1ee287f499e0bd364d46d0b8e69061a0bcb9"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-portal-to-panorama-explicit-entry-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-portal-to-panorama-explicit-entry-o01-1.md",
+      "sha256": "4dd5865c7109fec0eea4d0e0496ab4045aa4243c2043d8b2ca50c8d956aee502"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-portal-to-panorama-explicit-entry-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-portal-to-panorama-explicit-entry-o02.md",
+      "sha256": "e6772def187e47340133546b55de617bafeca00aee6614b178f7aa2c972d6a9d"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-spatial-controls-summon-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-spatial-controls-summon-o01-1.md",
+      "sha256": "929baf59b7007078eb3af947ab65dd7837bde90b7aef3aadee0a2b9ea215a191"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-track-selection-survives-seek-and-presentation-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-track-selection-survives-seek-and-presentation-o01-1.md",
+      "sha256": "eaf111571bf98b725698727809756fb2492efc6ced76c87381fa10b4efd68e34"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-transition-timeout-rolls-back-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-transition-timeout-rolls-back-o01-1.md",
+      "sha256": "3b8e1fc4557fec822b549076b14559ae3bbd825e796bae362b86a044867749fa"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-transition-timeout-rolls-back-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-transition-timeout-rolls-back-o02.md",
+      "sha256": "7ffe37a718b2f23654fa1efa8d0512a96ec01749724e0be295ef30b326f3ae75"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-window-docked-round-trip-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-window-docked-round-trip-o01-1.md",
+      "sha256": "e846af2dce217fa4a6e67a3449343e1faa45bf5b62b6787b394e675dbcc81b7f"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-window-docked-round-trip-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-window-docked-round-trip-o02.md",
+      "sha256": "4e1778d16deee946bb52683077212fd7bca6258fe495dcf405edac1a8d7397e3"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-window-episode-switch-lands-in-portal-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-window-episode-switch-lands-in-portal-o01-1.md",
+      "sha256": "155769908ab8cbaa69fb08b86d20c165aa309692854ea3f65f9e601ee9f7c8d3"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-window-episode-switch-lands-in-portal-o02-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-window-episode-switch-lands-in-portal-o02-1.md",
+      "sha256": "425807094bfac9d69ddaf75932be9e8c99f3915bf20e32bc8ae3f2414e000030"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-window-to-portal-format-route-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-window-to-portal-format-route-o01-1.md",
+      "sha256": "c44cb95d99610289274cae9774113c82b547f0c5a010ef34a4cb8e3a81aa42bb"
+    },
+    {
+      "path": "regression/rubrics/rubric-presentation-tour-window-to-portal-format-route-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-presentation-tour-window-to-portal-format-route-o02.md",
+      "sha256": "d0805e7eb38482d70775ed3ff19917f7584da8119b3679db9c335dbf792b243e"
+    },
+    {
+      "path": "regression/rubrics/rubric-projection-and-stereo-apple-immersive-projection-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-projection-and-stereo-apple-immersive-projection-o01-1.md",
+      "sha256": "d4767fdfb398fe0aa4d8ab2a6be5ce8c8f32e3b3cc85e5682db0df989b17897f"
+    },
+    {
+      "path": "regression/rubrics/rubric-projection-and-stereo-panorama-coverage-angle-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-projection-and-stereo-panorama-coverage-angle-o01-1.md",
+      "sha256": "fd795d02ce8ce21e43f687574e00ffcc0406b43ccb1780e9f408b33341393465"
+    },
+    {
+      "path": "regression/rubrics/rubric-projection-and-stereo-stereo-view-separation-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-projection-and-stereo-stereo-view-separation-o01-1.md",
+      "sha256": "62cbdb5dff91554ba7532f09e367edfe80ef0c551fddcf04b37611692bc8597f"
+    },
+    {
+      "path": "regression/rubrics/rubric-smb-source-lifecycle-smb-browse-shares-and-directories-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-smb-source-lifecycle-smb-browse-shares-and-directories-o01-1.md",
+      "sha256": "7bc122e2c5e7093efe0e92ce733d7ec013c6300d685a4974b2140f86412eb791"
+    },
+    {
+      "path": "regression/rubrics/rubric-smb-source-lifecycle-smb-browse-shares-and-directories-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-smb-source-lifecycle-smb-browse-shares-and-directories-o02.md",
+      "sha256": "b84860c07ab90a2d0bc9ac0fefbafa7155c6ded38fa9df111cf72cee78979aee"
+    },
+    {
+      "path": "regression/rubrics/rubric-viewing-state-and-storage-clear-all-local-progress-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-viewing-state-and-storage-clear-all-local-progress-o01-1.md",
+      "sha256": "a73cc7998a5d5a37cb906a0450e8ff10eae76cee8b9d7945d62c7e5225f0d20d"
+    },
+    {
+      "path": "regression/rubrics/rubric-viewing-state-and-storage-clear-all-local-progress-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-viewing-state-and-storage-clear-all-local-progress-o02.md",
+      "sha256": "268a50b59d4d0cf8167002d1b7315b2adb880cfb1e27c8d59696196b0dcbc5f7"
+    },
+    {
+      "path": "regression/rubrics/rubric-viewing-state-and-storage-completed-media-starts-from-beginning-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-viewing-state-and-storage-completed-media-starts-from-beginning-o01-1.md",
+      "sha256": "92d8704f7aefff0f534ce5ff557e2bd887df4c44d87e872c1cc3818b88941488"
+    },
+    {
+      "path": "regression/rubrics/rubric-viewing-state-and-storage-completed-media-starts-from-beginning-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-viewing-state-and-storage-completed-media-starts-from-beginning-o02.md",
+      "sha256": "760ab2337510cb89b02b13f914cae684fc7fa31052c37d174c845bb6311b8fe5"
+    },
+    {
+      "path": "regression/rubrics/rubric-viewing-state-and-storage-exit-saves-position-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-viewing-state-and-storage-exit-saves-position-o01-1.md",
+      "sha256": "e1b4ebb90188674bba0eae8f3cbbd7d003a2b6f6b90b46696083dbf6a7e3770a"
+    },
+    {
+      "path": "regression/rubrics/rubric-viewing-state-and-storage-exit-saves-position-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-viewing-state-and-storage-exit-saves-position-o02.md",
+      "sha256": "b06ccdc25d5ea3d6bf98493c6030871b8e597eba0eabd0069f409c0737941dd7"
+    },
+    {
+      "path": "regression/rubrics/rubric-viewing-state-and-storage-local-playback-does-not-write-index-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-viewing-state-and-storage-local-playback-does-not-write-index-o01-1.md",
+      "sha256": "da7d43c19ea4b9daf224424e2dceaa6784904f52578efb7dcb33f87f5660d8ea"
+    },
+    {
+      "path": "regression/rubrics/rubric-viewing-state-and-storage-local-playback-does-not-write-index-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-viewing-state-and-storage-local-playback-does-not-write-index-o02.md",
+      "sha256": "d829775fa806d4a4b8cf4e4962e727bc3003584f13aeb0cb5dd5d51bda01c53f"
+    },
+    {
+      "path": "regression/rubrics/rubric-viewing-state-and-storage-remote-index-reused-on-second-open-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-viewing-state-and-storage-remote-index-reused-on-second-open-o01-1.md",
+      "sha256": "17ac4cb878d4a9f035a9825c32262918af8fecaf680dd2d02fdb201c2f39080b"
+    },
+    {
+      "path": "regression/rubrics/rubric-viewing-state-and-storage-remote-index-reused-on-second-open-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-viewing-state-and-storage-remote-index-reused-on-second-open-o02.md",
+      "sha256": "b1a37d632d172750b3df319ad7dd88e3af6aa971a25e5ff94b1a417718d2a536"
+    },
+    {
+      "path": "regression/rubrics/rubric-viewing-state-and-storage-reopen-resumes-near-position-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-viewing-state-and-storage-reopen-resumes-near-position-o01-1.md",
+      "sha256": "d7a342f2b5e33e2958354f38975e9c58e3f8920d7d4f377ce20e0074bb73f762"
+    },
+    {
+      "path": "regression/rubrics/rubric-viewing-state-and-storage-reopen-resumes-near-position-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-viewing-state-and-storage-reopen-resumes-near-position-o02.md",
+      "sha256": "6ddb4829d30406b2e11b3c29e4c51c27f8a1efc8e39f422b3e62e6e6255f684d"
+    },
+    {
+      "path": "regression/rubrics/rubric-viewing-state-and-storage-storage-rows-report-and-clear-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-viewing-state-and-storage-storage-rows-report-and-clear-o01-1.md",
+      "sha256": "dc5739167baf8aa85b34c67d0c988e4dd27a1a6bc1ef7e8bdfb1d9af78631332"
+    },
+    {
+      "path": "regression/rubrics/rubric-viewing-state-and-storage-storage-rows-report-and-clear-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-viewing-state-and-storage-storage-rows-report-and-clear-o02.md",
+      "sha256": "06d4cd9dd50b050012e33cf2051f648733121100abdc171dc89f55743c4541c2"
+    },
+    {
+      "path": "regression/rubrics/rubric-webdav-source-lifecycle-certificate-trust-boundary-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-webdav-source-lifecycle-certificate-trust-boundary-o01-1.md",
+      "sha256": "9df07072cde4e751d724ce365b3471a067ce7cfe373d23fc92b3189d14d7804a"
+    },
+    {
+      "path": "regression/rubrics/rubric-webdav-source-lifecycle-certificate-trust-boundary-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-webdav-source-lifecycle-certificate-trust-boundary-o02.md",
+      "sha256": "fb825d45836bc932d52fd494ab4c888ede860f617668953a3bd9f11ef7bd681a"
+    },
+    {
+      "path": "regression/rubrics/rubric-webdav-source-lifecycle-webdav-add-source-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-webdav-source-lifecycle-webdav-add-source-o01-1.md",
+      "sha256": "98b10c84ba3ecf4b74ec605db83fdc38ce327cdc30c802bd1be7b3aa23275b76"
+    },
+    {
+      "path": "regression/rubrics/rubric-webdav-source-lifecycle-webdav-add-source-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-webdav-source-lifecycle-webdav-add-source-o02.md",
+      "sha256": "0ca594c57266ab341034ae86f82d4cc9709a138597f102f6e893e3e99b079ac4"
+    },
+    {
+      "path": "regression/rubrics/rubric-webdav-source-lifecycle-webdav-open-through-loopback-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-webdav-source-lifecycle-webdav-open-through-loopback-o01-1.md",
+      "sha256": "d3006ec0f6a2261fc3c611c212e87755fba27d3c4b5d63c7c685fec07ac71966"
+    },
+    {
+      "path": "regression/rubrics/rubric-webdav-source-lifecycle-webdav-open-through-loopback-o02.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-webdav-source-lifecycle-webdav-open-through-loopback-o02.md",
+      "sha256": "995ab658d73d7e33f8e146e5001aaf39de8be4b3b413abd4192e72435391e3d2"
+    },
+    {
+      "path": "regression/rubrics/rubric-window-spatial-input-window-surface-controls-toggle-and-autohide-o01-1.md",
+      "category": "byte-identical",
+      "upstreamPath": "Regression/rubrics/rubric-window-spatial-input-window-surface-controls-toggle-and-autohide-o01-1.md",
+      "sha256": "8f9fbb0c858d7be577e86b3032b787a64772d9b93b48323aa582a0c3e4facd4a"
+    },
+    {
+      "path": "scripts/console/__init__.py",
+      "category": "platform-local",
+      "reason": "Package marker for scripts/console."
+    },
+    {
+      "path": "scripts/console/build_tier.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/console/build_tier.py",
+      "reason": "Runs NDK, spatial bundles, Gradle Debug/Release + DEX audit, and full unit tier including host C tests and TLA+."
+    },
+    {
+      "path": "scripts/console/catalog_units.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/console/catalog_units.py",
+      "reason": "Translates all 70 PICO regression scenarios into config/console units, features, and cold-start declarations."
+    },
+    {
+      "path": "scripts/console/cli.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/console/cli.py",
+      "reason": "Unified pico-console CLI preserving exit codes 0-7, --json, and adding next/evidence pack/contract projections."
+    },
+    {
+      "path": "scripts/console/compile.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/console/compile.py",
+      "reason": "Maps tier capabilities and stateless pico-transport without resident daemon."
+    },
+    {
+      "path": "scripts/console/engine.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/console/engine.py",
+      "reason": "Executes compiled console plans via harness.ControllerClient and writes TestEvidence/console."
+    },
+    {
+      "path": "scripts/console/explain.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/console/explain.py",
+      "reason": "Normalize lowercase paths."
+    },
+    {
+      "path": "scripts/console/guard.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/console/guard.py",
+      "sha256": "623b30edd7f076e8f500bf38fd07dcd583fddb611332abbe140e3966eb30710d"
+    },
+    {
+      "path": "scripts/console/known.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/console/known.py",
+      "reason": "Enforces mandatory expiresOn ISO date check on known-failure declarations."
+    },
+    {
+      "path": "scripts/console/loader.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/console/loader.py",
+      "reason": "Normalize lowercase config/console definition root."
+    },
+    {
+      "path": "scripts/console/machine.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/console/machine.py",
+      "reason": "Probes PICO toolchain, emulator, adb bridge, and DebugProbeServer capabilities."
+    },
+    {
+      "path": "scripts/console/merge_gate.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/console/merge_gate.py",
+      "reason": "Four-state merge gate with main-branch isolation, expiresOn expiry enforcement, and mandatory e2e summary check."
+    },
+    {
+      "path": "scripts/console/model.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/console/model.py",
+      "reason": "PICO capability vocabulary without Xcode or resident daemon."
+    },
+    {
+      "path": "scripts/console/ops.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/console/ops.py",
+      "reason": "Debugging op/replay/scaffold routed through harness.ControllerClient."
+    },
+    {
+      "path": "scripts/console/report.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/console/report.py",
+      "reason": "Normalize lowercase scripts/console and config/console paths in hints."
+    },
+    {
+      "path": "scripts/console/reuse.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/console/reuse.py",
+      "reason": "Normalize lowercase paths."
+    },
+    {
+      "path": "scripts/console/static_tier.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/console/static_tier.py",
+      "reason": "Runs PICO static guard suite with git fingerprint caching for Gradle preBuild gate."
+    },
+    {
+      "path": "scripts/console/tests/test_console_and_governance.py",
+      "category": "platform-local",
+      "reason": "Unit tests for PICO console refusals, four-state merge gate, expiresOn, ratchet, and RunReceipt."
+    },
+    {
+      "path": "scripts/console/transport.py",
+      "category": "platform-local",
+      "reason": "Single PICO native transport runner over pico-cli 0.7.0, DebugProbeServer, adb, and per-device flock."
+    },
+    {
+      "path": "scripts/console/vocab.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/console/vocab.py",
+      "reason": "Preserves all 19 console verbs with PICO host/emulator capability sets."
+    },
+    {
+      "path": "scripts/regression/__init__.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/__init__.py",
+      "sha256": "0bc1384444fc0abfc528ae7865fae87f041a125acac34cc997ef34b2da27c017"
+    },
+    {
+      "path": "scripts/regression/agent_identity.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/regression/agent_identity.py",
+      "reason": "Normalize lowercase repository paths for Enchron-PICO."
+    },
+    {
+      "path": "scripts/regression/core/__init__.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/__init__.py",
+      "sha256": "32f448c298ed6007d4290f9b821a230273e198a791fcd99f07aaa180ab953b12"
+    },
+    {
+      "path": "scripts/regression/core/applicability.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/applicability.py",
+      "sha256": "9ce5ce8c955dbecc872c67a43f290b28a0d1aeb74ade1fc982a641f9fb894e7c"
+    },
+    {
+      "path": "scripts/regression/core/capability.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/capability.py",
+      "sha256": "5c601053a5ee8561fbbdb0c759a632e5152df0a5ceac9dfb6511e2ff80980119"
+    },
+    {
+      "path": "scripts/regression/core/catalog.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/catalog.py",
+      "sha256": "97ebd8f58148daa5e5f1c1864925539bdeb0a9873f372a23a969dc324c85823e"
+    },
+    {
+      "path": "scripts/regression/core/compiler.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/compiler.py",
+      "sha256": "f33e4306fc19d68b17865cb00227e74d4cc0a2066c0330244230bd5d34a2629a"
+    },
+    {
+      "path": "scripts/regression/core/contracts.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/contracts.py",
+      "sha256": "ee240514bbc72eab293f8cba5cbeab762687f0ffa1bcb55af449d006d42f8da9"
+    },
+    {
+      "path": "scripts/regression/core/digest.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/digest.py",
+      "sha256": "f54b4b2ebd720bc0ad34f8521bdd04ae717435884673364a008319d844388f67"
+    },
+    {
+      "path": "scripts/regression/core/errors.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/errors.py",
+      "sha256": "76e9be96a4b00b0a9029853f56399a970e0a1919fb8b2dcc35ee996ee61989c2"
+    },
+    {
+      "path": "scripts/regression/core/events.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/events.py",
+      "sha256": "5d8c6cfd8e6ea5eb81df5ce3815e2c93e2849f0d92cecd3e8074a5f2f4c5a70e"
+    },
+    {
+      "path": "scripts/regression/core/expression.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/expression.py",
+      "sha256": "c738e8b3aa76bc15e72b42bd475a2631289a65d885109a100d39bcbf55dfb044"
+    },
+    {
+      "path": "scripts/regression/core/fields.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/fields.py",
+      "sha256": "2913cfbab4f8b0040734b9c0564319196048570beca6255d5f01c13af9548c3a"
+    },
+    {
+      "path": "scripts/regression/core/frontmatter.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/frontmatter.py",
+      "sha256": "5c2e021f618ceb0b1992ba5942cc2bfc26564019dc7baf9241ba17fa1b51c61c"
+    },
+    {
+      "path": "scripts/regression/core/ids.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/ids.py",
+      "sha256": "e333588d5a79ac58c8eb7b08eed92ca4d517371ec456977bb2701400480aa4e6"
+    },
+    {
+      "path": "scripts/regression/core/ledger.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/ledger.py",
+      "sha256": "11c455bf1a0ae5b447fdeb04d842ed1b73d47fde733160f1c11a68253077d4d2"
+    },
+    {
+      "path": "scripts/regression/core/plan.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/plan.py",
+      "sha256": "11063ca04c38e35e6efe2064cbbf869663204389e2926fa8c510241931b1566a"
+    },
+    {
+      "path": "scripts/regression/core/replay.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/replay.py",
+      "sha256": "c00dd6974323084abd92b6da1d4dbfa8b0c628332970e1d23f0c69c11f7df5f8"
+    },
+    {
+      "path": "scripts/regression/core/review.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/review.py",
+      "sha256": "377707576236aba046282279255f48f13c51840f4fcdb71a1ead83b97fd0e068"
+    },
+    {
+      "path": "scripts/regression/core/review_catalog.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/review_catalog.py",
+      "sha256": "a2afa9b4916f98ca11d7abada7267a16fe96842d0f94afe1f9acb63922fa5cf2"
+    },
+    {
+      "path": "scripts/regression/core/runtime.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/runtime.py",
+      "sha256": "ba01169d9ef8ecd619a837ca6e4aca0cad180ffe7673932482c90e7434533eb5"
+    },
+    {
+      "path": "scripts/regression/core/runview.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/runview.py",
+      "sha256": "8cb0e19d63dfd141dc6b98710dbd42ac46c8cf9c87acab5fc4767cb95c35ebb5"
+    },
+    {
+      "path": "scripts/regression/core/scheduler.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/scheduler.py",
+      "sha256": "9bc26aa2cce1f8ec1968fad55dc6df017c71c9f00f149ac143a66e23a6aed90e"
+    },
+    {
+      "path": "scripts/regression/core/state.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/state.py",
+      "sha256": "2903bc02f610f2041de92b2dade60438a9a815e7769f4cfa5acc3defd5398b04"
+    },
+    {
+      "path": "scripts/regression/core/store.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/store.py",
+      "sha256": "a2a15fd707929838cdb9e510d1afdb86cf03149822ad1346c70922360280e1bc"
+    },
+    {
+      "path": "scripts/regression/core/transition_trace.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/core/transition_trace.py",
+      "sha256": "d5d4a6fb1ab4f35935746d80e180670d4324ac0286195020c072fd0bf2e6106b"
+    },
+    {
+      "path": "scripts/regression/execution_identity.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/regression/execution_identity.py",
+      "reason": "Freezes PICO source, Debug/Release APK, JDK/NDK/pico-cli toolchain, AVD, and adjudicator identity."
+    },
+    {
+      "path": "scripts/regression/execution_plan.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/regression/execution_plan.py",
+      "reason": "Normalize lowercase repository paths for Enchron-PICO."
+    },
+    {
+      "path": "scripts/regression/final_artifacts.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/regression/final_artifacts.py",
+      "reason": "Normalize lowercase repository paths for Enchron-PICO."
+    },
+    {
+      "path": "scripts/regression/import_catalog.py",
+      "category": "platform-local",
+      "reason": "Deterministic upstream catalog importer with PICO lane remapping, paired emulator preparations, and digest rebaselining."
+    },
+    {
+      "path": "scripts/regression/review_io.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/review_io.py",
+      "sha256": "16d18d17611066ec25d23d9b86d8c11d03cc71f75a473044622aad71727b672e"
+    },
+    {
+      "path": "scripts/regression/review_stage.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/regression/review_stage.py",
+      "reason": "Normalize lowercase scripts/, regression/, config/ repository paths for Enchron-PICO."
+    },
+    {
+      "path": "scripts/regression/reviewctl.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/reviewctl.py",
+      "sha256": "fb3ae73672189134226ddb96dbcf7031c7af1a1260823a433930b1cf5634bb4e"
+    },
+    {
+      "path": "scripts/regression/rubric_compiler.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/rubric_compiler.py",
+      "sha256": "02da723784dcf5f04ccdef96dd68127f8b7200bed24d2791b2b0464996fa46ff"
+    },
+    {
+      "path": "scripts/regression/tools/__init__.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/tools/__init__.py",
+      "sha256": "52ab01396af9fc0b7b7fc15b6be7411b61985212a2c225613427ca680e8db11c"
+    },
+    {
+      "path": "scripts/regression/tools/bundle_tool.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/tools/bundle_tool.py",
+      "sha256": "455db6a871498d5c3f1c5304c7730c1476d3a661fc795609c6866f7ee89eb2b0"
+    },
+    {
+      "path": "scripts/regression/tools/human_receipt.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/tools/human_receipt.py",
+      "sha256": "5b2c6f141a77d5cdf9f3184e72827704534c023ace91069dbcc93a39dffd0c4e"
+    },
+    {
+      "path": "scripts/regression/tools/known_defects.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/tools/known_defects.py",
+      "sha256": "185c90fbd028df843289a29a5106ce3e82bbe82e41a954505d29490dbb0ac8c8"
+    },
+    {
+      "path": "scripts/regression/tools/ledger_lock.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/tools/ledger_lock.py",
+      "sha256": "6068f0b39eb98188515ec6d1735316b486834f05501831dc7492d6a20ba3d16b"
+    },
+    {
+      "path": "scripts/regression/tools/ledger_tool.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/tools/ledger_tool.py",
+      "sha256": "7e0f5704fd3762026e073bbaaa64a4f10f0ed8b8b6891f92b4fe22878c93d408"
+    },
+    {
+      "path": "scripts/regression/tools/op_tool.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/tools/op_tool.py",
+      "sha256": "e72d83806ffd42d5637b8974c9e764cca2326f584e68ef5e2be12f1b67ee4702"
+    },
+    {
+      "path": "scripts/regression/tools/pixel_heuristics.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/tools/pixel_heuristics.py",
+      "sha256": "245d8f04711b62d820199680c5745adb7aa5354a704702adbc923b86571f66d7"
+    },
+    {
+      "path": "scripts/regression/tools/raster.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/tools/raster.py",
+      "sha256": "fcaa609dec1c927dd296f2507026d6ad46f17a4313e48aeca7e399f411a32c02"
+    },
+    {
+      "path": "scripts/regression/tools/receipt_tool.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/tools/receipt_tool.py",
+      "sha256": "e527292559b1fdf08797789c9640e179dfbf449688013e6064cf480933d1002e"
+    },
+    {
+      "path": "scripts/regression/tools/session_tool.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/regression/tools/session_tool.py",
+      "reason": "Stateless PICO ensure/halt session tool routed via harness.ControllerClient without resident daemon."
+    },
+    {
+      "path": "scripts/regression/tools/signatures.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/tools/signatures.py",
+      "sha256": "988534a24aee28b1e460f8da21d19d18377a8b985f873a44f22e1a5309a89f41"
+    },
+    {
+      "path": "scripts/regression/tools/verdict.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/tools/verdict.py",
+      "sha256": "86eb5ce92278dd375e0656c5ea53764c842e3c41a86fde4683663bc1ee502d9c"
+    },
+    {
+      "path": "scripts/regression/write_set.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/write_set.py",
+      "sha256": "ae8dc24d90b4c6dc7d28507b0a33e378632b3e9351cd0192decf7b39e83cde00"
+    },
+    {
+      "path": "scripts/regression/writectl.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/regression/writectl.py",
+      "sha256": "6366fc24cb7fd1e6df886fcf605b637f3bd83a7cb5eedf6440f5308143d77655"
+    },
+    {
+      "path": "scripts/rules/check_known_defects_ratchet.py",
+      "category": "platform-local",
+      "reason": "Shrink-only ratchet and expiresOn guard for known_defects.json and known-failures.md."
+    },
+    {
+      "path": "scripts/rules/check_one_verb_one_action.py",
+      "category": "declared-diff",
+      "reason": "Verifies each DebugProbeServer verb dispatches a single atomic action.",
+      "upstreamPath": "Scripts/rules/check_one_verb_one_action.py"
+    },
+    {
+      "path": "scripts/rules/check_orphan_verbs.py",
+      "category": "declared-diff",
+      "reason": "Verifies every DebugProbeServer verb is bound or explicitly declared.",
+      "upstreamPath": "Scripts/rules/check_orphan_verbs.py"
+    },
+    {
+      "path": "scripts/rules/check_precondition_contract_alignment.py",
+      "category": "declared-diff",
+      "reason": "Verifies scenario preconditions align with declared preparation contracts.",
+      "upstreamPath": "Scripts/rules/check_precondition_contract_alignment.py"
+    },
+    {
+      "path": "scripts/rules/check_preparation_no_judgement.py",
+      "category": "declared-diff",
+      "reason": "Verifies preparation contracts contain no oracle judgement logic.",
+      "upstreamPath": "Scripts/rules/check_preparation_no_judgement.py"
+    },
+    {
+      "path": "scripts/rules/check_rubric_predicate_coverage.py",
+      "category": "declared-diff",
+      "reason": "Non-regression ratchet on compiled L0 rubric predicate count.",
+      "upstreamPath": "Scripts/rules/check_rubric_predicate_coverage.py"
+    },
+    {
+      "path": "scripts/rules/harness_primitives_gate.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/rules/harness_primitives_gate.py",
+      "reason": "Bans direct subprocess/sleep/adb/pico-cli outside transport and allowlist."
+    },
+    {
+      "path": "scripts/rules/merge_authority.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/rules/merge_authority.py",
+      "reason": "Generates and verifies canonical enchron.merge-run-receipt/v1 RunReceipts."
+    },
+    {
+      "path": "scripts/rules/merge_evidence_tier.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/rules/merge_evidence_tier.py",
+      "reason": "Maps Enchron-PICO repository paths to W0-W3 evidence tiers."
+    },
+    {
+      "path": "scripts/rules/prune_test_evidence.py",
+      "category": "platform-local",
+      "reason": "Enforces TestEvidence retention policy keeping latest 10 e2e runs."
+    },
+    {
+      "path": "scripts/rules/verify_guard_selftests.py",
+      "category": "platform-local",
+      "reason": "Runs bad-sample mutation self-tests across 100% of registered static guards."
+    },
+    {
+      "path": "scripts/rules/verify_operation_evidence_payloads.py",
+      "category": "declared-diff",
+      "reason": "Verifies PICO operation adapter evidence keys cover contract requirements.",
+      "upstreamPath": "Scripts/rules/verify_operation_evidence_payloads.py"
+    },
+    {
+      "path": "scripts/rules/verify_regression_core_layering.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/rules/verify_regression_core_layering.py",
+      "reason": "Normalize lowercase scripts/regression directory path."
+    },
+    {
+      "path": "scripts/rules/verify_regression_element_targeting.py",
+      "category": "declared-diff",
+      "reason": "Verifies regression UI targeting avoids brittle positional selectors.",
+      "upstreamPath": "Scripts/rules/verify_regression_element_targeting.py"
+    },
+    {
+      "path": "scripts/rules/verify_regression_fact_provenance.py",
+      "category": "declared-diff",
+      "reason": "Verifies every regression fact has provenance or authoritative citation.",
+      "upstreamPath": "Scripts/rules/verify_regression_fact_provenance.py"
+    },
+    {
+      "path": "scripts/rules/verify_regression_oracle_producers.py",
+      "category": "declared-diff",
+      "reason": "Verifies scenario oracle producers match rubric and preparation contracts.",
+      "upstreamPath": "Scripts/rules/verify_regression_oracle_producers.py"
+    },
+    {
+      "path": "scripts/rules/verify_regression_related_results_arity.py",
+      "category": "declared-diff",
+      "reason": "Verifies relatedResults arity on regression rubrics and operations.",
+      "upstreamPath": "Scripts/rules/verify_regression_related_results_arity.py"
+    },
+    {
+      "path": "scripts/rules/verify_scripts_inventory.py",
+      "category": "declared-diff",
+      "reason": "Enforces scripts directory cleanliness and inventory discipline for Enchron-PICO.",
+      "upstreamPath": "Scripts/rules/verify_scripts_inventory.py"
+    },
+    {
+      "path": "scripts/rules/verify_test_service_identities.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/rules/verify_test_service_identities.py",
+      "reason": "Checks config/test_service_identities.json registry and bans leaked credentials."
+    },
+    {
+      "path": "scripts/rules/verify_upstream_parity.py",
+      "category": "platform-local",
+      "reason": "Enforces three-tier parity manifest closure and byte-identical SHA-256 locks."
+    },
+    {
+      "path": "scripts/services/faultable_webdav_server.py",
+      "category": "platform-local",
+      "reason": "Deterministic local faultable WebDAV/Range/TLS server for adb reverse testing."
+    },
+    {
+      "path": "scripts/verification/harness/CONTRACT.md",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/verification/harness/CONTRACT.md",
+      "sha256": "c326ffac5c81bc4bdde1bbd1299b6c745045c4b98c47a11b9df58dcf6ab28f13"
+    },
+    {
+      "path": "scripts/verification/harness/__init__.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/verification/harness/__init__.py",
+      "sha256": "20423d821ad30658df3805ab24d0109532223564bf69c3d98213432a5b579b80"
+    },
+    {
+      "path": "scripts/verification/harness/budgets.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/verification/harness/budgets.py",
+      "sha256": "3f45da3ac859eafb93bb2e5fd0e25f3bef357d2a70f49886917051b5c958672a"
+    },
+    {
+      "path": "scripts/verification/harness/controller.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/verification/harness/controller.py",
+      "sha256": "938aa268df23986ba4f7f0f94158379a68756521881f375eb2b2c62486f0ff3e"
+    },
+    {
+      "path": "scripts/verification/harness/evidence.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/verification/harness/evidence.py",
+      "sha256": "1bd4664da874315bf4e41826aea0215e6c694f4d6f905e4398d4727d24c1aec3"
+    },
+    {
+      "path": "scripts/verification/harness/failures.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/verification/harness/failures.py",
+      "sha256": "bbc2d9ea2c077cb23b34ae0017a02e2efef39828ec47c455fda23789cff8bf52"
+    },
+    {
+      "path": "scripts/verification/harness/lane_partition.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/verification/harness/lane_partition.py",
+      "sha256": "60bb08b27a3a262758b91a340c11de7b866151b258cd3b028f1982156156a584"
+    },
+    {
+      "path": "scripts/verification/harness/local.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/verification/harness/local.py",
+      "sha256": "f40b00e41e296a1990b6ac64d047f68b461fd8b9c91632e147a5ca7a03dce9a3"
+    },
+    {
+      "path": "scripts/verification/harness/parallel.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/verification/harness/parallel.py",
+      "sha256": "5f696dd9aec74d1d9cc95149db0600bd8269999017cd54349b466b5beef389eb"
+    },
+    {
+      "path": "scripts/verification/harness/pre_live.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/verification/harness/pre_live.py",
+      "sha256": "06386f5a288e82beb75b55351dbe169aadf8aec0cc626869331fbd03a70c8cae"
+    },
+    {
+      "path": "scripts/verification/harness/provisional_budgets.json",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/verification/harness/provisional_budgets.json",
+      "sha256": "acfc31e7b4b0c58a92ba28c3646c9b312c7483917237f56d4efdbdbeae9ae22e"
+    },
+    {
+      "path": "scripts/verification/harness/recording.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/verification/harness/recording.py",
+      "reason": "Video segment recording path reserved for PICO capture record integration."
+    },
+    {
+      "path": "scripts/verification/harness/recovery.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/verification/harness/recovery.py",
+      "sha256": "fec0d0c4a52cb32ecd5e62a714e657fd4435dcd5468cf3f23ad2f86cb5eb9f9a"
+    },
+    {
+      "path": "scripts/verification/harness/replay.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/verification/harness/replay.py",
+      "sha256": "9230bce02bf33733d82369654acb1d8cdd58e24dc52c1c1f4ddefd2452648f94"
+    },
+    {
+      "path": "scripts/verification/harness/scenario_lanes.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/verification/harness/scenario_lanes.py",
+      "sha256": "3eed40b8242dc5d03885f0f4f3d9171f61e1915f106356cf3fdb765a70f71b5f"
+    },
+    {
+      "path": "scripts/verification/harness/waits.py",
+      "category": "byte-identical",
+      "upstreamPath": "Scripts/verification/harness/waits.py",
+      "sha256": "edcbd5e7fe44143175c5b7f030b210b72ee9377db0dba31a5498b7aeef15c663"
+    },
+    {
+      "path": "scripts/verification/regression_operation_adapter.py",
+      "category": "platform-local",
+      "reason": "PICO-native 35-operation adapter over harness.ControllerClient."
+    },
+    {
+      "path": "scripts/verification/regression_oracle_adapter.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/verification/regression_oracle_adapter.py",
+      "reason": "Normalize lowercase scripts/verification locator path for Enchron-PICO."
+    },
+    {
+      "path": "scripts/verification/regression_preparation_adapter.py",
+      "category": "declared-diff",
+      "upstreamPath": "Scripts/verification/regression_preparation_adapter.py",
+      "reason": "Executes preparation setup sequences via PICO native operation adapter."
+    },
+    {
+      "path": "scripts/verification/run_emulator_baseline.py",
+      "category": "platform-local",
+      "reason": "PICO emulator baseline & M3 canary runner routed strictly through console engine and harness.ControllerClient."
+    }
+  ]
+}

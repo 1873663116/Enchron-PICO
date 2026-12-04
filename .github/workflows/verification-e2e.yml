@@ -1,0 +1,20 @@
+name: Emulator E2E Verification
+on:
+  schedule:
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+
+jobs:
+  emulator-e2e:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+      - name: Load PICO Toolchain and Run Emulator E2E Gate
+        run: |
+          source "${PICO_TOOLCHAIN_ROOT:-/Volumes/Cortisol/DevSpace/PicoToolchain}/env.sh"
+          python3 scripts/pico_console.py doctor --json
+          python3 scripts/pico_console.py plan check --tier e2e
+          python3 scripts/pico_console.py tier static
+          python3 scripts/pico_console.py tier unit
+          python3 scripts/verification/run_emulator_baseline.py --output TestEvidence/console/tiers/e2e.json
+          python3 scripts/pico_console.py merge check --skip-build

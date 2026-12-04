@@ -30,9 +30,13 @@ import com.xiongzhipeng.enchron.playback.MediaOriginKind
 import com.xiongzhipeng.enchron.playback.StagePoseMetrics
 import com.xiongzhipeng.enchron.playback.PlaybackPresentation
 import com.xiongzhipeng.enchron.playback.PlaybackQueueItem
+import com.xiongzhipeng.enchron.playback.PlaybackRuntime
 import com.xiongzhipeng.enchron.playback.PlayerMenuRoute
+import com.xiongzhipeng.enchron.playbackcore.AudioTrackClockOutput
+import com.xiongzhipeng.enchron.playbackcore.VideoPictureFormat
 import com.xiongzhipeng.enchron.playbackcore.VideoProjectionKind
 import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
+import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -68,6 +72,8 @@ object DebugProbeServer {
         synchronized(this) {
             if (started) return
             started = true
+            AudioTrackClockOutput.pcmObserver = DebugAudioPcmMeter
+            PlaybackRuntime.transitionObserver = DebugTransitionTraceRing
             val appContext = context.applicationContext
             thread(isDaemon = true, name = "EnchronDebugProbeServer") {
                 runServerLoop(appContext)
@@ -581,6 +587,233 @@ object DebugProbeServer {
                 }
                 out.put("ok", rc == 0)
             }
+            "armTransitionTrace" -> {
+                out.put("ok", true)
+                out.put("trace", DebugTransitionTraceRing.arm())
+            }
+            "disarmTransitionTrace" -> {
+                out.put("ok", true)
+                out.put("trace", DebugTransitionTraceRing.disarm())
+            }
+            "fetchTransitionTraceSnapshot" -> {
+                out.put("ok", true)
+                out.put("trace", DebugTransitionTraceRing.snapshot())
+            }
+            "audioOutputProbe", "audioSelfTest" -> {
+                if (params["reset"] == "true") {
+                    DebugAudioPcmMeter.reset()
+                }
+                out.put("ok", true)
+                out.put("audio", DebugAudioPcmMeter.snapshot())
+            }
+            "viewingStorageProbe" -> {
+                val records = graph.playbackRuntime.viewingStateStore.allRecords()
+                val arr = JSONArray()
+                records.forEach { r ->
+                    arr.put(
+                        JSONObject()
+                            .put("mediaId", r.mediaId)
+                            .put("positionUs", r.positionUs)
+                            .put("durationUs", r.durationUs)
+                            .put("watched", r.watched)
+                            .put("updatedAtEpochMs", r.updatedAtEpochMs)
+                    )
+                }
+                val digest = MessageDigest.getInstance("SHA-256")
+                    .digest(arr.toString().toByteArray(StandardCharsets.UTF_8))
+                    .joinToString("") { "%02x".format(it) }
+                out.put("ok", true)
+                out.put("viewingStateCount", records.size)
+                out.put("viewingStates", arr)
+                out.put("artworkDiskBytes", graph.artworkStore.totalDiskBytes())
+                out.put("trustedPinCount", graph.pinStore.allPins().size)
+                out.put("storageDigest", "sha256:$digest")
+            }
+            "artworkProbe" -> {
+                out.put("ok", true)
+                out.put("artworkDiskBytes", graph.artworkStore.totalDiskBytes())
+            }
+            "listMenuItems" -> {
+                val snap = graph.playbackRuntime.currentPipelineSnapshot()
+                val family = params["family"].orEmpty().lowercase()
+                val items = JSONArray()
+                when (family) {
+                    "audio" -> snap.metadata.audioTracks.forEach { t ->
+                        items.put(JSONObject().put("id", t.streamIndex.toString()).put("label", "${t.language} (${t.codecName})").put("selected", t.streamIndex == snap.selectedAudioStreamIndex))
+                    }
+                    "subtitles" -> {
+                        items.put(JSONObject().put("id", "-1").put("label", "Off").put("selected", snap.selectedSubtitleStreamIndex == -1))
+                        snap.metadata.subtitleTracks.forEach { t ->
+                            items.put(JSONObject().put("id", t.streamIndex.toString()).put("label", "${t.language} (${t.codecName})").put("selected", t.streamIndex == snap.selectedSubtitleStreamIndex))
+                        }
+                    }
+                    "speed" -> listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { r ->
+                        items.put(JSONObject().put("id", r.toString()).put("label", "${r}x").put("selected", snap.playbackRate == r))
+                    }
+                    else -> {
+                        PlayerMenuRoute.entries.forEach { route ->
+                            items.put(JSONObject().put("id", route.name).put("label", route.name))
+                        }
+                    }
+                }
+                out.put("ok", true)
+                out.put("family", family)
+                out.put("items", items)
+            }
+            "selectMenuItem" -> {
+                val family = params["family"].orEmpty().lowercase()
+                val target = params["target"].orEmpty()
+                val ok = when (family) {
+                    "audio" -> target.toIntOrNull()?.let { graph.playbackRuntime.selectAudioTrack(it) } ?: false
+                    "subtitles" -> target.toIntOrNull()?.let { graph.playbackRuntime.selectSubtitleTrack(it) } ?: false
+                    "speed" -> target.toFloatOrNull()?.let { graph.playbackRuntime.setPlaybackRate(it); true } ?: false
+                    else -> {
+                        val route = runCatching { PlayerMenuRoute.valueOf(target.uppercase()) }.getOrNull()
+                        if (route != null) {
+                            graph.playbackRuntime.openMenu(route)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                }
+                out.put("ok", ok)
+                out.put("family", family)
+                out.put("target", target)
+            }
+            "listLibrary" -> {
+                val fs = graph.filesController.state.value
+                val sources = JSONArray()
+                fs.sources.forEach { s ->
+                    sources.put(JSONObject().put("id", s.id).put("name", s.displayName).put("kind", s.kind.name).put("rootPath", s.rootPath))
+                }
+                val entries = JSONArray()
+                fs.entries.forEach { e ->
+                    entries.put(JSONObject().put("name", e.name).put("path", e.path).put("isDirectory", e.isDirectory))
+                }
+                out.put("ok", true)
+                out.put("sources", sources)
+                out.put("entries", entries)
+            }
+            "clearMediaLibrary" -> {
+                graph.resetCleanState()
+                out.put("ok", true)
+            }
+            "importStagedFiles", "importStagedFolder" -> {
+                val dirPath = params["path"] ?: "/sdcard/Download/EnchronTestMedia"
+                val id = params["id"] ?: "local-staged"
+                val name = params["name"] ?: "Staged Fixtures"
+                val cfg = FileSourceConfig(
+                    id = id,
+                    displayName = name,
+                    kind = FileSourceKind.LOCAL_FOLDER,
+                    rootPath = dirPath
+                )
+                graph.filesController.addSource(cfg)
+                val entries = graph.filesController.fetchEntriesSync(cfg, dirPath)
+                out.put("ok", File(dirPath).exists())
+                out.put("path", dirPath)
+                out.put("entryCount", entries.size)
+            }
+            "leavePlayback" -> {
+                graph.playbackRuntime.stopPlayback()
+                graph.containerCoordinator.closePlayerWindowToBrowse()
+                out.put("ok", true)
+            }
+            "playMedia" -> {
+                val path = params["path"].orEmpty()
+                val title = params["title"] ?: File(path).name
+                val scopeKey = TrackPreferenceScope.scopeKeyForTitle("local", title)
+                val item = PlaybackQueueItem(
+                    id = "local:$path",
+                    title = title,
+                    originKind = MediaOriginKind.LOCAL_FILE,
+                    localPath = path,
+                    seriesScopeKey = scopeKey
+                )
+                DebugAudioPcmMeter.reset()
+                val ok = graph.playbackRuntime.enqueueAndPlay(listOf(item), autoPlay = true)
+                if (ok) {
+                    val effectivePres = graph.playbackRuntime.uiState.value.presentation
+                    if (effectivePres.usesImmersiveStage) {
+                        graph.containerCoordinator.openImmersiveStage(effectivePres)
+                    } else {
+                        graph.containerCoordinator.openPlayerWindow()
+                    }
+                }
+                out.put("ok", ok)
+                out.put("path", path)
+            }
+            "enterSpatial" -> {
+                val envName = params["environment"]?.uppercase()
+                val env = envName?.let { runCatching { CinemaEnvironmentId.valueOf(it) }.getOrNull() }
+                val target = graph.playbackRuntime.enterImmersive(env)
+                graph.containerCoordinator.openImmersiveStage(target)
+                out.put("ok", true)
+                out.put("presentation", target.name)
+            }
+            "exitSpatial" -> {
+                val target = graph.playbackRuntime.exitImmersive()
+                graph.containerCoordinator.exitImmersiveStageToPlayerWindow()
+                out.put("ok", true)
+                out.put("presentation", target.name)
+            }
+            "seekNormalized" -> {
+                val ratio = (params["ratio"]?.toDoubleOrNull() ?: 0.5).coerceIn(0.0, 0.99)
+                val dur = graph.playbackRuntime.currentPipelineSnapshot().durationUs
+                val targetUs = (dur.toDouble() * ratio).toLong()
+                graph.playbackRuntime.seekTo(targetUs)
+                out.put("ok", dur > 0L)
+                out.put("targetUs", targetUs)
+            }
+            "applyFormat", "setStereoLayout" -> {
+                val cur = graph.playbackRuntime.uiState.value.pipeline.pictureFormat
+                val proj = params["projection"]?.uppercase()?.let { runCatching { VideoProjectionKind.valueOf(it) }.getOrNull() }
+                    ?: cur.projectionKind
+                val pack = (params["packing"] ?: params["layout"])?.uppercase()?.let { runCatching { VideoViewPackingKind.valueOf(it) }.getOrNull() }
+                    ?: cur.viewPackingKind
+                graph.playbackRuntime.setPictureFormat(cur.copy(projectionKind = proj, viewPackingKind = pack, isUserOverride = true))
+                out.put("ok", true)
+                out.put("projection", proj.name)
+                out.put("packing", pack.name)
+            }
+            "playbackProbe" -> {
+                out.put("ok", true)
+                out.put("audio", DebugAudioPcmMeter.snapshot())
+                out.put("transitionTrace", DebugTransitionTraceRing.snapshot())
+            }
+            "trustCertificate" -> {
+                val host = params["host"].orEmpty()
+                val fp = params["fingerprint"].orEmpty()
+                if (host.isNotBlank() && fp.isNotBlank()) {
+                    graph.pinStore.trustFingerprint(host, fp)
+                }
+                out.put("ok", host.isNotBlank() && fp.isNotBlank())
+            }
+            "embySignIn" -> {
+                val baseUrl = params["baseUrl"].orEmpty()
+                val user = params["username"].orEmpty()
+                val pass = params["password"].orEmpty()
+                val cfg = MediaServerConfig(
+                    id = "emby-debug",
+                    displayName = "Emby Debug",
+                    kind = MediaServerKind.EMBY,
+                    baseUrl = baseUrl,
+                    userId = ""
+                )
+                val auth = runCatching {
+                    MediaBrowserClient(cfg, null, graph.trustPolicy, graph.cleartextPolicy)
+                        .authenticateByName(user, pass)
+                }
+                out.put("ok", auth.isSuccess)
+                if (auth.isSuccess) {
+                    val result = auth.getOrThrow()
+                    graph.mediaServerController.addOrUpdateServer(cfg, accessToken = result.accessToken, username = user, userId = result.userId)
+                    out.put("userId", result.userId)
+                } else {
+                    out.put("error", auth.exceptionOrNull()?.message ?: "auth failed")
+                }
+            }
             else -> {
                 out.put("ok", false)
                 out.put("error", "Unknown verb: $verb")
@@ -729,6 +962,8 @@ object DebugProbeServer {
             root.put("artworkDiskBytes", graph.artworkStore.totalDiskBytes())
             root.put("trustedPinCount", graph.pinStore.allPins().size)
             root.put("viewingStateCount", graph.playbackRuntime.viewingStateStore.allRecords().size)
+            root.put("audioMeter", DebugAudioPcmMeter.snapshot())
+            root.put("transitionTrace", DebugTransitionTraceRing.snapshot())
         }
         return root
     }

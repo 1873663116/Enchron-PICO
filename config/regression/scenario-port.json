@@ -1,0 +1,778 @@
+{
+  "schema": "enchron-pico.scenario-port@1",
+  "upstreamCommit": "713877baf6604a46611a811365dddd904f4194f9",
+  "kernelSimulatorLaneAlias": "emulator",
+  "totalScenarios": 70,
+  "scenarios": [
+    {
+      "id": "scenario:audio-only-playback:secondary-menu-pins-audio-controls",
+      "journey": "journey:audio-only-playback",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:controls-summon:c03"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:dynamic-range-interpretation:docked-hlg-audio-integrity",
+      "journey": "journey:dynamic-range-interpretation",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "adapted",
+      "promiseRefs": [
+        "promise:track-selection:c02"
+      ],
+      "reason": "Remapped from visionOS device-only to either; audio evidence collected via app/src/debug AudioTrack PCM output probe."
+    },
+    {
+      "id": "scenario:dynamic-range-interpretation:dolby-vision-cross-compatibility-switch",
+      "journey": "journey:dynamic-range-interpretation",
+      "upstreamLane": "device",
+      "picoLane": "device",
+      "classification": "adapted",
+      "promiseRefs": [
+        "promise:picture-interpretation:c03"
+      ],
+      "reason": "Requires physical PICO Space Pro HDR/Dolby Vision display output; stays on device lane."
+    },
+    {
+      "id": "scenario:dynamic-range-interpretation:dolby-vision-profile-matrix",
+      "journey": "journey:dynamic-range-interpretation",
+      "upstreamLane": "device",
+      "picoLane": "device",
+      "classification": "adapted",
+      "promiseRefs": [
+        "promise:picture-interpretation:c02"
+      ],
+      "reason": "Requires physical PICO Space Pro HDR/Dolby Vision display output; stays on device lane."
+    },
+    {
+      "id": "scenario:dynamic-range-interpretation:hdr10-hlg-interpretation",
+      "journey": "journey:dynamic-range-interpretation",
+      "upstreamLane": "device",
+      "picoLane": "device",
+      "classification": "adapted",
+      "promiseRefs": [
+        "promise:picture-interpretation:c01"
+      ],
+      "reason": "Requires physical PICO Space Pro HDR/Dolby Vision display output; stays on device lane."
+    },
+    {
+      "id": "scenario:emby-server-lifecycle:artwork-by-image-tag",
+      "journey": "journey:emby-server-lifecycle",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:emby-library:c05"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:emby-server-lifecycle:emby-artwork-bypasses-loopback",
+      "journey": "journey:emby-server-lifecycle",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:cache-and-artwork:c04"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:emby-server-lifecycle:emby-resume-entry-semantics",
+      "journey": "journey:emby-server-lifecycle",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:viewing-state:c04"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:emby-server-lifecycle:episode-resume-and-start-actions",
+      "journey": "journey:emby-server-lifecycle",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:emby-library:c03"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:emby-server-lifecycle:home-poster-and-next-up",
+      "journey": "journey:emby-server-lifecycle",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:emby-library:c01"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:emby-server-lifecycle:progress-authority-server",
+      "journey": "journey:emby-server-lifecycle",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:emby-library:c04"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:emby-server-lifecycle:series-season-episode-navigation",
+      "journey": "journey:emby-server-lifecycle",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:emby-library:c02"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:format-coverage:audio-delivery-codec-matrix",
+      "journey": "journey:format-coverage",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:track-selection:c03"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:format-coverage:audio-retirement-on-failure",
+      "journey": "journey:format-coverage",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:track-selection:c02"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:format-coverage:signalled-media-classification",
+      "journey": "journey:format-coverage",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:clean-state-playback:c02"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:format-coverage:subtitle-follows-seek",
+      "journey": "journey:format-coverage",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:track-selection:c04"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:format-coverage:unsupported-codec-guidance",
+      "journey": "journey:format-coverage",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:format-support:c01"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:issue-surface-behavior:source-failure-guidance-matrix",
+      "journey": "journey:issue-surface-behavior",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:remote-source-connection:c04"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:issue-surface-behavior:typed-single-slot-contract",
+      "journey": "journey:issue-surface-behavior",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:issue-surface:c01"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:library-management:confirmed-batch-deletion",
+      "journey": "journey:library-management",
+      "upstreamLane": "simulator",
+      "picoLane": "simulator",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:library-management:c04"
+      ],
+      "reason": "Direct semantic port using PICO Emulator (canonical kernel lane token simulator) and native transport."
+    },
+    {
+      "id": "scenario:library-management:current-folder-search-counts",
+      "journey": "journey:library-management",
+      "upstreamLane": "simulator",
+      "picoLane": "simulator",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:library-management:c05"
+      ],
+      "reason": "Direct semantic port using PICO Emulator (canonical kernel lane token simulator) and native transport."
+    },
+    {
+      "id": "scenario:library-management:files-picker-import-route",
+      "journey": "journey:library-management",
+      "upstreamLane": "simulator",
+      "picoLane": "simulator",
+      "classification": "adapted",
+      "promiseRefs": [
+        "promise:media-import:c01"
+      ],
+      "reason": "Uses PICO native interact/adb input probe; falls back to explicit skipped/excluded with measured failure evidence if unreachable."
+    },
+    {
+      "id": "scenario:library-management:folder-delete-rehomes-references",
+      "journey": "journey:library-management",
+      "upstreamLane": "simulator",
+      "picoLane": "simulator",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:library-management:c02"
+      ],
+      "reason": "Direct semantic port using PICO Emulator (canonical kernel lane token simulator) and native transport."
+    },
+    {
+      "id": "scenario:library-management:folder-naming",
+      "journey": "journey:library-management",
+      "upstreamLane": "simulator",
+      "picoLane": "simulator",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:library-management:c01"
+      ],
+      "reason": "Direct semantic port using PICO Emulator (canonical kernel lane token simulator) and native transport."
+    },
+    {
+      "id": "scenario:library-management:move-references",
+      "journey": "journey:library-management",
+      "upstreamLane": "simulator",
+      "picoLane": "simulator",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:library-management:c03"
+      ],
+      "reason": "Direct semantic port using PICO Emulator (canonical kernel lane token simulator) and native transport."
+    },
+    {
+      "id": "scenario:local-media-lifecycle:artwork-captured-on-exit",
+      "journey": "journey:local-media-lifecycle",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:cache-and-artwork:c03"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:local-media-lifecycle:audio-track-switch-same-session",
+      "journey": "journey:local-media-lifecycle",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "adapted",
+      "promiseRefs": [
+        "promise:track-selection:c01"
+      ],
+      "reason": "Remapped from visionOS device-only to either; audio evidence collected via app/src/debug AudioTrack PCM output probe."
+    },
+    {
+      "id": "scenario:local-media-lifecycle:automatic-play-next-resume-policy",
+      "journey": "journey:local-media-lifecycle",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:playback-queue:c01"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:local-media-lifecycle:clean-flat-playback-main-gate",
+      "journey": "journey:local-media-lifecycle",
+      "upstreamLane": "both",
+      "picoLane": "both",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:clean-state-playback:c01"
+      ],
+      "reason": "Direct semantic port using PICO Emulator (canonical kernel lane token simulator) and native transport."
+    },
+    {
+      "id": "scenario:local-media-lifecycle:clean-start-position-zero",
+      "journey": "journey:local-media-lifecycle",
+      "upstreamLane": "either",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:clean-state-playback:c03"
+      ],
+      "reason": "Direct semantic port using PICO Emulator (canonical kernel lane token simulator) and native transport."
+    },
+    {
+      "id": "scenario:local-media-lifecycle:external-subtitle-source-matrix",
+      "journey": "journey:local-media-lifecycle",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:track-selection:c05"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:local-media-lifecycle:injected-import-rejoins-ingest",
+      "journey": "journey:local-media-lifecycle",
+      "upstreamLane": "either",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:media-import:c03"
+      ],
+      "reason": "Direct semantic port using PICO Emulator (canonical kernel lane token simulator) and native transport."
+    },
+    {
+      "id": "scenario:local-media-lifecycle:subtitle-switch-and-off",
+      "journey": "journey:local-media-lifecycle",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:track-selection:c04"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:network-resilience:buffered-reconnect-has-no-indicator",
+      "journey": "journey:network-resilience",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:network-resilience:c04"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:network-resilience:certificate-change-stops-without-trust",
+      "journey": "journey:network-resilience",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:network-resilience:c06"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:network-resilience:finite-backoff-reconnect",
+      "journey": "journey:network-resilience",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:network-resilience:c03"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:network-resilience:playback-failure-category-matrix",
+      "journey": "journey:network-resilience",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:network-resilience:c05"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:network-resilience:prefetch-without-waiting-consumer",
+      "journey": "journey:network-resilience",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:network-resilience:c01"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:network-resilience:recoverable-read-resumes-from-checkpoint",
+      "journey": "journey:network-resilience",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:network-resilience:c02"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:presentation-tour:automatic-source-provenance",
+      "journey": "journey:presentation-tour",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:format-editing:c03"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:presentation-tour:docked-episode-switch-settles-and-exits",
+      "journey": "journey:presentation-tour",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:mode-transitions:c05"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:presentation-tour:format-application-route",
+      "journey": "journey:presentation-tour",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:format-editing:c04"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:presentation-tour:format-editor-hosts-window-and-portal",
+      "journey": "journey:presentation-tour",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:format-editing:c01"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:presentation-tour:initial-presentation-routing",
+      "journey": "journey:presentation-tour",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:mode-transitions:c01"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:presentation-tour:panorama-episode-switch-settles-with-pixels",
+      "journey": "journey:presentation-tour",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:mode-transitions:c04"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:presentation-tour:panorama-to-portal-exit",
+      "journey": "journey:presentation-tour",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:mode-transitions:c04"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:presentation-tour:portal-episode-switch-lands-in-window",
+      "journey": "journey:presentation-tour",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:mode-transitions:c02"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:presentation-tour:portal-format-and-panorama-actions-coexist",
+      "journey": "journey:presentation-tour",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:format-editing:c02"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:presentation-tour:portal-to-panorama-explicit-entry",
+      "journey": "journey:presentation-tour",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:mode-transitions:c03"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:presentation-tour:spatial-controls-summon",
+      "journey": "journey:presentation-tour",
+      "upstreamLane": "simulator",
+      "picoLane": "simulator",
+      "classification": "adapted",
+      "promiseRefs": [
+        "promise:controls-summon:c02"
+      ],
+      "reason": "Uses PICO native interact/adb input probe; falls back to explicit skipped/excluded with measured failure evidence if unreachable."
+    },
+    {
+      "id": "scenario:presentation-tour:track-selection-survives-seek-and-presentation",
+      "journey": "journey:presentation-tour",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:track-selection:c06"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:presentation-tour:transition-timeout-rolls-back",
+      "journey": "journey:presentation-tour",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:mode-transitions:c06"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:presentation-tour:window-docked-round-trip",
+      "journey": "journey:presentation-tour",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:mode-transitions:c05"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:presentation-tour:window-episode-switch-lands-in-portal",
+      "journey": "journey:presentation-tour",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:mode-transitions:c02"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:presentation-tour:window-to-portal-format-route",
+      "journey": "journey:presentation-tour",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:mode-transitions:c02"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:projection-and-stereo:apple-immersive-projection",
+      "journey": "journey:projection-and-stereo",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:picture-interpretation:c06"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:projection-and-stereo:panorama-coverage-angle",
+      "journey": "journey:projection-and-stereo",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:picture-interpretation:c05"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:projection-and-stereo:stereo-view-separation",
+      "journey": "journey:projection-and-stereo",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:picture-interpretation:c04"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:smb-source-lifecycle:smb-browse-shares-and-directories",
+      "journey": "journey:smb-source-lifecycle",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:remote-source-connection:c02"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:viewing-state-and-storage:clear-all-local-progress",
+      "journey": "journey:viewing-state-and-storage",
+      "upstreamLane": "either",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:viewing-state:c05"
+      ],
+      "reason": "Direct semantic port using PICO Emulator (canonical kernel lane token simulator) and native transport."
+    },
+    {
+      "id": "scenario:viewing-state-and-storage:completed-media-starts-from-beginning",
+      "journey": "journey:viewing-state-and-storage",
+      "upstreamLane": "either",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:viewing-state:c03"
+      ],
+      "reason": "Direct semantic port using PICO Emulator (canonical kernel lane token simulator) and native transport."
+    },
+    {
+      "id": "scenario:viewing-state-and-storage:exit-saves-position",
+      "journey": "journey:viewing-state-and-storage",
+      "upstreamLane": "either",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:viewing-state:c01"
+      ],
+      "reason": "Direct semantic port using PICO Emulator (canonical kernel lane token simulator) and native transport."
+    },
+    {
+      "id": "scenario:viewing-state-and-storage:local-playback-does-not-write-index",
+      "journey": "journey:viewing-state-and-storage",
+      "upstreamLane": "either",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:cache-and-artwork:c02"
+      ],
+      "reason": "Direct semantic port using PICO Emulator (canonical kernel lane token simulator) and native transport."
+    },
+    {
+      "id": "scenario:viewing-state-and-storage:remote-index-reused-on-second-open",
+      "journey": "journey:viewing-state-and-storage",
+      "upstreamLane": "either",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:cache-and-artwork:c01"
+      ],
+      "reason": "Direct semantic port using PICO Emulator (canonical kernel lane token simulator) and native transport."
+    },
+    {
+      "id": "scenario:viewing-state-and-storage:reopen-resumes-near-position",
+      "journey": "journey:viewing-state-and-storage",
+      "upstreamLane": "either",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:viewing-state:c02"
+      ],
+      "reason": "Direct semantic port using PICO Emulator (canonical kernel lane token simulator) and native transport."
+    },
+    {
+      "id": "scenario:viewing-state-and-storage:storage-rows-report-and-clear",
+      "journey": "journey:viewing-state-and-storage",
+      "upstreamLane": "either",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:cache-and-artwork:c05"
+      ],
+      "reason": "Direct semantic port using PICO Emulator (canonical kernel lane token simulator) and native transport."
+    },
+    {
+      "id": "scenario:webdav-source-lifecycle:certificate-trust-boundary",
+      "journey": "journey:webdav-source-lifecycle",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:remote-source-connection:c05"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:webdav-source-lifecycle:webdav-add-source",
+      "journey": "journey:webdav-source-lifecycle",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:remote-source-connection:c01"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:webdav-source-lifecycle:webdav-open-through-loopback",
+      "journey": "journey:webdav-source-lifecycle",
+      "upstreamLane": "device",
+      "picoLane": "either",
+      "classification": "ported",
+      "promiseRefs": [
+        "promise:remote-source-connection:c03"
+      ],
+      "reason": "Remapped from visionOS device-only to either; PICO Emulator 6.2.1 supports playback, spatial scenes, and network clients."
+    },
+    {
+      "id": "scenario:window-spatial-input:window-surface-controls-toggle-and-autohide",
+      "journey": "journey:window-spatial-input",
+      "upstreamLane": "simulator",
+      "picoLane": "simulator",
+      "classification": "adapted",
+      "promiseRefs": [
+        "promise:controls-summon:c01"
+      ],
+      "reason": "Uses PICO native interact/adb input probe; falls back to explicit skipped/excluded with measured failure evidence if unreachable."
+    }
+  ]
+}

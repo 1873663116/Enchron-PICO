@@ -1,0 +1,15 @@
+{
+  "schema": "enchron-pico.harness-primitives-allowlist@1",
+  "allowed": [
+    "scripts/verification/pico_moonlight_acceptance.py",
+    "scripts/verification/verify_frame_sync.py",
+    "scripts/regression/review_stage.py",
+    "scripts/regression/agent_identity.py",
+    "scripts/regression/execution_plan.py",
+    "scripts/regression/execution_identity.py",
+    "scripts/regression/final_artifacts.py",
+    "scripts/console/static_tier.py",
+    "scripts/console/build_tier.py",
+    "scripts/console/merge_gate.py"
+  ]
+}

@@ -82,3 +82,12 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }
+
+val consoleStaticGate = tasks.register<Exec>("consoleStaticGate") {
+    workingDir = rootProject.projectDir
+    commandLine("python3", "scripts/pico_console.py", "tier", "static", "--code-only", "--gate")
+}
+
+tasks.named("preBuild") {
+    dependsOn(consoleStaticGate)
+}

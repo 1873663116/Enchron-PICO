@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+python3 scripts/pico_console.py plan check --tier static
 python3 scripts/pico_console.py tier static
 python3 scripts/pico_console.py tier unit

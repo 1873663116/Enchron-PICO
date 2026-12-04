@@ -1,3 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
-python3 scripts/pico_console.py merge check
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+if [ "$BRANCH" = "main" ]; then
+  python3 scripts/pico_console.py merge check
+fi

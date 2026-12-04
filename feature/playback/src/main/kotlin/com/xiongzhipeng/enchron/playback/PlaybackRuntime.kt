@@ -22,6 +22,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 
+fun interface PresentationTransitionObserver {
+    fun onTransition(fromPresentation: String, toPresentation: String, stage: String, detail: String)
+}
+
 class PlaybackRuntime(
     context: Context? = null,
     storageDir: File? = null
@@ -277,6 +281,7 @@ class PlaybackRuntime(
             else -> cur
         }
         _uiState.value = _uiState.value.copy(presentation = next, pipeline = controller.snapshot.value)
+        transitionObserver?.onTransition(cur.name, next.name, "setPictureFormat", "${format.projectionKind.name}/${format.viewPackingKind.name}")
     }
 
     fun restoreAutomaticPictureFormat() {
@@ -300,6 +305,7 @@ class PlaybackRuntime(
             reflectionLod = desc?.reflectionSpec?.defaultReflectionLod ?: cur.reflectionLod,
             activeMenu = PlayerMenuRoute.NONE
         )
+        transitionObserver?.onTransition(cur.presentation.name, target.name, "enterImmersive", chosenEnv.name)
         return target
     }
 
@@ -310,6 +316,7 @@ class PlaybackRuntime(
             presentation = target,
             activeMenu = PlayerMenuRoute.NONE
         )
+        transitionObserver?.onTransition(cur.presentation.name, target.name, "exitImmersive", "")
         return target
     }
 
@@ -539,5 +546,8 @@ class PlaybackRuntime(
 
     companion object {
         const val CONTROLS_AUTO_HIDE_MS: Long = 8_000L
+
+        @Volatile
+        var transitionObserver: PresentationTransitionObserver? = null
     }
 }

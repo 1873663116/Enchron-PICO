@@ -30,8 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import com.pico.spatial.core.ecs.AttachmentPanelComponent
@@ -49,6 +51,7 @@ import com.xiongzhipeng.enchron.playbackcore.SurfaceOwnerKind
 import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
 import java.nio.ByteBuffer
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun PlayerWindowScreen(
     runtime: PlaybackRuntime,
@@ -75,7 +78,10 @@ fun PlayerWindowScreen(
             ) {
                 runtime.summonControls()
             }
-            .semantics { testTag = "PlayerWindowRoot" }
+            .semantics {
+                testTagsAsResourceId = true
+                testTag = "PlayerWindowRoot"
+            }
     ) {
         if (!useSpatialRig) {
             FlatWindowVideoSurface(
@@ -310,6 +316,7 @@ private fun SpatialWindowVideoSurface(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ImmersiveCinemaStage(
     runtime: PlaybackRuntime,
@@ -377,7 +384,10 @@ fun ImmersiveCinemaStage(
         modifier = modifier
             .fillMaxSize()
             .clickable { runtime.summonControls() }
-            .semantics { testTag = "ImmersiveStageRoot" }
+            .semantics {
+                testTagsAsResourceId = true
+                testTag = "ImmersiveStageRoot"
+            }
     ) {
         SpatialView(
             modifier = Modifier.fillMaxSize(),

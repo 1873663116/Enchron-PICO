@@ -1,0 +1,6 @@
+[
+  "scenario:local-media-lifecycle:clean-flat-playback-main-gate",
+  "scenario:local-media-lifecycle:clean-start-position-zero",
+  "scenario:viewing-state-and-storage:exit-saves-position",
+  "scenario:webdav-source-lifecycle:webdav-browse-and-open"
+]
