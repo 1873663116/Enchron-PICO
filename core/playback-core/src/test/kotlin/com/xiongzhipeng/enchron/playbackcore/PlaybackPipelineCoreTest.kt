@@ -72,4 +72,82 @@ class PlaybackPipelineCoreTest {
         clock.anchorHardwareTimestamp(5_000_000L, baseNs)
         assertEquals(7_000_000L, clock.currentPositionUs(baseNs + 1_000_000_000L))
     }
+
+    @Test
+    fun mapsAllPicoSpaceProHardwareCodecMimesAndGuardsFallbackPolicy() {
+        assertEquals("video/avc", VideoCodecMimeMapper.mimeForCodecName("h264"))
+        assertEquals("video/hevc", VideoCodecMimeMapper.mimeForCodecName("hevc"))
+        assertEquals("video/x-mvhevc", VideoCodecMimeMapper.mimeForCodecName("mvhevc"))
+        assertEquals("video/av01", VideoCodecMimeMapper.mimeForCodecName("av1"))
+        assertEquals("video/x-vnd.on2.vp9", VideoCodecMimeMapper.mimeForCodecName("vp9"))
+        assertEquals("video/x-vnd.on2.vp8", VideoCodecMimeMapper.mimeForCodecName("vp8"))
+
+        assertFalse(
+            VideoCodecMimeMapper.shouldAttemptSoftwareFallback(
+                activeCodecName = "c2.goldfish.hevc.decoder",
+                decodedFrameCount = 0L,
+                queuedPacketCount = 16L,
+                fallbackAttempted = false
+            )
+        )
+        assertTrue(
+            VideoCodecMimeMapper.shouldAttemptSoftwareFallback(
+                activeCodecName = "c2.goldfish.hevc.decoder",
+                decodedFrameCount = 0L,
+                queuedPacketCount = 48L,
+                fallbackAttempted = false
+            )
+        )
+        assertFalse(
+            VideoCodecMimeMapper.shouldAttemptSoftwareFallback(
+                activeCodecName = "c2.goldfish.hevc.decoder",
+                decodedFrameCount = 1L,
+                queuedPacketCount = 64L,
+                fallbackAttempted = false
+            )
+        )
+        assertFalse(VideoCodecMimeMapper.supportsHighBitDepthHevcProfiles(listOf(1, 4)))
+        assertTrue(VideoCodecMimeMapper.supportsHighBitDepthHevcProfiles(listOf(1, 2)))
+
+        assertTrue(
+            VideoCodecMimeMapper.shouldUseSoftwareRgbaSurfaceBlit(
+                isSoftwareOnly = true,
+                isVendor = false,
+                bitDepth = 10,
+                preferSdrOutput = true
+            )
+        )
+        assertFalse(
+            VideoCodecMimeMapper.shouldUseSoftwareRgbaSurfaceBlit(
+                isSoftwareOnly = false,
+                isVendor = true,
+                bitDepth = 10,
+                preferSdrOutput = true
+            )
+        )
+        assertFalse(
+            VideoCodecMimeMapper.shouldUseSoftwareRgbaSurfaceBlit(
+                isSoftwareOnly = true,
+                isVendor = true,
+                bitDepth = 10,
+                preferSdrOutput = true
+            )
+        )
+        assertFalse(
+            VideoCodecMimeMapper.shouldUseSoftwareRgbaSurfaceBlit(
+                isSoftwareOnly = true,
+                isVendor = false,
+                bitDepth = 8,
+                preferSdrOutput = true
+            )
+        )
+        assertFalse(
+            VideoCodecMimeMapper.shouldUseSoftwareRgbaSurfaceBlit(
+                isSoftwareOnly = true,
+                isVendor = false,
+                bitDepth = 10,
+                preferSdrOutput = false
+            )
+        )
+    }
 }

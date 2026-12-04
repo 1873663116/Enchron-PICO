@@ -1,7 +1,9 @@
 package com.xiongzhipeng.enchron.playbackcore
 
 import android.content.Context
+import android.hardware.display.DisplayManager
 import android.util.Log
+import android.view.Display
 import android.view.Surface
 import com.pico.spatial.core.ecs.Entity
 import com.xiongzhipeng.enchron.mediasource.MediaByteSource
@@ -131,6 +133,9 @@ class PlaybackSessionController(
     }
 
     fun attachOutputSurface(owner: SurfaceOwnerKind, surface: Surface) {
+        if (activeSurface === surface && activeSurfaceOwner == owner && videoDecoder.isConfigured()) {
+            return
+        }
         activeSurface = surface
         activeSurfaceOwner = owner
         val probe = currentProbe
@@ -138,6 +143,8 @@ class PlaybackSessionController(
         if (probe != null && session != null && probe.defaultVideoStreamIndex >= 0) {
             val vStream = probe.streams.firstOrNull { it.index == probe.defaultVideoStreamIndex }
             if (ownershipMachine.currentState().activeOwner == SurfaceOwnerKind.NONE || !videoDecoder.isConfigured()) {
+                val picture = _snapshot.value.pictureFormat
+                val bitDepth = resolvedVideoBitDepth(vStream?.bitsPerSample ?: 0, picture)
                 videoDecoder.configure(
                     codecName = vStream?.codecName.orEmpty(),
                     videoWidth = vStream?.width ?: 1920,
@@ -145,7 +152,12 @@ class PlaybackSessionController(
                     annexBCsd = session.getVideoAnnexBCsd(),
                     outputSurface = surface,
                     owner = owner,
-                    initialEpoch = epochCounter.get()
+                    initialEpoch = epochCounter.get(),
+                    videoBitDepth = bitDepth,
+                    requestSdrToneMapping = shouldRequestSdrToneMapping(bitDepth, picture),
+                    videoColorTransfer = picture.colorTransfer,
+                    videoColorPrimaries = picture.colorPrimaries,
+                    videoColorRange = picture.colorRange
                 )
                 audioOutput.flushForSeek(_snapshot.value.positionUs, keepPaused = pausedFlag.get())
             } else {
@@ -160,13 +172,16 @@ class PlaybackSessionController(
         }
     }
 
-    fun detachOutputSurface(owner: SurfaceOwnerKind) {
+    fun detachOutputSurface(owner: SurfaceOwnerKind, surface: Surface? = null) {
         if (activeSurfaceOwner != owner) {
+            return
+        }
+        if (surface != null && activeSurface != null && activeSurface !== surface) {
             return
         }
         activeSurface = null
         activeSurfaceOwner = SurfaceOwnerKind.NONE
-        videoDecoder.detachSurface(owner)
+        videoDecoder.detachSurface(owner, surface)
         updateSnapshot {
             it.copy(
                 surfaceOwner = ownershipMachine.currentState().activeOwner,
@@ -353,6 +368,7 @@ class PlaybackSessionController(
         videoJob = null
         audioJob = null
         subtitleJob = null
+        videoDecoder.releaseCodec()
         ffmpegSession?.interrupt()
         ffmpegSession?.close()
         ffmpegSession = null
@@ -454,6 +470,7 @@ class PlaybackSessionController(
             session.selectVideoStream(vStream.index)
             val surface = activeSurface
             if (surface != null) {
+                val bitDepth = resolvedVideoBitDepth(vStream.bitsPerSample, picture)
                 videoDecoder.configure(
                     codecName = vStream.codecName,
                     videoWidth = vStream.width,
@@ -461,7 +478,12 @@ class PlaybackSessionController(
                     annexBCsd = session.getVideoAnnexBCsd(),
                     outputSurface = surface,
                     owner = activeSurfaceOwner,
-                    initialEpoch = epoch
+                    initialEpoch = epoch,
+                    videoBitDepth = bitDepth,
+                    requestSdrToneMapping = shouldRequestSdrToneMapping(bitDepth, picture),
+                    videoColorTransfer = picture.colorTransfer,
+                    videoColorPrimaries = picture.colorPrimaries,
+                    videoColorRange = picture.colorRange
                 )
             }
         }
@@ -557,6 +579,16 @@ class PlaybackSessionController(
                     if (meta.status != NativePacketStatus.SAMPLE) {
                         drainAllReadyVideoFrames()
                         delay(10L)
+                        continue
+                    }
+                    if (videoDecoder.isAwaitingKeyframe() && !meta.isKeyframe) {
+                        videoDecoder.queueDirectBuffer(
+                            directBuffer = directBuf,
+                            size = meta.size,
+                            ptsUs = meta.ptsUs,
+                            isKeyframe = false,
+                            epoch = meta.epoch
+                        )
                         continue
                     }
                     if (!pausedFlag.get() && stepFrameCredit.get() <= 0L) {
@@ -682,6 +714,26 @@ class PlaybackSessionController(
                 )
             }
         }
+    }
+
+    private fun resolvedVideoBitDepth(bitsPerSample: Int, picture: VideoPictureFormat): Int {
+        if (bitsPerSample >= 10) return bitsPerSample
+        if (picture.isHdr) return 10
+        return 8
+    }
+
+    private fun displaySupportsHdr(): Boolean {
+        val ctx = containerContext ?: return false
+        return runCatching {
+            val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager ?: return@runCatching false
+            val display = dm.getDisplay(Display.DEFAULT_DISPLAY) ?: return@runCatching false
+            display.hdrCapabilities?.supportedHdrTypes?.isNotEmpty() == true
+        }.getOrDefault(false)
+    }
+
+    private fun shouldRequestSdrToneMapping(bitDepth: Int, picture: VideoPictureFormat): Boolean {
+        if (bitDepth <= 8 && !picture.isHdr) return false
+        return !displaySupportsHdr()
     }
 
     private fun failOpen(message: String): Boolean {

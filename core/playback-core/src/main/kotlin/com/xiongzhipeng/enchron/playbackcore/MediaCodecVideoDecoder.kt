@@ -1,19 +1,25 @@
 package com.xiongzhipeng.enchron.playbackcore
 
 import android.media.MediaCodec
+import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.util.Log
 import android.view.Surface
+import com.xiongzhipeng.enchron.nativemedia.NativeSurfaceBlitter
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 object VideoCodecMimeMapper {
+    const val MIMETYPE_VIDEO_MVHEVC: String = "video/x-mvhevc"
+    const val STALL_FALLBACK_MIN_QUEUED_PACKETS: Long = 48L
+
     fun mimeForCodecName(codecName: String): String? {
         return when (codecName.lowercase()) {
             "h264", "avc", "avc1" -> MediaFormat.MIMETYPE_VIDEO_AVC
             "hevc", "h265", "hvc1", "hev1" -> MediaFormat.MIMETYPE_VIDEO_HEVC
+            "mvhevc", "mv-hevc" -> MIMETYPE_VIDEO_MVHEVC
             "av1", "av01" -> MediaFormat.MIMETYPE_VIDEO_AV1
             "vp9", "vp09" -> MediaFormat.MIMETYPE_VIDEO_VP9
             "vp8" -> MediaFormat.MIMETYPE_VIDEO_VP8
@@ -21,6 +27,38 @@ object VideoCodecMimeMapper {
             "mpeg2video" -> MediaFormat.MIMETYPE_VIDEO_MPEG2
             else -> null
         }
+    }
+
+    fun shouldAttemptSoftwareFallback(
+        activeCodecName: String,
+        decodedFrameCount: Long,
+        queuedPacketCount: Long,
+        fallbackAttempted: Boolean
+    ): Boolean {
+        if (fallbackAttempted || decodedFrameCount > 0L) {
+            return false
+        }
+        if (queuedPacketCount < STALL_FALLBACK_MIN_QUEUED_PACKETS) {
+            return false
+        }
+        return activeCodecName.contains("goldfish", ignoreCase = true)
+    }
+
+    fun supportsHighBitDepthHevcProfiles(profiles: Collection<Int>): Boolean {
+        return profiles.any {
+            it == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 ||
+                it == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10 ||
+                it == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus
+        }
+    }
+
+    fun shouldUseSoftwareRgbaSurfaceBlit(
+        isSoftwareOnly: Boolean,
+        isVendor: Boolean,
+        bitDepth: Int,
+        preferSdrOutput: Boolean
+    ): Boolean {
+        return isSoftwareOnly && !isVendor && bitDepth > 8 && preferSdrOutput
     }
 
     fun splitAnnexBNals(data: ByteArray): List<ByteArray> {
@@ -66,10 +104,17 @@ class MediaCodecVideoDecoder(
     private var mimeType: String? = null
     private var width: Int = 0
     private var height: Int = 0
+    private var bitDepth: Int = 8
+    private var preferSdrOutput: Boolean = false
+    private var colorTransfer: String = "unknown"
+    private var colorPrimaries: String = "unknown"
+    private var colorRange: String = "unknown"
     private var csdBytes: ByteArray? = null
     private var lowLatency: Boolean = false
     private var activeSurface: Surface? = null
+    private var softwareBlitMode: Boolean = false
     private var awaitingKeyframe: Boolean = false
+    private var skippedNonKeyframeCount: Int = 0
     private var queuedPacketCount: Long = 0L
     private var consecutiveDrops: Int = 0
     private var fallbackAttempted: Boolean = false
@@ -97,6 +142,21 @@ class MediaCodecVideoDecoder(
 
     fun isConfigured(): Boolean = synchronized(lock) { codec != null }
 
+    fun isAwaitingKeyframe(): Boolean = synchronized(lock) { awaitingKeyframe }
+
+    fun releaseCodec() {
+        synchronized(lock) {
+            releaseCodecLocked()
+            activeCodecName = ""
+            ptsToEpoch.clear()
+            queuedPacketCount = 0L
+            consecutiveDrops = 0
+            skippedNonKeyframeCount = 0
+            awaitingKeyframe = false
+            fallbackAttempted = false
+        }
+    }
+
     fun configure(
         codecName: String,
         videoWidth: Int,
@@ -105,7 +165,12 @@ class MediaCodecVideoDecoder(
         outputSurface: Surface?,
         owner: SurfaceOwnerKind,
         enableLowLatency: Boolean = false,
-        initialEpoch: Long = 1L
+        initialEpoch: Long = 1L,
+        videoBitDepth: Int = 8,
+        requestSdrToneMapping: Boolean = false,
+        videoColorTransfer: String = "unknown",
+        videoColorPrimaries: String = "unknown",
+        videoColorRange: String = "unknown"
     ): Boolean {
         synchronized(lock) {
             releaseCodecLocked()
@@ -113,12 +178,18 @@ class MediaCodecVideoDecoder(
             mimeType = mapped
             width = videoWidth.coerceAtLeast(16)
             height = videoHeight.coerceAtLeast(16)
+            bitDepth = videoBitDepth.coerceAtLeast(8)
+            preferSdrOutput = requestSdrToneMapping
+            colorTransfer = videoColorTransfer
+            colorPrimaries = videoColorPrimaries
+            colorRange = videoColorRange
             csdBytes = annexBCsd?.copyOf()
             lowLatency = enableLowLatency
             activeSurface = outputSurface
             currentEpoch.set(initialEpoch)
             ptsToEpoch.clear()
-            awaitingKeyframe = false
+            awaitingKeyframe = true
+            skippedNonKeyframeCount = 0
             queuedPacketCount = 0L
             consecutiveDrops = 0
             fallbackAttempted = false
@@ -147,6 +218,10 @@ class MediaCodecVideoDecoder(
                 return startCodecLocked(newSurface)
             }
             if (prevState.phase == SurfaceOwnershipPhase.SWITCHING_DYNAMIC) {
+                if (softwareBlitMode) {
+                    ownershipMachine.completeDynamicSwitch(true)
+                    return true
+                }
                 val switched = runCatching {
                     activeCodec.setOutputSurface(newSurface)
                     true
@@ -167,9 +242,12 @@ class MediaCodecVideoDecoder(
         }
     }
 
-    fun detachSurface(owner: SurfaceOwnerKind) {
+    fun detachSurface(owner: SurfaceOwnerKind, surface: Surface? = null) {
         synchronized(lock) {
             if (ownershipMachine.currentState().activeOwner != owner) {
+                return
+            }
+            if (surface != null && activeSurface != null && activeSurface !== surface) {
                 return
             }
             ownershipMachine.detach(owner)
@@ -201,7 +279,11 @@ class MediaCodecVideoDecoder(
                 return true
             }
             if (awaitingKeyframe && !isKeyframe) {
-                return true
+                skippedNonKeyframeCount++
+                if (skippedNonKeyframeCount <= 120) {
+                    return true
+                }
+                awaitingKeyframe = false
             }
             val activeCodec = codec ?: return false
             val inputIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
@@ -235,7 +317,11 @@ class MediaCodecVideoDecoder(
                 return true
             }
             if (awaitingKeyframe && !isKeyframe) {
-                return true
+                skippedNonKeyframeCount++
+                if (skippedNonKeyframeCount <= 120) {
+                    return true
+                }
+                awaitingKeyframe = false
             }
             val activeCodec = codec ?: return false
             val inputIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
@@ -269,21 +355,25 @@ class MediaCodecVideoDecoder(
 
     fun trySoftwareFallbackIfStalled(): Boolean {
         synchronized(lock) {
-            if (fallbackAttempted || decodedFrameCount > 0L || queuedPacketCount < 8L) {
+            if (!VideoCodecMimeMapper.shouldAttemptSoftwareFallback(
+                    activeCodecName = activeCodecName,
+                    decodedFrameCount = decodedFrameCount,
+                    queuedPacketCount = queuedPacketCount,
+                    fallbackAttempted = fallbackAttempted
+                )
+            ) {
                 return false
             }
             val mime = mimeType ?: return false
             val surface = activeSurface ?: return false
-            if (!activeCodecName.contains("goldfish", ignoreCase = true)) {
-                return false
-            }
             fallbackAttempted = true
             val alt = runCatching {
                 MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos
                     .filter { info ->
                         !info.isEncoder &&
                             !info.name.equals(activeCodecName, ignoreCase = true) &&
-                            info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
+                            info.supportedTypes.any { it.equals(mime, ignoreCase = true) } &&
+                            candidateSupportsBitDepth(info, mime, bitDepth)
                     }
                     .map { it.name }
             }.getOrDefault(emptyList())
@@ -294,12 +384,26 @@ class MediaCodecVideoDecoder(
                     queuedPacketCount = 0L
                     consecutiveDrops = 0
                     ptsToEpoch.clear()
-                    awaitingKeyframe = false
+                    awaitingKeyframe = true
+                    skippedNonKeyframeCount = 0
                     return true
                 }
             }
             return false
         }
+    }
+
+    private fun candidateSupportsBitDepth(info: MediaCodecInfo, mime: String, requiredBitDepth: Int): Boolean {
+        if (requiredBitDepth <= 8) {
+            return true
+        }
+        if (mime.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, ignoreCase = true)) {
+            val profiles = runCatching {
+                info.getCapabilitiesForType(mime).profileLevels.map { it.profile }
+            }.getOrDefault(emptyList())
+            return VideoCodecMimeMapper.supportsHighBitDepthHevcProfiles(profiles)
+        }
+        return true
     }
 
     fun drainOutput(
@@ -335,12 +439,38 @@ class MediaCodecVideoDecoder(
                 consecutiveDrops++
                 return ptsUs
             }
-            val released = runCatching {
-                activeCodec.releaseOutputBuffer(outIdx, true)
-                true
-            }.onFailure { err ->
-                Log.w("EnchronVideoDecoder", "releaseOutputBuffer failed on $activeCodecName: ${err.message}")
-            }.getOrDefault(false)
+            val released = if (softwareBlitMode) {
+                val targetSurface = activeSurface
+                val blitted = if (targetSurface != null && targetSurface.isValid) {
+                    val image = runCatching { activeCodec.getOutputImage(outIdx) }.getOrNull()
+                    if (image != null) {
+                        try {
+                            NativeSurfaceBlitter.blitImageToSurface(
+                                surface = targetSurface,
+                                image = image,
+                                colorPrimaries = colorPrimaries,
+                                colorTransfer = colorTransfer,
+                                colorRange = colorRange
+                            )
+                        } finally {
+                            runCatching { image.close() }
+                        }
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                }
+                runCatching { activeCodec.releaseOutputBuffer(outIdx, false) }
+                blitted
+            } else {
+                runCatching {
+                    activeCodec.releaseOutputBuffer(outIdx, true)
+                    true
+                }.onFailure { err ->
+                    Log.w("EnchronVideoDecoder", "releaseOutputBuffer failed on $activeCodecName: ${err.message}")
+                }.getOrDefault(false)
+            }
             if (!released) {
                 return null
             }
@@ -360,11 +490,29 @@ class MediaCodecVideoDecoder(
         return bytes.size >= 3 && bytes[0].toInt() == 0 && bytes[1].toInt() == 0 && bytes[2].toInt() == 1
     }
 
-    private fun buildMediaFormat(mime: String): MediaFormat {
+    private fun buildMediaFormat(mime: String, softwareBlit: Boolean = false): MediaFormat {
         val format = MediaFormat.createVideoFormat(mime, width, height)
         if (lowLatency) {
             format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
             format.setInteger(MediaFormat.KEY_PRIORITY, 0)
+        }
+        when (colorTransfer.lowercase()) {
+            "smpte2084" -> format.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_ST2084)
+            "arib-std-b67" -> format.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_HLG)
+            "bt709" -> format.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
+        }
+        when (colorPrimaries.lowercase()) {
+            "bt2020" -> format.setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT2020)
+            "bt709" -> format.setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709)
+        }
+        when (colorRange.lowercase()) {
+            "pc", "full" -> format.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_FULL)
+            "tv", "limited" -> format.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
+        }
+        if (softwareBlit) {
+            format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
+        } else if (preferSdrOutput && bitDepth > 8) {
+            format.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
         }
         csdBytes?.let { raw ->
             if (raw.isNotEmpty() && isAnnexB(raw)) {
@@ -388,13 +536,33 @@ class MediaCodecVideoDecoder(
         var created: MediaCodec? = null
         return runCatching {
             created = factory()
-            created!!.configure(buildMediaFormat(mime), surface, null, 0)
+            val codecInfo = runCatching { created!!.codecInfo }.getOrNull()
+            val useSoftBlit = surface != null && codecInfo != null &&
+                VideoCodecMimeMapper.shouldUseSoftwareRgbaSurfaceBlit(
+                    isSoftwareOnly = codecInfo.isSoftwareOnly,
+                    isVendor = codecInfo.isVendor,
+                    bitDepth = bitDepth,
+                    preferSdrOutput = preferSdrOutput
+                )
+            if (useSoftBlit) {
+                val configured = runCatching {
+                    created!!.configure(buildMediaFormat(mime, softwareBlit = true), null, null, 0)
+                    true
+                }.getOrDefault(false)
+                if (!configured) {
+                    created!!.configure(buildMediaFormat(mime, softwareBlit = false), null, null, 0)
+                }
+            } else {
+                created!!.configure(buildMediaFormat(mime, softwareBlit = false), surface, null, 0)
+            }
             created!!.start()
             codec = created
+            softwareBlitMode = useSoftBlit
             activeCodecName = runCatching { created!!.name }.getOrDefault("")
             true
         }.getOrElse {
             runCatching { created?.release() }
+            softwareBlitMode = false
             false
         }
     }
@@ -433,6 +601,7 @@ class MediaCodecVideoDecoder(
     private fun releaseCodecLocked() {
         val old = codec
         codec = null
+        softwareBlitMode = false
         if (old != null) {
             runCatching { old.stop() }
             runCatching { old.release() }

@@ -162,6 +162,56 @@ object DebugProbeServer {
                 }
                 out.put("ok", ok)
             }
+            "playSourceFile" -> {
+                val sourceId = params["sourceId"] ?: error("missing sourceId")
+                val path = params["path"] ?: error("missing path")
+                val autoPlay = params["autoPlay"]?.toBooleanStrictOrNull() ?: true
+                val presentation = params["presentation"]?.let { runCatching { PlaybackPresentation.valueOf(it.uppercase()) }.getOrNull() }
+                val env = params["environment"]?.let { runCatching { CinemaEnvironmentId.valueOf(it.uppercase()) }.getOrNull() }
+                if (env != null) graph.playbackRuntime.setEnvironment(env)
+                val srcCfg = graph.filesController.state.value.sources.firstOrNull { it.id == sourceId }
+                    ?: error("source not found: $sourceId")
+                val fileName = File(path).name
+                val entry = com.xiongzhipeng.enchron.medialibrary.MediaFileEntry(
+                    id = "$sourceId:$path",
+                    sourceId = sourceId,
+                    sourceKind = srcCfg.kind,
+                    name = fileName,
+                    path = path,
+                    isDirectory = false
+                )
+                val origin = when (srcCfg.kind) {
+                    FileSourceKind.WEBDAV -> MediaOriginKind.WEBDAV
+                    FileSourceKind.SMB -> MediaOriginKind.SMB
+                    FileSourceKind.LOCAL_FOLDER -> MediaOriginKind.LOCAL_FILE
+                }
+                val item = PlaybackQueueItem(
+                    id = entry.id,
+                    title = fileName,
+                    originKind = origin,
+                    localPath = if (srcCfg.kind == FileSourceKind.LOCAL_FOLDER) path else null,
+                    seriesScopeKey = TrackPreferenceScope.scopeKeyForTitle(sourceId, fileName),
+                    byteSourceFactory = if (srcCfg.kind != FileSourceKind.LOCAL_FOLDER) {
+                        {
+                            graph.filesController.openByteSourceFor(entry)
+                                ?: error("Unable to open byte source for $path")
+                        }
+                    } else null
+                )
+                DebugAudioPcmMeter.reset()
+                val ok = graph.playbackRuntime.enqueueAndPlay(listOf(item), autoPlay = autoPlay, preferredPresentation = presentation)
+                if (ok) {
+                    val effectivePres = graph.playbackRuntime.uiState.value.presentation
+                    if (effectivePres.usesImmersiveStage) {
+                        graph.containerCoordinator.openImmersiveStage(effectivePres)
+                    } else {
+                        graph.containerCoordinator.openPlayerWindow()
+                    }
+                }
+                out.put("ok", ok)
+                out.put("sourceId", sourceId)
+                out.put("path", path)
+            }
             "enqueueLocalQueue" -> {
                 val paths = params["paths"].orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }
                 val seriesScope = params["seriesScope"]

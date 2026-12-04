@@ -419,16 +419,20 @@ class PlaybackRuntime(
         }
     }
 
-    fun detachSurface(owner: SurfaceOwnerKind) {
-        if (activeOwner == owner) {
-            activeSurface = null
-            activeOwner = SurfaceOwnerKind.NONE
+    fun detachSurface(owner: SurfaceOwnerKind, surface: Surface? = null) {
+        if (activeOwner != owner) {
+            return
         }
+        if (surface != null && activeSurface != null && activeSurface !== surface) {
+            return
+        }
+        activeSurface = null
+        activeOwner = SurfaceOwnerKind.NONE
         val ext = _uiState.value.externalSession
         if (ext != null) {
             ext.onSurfaceDetached()
         } else {
-            controller.detachOutputSurface(owner)
+            controller.detachOutputSurface(owner, surface)
         }
     }
 

@@ -238,9 +238,22 @@ static void lane_clear(EnchronStreamLane *lane) {
     lane->bytes = 0;
 }
 
-static void lane_push(EnchronStreamLane *lane, AVPacket *pkt, int64_t epoch, AVRational tb) {
+static int64_t session_start_time_us(const EnchronDemuxSession *s) {
+    if (!s || !s->fmt_ctx || s->fmt_ctx->start_time == AV_NOPTS_VALUE) {
+        return 0;
+    }
+    return s->fmt_ctx->start_time;
+}
+
+static void lane_push(EnchronStreamLane *lane, AVPacket *pkt, int64_t epoch, AVRational tb, int64_t start_time_us) {
     int64_t pts_us = rescale_to_us(pkt->pts, tb);
     int64_t dts_us = rescale_to_us(pkt->dts, tb);
+    if (pts_us != INT64_MIN && start_time_us != 0) {
+        pts_us -= start_time_us;
+    }
+    if (dts_us != INT64_MIN && start_time_us != 0) {
+        dts_us -= start_time_us;
+    }
     int64_t eff_ts = pts_us != INT64_MIN ? pts_us : dts_us;
     if (lane->min_pts_us != INT64_MIN && eff_ts != INT64_MIN && eff_ts < lane->min_pts_us) {
         lane->dropped_packets++;
@@ -406,7 +419,7 @@ static int pump_until_lane_has_packet_locked(EnchronDemuxSession *s, int target_
         int idx = pkt->stream_index;
         if (idx >= 0 && idx < s->lane_count && s->lanes[idx].subscribed) {
             AVRational tb = s->fmt_ctx->streams[idx]->time_base;
-            lane_push(&s->lanes[idx], pkt, s->epoch, tb);
+            lane_push(&s->lanes[idx], pkt, s->epoch, tb, session_start_time_us(s));
         } else {
             av_packet_free(&pkt);
         }
@@ -792,7 +805,14 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeFfmpegBridge_nativeProbeJson(
         enchron_sb_append_fmt(&sb, ",\"reorderDepth\":%d", cp->video_delay);
         enchron_sb_append_fmt(&sb, ",\"sampleRate\":%d", cp->sample_rate);
         enchron_sb_append_fmt(&sb, ",\"channels\":%d", channels);
-        enchron_sb_append_fmt(&sb, ",\"bitsPerSample\":%d", cp->bits_per_raw_sample);
+        int bits_per_sample = cp->bits_per_raw_sample;
+        if (bits_per_sample <= 0 && cp->codec_type == AVMEDIA_TYPE_VIDEO && cp->format != AV_PIX_FMT_NONE) {
+            const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get((enum AVPixelFormat)cp->format);
+            if (desc && desc->nb_components > 0) {
+                bits_per_sample = desc->comp[0].depth;
+            }
+        }
+        enchron_sb_append_fmt(&sb, ",\"bitsPerSample\":%d", bits_per_sample);
         enchron_sb_append_fmt(&sb, ",\"extradataSize\":%d", cp->extradata_size);
         enchron_sb_append(&sb, ",\"language\":");
         enchron_sb_append_json_str(&sb, lang ? lang->value : "");
@@ -1333,6 +1353,19 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeFfmpegBridge_nativeReadVideoPack
         (*env)->SetLongArrayRegion(env, metaOut, 0, 7, meta);
         return -1;
     }
+    EnchronPktNode *peek = s->lanes[s->video_stream_index].head;
+    if (!peek || !peek->pkt) {
+        pthread_mutex_unlock(&s->lock);
+        return -1;
+    }
+    int worst_size = peek->pkt->size + s->video_annexb_csd_size + 4096;
+    if (worst_size > (int)cap) {
+        meta[0] = worst_size;
+        meta[6] = -2;
+        pthread_mutex_unlock(&s->lock);
+        (*env)->SetLongArrayRegion(env, metaOut, 0, 7, meta);
+        return -2;
+    }
     EnchronPktNode *node = lane_pop(&s->lanes[s->video_stream_index]);
     if (!node || !node->pkt) {
         pthread_mutex_unlock(&s->lock);
@@ -1456,6 +1489,14 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeFfmpegBridge_nativeDecodeAudioFr
             int64_t pts_us = rescale_to_us(s->audio_frame->best_effort_timestamp, tb);
             if (pts_us == INT64_MIN) {
                 pts_us = 0;
+            } else {
+                int64_t start_us = session_start_time_us(s);
+                if (start_us != 0) {
+                    pts_us -= start_us;
+                }
+                if (pts_us < 0) {
+                    pts_us = 0;
+                }
             }
             av_frame_unref(s->audio_frame);
             meta[0] = bytes_written;

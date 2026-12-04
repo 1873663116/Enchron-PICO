@@ -1,9 +1,8 @@
 package com.xiongzhipeng.enchron.playback
 
 import android.graphics.Bitmap
-import android.graphics.SurfaceTexture
-import android.view.Surface
-import android.view.TextureView
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -191,14 +190,10 @@ private fun FlatWindowVideoSurface(
     subtitleFrame: SubtitleOverlayFrame?,
     modifier: Modifier = Modifier
 ) {
-    var ownedSurface by remember { mutableStateOf<Surface?>(null) }
-
     DisposableEffect(runtime) {
         runtime.attachSpatialAudioEntity(null)
         onDispose {
             runtime.detachSurface(SurfaceOwnerKind.WINDOW)
-            ownedSurface?.release()
-            ownedSurface = null
         }
     }
 
@@ -220,27 +215,18 @@ private fun FlatWindowVideoSurface(
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
-                TextureView(context).apply {
-                    isOpaque = true
-                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                        override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
-                            ownedSurface?.release()
-                            val surface = Surface(st)
-                            ownedSurface = surface
-                            runtime.attachSurface(SurfaceOwnerKind.WINDOW, surface)
+                SurfaceView(context).apply {
+                    holder.addCallback(object : SurfaceHolder.Callback {
+                        override fun surfaceCreated(holder: SurfaceHolder) {
+                            runtime.attachSurface(SurfaceOwnerKind.WINDOW, holder.surface)
                         }
 
-                        override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) = Unit
+                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
 
-                        override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                            runtime.detachSurface(SurfaceOwnerKind.WINDOW)
-                            ownedSurface?.release()
-                            ownedSurface = null
-                            return true
+                        override fun surfaceDestroyed(holder: SurfaceHolder) {
+                            runtime.detachSurface(SurfaceOwnerKind.WINDOW, holder.surface)
                         }
-
-                        override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
-                    }
+                    })
                 }
             }
         )
@@ -267,12 +253,13 @@ private fun SpatialWindowVideoSurface(
     val rig = remember { SpatialVideoRig() }
 
     DisposableEffect(rig) {
-        rig.acquireSurface()?.let { surface ->
+        val acquired = rig.acquireSurface()
+        acquired?.let { surface ->
             runtime.attachSurface(SurfaceOwnerKind.WINDOW, surface)
         }
         runtime.attachSpatialAudioEntity(rig.screenEntity)
         onDispose {
-            runtime.detachSurface(SurfaceOwnerKind.WINDOW)
+            runtime.detachSurface(SurfaceOwnerKind.WINDOW, acquired)
             rig.close()
         }
     }
@@ -330,12 +317,13 @@ fun ImmersiveCinemaStage(
     val rig = remember { SpatialVideoRig() }
 
     DisposableEffect(rig) {
-        rig.acquireSurface()?.let { surface ->
+        val acquired = rig.acquireSurface()
+        acquired?.let { surface ->
             runtime.attachSurface(SurfaceOwnerKind.STAGE, surface)
         }
         runtime.attachSpatialAudioEntity(rig.screenEntity)
         onDispose {
-            runtime.detachSurface(SurfaceOwnerKind.STAGE)
+            runtime.detachSurface(SurfaceOwnerKind.STAGE, acquired)
             rig.close()
         }
     }
