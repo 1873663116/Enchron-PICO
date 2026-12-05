@@ -1,10 +1,12 @@
 package com.xiongzhipeng.enchron
 
+import android.content.Intent
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import com.pico.spatial.ui.platform.stub.SpatialLaunchActivity
 import com.xiongzhipeng.enchron.gamestreaming.MoonlightSessionState
+import com.xiongzhipeng.enchron.medialibrary.DocumentPicker
 
 class MainWindowActivity : SpatialLaunchActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -15,6 +17,11 @@ class MainWindowActivity : SpatialLaunchActivity() {
             }
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (DocumentPicker.deliver(requestCode, resultCode, data)) return
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {

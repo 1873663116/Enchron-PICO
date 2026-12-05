@@ -21,11 +21,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -45,12 +47,10 @@ import com.pico.spatial.ui.design.TitleBar
 import com.pico.spatial.ui.design.menu.Menu
 import com.pico.spatial.ui.design.menu.MenuItem
 import com.pico.spatial.ui.design.menu.rememberMenuPositionProvider
-import com.pico.spatial.ui.design.windows.AlertDialog
 import com.pico.spatial.ui.design.windows.Sheet
 import com.pico.spatial.ui.design.windows.popup.HorizontalPlacement
 import com.pico.spatial.ui.design.windows.popup.VerticalPlacement
 import com.xiongzhipeng.enchron.designsystem.DesignTokens
-import com.xiongzhipeng.enchron.designsystem.enchronGazeHighlight
 import com.xiongzhipeng.enchron.designsystem.EnchronButtonStyles
 import com.xiongzhipeng.enchron.designsystem.EnchronCircleIconButton
 import com.xiongzhipeng.enchron.designsystem.EnchronEmptyState
@@ -59,6 +59,7 @@ import com.xiongzhipeng.enchron.designsystem.EnchronIcon
 import com.xiongzhipeng.enchron.designsystem.EnchronIconView
 import com.xiongzhipeng.enchron.designsystem.EnchronIcons
 import com.xiongzhipeng.enchron.designsystem.EnchronMediaCard
+import com.xiongzhipeng.enchron.designsystem.EnchronMenuItem
 import com.xiongzhipeng.enchron.designsystem.EnchronSidebarSplitLayout
 import com.xiongzhipeng.enchron.designsystem.EnchronStatusBanner
 import com.xiongzhipeng.enchron.designsystem.EnchronTwinNavCapsule
@@ -67,47 +68,103 @@ import com.xiongzhipeng.enchron.designsystem.EnchronViewModeControl
 import com.xiongzhipeng.enchron.designsystem.FlowGridLayout
 import com.xiongzhipeng.enchron.designsystem.LevelContent
 import com.xiongzhipeng.enchron.designsystem.enchronContentPane
+import com.xiongzhipeng.enchron.designsystem.enchronGazeHighlight
 import com.xiongzhipeng.enchron.designsystem.enchronVerticalScroll
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.net.URI
 
-private enum class SourceDialogKind {
-    NONE,
-    SMB,
-    WEBDAV,
-    LOCAL_FOLDER,
-    NEW_LIBRARY_FOLDER
+private sealed interface FilesOverlay {
+    data object None : FilesOverlay
+    data object Smb : FilesOverlay
+    data object WebDav : FilesOverlay
 }
+
+private const val LIBRARY_ROOT_LEVEL_KEY = "library-root"
+private const val SKIPPED_DOCUMENTS_MESSAGE = "Some picked documents cannot be read."
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FilesBrowserScreen(
     controller: FilesBrowsingController,
-    onPlayEntry: (MediaFileEntry) -> Unit,
+    libraryController: LibraryController,
+    onPlayEntry: suspend (MediaFileEntry) -> String?,
     modifier: Modifier = Modifier
 ) {
     val state by controller.state.collectAsState()
+    val libraryState by libraryController.state.collectAsState()
+    val scope = rememberCoroutineScope()
     var sidebarVisible by rememberSaveable { mutableStateOf(true) }
     var isGridMode by rememberSaveable { mutableStateOf(true) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var multiSelectMode by rememberSaveable { mutableStateOf(false) }
-    var selectedEntryIds by remember { mutableStateOf(emptySet<String>()) }
     var sidebarDeleteMode by rememberSaveable { mutableStateOf(false) }
     var selectedSourceIds by remember { mutableStateOf(emptySet<String>()) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showManageMenu by remember { mutableStateOf(false) }
     var showSidebarMenu by remember { mutableStateOf(false) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showNewLibraryFolder by remember { mutableStateOf(false) }
+    var showDeleteSelectionConfirmation by remember { mutableStateOf(false) }
+    var libraryRenameTarget by remember { mutableStateOf<LibraryFolder?>(null) }
+    var libraryFolderRemoveTarget by remember { mutableStateOf<LibraryFolder?>(null) }
     var contextMenuEntryId by remember { mutableStateOf<String?>(null) }
-    var renameTarget by remember { mutableStateOf<MediaFileEntry?>(null) }
-    var activeDialog by rememberSaveable { mutableStateOf(SourceDialogKind.NONE) }
+    var activeSurface by remember { mutableStateOf<FilesOverlay>(FilesOverlay.None) }
 
-    val selectedSource = state.sources.firstOrNull { it.id == state.selectedSourceId }
-    val isRemoteSource = selectedSource != null && selectedSource.kind != FileSourceKind.LOCAL_FOLDER
+    val libraryMode = libraryState.libraryMode
     val hasRemovableRemoteSources = state.sources.any { it.kind != FileSourceKind.LOCAL_FOLDER }
+    val context = LocalContext.current
+    val resolver = context.contentResolver
+    val activity = remember(context) { DocumentPicker.findActivity(context) }
+
+    val pickDocuments: () -> Unit = {
+        val opened = activity != null && DocumentPicker.openDocuments(activity) { uris ->
+            scope.launch {
+                val references = withContext(Dispatchers.IO) {
+                    uris.mapNotNull { uri -> SafDocuments.importDocument(resolver, uri) }
+                }
+                if (references.isNotEmpty()) libraryController.addDocuments(references)
+                if (references.size < uris.size) {
+                    libraryController.reportError(SKIPPED_DOCUMENTS_MESSAGE)
+                }
+            }
+        }
+        if (!opened) reportPickerUnavailable(libraryController)
+    }
+    val pickFolder: () -> Unit = {
+        val opened = activity != null && DocumentPicker.openTree(activity) { treeUri ->
+            if (treeUri != null) {
+                scope.launch {
+                    val scan = withContext(Dispatchers.IO) { SafDocuments.importTree(resolver, treeUri) }
+                    if (scan == null) {
+                        libraryController.reportError(SafDocuments.TREE_UNREADABLE_MESSAGE)
+                    } else {
+                        libraryController.importDirectory(scan)
+                    }
+                }
+            }
+        }
+        if (!opened) reportPickerUnavailable(libraryController)
+    }
+    val playMediaEntry: (MediaFileEntry) -> Unit = { entry ->
+        scope.launch {
+            val failure = onPlayEntry(entry)
+            if (failure != null) {
+                if (libraryMode) libraryController.reportError(failure) else controller.reportError(failure)
+            }
+        }
+    }
 
     val filteredEntries = remember(state.entries, searchQuery) {
         val q = searchQuery.trim()
         if (q.isEmpty()) state.entries else state.entries.filter { it.name.contains(q, ignoreCase = true) }
+    }
+    val displayedCount = if (libraryMode) {
+        val q = searchQuery.trim()
+        val folders = if (q.isEmpty()) libraryState.folders else libraryState.folders.filter { it.name.contains(q, true) }
+        val references = if (q.isEmpty()) libraryState.references else libraryState.references.filter { it.name.contains(q, true) }
+        folders.size + references.size
+    } else {
+        filteredEntries.size
     }
 
     EnchronSidebarSplitLayout(
@@ -152,14 +209,16 @@ fun FilesBrowserScreen(
                                             verticalPlacement = VerticalPlacement.below(offset = DesignTokens.Spacing.xxs)
                                         )
                                     ) {
-                                        MenuItem(
-                                            title = { Text(text = "Refresh") },
-                                            leadingIcon = { EnchronIconView(icon = EnchronIcons.Refresh, contentDescription = null) },
-                                            onClick = {
-                                                showSidebarMenu = false
-                                                controller.refreshCurrentLocation()
-                                            }
-                                        )
+                                        if (!libraryMode) {
+                                            MenuItem(
+                                                title = { Text(text = "Refresh") },
+                                                leadingIcon = { EnchronIconView(icon = EnchronIcons.Refresh, contentDescription = null) },
+                                                onClick = {
+                                                    showSidebarMenu = false
+                                                    controller.refreshCurrentLocation()
+                                                }
+                                            )
+                                        }
                                         MenuItem(
                                             title = { Text(text = "Delete") },
                                             leadingIcon = { EnchronIconView(icon = EnchronIcons.Delete, contentDescription = null) },
@@ -178,7 +237,7 @@ fun FilesBrowserScreen(
                                             leadingIcon = { EnchronIconView(icon = EnchronIcons.SourceWebDavOutline, contentDescription = null) },
                                             onClick = {
                                                 showSidebarMenu = false
-                                                activeDialog = SourceDialogKind.WEBDAV
+                                                activeSurface = FilesOverlay.WebDav
                                             }
                                         )
                                         MenuItem(
@@ -186,7 +245,7 @@ fun FilesBrowserScreen(
                                             leadingIcon = { EnchronIconView(icon = EnchronIcons.SourceSmbOutline, contentDescription = null) },
                                             onClick = {
                                                 showSidebarMenu = false
-                                                activeDialog = SourceDialogKind.SMB
+                                                activeSurface = FilesOverlay.Smb
                                             }
                                         )
                                     }
@@ -199,11 +258,37 @@ fun FilesBrowserScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs)
                     ) {
+                        SideNavigationItem(
+                            selected = !sidebarDeleteMode && libraryMode,
+                            leading = {
+                                EnchronIconView(
+                                    icon = EnchronIcons.LibraryStackFilled,
+                                    contentDescription = null
+                                )
+                            },
+                            modifier = Modifier
+                                .enchronGazeHighlight()
+                                .clickable {
+                                    if (sidebarDeleteMode) {
+                                        selectedSourceIds = emptySet()
+                                        sidebarDeleteMode = false
+                                    } else {
+                                        libraryController.enterLibrary()
+                                    }
+                                }
+                                .semantics { testTag = "LibraryRow" }
+                        ) {
+                            Text(
+                                text = "Library",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         state.sources.forEach { src ->
                             val isRemovable = src.kind != FileSourceKind.LOCAL_FOLDER
                             val isChecked = src.id in selectedSourceIds
                             SideNavigationItem(
-                                selected = !sidebarDeleteMode && src.id == state.selectedSourceId,
+                                selected = !sidebarDeleteMode && !libraryMode && src.id == state.selectedSourceId,
                                 leading = {
                                     if (sidebarDeleteMode && isRemovable) {
                                         EnchronIconView(
@@ -230,8 +315,7 @@ fun FilesBrowserScreen(
                                                 }
                                             }
                                         } else {
-                                            multiSelectMode = false
-                                            selectedEntryIds = emptySet()
+                                            libraryController.exitLibrary()
                                             controller.selectSource(src.id)
                                         }
                                     }
@@ -312,67 +396,55 @@ fun FilesBrowserScreen(
                                 onClick = { sidebarVisible = !sidebarVisible }
                             )
                             EnchronTwinNavCapsule(
-                                canGoBack = state.canNavigateBack,
-                                canGoForward = state.canNavigateForward,
+                                canGoBack = if (libraryMode) libraryState.canGoBack else state.canNavigateBack,
+                                canGoForward = if (libraryMode) libraryState.canGoForward else state.canNavigateForward,
                                 onBack = {
-                                    selectedEntryIds = emptySet()
-                                    controller.navigateUp()
+                                    if (libraryMode) {
+                                        libraryController.navigateUp()
+                                    } else {
+                                        controller.navigateUp()
+                                    }
                                 },
                                 onForward = {
-                                    selectedEntryIds = emptySet()
-                                    controller.navigateForward()
+                                    if (libraryMode) {
+                                        libraryController.navigateForward()
+                                    } else {
+                                        controller.navigateForward()
+                                    }
                                 }
                             )
                         }
                     },
                     title = {
-                        Text(
-                            text = state.currentLocation?.title ?: "Local Files",
-                            style = PicoTheme.typography.titleLarge,
-                            color = EnchronVibrant.primaryText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (libraryMode && libraryState.isSelecting) {
+                            LibrarySelectionHeader(
+                                count = libraryState.selectedReferences.size,
+                                onCancel = {
+                                    showDeleteSelectionConfirmation = false
+                                    libraryController.cancelReferenceSelection()
+                                },
+                                onDelete = { showDeleteSelectionConfirmation = true }
+                            )
+                        } else {
+                            Text(
+                                text = if (libraryMode) libraryState.title else state.currentLocation?.title ?: "Local Files",
+                                style = PicoTheme.typography.titleLarge,
+                                color = EnchronVibrant.primaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     },
                     trailingActions = {
-                        if (multiSelectMode) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Interactive.buttonSpacing),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${selectedEntryIds.size} selected",
-                                    style = PicoTheme.typography.titleSmall,
-                                    color = EnchronVibrant.headlineText
-                                )
-                                Button(
-                                    enabled = selectedEntryIds.isNotEmpty(),
-                                    onClick = { showDeleteConfirm = true },
-                                    size = ButtonDefaults.Small,
-                                    colors = EnchronButtonStyles.destructive()
-                                ) {
-                                    Text(text = "Delete")
-                                }
-                                Button(
-                                    onClick = {
-                                        multiSelectMode = false
-                                        selectedEntryIds = emptySet()
-                                    },
-                                    size = ButtonDefaults.Small,
-                                    colors = EnchronButtonStyles.accent()
-                                ) {
-                                    Text(text = "Done")
-                                }
-                            }
-                        } else {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Interactive.buttonSpacing),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                EnchronViewModeControl(
-                                    isGridMode = isGridMode,
-                                    onModeChange = { isGridMode = it }
-                                )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Interactive.buttonSpacing),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            EnchronViewModeControl(
+                                isGridMode = isGridMode,
+                                onModeChange = { isGridMode = it }
+                            )
+                            if (!libraryMode) {
                                 Box {
                                     EnchronCircleIconButton(
                                         icon = EnchronIcons.Sort,
@@ -423,69 +495,73 @@ fun FilesBrowserScreen(
                                         }
                                     }
                                 }
-                                Box {
-                                    EnchronCircleIconButton(
-                                        icon = EnchronIcons.More,
-                                        contentDescription = "Manage",
-                                        enabled = !isRemoteSource,
-                                        onClick = { showManageMenu = true }
-                                    )
-                                    if (showManageMenu) {
-                                        Menu(
-                                            onDismissRequest = { showManageMenu = false },
-                                            positionProvider = rememberMenuPositionProvider(
-                                                horizontalPlacement = HorizontalPlacement.alignEnd(),
-                                                verticalPlacement = VerticalPlacement.below(offset = DesignTokens.Spacing.xxs)
-                                            )
-                                        ) {
-                                            MenuItem(
-                                                title = { Text(text = "Add Files") },
-                                                leadingIcon = { EnchronIconView(icon = EnchronIcons.Add, contentDescription = null) },
-                                                onClick = {
-                                                    showManageMenu = false
-                                                    activeDialog = SourceDialogKind.LOCAL_FOLDER
-                                                }
-                                            )
-                                            MenuItem(
-                                                title = { Text(text = "Add Folder") },
-                                                leadingIcon = { EnchronIconView(icon = EnchronIcons.FolderAdd, contentDescription = null) },
-                                                onClick = {
-                                                    showManageMenu = false
-                                                    activeDialog = SourceDialogKind.LOCAL_FOLDER
-                                                }
-                                            )
-                                            Divider(modifier = Modifier.fillMaxWidth())
-                                            MenuItem(
-                                                title = { Text(text = "New Library Folder") },
-                                                leadingIcon = { EnchronIconView(icon = EnchronIcons.Folder, contentDescription = null) },
-                                                onClick = {
-                                                    showManageMenu = false
-                                                    activeDialog = SourceDialogKind.NEW_LIBRARY_FOLDER
-                                                }
-                                            )
-                                            Divider(modifier = Modifier.fillMaxWidth())
-                                            MenuItem(
-                                                title = { Text(text = "Select Multiple") },
-                                                leadingIcon = { EnchronIconView(icon = EnchronIcons.SelectCircle, contentDescription = null) },
-                                                modifier = Modifier.alpha(if (filteredEntries.isNotEmpty()) 1f else DesignTokens.Surface.disabledIconOpacity),
-                                                onClick = {
-                                                    if (filteredEntries.isNotEmpty()) {
-                                                        showManageMenu = false
-                                                        multiSelectMode = true
-                                                        selectedEntryIds = emptySet()
-                                                    }
-                                                }
-                                            )
-                                        }
+                            }
+                            Box {
+                                EnchronCircleIconButton(
+                                    icon = EnchronIcons.More,
+                                    contentDescription = "Manage",
+                                    onClick = { showManageMenu = true }
+                                )
+                                if (showManageMenu) {
+                                    Menu(
+                                        onDismissRequest = { showManageMenu = false },
+                                        positionProvider = rememberMenuPositionProvider(
+                                            horizontalPlacement = HorizontalPlacement.alignEnd(),
+                                            verticalPlacement = VerticalPlacement.below(offset = DesignTokens.Spacing.xxs)
+                                        )
+                                    ) {
+                                        EnchronMenuItem(
+                                            title = { Text(text = "Add Files") },
+                                            leadingIcon = { EnchronIconView(icon = EnchronIcons.Add, contentDescription = null) },
+                                            enabled = libraryMode,
+                                            onClick = {
+                                                showManageMenu = false
+                                                pickDocuments()
+                                            }
+                                        )
+                                        EnchronMenuItem(
+                                            title = { Text(text = "Add Folder") },
+                                            leadingIcon = { EnchronIconView(icon = EnchronIcons.FolderAdd, contentDescription = null) },
+                                            enabled = libraryMode,
+                                            onClick = {
+                                                showManageMenu = false
+                                                pickFolder()
+                                            }
+                                        )
+                                        Divider(modifier = Modifier.fillMaxWidth())
+                                        EnchronMenuItem(
+                                            title = { Text(text = "New Library Folder") },
+                                            leadingIcon = { EnchronIconView(icon = EnchronIcons.FolderAdd, contentDescription = null) },
+                                            enabled = libraryMode,
+                                            onClick = {
+                                                showManageMenu = false
+                                                showNewLibraryFolder = true
+                                            }
+                                        )
+                                        Divider(modifier = Modifier.fillMaxWidth())
+                                        EnchronMenuItem(
+                                            title = { Text(text = "Select Multiple") },
+                                            leadingIcon = {
+                                                EnchronIconView(
+                                                    icon = EnchronIcons.CheckCircleFilled,
+                                                    contentDescription = null
+                                                )
+                                            },
+                                            enabled = libraryState.canSelectReferences,
+                                            onClick = {
+                                                showManageMenu = false
+                                                libraryController.beginReferenceSelection()
+                                            }
+                                        )
                                     }
                                 }
-                                EnchronExpandableSearchField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    placeholder = "Search",
-                                    tag = "FilesSearchField"
-                                )
                             }
+                            EnchronExpandableSearchField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = "Search",
+                                tag = "FilesSearchField"
+                            )
                         }
                     },
                     titleAlignment = TitleAlignment.Center
@@ -498,228 +574,197 @@ fun FilesBrowserScreen(
                         .padding(horizontal = DesignTokens.Spacing.xl, vertical = DesignTokens.Spacing.sm),
                     verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md)
                 ) {
-                    if (!state.errorMessage.isNullOrBlank()) {
+                    val activeError = if (libraryMode) libraryState.errorMessage else state.errorMessage
+                    if (!activeError.isNullOrBlank()) {
                         EnchronStatusBanner(
-                            title = "Source error",
-                            detail = state.errorMessage.orEmpty(),
+                            title = if (libraryMode) "Library error" else "Source error",
+                            detail = activeError,
                             isError = true,
                             tag = "FilesErrorBanner"
                         )
                     }
 
-                    if (filteredEntries.isNotEmpty()) {
+                    if (displayedCount > 0) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End
                         ) {
                             Text(
-                                text = "${filteredEntries.size} items",
+                                text = "$displayedCount items",
                                 style = PicoTheme.typography.labelMedium,
                                 color = EnchronVibrant.secondaryText
                             )
                         }
                     }
 
-                    LevelContent(
-                        levelKey = state.currentLocation?.path ?: "root",
-                        isReady = !state.isLoading,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        when {
-                            state.sources.isEmpty() -> {
-                                EnchronEmptyState(
-                                    icon = EnchronIcons.FolderAdd,
-                                    title = "No Media Sources",
-                                    description = "Add a local folder, SMB share, or WebDAV server to browse and play videos.",
-                                    actionLabel = "Add Folder",
-                                    onAction = { activeDialog = SourceDialogKind.LOCAL_FOLDER }
-                                )
-                            }
-                            filteredEntries.isEmpty() -> {
-                                EnchronEmptyState(
-                                    icon = EnchronIcons.Folder,
-                                    title = if (searchQuery.isNotBlank()) "No Matching Files" else "Empty Folder",
-                                    description = if (searchQuery.isNotBlank()) {
-                                        "No items match \"$searchQuery\" in this directory."
-                                    } else {
-                                        "This location does not contain any files or subfolders."
+                    if (libraryMode) {
+                        LevelContent(
+                            levelKey = libraryState.currentFolderId ?: LIBRARY_ROOT_LEVEL_KEY,
+                            isReady = true,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            LibraryContent(
+                                folders = libraryState.folders,
+                                references = libraryState.references,
+                                selection = libraryState.selection,
+                                isGridMode = isGridMode,
+                                searchQuery = searchQuery,
+                                onOpenFolder = { folder -> libraryController.openFolder(folder.id) },
+                                onPlayReference = { reference -> playMediaEntry(reference.asFileEntry(state.sources)) },
+                                onToggleReferenceSelection = { reference ->
+                                    libraryController.toggleReferenceSelection(reference.id)
+                                },
+                                onRenameFolder = { folder -> libraryRenameTarget = folder },
+                                onRemoveFolder = { folder -> libraryFolderRemoveTarget = folder },
+                                onRemoveReference = { reference -> libraryController.removeReferences(setOf(reference.id)) },
+                                onAddFolder = { pickFolder() },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    } else {
+                        LevelContent(
+                            levelKey = state.currentLocation?.path ?: "root",
+                            isReady = !state.isLoading,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            when {
+                                state.sources.isEmpty() -> {
+                                    EnchronEmptyState(
+                                        icon = EnchronIcons.FolderAdd,
+                                        title = "No Media Sources",
+                                        description = "Connect an SMB share or WebDAV server to browse its files here. Local files live in the Library."
+                                    )
+                                }
+                                filteredEntries.isEmpty() -> {
+                                    EnchronEmptyState(
+                                        icon = EnchronIcons.Folder,
+                                        title = if (searchQuery.isNotBlank()) "No Matching Files" else "Empty Folder",
+                                        description = if (searchQuery.isNotBlank()) {
+                                            "No items match \"$searchQuery\" in this directory."
+                                        } else {
+                                            "This location does not contain any files or subfolders."
+                                        }
+                                    )
+                                }
+                                isGridMode -> {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .enchronVerticalScroll(rememberScrollState())
+                                    ) {
+                                        FlowGridLayout(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            minItemWidth = DesignTokens.Card.gridMin
+                                        ) {
+                                            filteredEntries.forEach { entry ->
+                                                Box {
+                                                    EnchronMediaCard(
+                                                        title = entry.name,
+                                                        subtitle = null,
+                                                        badge = if (entry.isBluRayDisc) "BDMV" else null,
+                                                        badgeAlwaysVisible = false,
+                                                        hoverMetaLeading = if (entry.isDirectory) "Folder" else entryBadge(entry),
+                                                        hoverMetaTrailing = if (entry.isDirectory) null else formatFileSize(entry.sizeBytes),
+                                                        fallbackIcon = if (entry.isDirectory) EnchronIcons.Folder else EnchronIcons.VideoFile,
+                                                        cardWidth = DesignTokens.Card.gridMin,
+                                                        cardHeight = DesignTokens.Card.thumbnailHeight,
+                                                        tag = "FileCard_${entry.name}",
+                                                        onClick = {
+                                                            if (entry.isDirectory) {
+                                                                controller.openDirectory(entry)
+                                                            } else {
+                                                                playMediaEntry(entry)
+                                                            }
+                                                        },
+                                                        onLongClick = { contextMenuEntryId = entry.id }
+                                                    )
+                                                    if (contextMenuEntryId == entry.id) {
+                                                        SourceEntryContextMenu(
+                                                            onDismiss = { contextMenuEntryId = null },
+                                                            onAddToLibrary = {
+                                                                contextMenuEntryId = null
+                                                                libraryController.addFile(entry.sourceId, entry.path)
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(DesignTokens.Spacing.xl))
                                     }
-                                )
-                            }
-                            isGridMode -> {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .enchronVerticalScroll(rememberScrollState())
-                                ) {
-                                    FlowGridLayout(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        minItemWidth = DesignTokens.Card.gridMin
+                                }
+                                else -> {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .enchronVerticalScroll(rememberScrollState()),
+                                        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs)
                                     ) {
                                         filteredEntries.forEach { entry ->
-                                            val isSelected = entry.id in selectedEntryIds
                                             Box {
-                                                EnchronMediaCard(
-                                                    title = entry.name,
-                                                    subtitle = null,
-                                                    badge = if (entry.isBluRayDisc) "BDMV" else null,
-                                                    badgeAlwaysVisible = false,
-                                                    hoverMetaLeading = if (entry.isDirectory) "Folder" else entryBadge(entry),
-                                                    hoverMetaTrailing = if (entry.isDirectory) null else formatFileSize(entry.sizeBytes),
-                                                    fallbackIcon = if (entry.isDirectory) EnchronIcons.Folder else EnchronIcons.VideoFile,
-                                                    selected = isSelected,
-                                                    multiSelectMode = multiSelectMode,
-                                                    cardWidth = DesignTokens.Card.gridMin,
-                                                    cardHeight = DesignTokens.Card.thumbnailHeight,
-                                                    tag = "FileCard_${entry.name}",
-                                                    onClick = {
-                                                        if (multiSelectMode) {
-                                                            selectedEntryIds = if (isSelected) {
-                                                                selectedEntryIds - entry.id
-                                                            } else {
-                                                                selectedEntryIds + entry.id
-                                                            }
-                                                        } else if (entry.isDirectory) {
-                                                            controller.openDirectory(entry)
-                                                        } else {
-                                                            onPlayEntry(entry)
-                                                        }
+                                                ListItem(
+                                                    headlineContent = {
+                                                        Text(
+                                                            text = entry.name,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
                                                     },
-                                                    onLongClick = {
-                                                        if (!multiSelectMode) {
-                                                            contextMenuEntryId = entry.id
+                                                    supportingContent = {
+                                                        Text(
+                                                            text = if (entry.isDirectory) {
+                                                                "Folder"
+                                                            } else {
+                                                                "${entryBadge(entry)} · ${formatFileSize(entry.sizeBytes)}"
+                                                            }
+                                                        )
+                                                    },
+                                                    leadingContent = {
+                                                        EnchronIconView(
+                                                            icon = if (entry.isDirectory) EnchronIcons.Folder else EnchronIcons.VideoFile,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(DesignTokens.ButtonIcon.mediumArtwork)
+                                                        )
+                                                    },
+                                                    trailingContent = if (entry.isDirectory) {
+                                                        {
+                                                            EnchronIconView(
+                                                                icon = EnchronIcons.ChevronRight,
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(DesignTokens.ButtonIcon.compactArtwork)
+                                                            )
                                                         }
-                                                    }
+                                                    } else {
+                                                        null
+                                                    },
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .enchronGazeHighlight()
+                                                        .combinedClickable(
+                                                            onClick = {
+                                                                if (entry.isDirectory) {
+                                                                    controller.openDirectory(entry)
+                                                                } else {
+                                                                    playMediaEntry(entry)
+                                                                }
+                                                            },
+                                                            onLongClick = { contextMenuEntryId = entry.id }
+                                                        )
+                                                        .semantics { testTag = "FileCard_${entry.name}" }
                                                 )
                                                 if (contextMenuEntryId == entry.id) {
-                                                    EntryContextMenu(
-                                                        entry = entry,
-                                                        isRemote = isRemoteSource,
+                                                    SourceEntryContextMenu(
                                                         onDismiss = { contextMenuEntryId = null },
-                                                        onRename = {
-                                                            contextMenuEntryId = null
-                                                            renameTarget = entry
-                                                        },
-                                                        onRemove = {
-                                                            contextMenuEntryId = null
-                                                            controller.removeLocalEntries(listOf(entry))
-                                                        },
                                                         onAddToLibrary = {
                                                             contextMenuEntryId = null
-                                                            controller.addRemoteEntryToLibrary(entry)
+                                                            libraryController.addFile(entry.sourceId, entry.path)
                                                         }
                                                     )
                                                 }
                                             }
                                         }
+                                        Spacer(modifier = Modifier.height(DesignTokens.Spacing.xl))
                                     }
-                                    Spacer(modifier = Modifier.height(DesignTokens.Spacing.xl))
-                                }
-                            }
-                            else -> {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .enchronVerticalScroll(rememberScrollState()),
-                                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs)
-                                ) {
-                                    filteredEntries.forEach { entry ->
-                                        val isSelected = entry.id in selectedEntryIds
-                                        Box {
-                                            ListItem(
-                                                headlineContent = {
-                                                    Text(
-                                                        text = entry.name,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                },
-                                                supportingContent = {
-                                                    Text(
-                                                        text = if (entry.isDirectory) {
-                                                            "Folder"
-                                                        } else {
-                                                            "${entryBadge(entry)} · ${formatFileSize(entry.sizeBytes)}"
-                                                        }
-                                                    )
-                                                },
-                                                leadingContent = {
-                                                    EnchronIconView(
-                                                        icon = if (entry.isDirectory) EnchronIcons.Folder else EnchronIcons.VideoFile,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(DesignTokens.ButtonIcon.mediumArtwork)
-                                                    )
-                                                },
-                                                trailingContent = {
-                                                    if (multiSelectMode && isSelected) {
-                                                        EnchronIconView(
-                                                            icon = EnchronIcons.CheckCircleFilled,
-                                                            contentDescription = "Selected",
-                                                            tint = DesignTokens.Theme.accent,
-                                                            modifier = Modifier.size(DesignTokens.ButtonIcon.standardArtwork)
-                                                        )
-                                                    } else if (multiSelectMode) {
-                                                        EnchronIconView(
-                                                            icon = EnchronIcons.CircleOutline,
-                                                            contentDescription = "Unselected",
-                                                            tint = EnchronVibrant.secondaryText,
-                                                            modifier = Modifier.size(DesignTokens.ButtonIcon.standardArtwork)
-                                                        )
-                                                    } else if (entry.isDirectory) {
-                                                        EnchronIconView(
-                                                            icon = EnchronIcons.ChevronRight,
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(DesignTokens.ButtonIcon.compactArtwork)
-                                                        )
-                                                    }
-                                                },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .enchronGazeHighlight()
-                                                    .combinedClickable(
-                                                        onClick = {
-                                                            if (multiSelectMode) {
-                                                                selectedEntryIds = if (isSelected) {
-                                                                    selectedEntryIds - entry.id
-                                                                } else {
-                                                                    selectedEntryIds + entry.id
-                                                                }
-                                                            } else if (entry.isDirectory) {
-                                                                controller.openDirectory(entry)
-                                                            } else {
-                                                                onPlayEntry(entry)
-                                                            }
-                                                        },
-                                                        onLongClick = {
-                                                            if (!multiSelectMode) {
-                                                                contextMenuEntryId = entry.id
-                                                            }
-                                                        }
-                                                    )
-                                                    .semantics { testTag = "FileCard_${entry.name}" }
-                                            )
-                                            if (contextMenuEntryId == entry.id) {
-                                                EntryContextMenu(
-                                                    entry = entry,
-                                                    isRemote = isRemoteSource,
-                                                    onDismiss = { contextMenuEntryId = null },
-                                                    onRename = {
-                                                        contextMenuEntryId = null
-                                                        renameTarget = entry
-                                                    },
-                                                    onRemove = {
-                                                        contextMenuEntryId = null
-                                                        controller.removeLocalEntries(listOf(entry))
-                                                    },
-                                                    onAddToLibrary = {
-                                                        contextMenuEntryId = null
-                                                        controller.addRemoteEntryToLibrary(entry)
-                                                    }
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(DesignTokens.Spacing.xl))
                                 }
                             }
                         }
@@ -729,105 +774,70 @@ fun FilesBrowserScreen(
         }
     )
 
-    when (activeDialog) {
-        SourceDialogKind.SMB -> AddSmbSourceSheet(
-            onDismiss = { activeDialog = SourceDialogKind.NONE },
+    when (activeSurface) {
+        FilesOverlay.Smb -> AddSmbSourceSheet(
+            onDismiss = { activeSurface = FilesOverlay.None },
             onAdd = { config, password ->
                 controller.addSource(config, password)
                 controller.selectSource(config.id)
-                activeDialog = SourceDialogKind.NONE
+                libraryController.exitLibrary()
+                activeSurface = FilesOverlay.None
             }
         )
-        SourceDialogKind.WEBDAV -> AddWebDavSourceSheet(
-            onDismiss = { activeDialog = SourceDialogKind.NONE },
+        FilesOverlay.WebDav -> AddWebDavSourceSheet(
+            onDismiss = { activeSurface = FilesOverlay.None },
             onAdd = { config, password ->
                 controller.addSource(config, password)
                 controller.selectSource(config.id)
-                activeDialog = SourceDialogKind.NONE
+                libraryController.exitLibrary()
+                activeSurface = FilesOverlay.None
             }
         )
-        SourceDialogKind.LOCAL_FOLDER -> AddLocalFolderSheet(
-            onDismiss = { activeDialog = SourceDialogKind.NONE },
-            onAdd = { config ->
-                controller.addSource(config)
-                controller.selectSource(config.id)
-                activeDialog = SourceDialogKind.NONE
-            }
-        )
-        SourceDialogKind.NEW_LIBRARY_FOLDER -> NewLibraryFolderDialog(
-            onDismiss = { activeDialog = SourceDialogKind.NONE },
-            onCreate = { name ->
-                controller.createLocalSubfolder(name)
-                activeDialog = SourceDialogKind.NONE
-            }
-        )
-        SourceDialogKind.NONE -> Unit
+        FilesOverlay.None -> Unit
     }
 
-    renameTarget?.let { target ->
-        RenameEntryDialog(
+    if (showNewLibraryFolder) {
+        NewLibraryFolderDialog(
+            onDismiss = { showNewLibraryFolder = false },
+            onCreate = { name -> libraryController.createFolder(name) }
+        )
+    }
+
+    libraryRenameTarget?.let { target ->
+        RenameLibraryFolderDialog(
             initialName = target.name,
-            onDismiss = { renameTarget = null },
-            onRename = { newName ->
-                controller.renameLocalEntry(target, newName)
-                renameTarget = null
+            errorMessage = libraryState.errorMessage,
+            onDismiss = { libraryRenameTarget = null },
+            onRename = { name -> libraryController.renameFolder(target.id, name) }
+        )
+    }
+
+    libraryFolderRemoveTarget?.let { target ->
+        RemoveLibraryFolderDialog(
+            folderName = target.name,
+            onDismiss = { libraryFolderRemoveTarget = null },
+            onConfirm = {
+                libraryFolderRemoveTarget = null
+                libraryController.removeFolder(target.id)
             }
         )
     }
 
-    if (showDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            title = {
-                Text(
-                    text = "Remove from Library?",
-                    style = PicoTheme.typography.headlineSmall,
-                    color = EnchronVibrant.headlineText
-                )
-            },
-            content = {
-                Text(
-                    text = "Remove ${selectedEntryIds.size} selected item(s) from this library folder?",
-                    style = PicoTheme.typography.bodyMedium,
-                    color = EnchronVibrant.secondaryText
-                )
-            },
-            buttons = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
-                ) {
-                    Button(
-                        onClick = { showDeleteConfirm = false },
-                        colors = EnchronButtonStyles.neutral()
-                    ) {
-                        Text(text = "Cancel")
-                    }
-                    Button(
-                        onClick = {
-                            val targets = state.entries.filter { it.id in selectedEntryIds }
-                            controller.removeLocalEntries(targets)
-                            selectedEntryIds = emptySet()
-                            multiSelectMode = false
-                            showDeleteConfirm = false
-                        },
-                        colors = EnchronButtonStyles.destructive()
-                    ) {
-                        Text(text = "Delete")
-                    }
-                }
+    if (showDeleteSelectionConfirmation && libraryState.isSelecting) {
+        RemoveLibraryReferencesDialog(
+            count = libraryState.selectedReferences.size,
+            onDismiss = { showDeleteSelectionConfirmation = false },
+            onConfirm = {
+                showDeleteSelectionConfirmation = false
+                libraryController.deleteSelectedReferences()
             }
         )
     }
 }
 
 @Composable
-private fun EntryContextMenu(
-    entry: MediaFileEntry,
-    isRemote: Boolean,
+private fun SourceEntryContextMenu(
     onDismiss: () -> Unit,
-    onRename: () -> Unit,
-    onRemove: () -> Unit,
     onAddToLibrary: () -> Unit
 ) {
     Menu(
@@ -837,114 +847,12 @@ private fun EntryContextMenu(
             verticalPlacement = VerticalPlacement.below(offset = DesignTokens.Spacing.xxs)
         )
     ) {
-        if (isRemote) {
-            MenuItem(
-                title = { Text(text = "Add to Media Library") },
-                leadingIcon = { EnchronIconView(icon = EnchronIcons.Add, contentDescription = null) },
-                onClick = onAddToLibrary
-            )
-        } else {
-            if (entry.isDirectory) {
-                MenuItem(
-                    title = { Text(text = "Rename") },
-                    leadingIcon = { EnchronIconView(icon = EnchronIcons.Sliders, contentDescription = null) },
-                    onClick = onRename
-                )
-            }
-            MenuItem(
-                title = { Text(text = "Remove from Library") },
-                leadingIcon = { EnchronIconView(icon = EnchronIcons.Delete, contentDescription = null) },
-                onClick = onRemove
-            )
-        }
+        MenuItem(
+            title = { Text(text = "Add to Media Library") },
+            leadingIcon = { EnchronIconView(icon = EnchronIcons.Add, contentDescription = null) },
+            onClick = onAddToLibrary
+        )
     }
-}
-
-@Composable
-private fun NewLibraryFolderDialog(
-    onDismiss: () -> Unit,
-    onCreate: (String) -> Unit
-) {
-    var folderName by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "New Library Folder",
-                style = PicoTheme.typography.headlineSmall,
-                color = EnchronVibrant.headlineText
-            )
-        },
-        content = {
-            TextField(
-                value = folderName,
-                onValueChange = { folderName = it },
-                placeholder = { Text(text = "Folder name") },
-                modifier = Modifier.fillMaxWidth()
-            )
-        },
-        buttons = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
-            ) {
-                Button(onClick = onDismiss, colors = EnchronButtonStyles.neutral()) {
-                    Text(text = "Cancel")
-                }
-                Button(
-                    enabled = folderName.isNotBlank(),
-                    onClick = { onCreate(folderName.trim()) },
-                    colors = EnchronButtonStyles.accent()
-                ) {
-                    Text(text = "Create")
-                }
-            }
-        }
-    )
-}
-
-@Composable
-private fun RenameEntryDialog(
-    initialName: String,
-    onDismiss: () -> Unit,
-    onRename: (String) -> Unit
-) {
-    var name by remember(initialName) { mutableStateOf(initialName) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "Rename",
-                style = PicoTheme.typography.headlineSmall,
-                color = EnchronVibrant.headlineText
-            )
-        },
-        content = {
-            TextField(
-                value = name,
-                onValueChange = { name = it },
-                placeholder = { Text(text = "New name") },
-                modifier = Modifier.fillMaxWidth()
-            )
-        },
-        buttons = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
-            ) {
-                Button(onClick = onDismiss, colors = EnchronButtonStyles.neutral()) {
-                    Text(text = "Cancel")
-                }
-                Button(
-                    enabled = name.isNotBlank() && name.trim() != initialName,
-                    onClick = { onRename(name.trim()) },
-                    colors = EnchronButtonStyles.accent()
-                ) {
-                    Text(text = "Rename")
-                }
-            }
-        }
-    )
 }
 
 @Composable
@@ -1143,68 +1051,6 @@ private fun AddWebDavSourceSheet(
     }
 }
 
-@Composable
-private fun AddLocalFolderSheet(
-    onDismiss: () -> Unit,
-    onAdd: (FileSourceConfig) -> Unit
-) {
-    var folderPath by remember { mutableStateOf("/sdcard/Movies") }
-    var displayName by remember { mutableStateOf("Local Files") }
-
-    Sheet(
-        onDismissRequest = onDismiss,
-        leadingAction = null,
-        title = { Text(text = "Add Folder") },
-        bottom = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
-            ) {
-                Button(onClick = onDismiss, colors = EnchronButtonStyles.neutral()) {
-                    Text(text = "Cancel")
-                }
-                Button(
-                    enabled = folderPath.isNotBlank(),
-                    onClick = {
-                        val trimmedPath = folderPath.trim()
-                        val label = displayName.trim().ifBlank { trimmedPath.substringAfterLast('/').ifBlank { "Local Files" } }
-                        val id = "local_${trimmedPath.hashCode().toUInt()}"
-                        onAdd(
-                            FileSourceConfig(
-                                id = id,
-                                kind = FileSourceKind.LOCAL_FOLDER,
-                                displayName = label,
-                                scheme = "file",
-                                rootPath = trimmedPath
-                            )
-                        )
-                    }
-                ) {
-                    Text(text = "Add")
-                }
-            }
-        }
-    ) {
-        Column(
-            modifier = Modifier.width(DesignTokens.Window.sheetWidth),
-            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)
-        ) {
-            TextField(
-                value = folderPath,
-                onValueChange = { folderPath = it },
-                placeholder = { Text(text = "/sdcard/Movies") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            TextField(
-                value = displayName,
-                onValueChange = { displayName = it },
-                placeholder = { Text(text = "Display Name") },
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-    }
-}
-
 private fun iconForSourceKind(kind: FileSourceKind): EnchronIcon {
     return when (kind) {
         FileSourceKind.LOCAL_FOLDER -> EnchronIcons.SourceLocal
@@ -1229,7 +1075,11 @@ private fun entryBadge(entry: MediaFileEntry): String {
     }
 }
 
-private fun formatFileSize(bytes: Long): String {
+private fun reportPickerUnavailable(libraryController: LibraryController) {
+    libraryController.reportError(DocumentPicker.UNAVAILABLE_MESSAGE)
+}
+
+internal fun formatFileSize(bytes: Long): String {
     return when {
         bytes >= 1_073_741_824L -> "%.2f GB".format(bytes / 1_073_741_824.0)
         bytes >= 1_048_576L -> "%.1f MB".format(bytes / 1_048_576.0)

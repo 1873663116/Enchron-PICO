@@ -1,5 +1,6 @@
 package com.xiongzhipeng.enchron.medialibrary
 
+import android.content.ContentResolver
 import com.xiongzhipeng.enchron.mediasource.CleartextExposurePolicy
 import com.xiongzhipeng.enchron.mediasource.CredentialStore
 import com.xiongzhipeng.enchron.mediasource.InMemoryCredentialStore
@@ -17,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.IOException
 
 data class BrowseLocation(
     val sourceId: String,
@@ -30,7 +32,6 @@ data class FilesBrowserUiState(
     val navigationStack: List<BrowseLocation> = emptyList(),
     val forwardStack: List<BrowseLocation> = emptyList(),
     val entries: List<MediaFileEntry> = emptyList(),
-    val virtualLibraryEntries: List<MediaFileEntry> = emptyList(),
     val sortKey: FileSortKey = FileSortKey.NAME,
     val sortAscending: Boolean = true,
     val isLoading: Boolean = false,
@@ -47,6 +48,7 @@ data class FilesBrowserUiState(
 
     val availableSortKeys: List<FileSortKey>
         get() = MediaFileEntrySorter.availableSortKeys(entries)
+
 }
 
 class FilesBrowsingController(
@@ -54,6 +56,7 @@ class FilesBrowsingController(
     private val trustPolicy: ServerTrustPolicy = ServerTrustPolicy(),
     private val cleartextPolicy: CleartextExposurePolicy = CleartextExposurePolicy(),
     private val sourcesFile: File? = null,
+    private val contentResolver: ContentResolver? = null,
     private val onSourceError: ((sourceTitle: String, error: Throwable) -> Unit)? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -237,50 +240,6 @@ class FilesBrowsingController(
         loadLocation(src, loc)
     }
 
-    fun createLocalSubfolder(folderName: String): Boolean {
-        val clean = folderName.trim()
-        if (clean.isEmpty() || clean.contains('/')) return false
-        val loc = _state.value.currentLocation ?: return false
-        val src = _state.value.sources.firstOrNull { it.id == loc.sourceId } ?: return false
-        if (src.kind != FileSourceKind.LOCAL_FOLDER) return false
-        val targetDir = File(loc.path, clean)
-        val ok = targetDir.mkdirs() || targetDir.isDirectory
-        if (ok) refreshCurrentLocation()
-        return ok
-    }
-
-    fun renameLocalEntry(entry: MediaFileEntry, newName: String): Boolean {
-        val clean = newName.trim()
-        if (clean.isEmpty() || clean.contains('/')) return false
-        val src = _state.value.sources.firstOrNull { it.id == entry.sourceId } ?: return false
-        if (src.kind != FileSourceKind.LOCAL_FOLDER) return false
-        val file = File(entry.path)
-        val dest = File(file.parentFile, clean)
-        val ok = file.exists() && !dest.exists() && file.renameTo(dest)
-        if (ok) refreshCurrentLocation()
-        return ok
-    }
-
-    fun removeLocalEntries(entries: List<MediaFileEntry>): Boolean {
-        if (entries.isEmpty()) return false
-        var anyRemoved = false
-        entries.forEach { entry ->
-            val src = _state.value.sources.firstOrNull { it.id == entry.sourceId }
-            if (src?.kind == FileSourceKind.LOCAL_FOLDER) {
-                val f = File(entry.path)
-                val deleted = if (f.isDirectory) f.deleteRecursively() else f.delete()
-                if (deleted) anyRemoved = true
-            }
-        }
-        if (anyRemoved) refreshCurrentLocation()
-        return anyRemoved
-    }
-
-    fun addRemoteEntryToLibrary(entry: MediaFileEntry) {
-        val updated = (_state.value.virtualLibraryEntries.filterNot { it.id == entry.id }) + entry
-        _state.value = _state.value.copy(virtualLibraryEntries = updated)
-    }
-
     fun setSort(sortKey: FileSortKey, ascending: Boolean = true) {
         val allowed = _state.value.availableSortKeys
         val chosen = if (sortKey in allowed) sortKey else FileSortKey.NAME
@@ -289,6 +248,13 @@ class FilesBrowsingController(
     }
 
     fun openByteSourceFor(entry: MediaFileEntry): MediaByteSource? {
+        val document = entry.contentUri?.trim().orEmpty()
+        if (document.isNotEmpty()) {
+            val resolver = contentResolver
+                ?: throw IOException(SafDocuments.DOCUMENT_UNAVAILABLE_MESSAGE)
+            val declaredLength = entry.sizeBytes.takeIf { it > 0L }
+            return SafDocuments.openByteSource(resolver, document, entry.sourceId, declaredLength)
+        }
         val src = _state.value.sources.firstOrNull { it.id == entry.sourceId } ?: return null
         val cred = credentialStore.get(src.id)
         return when (src.kind) {
@@ -312,16 +278,8 @@ class FilesBrowsingController(
         }
     }
 
-    fun refreshVirtualMediaLibrary() {
-        scope.launch {
-            val aggregated = mutableListOf<MediaFileEntry>()
-            for (src in _state.value.sources) {
-                val list = runCatching { fetchEntriesSync(src, rootLocationPath(src)) }.getOrDefault(emptyList())
-                aggregated.addAll(list.filter { it.isVideoFile || it.isBluRayDisc })
-            }
-            val sorted = MediaFileEntrySorter.sort(aggregated, FileSortKey.NAME, ascending = true)
-            _state.value = _state.value.copy(virtualLibraryEntries = sorted)
-        }
+    fun reportError(message: String) {
+        _state.value = _state.value.copy(errorMessage = message)
     }
 
     fun resetCleanState() {
@@ -393,10 +351,14 @@ class FilesBrowsingController(
         val f = sourcesFile ?: return
         if (!f.exists()) return
         runCatching {
-            val list = json.decodeFromString(ListSerializer(FileSourceConfig.serializer()), f.readText(Charsets.UTF_8))
-            _state.value = _state.value.copy(sources = list)
-            if (list.isNotEmpty() && _state.value.selectedSourceId == null) {
-                selectSource(list.first().id)
+            val stored = json.decodeFromString(ListSerializer(FileSourceConfig.serializer()), f.readText(Charsets.UTF_8))
+            val kept = stored.filter { it.kind.isPersistedSource }
+            _state.value = _state.value.copy(sources = kept)
+            if (kept.size != stored.size) {
+                persistSources(kept)
+            }
+            if (kept.isNotEmpty() && _state.value.selectedSourceId == null) {
+                selectSource(kept.first().id)
             }
         }
     }

@@ -570,6 +570,8 @@ object DesignTokens {
         val submenuOverlap: Dp = Spacing.xs
         val layerDepth: Dp = Spacing.xs
         val selectedNumberFill: Color = Color.White.copy(alpha = 0.20f)
+        val disabledFill: Color = Color.White.copy(alpha = 0.02f)
+        val disabledLabel: Color = Color.White.copy(alpha = 0.38f)
         val maximumContentHeight: Dp = Layout.expandedMediaInformationMaximumHeight
         val videoFormatContentWidth: Dp = Layout.videoFormatEditorWidth - glassPadding * 2
         val environmentContentWidth: Dp = Layout.environmentMenuWidth - glassPadding * 2

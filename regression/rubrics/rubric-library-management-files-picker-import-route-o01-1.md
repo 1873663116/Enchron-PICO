@@ -5,13 +5,13 @@
   "id": "rubric:library-management.files-picker-import-route.o01@1",
   "title": "Files Picker Import Route",
   "criteria": [
-    "The product Add Files entry opens the system Files picker; the Device Hub Home round trip brings the independent system window forward, then Device Hub selects the reviewed Local Storage fixture and returns through the production fileImporter completion.",
-    "The final systemImportObservation is bound to the system-import runtime identity and contains exactly one persistent file-backed reference named Enchron-System-Import-30s.mp4 with digest sha256:31444db5d84f3c8ea9af0f22a4d8602bd9bc2848d2e23ff857fbaf4ede9316aa and the files-provider security-scope delivery domain."
+    "The product Add Files entry opens the system file picker and Add Folder opens the system directory picker; choosing a directory and confirming imports it into the current library folder, with one library folder per source directory and one reference per playable file.",
+    "The library observation contains the imported folder hierarchy and its file references; each reference resolves to an existing source path whose size and modification time match the source file, and reopening the product preserves the same folders and references."
   ],
   "negativeControls": [
     "Element existence or isHittable alone does not prove that the product received the action.",
     "A route reached only through a diagnostic injection cannot satisfy a user-path delivery criterion.",
-    "Using importMedia to bypass the picker, a human permission response during runtime, or a card without product-side URL delivery cannot satisfy the rubric."
+    "A reference added through a debug channel, or a source pointed at the directory without importing, cannot satisfy the rubric."
   ]
 }
 ---

@@ -14,6 +14,7 @@ import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
 import com.xiongzhipeng.enchron.gamestreaming.MoonlightStreamCoordinator
 import com.xiongzhipeng.enchron.medialibrary.FilesBrowsingController
+import com.xiongzhipeng.enchron.medialibrary.LibraryController
 import com.xiongzhipeng.enchron.mediaserver.MediaServerController
 import com.xiongzhipeng.enchron.mediasource.CertificatePinStore
 import com.xiongzhipeng.enchron.mediasource.CleartextExposurePolicy
@@ -144,6 +145,7 @@ class EnchronAppGraph(
         trustPolicy = trustPolicy,
         cleartextPolicy = cleartextPolicy,
         sourcesFile = File(storageDir, "file_sources.json"),
+        contentResolver = appContext.contentResolver,
         onSourceError = { sourceTitle, err ->
             playbackRuntime.reportIssue(
                 PlaybackUserVisibleIssue.SourceUnavailable(
@@ -152,6 +154,9 @@ class EnchronAppGraph(
                 )
             )
         }
+    )
+    val libraryController: LibraryController = LibraryController(
+        libraryFile = File(storageDir, "library.json")
     )
     val mediaServerController: MediaServerController = MediaServerController(
         credentialStore = credentialStore,
@@ -197,6 +202,7 @@ class EnchronAppGraph(
     fun resetCleanState() {
         playbackRuntime.resetCleanState()
         filesController.resetCleanState()
+        libraryController.resetCleanState()
         mediaServerController.resetCleanState()
         moonlightCoordinator.resetCleanState()
         pinStore.clear()

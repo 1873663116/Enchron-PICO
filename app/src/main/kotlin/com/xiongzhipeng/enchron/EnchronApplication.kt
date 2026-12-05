@@ -208,7 +208,8 @@ private fun EnchronBrowseShell(
                 when (tab) {
                     EnchronPrimaryTab.FILES -> FilesBrowserScreen(
                         controller = graph.filesController,
-                        onPlayEntry = { entry -> launchFileEntryAsync(playbackLaunchScope, graph, entry) }
+                        libraryController = graph.libraryController,
+                        onPlayEntry = { entry -> launchFileEntryAsync(graph, entry) }
                     )
                     EnchronPrimaryTab.EMBY -> MediaServerScreen(
                         controller = graph.mediaServerController,
@@ -280,42 +281,62 @@ private fun launchQueueItemAsync(
     queueItem: PlaybackQueueItem
 ) {
     scope.launch {
-        val opened = withContext(Dispatchers.IO) {
-            runCatching {
-                graph.playbackRuntime.enqueueAndPlay(listOf(queueItem))
-            }.getOrDefault(false)
-        }
-        if (opened) {
-            graph.containerCoordinator.openPlayerWindow()
-        }
+        openQueueItem(graph, queueItem)
     }
 }
 
-private fun launchFileEntryAsync(
-    scope: CoroutineScope,
+private suspend fun openQueueItem(
+    graph: EnchronAppGraph,
+    queueItem: PlaybackQueueItem
+): String? {
+    val attempt = withContext(Dispatchers.IO) {
+        runCatching {
+            graph.playbackRuntime.enqueueAndPlay(listOf(queueItem))
+        }
+    }
+    if (attempt.getOrDefault(false)) {
+        graph.containerCoordinator.openPlayerWindow()
+        return null
+    }
+    val issue = graph.playbackRuntime.uiState.value.activeIssue
+    if (issue != null) return "${issue.title}. ${issue.detail}"
+    return attempt.exceptionOrNull()?.message ?: "Unable to open ${queueItem.title}."
+}
+
+private suspend fun launchFileEntryAsync(
     graph: EnchronAppGraph,
     entry: MediaFileEntry
-) {
+): String? {
+    if (entry.contentUri != null && entry.isBluRayDisc) {
+        return "Blu-ray ISO documents cannot be opened from document storage."
+    }
     val origin = when {
+        entry.contentUri != null -> MediaOriginKind.LOCAL_FILE
         entry.isBluRayDisc && entry.sourceKind == FileSourceKind.LOCAL_FOLDER -> MediaOriginKind.LOCAL_BLURAY
         entry.sourceKind == FileSourceKind.SMB -> MediaOriginKind.SMB
         entry.sourceKind == FileSourceKind.WEBDAV -> MediaOriginKind.WEBDAV
         else -> MediaOriginKind.LOCAL_FILE
     }
+    val localPath = if (entry.contentUri == null && entry.sourceKind == FileSourceKind.LOCAL_FOLDER) {
+        entry.path.takeIf { it.isNotBlank() }
+    } else {
+        null
+    }
+    val needsByteSource = entry.contentUri != null || entry.sourceKind != FileSourceKind.LOCAL_FOLDER
     val item = PlaybackQueueItem(
         id = entry.id,
         title = entry.name,
         originKind = origin,
-        localPath = if (entry.sourceKind == FileSourceKind.LOCAL_FOLDER) entry.path else null,
+        localPath = localPath,
         seriesScopeKey = TrackPreferenceScope.scopeKeyForTitle(entry.sourceId, entry.name),
-        byteSourceFactory = if (entry.sourceKind != FileSourceKind.LOCAL_FOLDER) {
+        byteSourceFactory = if (needsByteSource) {
             {
                 graph.filesController.openByteSourceFor(entry)
-                    ?: error("Unable to open byte source for ${entry.path}")
+                    ?: error("Unable to open byte source for ${entry.name}")
             }
         } else null
     )
-    launchQueueItemAsync(scope, graph, item)
+    return openQueueItem(graph, item)
 }
 
 @Composable

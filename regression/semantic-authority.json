@@ -5,7 +5,7 @@
     "equivalentDerivedHumanCoverageAuthorized": true,
     "runtimeHumanActorAllowed": false,
     "source": "config/regression/semantic-authority-decisions.tsv",
-    "sourceDigest": "sha256:0e091ec805746c71b4fab0775987e27b74c8eeb47176adecf4586a4cf19cfaa4"
+    "sourceDigest": "sha256:6e525d5eb159ae1adf47cac1f13aada016ceb92ec0f3a6302c778f06facbcb7e"
   },
   "decisions": [
     {
@@ -25,12 +25,12 @@
     {
       "id": "HC-001",
       "status": "decided",
-      "policy": "Drive the real Files system picker. Preauthorize persistent system permissions before an unattended run; a missing grant is a typed infrastructure interruption, never a product verdict or human prompt.",
-      "applicability": "Files, local-network, hand-input, and world-sensing authorization at lane bootstrap.",
+      "policy": "Drive the system file and directory pickers. Imported directories become library folders and picked documents become library references; unattended runs start from reviewed storage access, and a missing grant is a typed infrastructure interruption, never a product verdict or human prompt.",
+      "applicability": "Local storage access and directory import at lane bootstrap.",
       "evidence": [
         "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
-        "app/src/main/AndroidManifest.xml",
-        "docs/TEST_INFRASTRUCTURE.md"
+        "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryModel.kt",
+        "app/src/main/AndroidManifest.xml"
       ],
       "requiredWork": [
         "permission-state-producer"

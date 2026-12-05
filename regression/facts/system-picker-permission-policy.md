@@ -3,8 +3,8 @@
   "schema": "enchron.regression.fact",
   "schemaVersion": 1,
   "id": "fact:system-picker.permission-policy",
-  "title": "System picker permission policy",
-  "statement": "Unattended runs either start from reviewed permission state or report an infrastructure block; no human answers the scene.",
+  "title": "Storage access policy",
+  "statement": "Unattended runs either start from reviewed storage state or report an infrastructure block; no human answers the scene.",
   "valueType": "string",
   "value": "preauthorize-or-block",
   "provenance": {

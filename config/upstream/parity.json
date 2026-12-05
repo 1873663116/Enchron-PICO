@@ -25,9 +25,9 @@
     },
     {
       "path": "regression/facts/input-device-hub-window-pinch-proves-delivery.md",
-      "category": "byte-identical",
+      "category": "declared-diff",
       "upstreamPath": "Regression/facts/input-device-hub-window-pinch-proves-delivery.md",
-      "sha256": "5b676688fa5fa63b9576d31ed26b2a2d9abde27968f898bef585811e16a369cc"
+      "reason": "Contract text localized to PICO semantics: a PICO emulator viewport tap on the spatial window replaces the simulator Device Hub gaze-and-pinch and its separate system window."
     },
     {
       "path": "regression/facts/network-prefetch-target-seconds.md",
@@ -55,9 +55,9 @@
     },
     {
       "path": "regression/facts/system-picker-permission-policy.md",
-      "category": "byte-identical",
+      "category": "declared-diff",
       "upstreamPath": "Regression/facts/system-picker-permission-policy.md",
-      "sha256": "0b3edbb30c284291f76d7a6fa334bbcbdbdbdeec6526362e561a0ad1d742f179"
+      "reason": "Contract text localized to PICO semantics: the system file and directory pickers replace the visionOS document picker, and storage access is granted per picker session."
     },
     {
       "path": "regression/facts/viewing-minimum-media-duration-seconds.md",
@@ -121,9 +121,9 @@
     },
     {
       "path": "regression/promises/media-import.md",
-      "category": "byte-identical",
+      "category": "declared-diff",
       "upstreamPath": "Regression/promises/media-import.md",
-      "sha256": "01e2c57ba3e42ff16439a6d35770234e031bfcd851bbeceaa41a650fcd261fba"
+      "reason": "Contract text localized to PICO semantics: in-app directory tree replaces the system document picker, and the library folder model replaces file-level import bookmarks."
     },
     {
       "path": "regression/promises/mode-transitions.md",
@@ -349,9 +349,9 @@
     },
     {
       "path": "regression/rubrics/rubric-library-management-files-picker-import-route-o01-1.md",
-      "category": "byte-identical",
+      "category": "declared-diff",
       "upstreamPath": "Regression/rubrics/rubric-library-management-files-picker-import-route-o01-1.md",
-      "sha256": "3ce097ae96494d06042b5bf599d0446d9b311b687e039f4b354272bdd8e54437"
+      "reason": "Contract text localized to PICO semantics: in-app directory tree replaces the system document picker, and the library folder model replaces file-level import bookmarks."
     },
     {
       "path": "regression/rubrics/rubric-library-management-folder-delete-rehomes-references-o01-1.md",
@@ -595,9 +595,9 @@
     },
     {
       "path": "regression/rubrics/rubric-presentation-tour-spatial-controls-summon-o01-1.md",
-      "category": "byte-identical",
+      "category": "declared-diff",
       "upstreamPath": "Regression/rubrics/rubric-presentation-tour-spatial-controls-summon-o01-1.md",
-      "sha256": "929baf59b7007078eb3af947ab65dd7837bde90b7aef3aadee0a2b9ea215a191"
+      "reason": "Contract text localized to PICO semantics: the bound spatial window container and its accepted viewport taps replace Device Hub preparation and the separate Window Scene."
     },
     {
       "path": "regression/rubrics/rubric-presentation-tour-track-selection-survives-seek-and-presentation-o01-1.md",
@@ -805,9 +805,9 @@
     },
     {
       "path": "regression/rubrics/rubric-window-spatial-input-window-surface-controls-toggle-and-autohide-o01-1.md",
-      "category": "byte-identical",
+      "category": "declared-diff",
       "upstreamPath": "Regression/rubrics/rubric-window-spatial-input-window-surface-controls-toggle-and-autohide-o01-1.md",
-      "sha256": "8f9fbb0c858d7be577e86b3032b787a64772d9b93b48323aa582a0c3e4facd4a"
+      "reason": "Contract text localized to PICO semantics: viewport taps and the product auto-hide preference replace Device Hub gazes and the XCTest-runner environment variable."
     },
     {
       "path": "scripts/console/__init__.py",

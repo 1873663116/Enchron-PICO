@@ -22,10 +22,10 @@ import java.net.URLDecoder
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 
-enum class FileSourceKind {
-    LOCAL_FOLDER,
-    SMB,
-    WEBDAV
+enum class FileSourceKind(val isPersistedSource: Boolean) {
+    LOCAL_FOLDER(isPersistedSource = false),
+    SMB(isPersistedSource = true),
+    WEBDAV(isPersistedSource = true)
 }
 
 enum class FileSortKey {
@@ -57,7 +57,8 @@ data class MediaFileEntry(
     val isBluRayDisc: Boolean = false,
     val sizeBytes: Long = 0L,
     val modifiedEpochSec: Long = 0L,
-    val sidecarSubtitles: List<String> = emptyList()
+    val sidecarSubtitles: List<String> = emptyList(),
+    val contentUri: String? = null
 ) {
     val extension: String
         get() = name.substringAfterLast('.', "").lowercase()

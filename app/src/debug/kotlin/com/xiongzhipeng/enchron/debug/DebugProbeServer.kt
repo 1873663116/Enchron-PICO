@@ -17,6 +17,7 @@ import com.xiongzhipeng.enchron.gamestreaming.MoonlightStreamSettings
 import com.xiongzhipeng.enchron.medialibrary.FileSortKey
 import com.xiongzhipeng.enchron.medialibrary.FileSourceConfig
 import com.xiongzhipeng.enchron.medialibrary.FileSourceKind
+import com.xiongzhipeng.enchron.medialibrary.locator
 import com.xiongzhipeng.enchron.mediaserver.MediaBrowserClient
 import com.xiongzhipeng.enchron.mediaserver.MediaServerConfig
 import com.xiongzhipeng.enchron.mediaserver.MediaServerKind
@@ -754,6 +755,39 @@ object DebugProbeServer {
                 out.put("ok", true)
                 out.put("sources", sources)
                 out.put("entries", entries)
+            }
+            "libraryModel" -> {
+                val libraryState = graph.libraryController.state.value
+                val folders = JSONArray()
+                libraryState.snapshot.folders.forEach { folder ->
+                    folders.put(
+                        JSONObject()
+                            .put("id", folder.id)
+                            .put("name", folder.name)
+                            .put("parentId", folder.parentId ?: JSONObject.NULL)
+                    )
+                }
+                val references = JSONArray()
+                libraryState.references.forEach { reference ->
+                    references.put(
+                        JSONObject()
+                            .put("id", reference.id)
+                            .put("name", reference.name)
+                            .put("sourceId", reference.sourceId)
+                            .put("path", reference.path)
+                            .put("contentUri", reference.contentUri ?: JSONObject.NULL)
+                            .put("locator", reference.locator()?.javaClass?.simpleName.orEmpty())
+                    )
+                }
+                out.put("ok", true)
+                out.put("currentFolderId", libraryState.currentFolderId ?: JSONObject.NULL)
+                out.put("libraryMode", libraryState.libraryMode)
+                out.put("folders", folders)
+                out.put("references", references)
+                out.put("folderCount", libraryState.snapshot.folders.size)
+                out.put("referenceCount", references.length())
+                out.put("totalReferenceCount", libraryState.snapshot.entries.size)
+                out.put("importedDirectoryCount", libraryState.snapshot.importedDirectories.size)
             }
             "clearMediaLibrary" -> {
                 graph.resetCleanState()

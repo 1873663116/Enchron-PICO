@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -61,6 +62,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -82,6 +84,7 @@ import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.ButtonDefaults
 import com.pico.spatial.ui.design.IconButton
 import com.pico.spatial.ui.design.IconButtonDefaults
+import com.pico.spatial.ui.design.LocalContentColor
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.platform.Material
 import com.pico.spatial.ui.design.Slider
@@ -89,6 +92,7 @@ import com.pico.spatial.ui.design.Switch
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.menu.Menu
 import com.pico.spatial.ui.design.menu.MenuItem
+import com.pico.spatial.ui.design.menu.MenuItemDefaults
 import com.pico.spatial.ui.design.menu.rememberMenuPositionProvider
 import com.pico.spatial.ui.design.windows.popup.HorizontalPlacement
 import com.pico.spatial.ui.design.windows.popup.VerticalPlacement
@@ -986,6 +990,42 @@ fun AnchoredMenuPanel(
         }
         content()
     }
+}
+
+@Composable
+fun EnchronMenuItem(
+    title: @Composable () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    enabled: Boolean = true
+) {
+    val iconColor = if (enabled) LocalContentColor.current else DesignTokens.Menu.disabledLabel
+    val scopedLeadingIcon: (@Composable () -> Unit)? = leadingIcon?.let { icon ->
+        { CompositionLocalProvider(LocalContentColor provides iconColor) { icon() } }
+    }
+    val scopedTrailingIcon: (@Composable () -> Unit)? = trailingIcon?.let { icon ->
+        { CompositionLocalProvider(LocalContentColor provides iconColor) { icon() } }
+    }
+    MenuItem(
+        title = title,
+        modifier = modifier
+            .focusProperties { canFocus = enabled }
+            .enchronDisableGazeHover(disabled = !enabled),
+        leadingIcon = scopedLeadingIcon,
+        onClick = { if (enabled) onClick() },
+        trailingIcon = scopedTrailingIcon,
+        contentColors = if (enabled) {
+            MenuItemDefaults.menuItemColors()
+        } else {
+            MenuItemDefaults.menuItemColors(
+                containerColor = DesignTokens.Menu.disabledFill,
+                titleColor = DesignTokens.Menu.disabledLabel,
+                subtitleColor = DesignTokens.Menu.disabledLabel
+            )
+        }
+    )
 }
 
 @Composable

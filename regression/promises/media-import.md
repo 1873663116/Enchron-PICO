@@ -7,8 +7,8 @@
   "promises": [
     {
       "id": "promise:media-import:c01",
-      "title": "通过 Files 选择器导入。这是真实用户的主路径，包含 iCloud Drive 的目录导航。",
-      "statement": "通过 Files 选择器导入。这是真实用户的主路径，包含 iCloud Drive 的目录导航。",
+      "title": "通过系统文件选择器导入。这是真实用户的主路径，文件与目录分别由系统选择器返回。",
+      "statement": "通过系统文件选择器多选文件导入，每个文件成为一条库引用；通过系统目录选择器导入目录，所选目录在库内镜像为库文件夹，其可播放文件成为库引用，源文件不被修改。",
       "automation": {
         "scope": "included"
       }
