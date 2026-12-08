@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from dataclasses import dataclass
+import os
 from pathlib import Path
 import re
 import sys
@@ -136,82 +137,83 @@ WRAPPER_CALL_PATTERN = re.compile(
 FORBIDDEN_SYMBOL_PATTERN = re.compile(
     r"\b(?P<symbol>" + "|".join(FORBIDDEN_HARDCODED_GLASS_SYMBOLS) + r")\b"
 )
+ANY_GLASS_TOKEN_PATTERN = re.compile(
+    r"\b(?:"
+    + "|".join((RAW_GLASS_CALLEE, *WRAPPER_CALLEES, *FORBIDDEN_HARDCODED_GLASS_SYMBOLS))
+    + r")\b"
+)
 FUN_DECLARATION_PATTERN = re.compile(
     r"\bfun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_.]*\.)?(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*\(",
     flags=re.MULTILINE,
 )
+_FUN_LINE_PREFIX_PATTERN = re.compile(r"\bfun\s+(?:<[^>]+>\s+)?[A-Za-z_][A-Za-z0-9_.]*$")
+_NONCODE_TOKEN_PATTERN = re.compile(r'//[^\n]*|/\*|"""|"')
+_BLOCK_COMMENT_TOKEN_PATTERN = re.compile(r"/\*|\*/")
+_STRING_END_PATTERN = re.compile(r'\\.|"', re.DOTALL)
+_NON_NEWLINE_PATTERN = re.compile(r"[^\n]")
+_EXCLUDED_DIRS = frozenset({"test", "androidTest", "debug", "build", ".gradle", ".cxx"})
+
+
+def _mask_preserving_newlines(segment: str) -> str:
+    if "\n" not in segment:
+        return " " * len(segment)
+    return _NON_NEWLINE_PATTERN.sub(" ", segment)
 
 
 def mask_kotlin_noncode(source: str) -> str:
-    characters = list(source)
+    if _NONCODE_TOKEN_PATTERN.search(source) is None:
+        return source
+    parts: list[str] = []
     index = 0
     length = len(source)
 
     while index < length:
-        if source.startswith("//", index):
-            while index < length and source[index] != "\n":
-                characters[index] = " "
-                index += 1
-            continue
-
-        if source.startswith("/*", index):
+        match = _NONCODE_TOKEN_PATTERN.search(source, index)
+        if match is None:
+            parts.append(source[index:])
+            break
+        start = match.start()
+        if start > index:
+            parts.append(source[index:start])
+        token = match.group(0)
+        if token.startswith("//"):
+            parts.append(" " * len(token))
+            index = match.end()
+        elif token == "/*":
             depth = 1
-            characters[index] = characters[index + 1] = " "
-            index += 2
-            while index < length and depth:
-                if source.startswith("/*", index):
-                    characters[index] = characters[index + 1] = " "
+            cursor = match.end()
+            while cursor < length and depth:
+                bm = _BLOCK_COMMENT_TOKEN_PATTERN.search(source, cursor)
+                if bm is None:
+                    cursor = length
+                    break
+                if bm.group(0) == "/*":
                     depth += 1
-                    index += 2
-                elif source.startswith("*/", index):
-                    characters[index] = characters[index + 1] = " "
-                    depth -= 1
-                    index += 2
                 else:
-                    if source[index] != "\n":
-                        characters[index] = " "
-                    index += 1
-            continue
-
-        if source.startswith('"""', index):
-            for masked_index in range(index, index + 3):
-                characters[masked_index] = " "
-            index += 3
-            while index < length:
-                if source.startswith('"""', index):
-                    for masked_index in range(index, index + 3):
-                        characters[masked_index] = " "
-                    index += 3
+                    depth -= 1
+                cursor = bm.end()
+            parts.append(_mask_preserving_newlines(source[start:cursor]))
+            index = cursor
+        elif token == '"""':
+            end_pos = source.find('"""', match.end())
+            cursor = (end_pos + 3) if end_pos != -1 else length
+            parts.append(_mask_preserving_newlines(source[start:cursor]))
+            index = cursor
+        else:
+            cursor = match.end()
+            while cursor < length:
+                sm = _STRING_END_PATTERN.search(source, cursor)
+                if sm is None:
+                    cursor = length
                     break
-                if source[index] != "\n":
-                    characters[index] = " "
-                index += 1
-            continue
-
-        if source[index] == '"':
-            characters[index] = " "
-            index += 1
-            while index < length:
-                if source[index] == "\\":
-                    characters[index] = " "
-                    index += 1
-                    if index < length:
-                        if source[index] != "\n":
-                            characters[index] = " "
-                        index += 1
-                    continue
-                if source[index] == '"':
-                    characters[index] = " "
-                    index += 1
+                if sm.group(0) == '"':
+                    cursor = sm.end()
                     break
-                if source[index] != "\n":
-                    characters[index] = " "
-                index += 1
-            continue
+                cursor = sm.end()
+            parts.append(_mask_preserving_newlines(source[start:cursor]))
+            index = cursor
 
-        index += 1
-
-    return "".join(characters)
+    return "".join(parts)
 
 
 def function_regions(masked_source: str) -> tuple[FunctionRegion, ...]:
@@ -272,9 +274,19 @@ def enclosing_function(offset: int, regions: tuple[FunctionRegion, ...]) -> str 
     return min(containing, key=lambda region: region.end - region.start).name
 
 
+def _may_contain_glass_token(source: str) -> bool:
+    return (
+        "Glass" in source
+        or "backgroundMaterial" in source
+        or "ThickMaterial" in source
+        or "titleWellFill" in source
+    )
+
+
 def inspect_source(path: Path, source: str) -> tuple[tuple[SourceCall, ...], list[Violation]]:
+    if not _may_contain_glass_token(source) or ANY_GLASS_TOKEN_PATTERN.search(source) is None:
+        return (), []
     masked_source = mask_kotlin_noncode(source)
-    regions = function_regions(masked_source)
     calls: list[SourceCall] = []
     violations: list[Violation] = []
 
@@ -293,46 +305,61 @@ def inspect_source(path: Path, source: str) -> tuple[tuple[SourceCall, ...], lis
             )
         )
 
-    for match in RAW_CALL_PATTERN.finditer(masked_source):
-        calls.append(
-            SourceCall(
-                path=path,
-                line=masked_source.count("\n", 0, match.start()) + 1,
-                callee=RAW_GLASS_CALLEE,
-                enclosing_function=enclosing_function(match.start(), regions),
-            )
-        )
-
+    raw_matches = list(RAW_CALL_PATTERN.finditer(masked_source))
+    wrapper_matches = []
     for match in WRAPPER_CALL_PATTERN.finditer(masked_source):
         line_start = masked_source.rfind("\n", 0, match.start()) + 1
         line_prefix = masked_source[line_start:match.start()]
-        if re.search(r"\bfun\s+(?:<[^>]+>\s+)?[A-Za-z_][A-Za-z0-9_.]*$", line_prefix):
+        if _FUN_LINE_PREFIX_PATTERN.search(line_prefix):
             continue
-        calls.append(
-            SourceCall(
-                path=path,
-                line=masked_source.count("\n", 0, match.start()) + 1,
-                callee=match.group("callee"),
-                enclosing_function=enclosing_function(match.start(), regions),
+        wrapper_matches.append(match)
+
+    if raw_matches or wrapper_matches:
+        regions = function_regions(masked_source)
+        for match in raw_matches:
+            calls.append(
+                SourceCall(
+                    path=path,
+                    line=masked_source.count("\n", 0, match.start()) + 1,
+                    callee=RAW_GLASS_CALLEE,
+                    enclosing_function=enclosing_function(match.start(), regions),
+                )
             )
-        )
+        for match in wrapper_matches:
+            calls.append(
+                SourceCall(
+                    path=path,
+                    line=masked_source.count("\n", 0, match.start()) + 1,
+                    callee=match.group("callee"),
+                    enclosing_function=enclosing_function(match.start(), regions),
+                )
+            )
 
     return tuple(calls), violations
 
 
 def production_kotlin_sources(repository_root: Path) -> tuple[Path, ...]:
     sources: list[Path] = []
+    root_str = str(repository_root)
+    prefix_len = len(root_str) + 1
     for relative_root in PRODUCTION_SOURCE_ROOTS:
         source_root = repository_root / relative_root
         if not source_root.is_dir():
             continue
-        for candidate in source_root.rglob("*.kt"):
-            rel = candidate.relative_to(repository_root)
-            if any(part in ("test", "androidTest", "debug") for part in rel.parts):
-                continue
-            if "src" in rel.parts and "main" not in rel.parts:
-                continue
-            sources.append(candidate)
+        stack = [str(source_root)]
+        while stack:
+            current = stack.pop()
+            with os.scandir(current) as it:
+                for entry in it:
+                    name = entry.name
+                    if entry.is_dir(follow_symlinks=True):
+                        if name not in _EXCLUDED_DIRS:
+                            stack.append(entry.path)
+                    elif entry.is_file(follow_symlinks=True) and name.endswith(".kt"):
+                        rel_parts = entry.path[prefix_len:].split(os.sep)
+                        if "src" in rel_parts and "main" not in rel_parts:
+                            continue
+                        sources.append(Path(entry.path))
     return tuple(sorted(sources))
 
 

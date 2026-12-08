@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCAN_ROOTS = ("app/src", "core", "feature", "scene")
 SUFFIXES = {".kt", ".c", ".h", ".cpp"}
+_SUFFIXES_TUPLE = (".kt", ".c", ".h", ".cpp")
 EXCLUDED_PARTS = {"vendor", "prebuilt", "build", ".cxx"}
 
 LINE_COMMENT = re.compile(r"//")
@@ -15,6 +17,8 @@ BLOCK_COMMENT = re.compile(r"/\*")
 
 
 def strip_strings(line: str) -> str:
+    if '"' not in line:
+        return line
     out = []
     in_str = False
     esc = False
@@ -34,21 +38,42 @@ def strip_strings(line: str) -> str:
     return "".join(out)
 
 
+def _collect_source_files(root: Path) -> list[str]:
+    found: list[str] = []
+    stack = [str(root)]
+    while stack:
+        current = stack.pop()
+        with os.scandir(current) as it:
+            for entry in it:
+                name = entry.name
+                if entry.is_dir(follow_symlinks=True):
+                    if name not in EXCLUDED_PARTS:
+                        stack.append(entry.path)
+                elif entry.is_file(follow_symlinks=True) and name.endswith(_SUFFIXES_TUPLE):
+                    found.append(entry.path)
+    found.sort()
+    return found
+
+
 def main() -> int:
     violations: list[str] = []
+    repo_root_str = str(REPO_ROOT)
+    prefix_len = len(repo_root_str) + 1
     for root_name in SCAN_ROOTS:
         root = REPO_ROOT / root_name
         if not root.exists():
             continue
-        for path in sorted(root.rglob("*")):
-            if not path.is_file() or path.suffix not in SUFFIXES:
+        for full_path in _collect_source_files(root):
+            with open(full_path, "r", encoding="utf-8") as fh:
+                text = fh.read()
+            if "//" not in text and "/*" not in text:
                 continue
-            rel = path.relative_to(REPO_ROOT)
-            if EXCLUDED_PARTS.intersection(rel.parts):
-                continue
-            for lineno, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            rel = full_path[prefix_len:]
+            for lineno, raw in enumerate(text.splitlines(), 1):
+                if "//" not in raw and "/*" not in raw:
+                    continue
                 cleaned = strip_strings(raw)
-                if LINE_COMMENT.search(cleaned) or BLOCK_COMMENT.search(cleaned):
+                if "//" in cleaned or "/*" in cleaned:
                     violations.append(f"{rel}:{lineno}: comment found in product source")
     if violations:
         print("\n".join(violations), file=sys.stderr)
