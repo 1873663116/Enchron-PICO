@@ -6,7 +6,7 @@ JAR="$FORMAL_DIR/tla2tools.jar"
 WORK="${TMPDIR:-/tmp}/enchron-pico-tlc"
 mkdir -p "$WORK"
 
-for spec in PlaybackLanes PlaybackPipeline SpatialSurfaceOwnership; do
+for spec in PlaybackLanes PlaybackPipeline SpatialSurfaceOwnership PresentationTransitions SourceSecurityAndLibrary MoonlightAndPreferences; do
   echo "=== TLC $spec ==="
   java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC \
     -deadlock \

@@ -1353,6 +1353,36 @@
       "reason": "Deterministic local faultable WebDAV/Range/TLS server for adb reverse testing."
     },
     {
+      "path": "scripts/services/mock_emby_jellyfin_server.py",
+      "category": "platform-local",
+      "reason": "Controllable host-side mock Emby/Jellyfin server with Range streaming and fault injection."
+    },
+    {
+      "path": "scripts/services/mock_plex_server.py",
+      "category": "platform-local",
+      "reason": "Controllable host-side mock Plex server with Range streaming and fault injection."
+    },
+    {
+      "path": "scripts/services/mock_moonlight_server.py",
+      "category": "platform-local",
+      "reason": "Controllable host-side mock Sunshine/GameStream server for Moonlight UI lifecycle E2E."
+    },
+    {
+      "path": "scripts/services/mock_smb_server.py",
+      "category": "platform-local",
+      "reason": "Controllable host-side mock SMB2 fault responder for adb reverse E2E."
+    },
+    {
+      "path": "scripts/console/service_pool.py",
+      "category": "platform-local",
+      "reason": "In-process lifecycle manager for host-side mock services bound over adb reverse."
+    },
+    {
+      "path": "scripts/console/tests/test_mock_services.py",
+      "category": "platform-local",
+      "reason": "Unit tests for host-side Emby/Jellyfin/Plex/Moonlight/SMB mock services."
+    },
+    {
       "path": "scripts/verification/bench_alignment_perf.py",
       "category": "platform-local",
       "reason": "In-process performance benchmark suite for static guards and verification tier latency."
