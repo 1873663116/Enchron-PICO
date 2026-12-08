@@ -129,4 +129,42 @@ class TidalMotionTimelineTest {
         timeline.request(EnvironmentAppearance.LIGHT)
         assertFalse(timeline.isTransitioning)
     }
+
+    @Test
+    fun tidalMotionTimelineDissolveReverseAndSkyYaw() {
+        val timeline = timeline()
+        assertEquals(0.0, timeline.sample().darkMix.toDouble(), 1e-6)
+        timeline.request(EnvironmentAppearance.DARK)
+        assertEquals(1.0, timeline.sample().darkMix.toDouble(), 1e-6)
+        assertTrue(timeline.isPrepared)
+        assertFalse(timeline.isTransitioning)
+
+        timeline.advance(0.1)
+        timeline.request(EnvironmentAppearance.LIGHT)
+        timeline.advance(0.6)
+        assertEquals(0.5, timeline.mix, 1e-4)
+        assertEquals(PI / 2, timeline.turn, 1e-4)
+        assertTrue(timeline.isTransitioning)
+
+        val turnAtReverse = timeline.turn
+        val velocityAtReverse = timeline.velocity
+        timeline.request(EnvironmentAppearance.DARK)
+        assertEquals(turnAtReverse, timeline.turn, 1e-9)
+        assertEquals(velocityAtReverse, timeline.velocity, 1e-9)
+
+        timeline.advance(TidalMotionTimeline.TRANSITION_DURATION)
+        assertEquals(1.0, timeline.sample().darkMix.toDouble(), 1e-4)
+        assertEquals(turnAtReverse + PI, timeline.turn, 1e-4)
+        assertFalse(timeline.isTransitioning)
+
+        val skyTimeline = timeline()
+        skyTimeline.advance(3600.0)
+        assertEquals(PI, skyTimeline.sample().skyYaw.toDouble(), 1e-4)
+        skyTimeline.advance(3600.0)
+        assertEquals(0.0, skyTimeline.sample().skyYaw.toDouble(), 1e-4)
+
+        timeline.prepareForReuse()
+        assertTrue(timeline.isPrepared)
+        assertFalse(timeline.isTransitioning)
+    }
 }

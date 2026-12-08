@@ -121,7 +121,10 @@ class PlaybackRuntime(
             controller.setPictureFormatOverride(saved.applyTo(sourceFormat))
         }
         val snap = controller.snapshot.value
-        val targetPresentation = preferredPresentation ?: if (snap.pictureFormat.projectionKind.isPanoramic) {
+        val targetIsPanoramic = snap.pictureFormat.projectionKind.isPanoramic
+        val targetPresentation = if (preferredPresentation != null) {
+            resolveEpisodeSwitchPresentation(preferredPresentation, targetIsPanoramic)
+        } else if (targetIsPanoramic) {
             PlaybackPresentation.PORTAL
         } else {
             PlaybackPresentation.WINDOW
@@ -301,13 +304,7 @@ class PlaybackRuntime(
             }
         }
         val cur = _uiState.value.presentation
-        val next = when {
-            normalized.projectionKind.isPanoramic && cur == PlaybackPresentation.WINDOW -> PlaybackPresentation.PORTAL
-            !normalized.projectionKind.isPanoramic && cur == PlaybackPresentation.PORTAL -> PlaybackPresentation.WINDOW
-            normalized.projectionKind.isPanoramic && cur == PlaybackPresentation.DOCKED -> PlaybackPresentation.PANORAMA
-            !normalized.projectionKind.isPanoramic && cur == PlaybackPresentation.PANORAMA -> PlaybackPresentation.DOCKED
-            else -> cur
-        }
+        val next = resolveEpisodeSwitchPresentation(cur, normalized.projectionKind.isPanoramic)
         _uiState.value = _uiState.value.copy(presentation = next, pipeline = controller.snapshot.value)
         transitionObserver?.onTransition(cur.name, next.name, "setPictureFormat", "${normalized.projectionKind.name}/${normalized.viewPackingKind.name}")
     }
@@ -596,5 +593,23 @@ class PlaybackRuntime(
 
         @Volatile
         var transitionObserver: PresentationTransitionObserver? = null
+
+        fun resolveEpisodeSwitchPresentation(
+            currentPresentation: PlaybackPresentation,
+            targetIsPanoramic: Boolean
+        ): PlaybackPresentation {
+            val targetFamily = if (targetIsPanoramic) {
+                PresentationContentFamily.PANORAMIC
+            } else {
+                PresentationContentFamily.FLAT
+            }
+            if (currentPresentation.contentFamily == targetFamily) {
+                return currentPresentation
+            }
+            return when (targetFamily) {
+                PresentationContentFamily.FLAT -> PlaybackPresentation.WINDOW
+                PresentationContentFamily.PANORAMIC -> PlaybackPresentation.PORTAL
+            }
+        }
     }
 }

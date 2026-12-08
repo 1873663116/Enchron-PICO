@@ -97,7 +97,7 @@ data class DockedPlacementBounds(
             return when (environment) {
                 CinemaEnvironmentId.QUIET_ROOM -> DockedPlacementBounds(
                     heightRange = -1.0f..3.0f,
-                    defaultHeight = 0.0f,
+                    defaultHeight = 0.5f,
                     distanceRange = 5.0f..18.0f,
                     defaultDistance = 12.0f,
                     elevationRange = 0f..90f,
@@ -114,8 +114,8 @@ data class DockedPlacementBounds(
                 CinemaEnvironmentId.TIDAL -> DockedPlacementBounds(
                     heightRange = 0.0f..0.0f,
                     defaultHeight = 0.0f,
-                    distanceRange = 14.45f..14.45f,
-                    defaultDistance = 14.45f,
+                    distanceRange = 14.450059f..14.450059f,
+                    defaultDistance = 14.450059f,
                     elevationRange = 0f..90f,
                     defaultElevation = 0f
                 )
@@ -147,16 +147,30 @@ data class WindowPlaybackLayout(
         defaultHeightDp = defSize.second
     }
 
+    fun hasPlaybackAspectRatio(width: Float, height: Float, tolerance: Float = 0.001f): Boolean {
+        if (width <= 0f || height <= 0f) return false
+        return kotlin.math.abs(width / height - safeAspectRatio) <= tolerance
+    }
+
+    fun contains(width: Float, height: Float, tolerance: Float = 0.5f): Boolean {
+        return width >= minimumWidthDp - tolerance && height >= minimumHeightDp - tolerance
+    }
+
     private fun sizeForArea(area: Float): Pair<Float, Float> {
         val rawWidth = sqrt(area * safeAspectRatio).roundToInt().toFloat()
-        val width = maxOf(rawWidth, MINIMUM_WIDTH_DP)
-        val height = width / safeAspectRatio
-        return width to height
+        val rawHeight = rawWidth / safeAspectRatio
+        return if (rawWidth < MINIMUM_WIDTH_DP || rawHeight < MINIMUM_HEIGHT_DP) {
+            val width = maxOf(MINIMUM_WIDTH_DP, MINIMUM_HEIGHT_DP * safeAspectRatio)
+            width to (width / safeAspectRatio)
+        } else {
+            rawWidth to rawHeight
+        }
     }
 
     companion object {
         const val FALLBACK_ASPECT_RATIO: Float = 16f / 9f
         const val MINIMUM_WIDTH_DP: Float = 750f
+        const val MINIMUM_HEIGHT_DP: Float = 513f
         const val MINIMUM_AREA_DP2: Float = 912f * 513f
         const val DEFAULT_AREA_DP2: Float = 1280f * 720f
 

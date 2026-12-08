@@ -19,6 +19,7 @@ internal class TidalSurface(
     val hasDarkMix: Boolean = parameterNames.contains(DARK_MIX)
     val hasSceneFrame: Boolean = parameterNames.contains(SCENE_FRAME_ORIGIN)
     val hasScreen: Boolean = parameterNames.contains(SCREEN_CENTER)
+    val hasLightSpillGamma: Boolean = parameterNames.contains(LIGHT_SPILL_GAMMA)
 
     val highlights: Map<String, Float>
 
@@ -163,7 +164,8 @@ class TidalEnvironmentRuntime internal constructor(
         halfHeight: Float = 0f,
         hasScreen: Boolean,
         rootWorldPosition: Vector3? = null,
-        rootWorldRotation: Quat? = null
+        rootWorldRotation: Quat? = null,
+        lightSpillGamma: Float = 1.0f
     ) {
         val position = rootWorldPosition ?: readWorldPosition()
         val rotation = rootWorldRotation ?: readWorldRotation()
@@ -173,7 +175,7 @@ class TidalEnvironmentRuntime internal constructor(
         val localCenter = center?.let { toRootLocal(it, position, rotation) }
         val localForward = forward?.let { rotateInverse(it, rotation) }
         for (surface in surfaces) {
-            if (!surface.hasSceneFrame && surface.reflectionGain == null && !surface.parameterNames.contains(TidalSurface.LIGHT_SPILL_GAMMA)) {
+            if (!surface.hasSceneFrame && surface.reflectionGain == null && !surface.hasLightSpillGamma) {
                 continue
             }
             modify(surface) { material ->
@@ -182,6 +184,9 @@ class TidalEnvironmentRuntime internal constructor(
                     material.setParameter(TidalSurface.SCENE_FRAME_X, right)
                     material.setParameter(TidalSurface.SCENE_FRAME_Y, up)
                     material.setParameter(TidalSurface.SCENE_FRAME_Z, back)
+                }
+                if (surface.hasLightSpillGamma) {
+                    material.setParameter(TidalSurface.LIGHT_SPILL_GAMMA, if (hasScreen) lightSpillGamma else 1.0f)
                 }
                 val gain = surface.reflectionGain ?: return@modify
                 material.setParameter(TidalSurface.SCREEN_REFLECTION_GAIN, if (hasScreen) gain else 0f)

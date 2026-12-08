@@ -1,0 +1,132 @@
+{
+  "schema": "enchron-pico.golden-vectors@1",
+  "suite": "playback-feature",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "presentationTransitions": [
+    { "from": "window", "to": "window", "edge": "IN_PLACE" },
+    { "from": "window", "to": "portal", "edge": "PROJECTION_SWAP" },
+    { "from": "window", "to": "docked", "edge": "ENTER_IMMERSIVE" },
+    { "from": "window", "to": "panorama", "edge": "ILLEGAL" },
+    { "from": "portal", "to": "window", "edge": "PROJECTION_SWAP" },
+    { "from": "portal", "to": "portal", "edge": "IN_PLACE" },
+    { "from": "portal", "to": "docked", "edge": "ILLEGAL" },
+    { "from": "portal", "to": "panorama", "edge": "ENTER_IMMERSIVE" },
+    { "from": "docked", "to": "window", "edge": "EXIT_IMMERSIVE" },
+    { "from": "docked", "to": "portal", "edge": "EXIT_IMMERSIVE" },
+    { "from": "docked", "to": "docked", "edge": "IN_PLACE" },
+    { "from": "docked", "to": "panorama", "edge": "ILLEGAL" },
+    { "from": "panorama", "to": "window", "edge": "EXIT_IMMERSIVE" },
+    { "from": "panorama", "to": "portal", "edge": "EXIT_IMMERSIVE" },
+    { "from": "panorama", "to": "docked", "edge": "ILLEGAL" },
+    { "from": "panorama", "to": "panorama", "edge": "IN_PLACE" }
+  ],
+  "viewingProgressThresholds": [
+    {
+      "name": "zero_duration_unchanged",
+      "positionSeconds": 0.0,
+      "durationSeconds": 0.0,
+      "actualPlaybackSeconds": 30.0,
+      "endedNaturally": false,
+      "expectedMutation": "UNCHANGED"
+    },
+    {
+      "name": "short_media_under_900s_removes",
+      "positionSeconds": 300.0,
+      "durationSeconds": 899.0,
+      "actualPlaybackSeconds": 60.0,
+      "endedNaturally": false,
+      "expectedMutation": "REMOVE"
+    },
+    {
+      "name": "short_media_under_900s_ended_removes",
+      "positionSeconds": 899.0,
+      "durationSeconds": 899.0,
+      "actualPlaybackSeconds": 60.0,
+      "endedNaturally": true,
+      "expectedMutation": "REMOVE"
+    },
+    {
+      "name": "actual_playback_below_15s_unchanged",
+      "positionSeconds": 120.0,
+      "durationSeconds": 3600.0,
+      "actualPlaybackSeconds": 14.9,
+      "endedNaturally": false,
+      "expectedMutation": "UNCHANGED"
+    },
+    {
+      "name": "resumable_position_at_exact_15s_actual_playback",
+      "positionSeconds": 1800.0,
+      "durationSeconds": 3600.0,
+      "actualPlaybackSeconds": 15.0,
+      "endedNaturally": false,
+      "expectedMutation": "RESUMABLE",
+      "expectedSavedPosition": 1800.0
+    },
+    {
+      "name": "boundary_900s_ended_naturally_completes",
+      "positionSeconds": 900.0,
+      "durationSeconds": 900.0,
+      "actualPlaybackSeconds": 15.0,
+      "endedNaturally": true,
+      "expectedMutation": "COMPLETED"
+    },
+    {
+      "name": "boundary_900s_within_10_percent_removes",
+      "positionSeconds": 810.0,
+      "durationSeconds": 900.0,
+      "actualPlaybackSeconds": 30.0,
+      "endedNaturally": false,
+      "expectedMutation": "REMOVE"
+    },
+    {
+      "name": "boundary_900s_just_outside_10_percent_resumes",
+      "positionSeconds": 809.0,
+      "durationSeconds": 900.0,
+      "actualPlaybackSeconds": 30.0,
+      "endedNaturally": false,
+      "expectedMutation": "RESUMABLE",
+      "expectedSavedPosition": 809.0
+    },
+    {
+      "name": "long_movie_3600s_capped_at_300s_removes",
+      "positionSeconds": 3300.0,
+      "durationSeconds": 3600.0,
+      "actualPlaybackSeconds": 30.0,
+      "endedNaturally": false,
+      "expectedMutation": "REMOVE"
+    },
+    {
+      "name": "long_movie_3600s_301s_remaining_resumes",
+      "positionSeconds": 3299.0,
+      "durationSeconds": 3600.0,
+      "actualPlaybackSeconds": 30.0,
+      "endedNaturally": false,
+      "expectedMutation": "RESUMABLE",
+      "expectedSavedPosition": 3299.0
+    }
+  ],
+  "seekPolicy": [
+    { "event": "PROGRESS_BAR", "lifecycle": "PLAYING", "target": "BEFORE_END", "expected": "PRESERVE_CURRENT_PLAYBACK_INTENT" },
+    { "event": "PROGRESS_BAR", "lifecycle": "PAUSED", "target": "BEFORE_END", "expected": "PRESERVE_CURRENT_PLAYBACK_INTENT" },
+    { "event": "PROGRESS_BAR", "lifecycle": "READY", "target": "BEFORE_END", "expected": "PRESERVE_CURRENT_PLAYBACK_INTENT" },
+    { "event": "PROGRESS_BAR", "lifecycle": "ENDED", "target": "BEFORE_END", "expected": "PAUSE" },
+    { "event": "PROGRESS_BAR", "lifecycle": "PLAYING", "target": "END", "expected": "ENDED" },
+    { "event": "SKIP", "lifecycle": "PLAYING", "target": "BEFORE_END", "expected": "PRESERVE_CURRENT_PLAYBACK_INTENT" },
+    { "event": "SKIP", "lifecycle": "ENDED", "target": "BEFORE_END", "expected": "PAUSE" },
+    { "event": "SKIP", "lifecycle": "PLAYING", "target": "END", "expected": "ENDED" },
+    { "event": "PRECISION_TIMELINE", "lifecycle": "PLAYING", "target": "BEFORE_END", "expected": "PAUSE" },
+    { "event": "PRECISION_TIMELINE", "lifecycle": "PLAYING", "target": "END", "expected": "ENDED" },
+    { "event": "FRAME_STEP", "lifecycle": "PLAYING", "target": "BEFORE_END", "expected": "PAUSE" },
+    { "event": "FRAME_STEP", "lifecycle": "PAUSED", "target": "END", "expected": "ENDED" }
+  ],
+  "episodeSwitchRoutes": [
+    { "current": "window", "targetIsPanoramic": false, "expected": "window" },
+    { "current": "window", "targetIsPanoramic": true, "expected": "portal" },
+    { "current": "portal", "targetIsPanoramic": false, "expected": "window" },
+    { "current": "portal", "targetIsPanoramic": true, "expected": "portal" },
+    { "current": "docked", "targetIsPanoramic": false, "expected": "docked" },
+    { "current": "docked", "targetIsPanoramic": true, "expected": "portal" },
+    { "current": "panorama", "targetIsPanoramic": false, "expected": "window" },
+    { "current": "panorama", "targetIsPanoramic": true, "expected": "panorama" }
+  ]
+}

@@ -6,420 +6,482 @@
   "upstreamDirs": [
     "Tests/PlaybackFeaturePackageTests"
   ],
-  "picoLocalTests": [],
+  "picoLocalTests": [
+    "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationTest.kt",
+    "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackRuntimeTest.kt"
+  ],
   "tests": [
     {
       "id": "Tests/PlaybackFeaturePackageTests/BluRayPlaybackLaunchTests.swift::playlistsKeepSeparateRequestsAndRetainTheirTransport",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/BluRayPlaybackLaunchTests.swift",
       "testName": "playlistsKeepSeparateRequestsAndRetainTheirTransport",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::playlistsKeepSeparateRequestsAndRetainTheirTransport"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/DeveloperStatsLineTests.swift::developerStatsLineContracts",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/DeveloperStatsLineTests.swift",
       "testName": "developerStatsLineContracts",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::developerStatsLineContracts"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/DolbyVisionLabelTests.swift::dolbyVisionAndHDRLabels",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/DolbyVisionLabelTests.swift",
       "testName": "dolbyVisionAndHDRLabels",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::dolbyVisionAndHDRLabels"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/KnownDurationTests.swift::knownDurationPersistsIndependentlyOfViewingStatus",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/KnownDurationTests.swift",
       "testName": "knownDurationPersistsIndependentlyOfViewingStatus",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::knownDurationPersistsIndependentlyOfViewingStatus"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/MediaFormatInterpreterTests.swift::mediaFormatInterpretationContracts",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/MediaFormatInterpreterTests.swift",
       "testName": "mediaFormatInterpretationContracts",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::mediaFormatInterpretationContracts"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackActiveFailureTests.swift::terminalLifecycleFailureAndRecovery",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackActiveFailureTests.swift",
       "testName": "terminalLifecycleFailureAndRecovery",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::terminalLifecycleFailureAndRecovery"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackActiveFailureTests.swift::externalBoundariesMapToReadFailure",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackActiveFailureTests.swift",
       "testName": "externalBoundariesMapToReadFailure",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::externalBoundariesMapToReadFailure"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackActiveFailureTests.swift::runtimeMapsOnlyCausalSourceAndCoreFacts",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackActiveFailureTests.swift",
       "testName": "runtimeMapsOnlyCausalSourceAndCoreFacts",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::runtimeMapsOnlyCausalSourceAndCoreFacts"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackActiveFailureTests.swift::activeFailureRetryLifecycle",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackActiveFailureTests.swift",
       "testName": "activeFailureRetryLifecycle",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::activeFailureRetryLifecycle"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackActiveFailureTests.swift::requestResolutionRecoveryAndTimeout",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackActiveFailureTests.swift",
       "testName": "requestResolutionRecoveryAndTimeout",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::requestResolutionRecoveryAndTimeout"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackDomainContractTests.swift::domainPoliciesAndAccumulator",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackDomainContractTests.swift",
       "testName": "domainPoliciesAndAccumulator",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::domainPoliciesAndAccumulator"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackDomainContractTests.swift::mediaStateStoreKeysViewingStateAndFormatByContentRevision",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackDomainContractTests.swift",
       "testName": "mediaStateStoreKeysViewingStateAndFormatByContentRevision",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::mediaStateStoreKeysViewingStateAndFormatByContentRevision"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackLoadingStateTests.swift::loadingStateMachineTransitions",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackLoadingStateTests.swift",
       "testName": "loadingStateMachineTransitions",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::loadingStateMachineTransitions"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackLoadingStateTests.swift::seekIndicationDelayContracts",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackLoadingStateTests.swift",
       "testName": "seekIndicationDelayContracts",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::seekIndicationDelayContracts"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackLoadingStateTests.swift::endedSeekBackEntersSeekingStage",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackLoadingStateTests.swift",
       "testName": "endedSeekBackEntersSeekingStage",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::endedSeekBackEntersSeekingStage"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackLoadingStateTests.swift::runtimeIntegrationAndAudioSwitchRebuild",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackLoadingStateTests.swift",
       "testName": "runtimeIntegrationAndAudioSwitchRebuild",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::runtimeIntegrationAndAudioSwitchRebuild"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackMediaSessionDriverTests.swift::driverLifecycleAndDelegationContracts",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackMediaSessionDriverTests.swift",
       "testName": "driverLifecycleAndDelegationContracts",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::driverLifecycleAndDelegationContracts"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackResidencyTests.swift::remotePlaybackReopensAfterExit",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackResidencyTests.swift",
       "testName": "remotePlaybackReopensAfterExit",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::remotePlaybackReopensAfterExit"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackResidencyTests.swift::leavingPlaybackReachesBrowsingWithNoSession",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackResidencyTests.swift",
       "testName": "leavingPlaybackReachesBrowsingWithNoSession",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::leavingPlaybackReachesBrowsingWithNoSession"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackResidencyTests.swift::aCloseThatCannotFinishOverrunsAndReleasesTheNextOpen",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackResidencyTests.swift",
       "testName": "aCloseThatCannotFinishOverrunsAndReleasesTheNextOpen",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::aCloseThatCannotFinishOverrunsAndReleasesTheNextOpen"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackResidencyTests.swift::stalledDriverCloseAbandonAndLateSettle",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackResidencyTests.swift",
       "testName": "stalledDriverCloseAbandonAndLateSettle",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::stalledDriverCloseAbandonAndLateSettle"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackResidencyTests.swift::replacementFailedOpenAndImmersiveContracts",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackResidencyTests.swift",
       "testName": "replacementFailedOpenAndImmersiveContracts",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::replacementFailedOpenAndImmersiveContracts"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackResidencyTests.swift::leavingFromEveryReasonLandsInBrowsing",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackResidencyTests.swift",
       "testName": "leavingFromEveryReasonLandsInBrowsing",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::leavingFromEveryReasonLandsInBrowsing"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackResidencyTests.swift::delayedSubtitleDiscoveryContracts",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackResidencyTests.swift",
       "testName": "delayedSubtitleDiscoveryContracts",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::delayedSubtitleDiscoveryContracts"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackResidencyTests.swift::failedRequestSubtitleDoesNotBreakLoopbackRefresh",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackResidencyTests.swift",
       "testName": "failedRequestSubtitleDoesNotBreakLoopbackRefresh",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::failedRequestSubtitleDoesNotBreakLoopbackRefresh"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackSurfaceGestureControllerTests.swift::sharedControllerOwnerAndControlVisibilityContracts",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackSurfaceGestureControllerTests.swift",
       "testName": "sharedControllerOwnerAndControlVisibilityContracts",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::sharedControllerOwnerAndControlVisibilityContracts"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackSurfaceGestureControllerTests.swift::slowSeekPreservesLatestIntent",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackSurfaceGestureControllerTests.swift",
       "testName": "slowSeekPreservesLatestIntent",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::slowSeekPreservesLatestIntent"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackSurfaceGestureControllerTests.swift::previewDeferredNaturalEnd",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackSurfaceGestureControllerTests.swift",
       "testName": "previewDeferredNaturalEnd",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::previewDeferredNaturalEnd"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackSurfaceGestureTests.swift::tapVisibleControlsAndRejectionContracts",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackSurfaceGestureTests.swift",
       "testName": "tapVisibleControlsAndRejectionContracts",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::tapVisibleControlsAndRejectionContracts"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackSurfaceGestureTests.swift::holdRateAndCancelContracts",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackSurfaceGestureTests.swift",
       "testName": "holdRateAndCancelContracts",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::holdRateAndCancelContracts"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackSurfaceGestureTests.swift::seekMappingIntentAndTravelContracts",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackSurfaceGestureTests.swift",
       "testName": "seekMappingIntentAndTravelContracts",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::seekMappingIntentAndTravelContracts"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/PlaybackUserVisibleIssueTests.swift::playbackUserVisibleIssuePolicies",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/PlaybackUserVisibleIssueTests.swift",
       "testName": "playbackUserVisibleIssuePolicies",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::playbackUserVisibleIssuePolicies"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/RendererTransferCoordinatorTests.swift::successfulHandoffOrdering",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/RendererTransferCoordinatorTests.swift",
       "testName": "successfulHandoffOrdering",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::successfulHandoffOrdering"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/RendererTransferCoordinatorTests.swift::transferSafetyAndCleanupGuards",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/RendererTransferCoordinatorTests.swift",
       "testName": "transferSafetyAndCleanupGuards",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::transferSafetyAndCleanupGuards"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/RendererTransferCoordinatorTests.swift::cancelledRendererGraphTransferRestartsDelivery",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/RendererTransferCoordinatorTests.swift",
       "testName": "cancelledRendererGraphTransferRestartsDelivery",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::cancelledRendererGraphTransferRestartsDelivery"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/RendererTransferCoordinatorTests.swift::abandonedInstalledRendererGraphRestartsDelivery",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/RendererTransferCoordinatorTests.swift",
       "testName": "abandonedInstalledRendererGraphRestartsDelivery",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::abandonedInstalledRendererGraphRestartsDelivery"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/RendererTransferCoordinatorTests.swift::abortedCutoverRecoveryRestartsDelivery",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/RendererTransferCoordinatorTests.swift",
       "testName": "abortedCutoverRecoveryRestartsDelivery",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::abortedCutoverRecoveryRestartsDelivery"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::serverSelectionsRestoreBeforeStarted",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "serverSelectionsRestoreBeforeStarted",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::serverSelectionsRestoreBeforeStarted"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::serverExternalSubtitleRestoresBySourceIdentity",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "serverExternalSubtitleRestoresBySourceIdentity",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::serverExternalSubtitleRestoresBySourceIdentity"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::formatDecodingRetryAndResolverContracts",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "formatDecodingRetryAndResolverContracts",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::formatDecodingRetryAndResolverContracts"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::foregroundResumePreparationReloadsNonLoopbackSource",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "foregroundResumePreparationReloadsNonLoopbackSource",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::foregroundResumePreparationReloadsNonLoopbackSource"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::playbackModePersistenceAndColdDelivery",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "playbackModePersistenceAndColdDelivery",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::playbackModePersistenceAndColdDelivery"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::formatPersistenceScenarios",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "formatPersistenceScenarios",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::formatPersistenceScenarios"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::newerFormatRequestSupersedesOlderRequest",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "newerFormatRequestSupersedesOlderRequest",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::newerFormatRequestSupersedesOlderRequest"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::switchingMediaInvalidatesUnfinishedFormatRequest",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "switchingMediaInvalidatesUnfinishedFormatRequest",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::switchingMediaInvalidatesUnfinishedFormatRequest"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::startOverPreservesSavedProgress",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "startOverPreservesSavedProgress",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::startOverPreservesSavedProgress"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::playbackIntentWaitsForResumeDecision",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "playbackIntentWaitsForResumeDecision",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::playbackIntentWaitsForResumeDecision"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::playNextBypassesAskEveryTimeAndResumesSavedProgress",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "playNextBypassesAskEveryTimeAndResumesSavedProgress",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::playNextBypassesAskEveryTimeAndResumesSavedProgress"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::reopeningUnchangedMediaRestoresTrackSelections",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "reopeningUnchangedMediaRestoresTrackSelections",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::reopeningUnchangedMediaRestoresTrackSelections"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::unavailableAndReplacedRevisionTracks",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "unavailableAndReplacedRevisionTracks",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::unavailableAndReplacedRevisionTracks"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::launchRequestViewingAuthorityContract",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "launchRequestViewingAuthorityContract",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::launchRequestViewingAuthorityContract"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::mediaServerAuthorityKeepsOnlyLocalPresentationPreferences",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "mediaServerAuthorityKeepsOnlyLocalPresentationPreferences",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::mediaServerAuthorityKeepsOnlyLocalPresentationPreferences"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::mediaServerReportingLifecycleSuite",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "mediaServerReportingLifecycleSuite",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::mediaServerReportingLifecycleSuite"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::mediaServerPlayChoiceWaitsForResumeDecision",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "mediaServerPlayChoiceWaitsForResumeDecision",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::mediaServerPlayChoiceWaitsForResumeDecision"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::deferredSubtitleIntentAndDelayedServerReporting",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "deferredSubtitleIntentAndDelayedServerReporting",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::deferredSubtitleIntentAndDelayedServerReporting"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::episodeScopeTrackInheritance",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "episodeScopeTrackInheritance",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::episodeScopeTrackInheritance"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift::trackDescriptorsResolveByLanguageAndSource",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/TrackSelectionPreferenceTests.swift",
       "testName": "trackDescriptorsResolveByLanguageAndSource",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::trackDescriptorsResolveByLanguageAndSource"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/UnmetCapabilityTests.swift::unmetCapabilityClassification",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/UnmetCapabilityTests.swift",
       "testName": "unmetCapabilityClassification",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::unmetCapabilityClassification"
     },
     {
       "id": "Tests/PlaybackFeaturePackageTests/VideoGeometryTests.swift::displayGeometryAndPersistence",
       "upstreamFile": "Tests/PlaybackFeaturePackageTests/VideoGeometryTests.swift",
       "testName": "displayGeometryAndPersistence",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackFeatureDomainTest.kt::displayGeometryAndPersistence"
     }
   ]
 }

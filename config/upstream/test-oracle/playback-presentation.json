@@ -6,399 +6,467 @@
   "upstreamDirs": [
     "Tests/PlaybackPresentationTests"
   ],
-  "picoLocalTests": [],
+  "picoLocalTests": [
+    "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt"
+  ],
   "tests": [
     {
       "id": "Tests/PlaybackPresentationTests/AnchoredMenuPlacementTests.swift::parentClickClosesChild",
       "upstreamFile": "Tests/PlaybackPresentationTests/AnchoredMenuPlacementTests.swift",
       "testName": "parentClickClosesChild",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::parentClickClosesChild"
     },
     {
       "id": "Tests/PlaybackPresentationTests/AnchoredMenuPlacementTests.swift::outsideClickClosesBoth",
       "upstreamFile": "Tests/PlaybackPresentationTests/AnchoredMenuPlacementTests.swift",
       "testName": "outsideClickClosesBoth",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::outsideClickClosesBoth"
     },
     {
       "id": "Tests/PlaybackPresentationTests/AnchoredMenuPlacementTests.swift::sizingHoverCornersAndPlacementContracts",
       "upstreamFile": "Tests/PlaybackPresentationTests/AnchoredMenuPlacementTests.swift",
       "testName": "sizingHoverCornersAndPlacementContracts",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::sizingHoverCornersAndPlacementContracts"
     },
     {
       "id": "Tests/PlaybackPresentationTests/ApplicationSuspensionWatchdogTests.swift::suspensionDetectionThreshold",
       "upstreamFile": "Tests/PlaybackPresentationTests/ApplicationSuspensionWatchdogTests.swift",
       "testName": "suspensionDetectionThreshold",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::suspensionDetectionThreshold"
     },
     {
       "id": "Tests/PlaybackPresentationTests/DebrisOrbitTests.swift::debrisGroupsClassificationOrbitsAndClockContracts",
       "upstreamFile": "Tests/PlaybackPresentationTests/DebrisOrbitTests.swift",
       "testName": "debrisGroupsClassificationOrbitsAndClockContracts",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "scene/tidal/src/test/kotlin/com/xiongzhipeng/enchron/scene/tidal/DebrisOrbitTest.kt::debrisGroupsClassificationOrbitsAndClockContracts"
     },
     {
       "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::environmentCatalogGeometryLightingAndCollapse",
       "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
       "testName": "environmentCatalogGeometryLightingAndCollapse",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::environmentCatalogGeometryLightingAndCollapse"
     },
     {
       "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::immersiveSceneAssetsExposeLightSpillGamma",
       "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
       "testName": "immersiveSceneAssetsExposeLightSpillGamma",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "Loads visionOS .reality bundles via RealityKit Entity(contentsOf:) and inspects ShaderGraphMaterial parameter tables; PICO uses GLB/PBR SpatialSDK materials and validates LightSpillGamma policy in EnvironmentSceneContractTest::lightSpillGammaPolicy."
     },
     {
       "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::lightSpillGammaPolicy",
       "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
       "testName": "lightSpillGammaPolicy",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/environment-contract/src/test/kotlin/com/xiongzhipeng/enchron/environment/EnvironmentSceneContractTest.kt::lightSpillGammaPolicy"
     },
     {
       "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::immersiveScenesUpdateAndResetLightSpillGamma",
       "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
       "testName": "immersiveScenesUpdateAndResetLightSpillGamma",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "Requires RealityKit ShaderGraphMaterial.getParameter on loaded visionOS .reality scene graphs; PICO scene runtimes expose updateScreen/prepareForReuse LightSpillGamma reset on SpatialSDK materials with policy tested on JVM."
     },
     {
       "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::environmentPlacementLocksAndDefaults",
       "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
       "testName": "environmentPlacementLocksAndDefaults",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::environmentPlacementLocksAndDefaults"
     },
     {
       "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::defaultCardCarouselAndWarmCache",
       "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
       "testName": "defaultCardCarouselAndWarmCache",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::defaultCardCarouselAndWarmCache"
     },
     {
       "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::frameRateMappingAndOverlay",
       "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
       "testName": "frameRateMappingAndOverlay",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::frameRateMappingAndOverlay"
     },
     {
       "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::requestsAndReleasesOnRealDisplayManagers",
       "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
       "testName": "requestsAndReleasesOnRealDisplayManagers",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "Exercises UIKit UIWindow.avDisplayManager, AVDisplayCriteria, and CoreMedia CMVideoFormatDescriptionCreate; frame-rate mapping policy itself is covered on JVM by frameRateMappingAndOverlay."
     },
     {
       "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::missingDisplayManagerDegrades",
       "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
       "testName": "missingDisplayManagerDegrades",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "Tests Objective-C selector fallback on visionOS UIWindow.avDisplayManager which has no Android/PICO counterpart."
     },
     {
       "id": "Tests/PlaybackPresentationTests/ImmersiveControlsParityTests.swift::controlsVisibilityAndInputOwnershipParity",
       "upstreamFile": "Tests/PlaybackPresentationTests/ImmersiveControlsParityTests.swift",
       "testName": "controlsVisibilityAndInputOwnershipParity",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::controlsVisibilityAndInputOwnershipParity"
     },
     {
       "id": "Tests/PlaybackPresentationTests/ImmersiveControlsParityTests.swift::panoramaSubtitlesPinAboveControls",
       "upstreamFile": "Tests/PlaybackPresentationTests/ImmersiveControlsParityTests.swift",
       "testName": "panoramaSubtitlesPinAboveControls",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::panoramaSubtitlesPinAboveControls"
     },
     {
       "id": "Tests/PlaybackPresentationTests/ImmersiveControlsParityTests.swift::panoramaSubtitleReservesControlsSpace",
       "upstreamFile": "Tests/PlaybackPresentationTests/ImmersiveControlsParityTests.swift",
       "testName": "panoramaSubtitleReservesControlsSpace",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::panoramaSubtitleReservesControlsSpace"
     },
     {
       "id": "Tests/PlaybackPresentationTests/OceanRuntimePreparationTests.swift::calibrationCacheReuseAndFoamSchedule",
       "upstreamFile": "Tests/PlaybackPresentationTests/OceanRuntimePreparationTests.swift",
       "testName": "calibrationCacheReuseAndFoamSchedule",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "deferred-or-na",
+      "naCategory": "v1.1-deferred",
+      "reason": "OceanEnvironment GPU swell spectrum simulation and foam schedule are deferred to v1.1 on PICO (only QuietRoom and Tidal scenes are shipped in v1.0)."
     },
     {
       "id": "Tests/PlaybackPresentationTests/OceanRuntimePreparationTests.swift::changedInputs",
       "upstreamFile": "Tests/PlaybackPresentationTests/OceanRuntimePreparationTests.swift",
       "testName": "changedInputs",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "deferred-or-na",
+      "naCategory": "v1.1-deferred",
+      "reason": "OceanEnvironment swell calibration cache invalidation is deferred to v1.1 on PICO."
     },
     {
       "id": "Tests/PlaybackPresentationTests/OceanScreenPlacementTests.swift::loadedOceanScreenPreservesBottomEdge",
       "upstreamFile": "Tests/PlaybackPresentationTests/OceanScreenPlacementTests.swift",
       "testName": "loadedOceanScreenPreservesBottomEdge",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "deferred-or-na",
+      "naCategory": "v1.1-deferred",
+      "reason": "Loads visionOS OceanEnvironment .reality scene and RealityKit DockingRegionComponent; Ocean scene runtime is deferred to v1.1 on PICO while DockingRegion rest-pose math is covered by dockingRegionsResolveScreenRestPoses."
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackDockedPoseSolverTests.swift::dockedPoseSolverContracts",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackDockedPoseSolverTests.swift",
       "testName": "dockedPoseSolverContracts",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::dockedPoseSolverContracts"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackDockedPoseSolverTests.swift::dockingRegionsResolveScreenRestPoses",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackDockedPoseSolverTests.swift",
       "testName": "dockingRegionsResolveScreenRestPoses",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::dockingRegionsResolveScreenRestPoses"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackPanelExpansionTests.swift::playbackPanelExpansionContracts",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPanelExpansionTests.swift",
       "testName": "playbackPanelExpansionContracts",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::playbackPanelExpansionContracts"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackPresentationEdgeTests.swift::presentationFamiliesTargetsAndEdges",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationEdgeTests.swift",
       "testName": "presentationFamiliesTargetsAndEdges",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::presentationFamiliesTargetsAndEdges"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::environmentSceneToggleRoundTrip",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
       "testName": "environmentSceneToggleRoundTrip",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::environmentSceneToggleRoundTrip"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::deliveryAccessibilityFacts",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
       "testName": "deliveryAccessibilityFacts",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::deliveryAccessibilityFacts"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::spatialPlatformWindowAndResidencyPolicies",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
       "testName": "spatialPlatformWindowAndResidencyPolicies",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::spatialPlatformWindowAndResidencyPolicies"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::revealRefreshRealityViewAndOverlayPolicies",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
       "testName": "revealRefreshRealityViewAndOverlayPolicies",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::revealRefreshRealityViewAndOverlayPolicies"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::subtitleSurfacePlacementAndRejectionContracts",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
       "testName": "subtitleSurfacePlacementAndRejectionContracts",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::subtitleSurfacePlacementAndRejectionContracts"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::gazeFollowChromeOcclusionPanoramaShellAndDockPlacement",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
       "testName": "gazeFollowChromeOcclusionPanoramaShellAndDockPlacement",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::gazeFollowChromeOcclusionPanoramaShellAndDockPlacement"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::menuFocusAndControlsAutoHide",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
       "testName": "menuFocusAndControlsAutoHide",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::menuFocusAndControlsAutoHide"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::platformControlPoliciesAndModeRetry",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
       "testName": "platformControlPoliciesAndModeRetry",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::platformControlPoliciesAndModeRetry"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::formatSettlementPixelProofAndImmersionContracts",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
       "testName": "formatSettlementPixelProofAndImmersionContracts",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::formatSettlementPixelProofAndImmersionContracts"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::bindingAppearanceSeekAndObservationContracts",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
       "testName": "bindingAppearanceSeekAndObservationContracts",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::bindingAppearanceSeekAndObservationContracts"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::executionLeaseTransportSeekAndOutputVerification",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
       "testName": "executionLeaseTransportSeekAndOutputVerification",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::executionLeaseTransportSeekAndOutputVerification"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::orderedPresentationPairMatrix",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
       "testName": "orderedPresentationPairMatrix",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::orderedPresentationPairMatrix"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::presentationModelStateMachineContracts",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
       "testName": "presentationModelStateMachineContracts",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::presentationModelStateMachineContracts"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackSpatialAudioTests.swift::presentationChangesPreserveMovieSoundStage",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackSpatialAudioTests.swift",
       "testName": "presentationChangesPreserveMovieSoundStage",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "Asserts AVSampleBufferRenderSynchronizer.intendedSpatialAudioExperience (.headTracked) and RealityKit VideoPlayerComponent audio stage preservation, which are visionOS AVFoundation/RealityKit APIs with no JVM counterpart."
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift::doubleTapDuringOpeningSummonsControls",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift",
       "testName": "doubleTapDuringOpeningSummonsControls",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::doubleTapDuringOpeningSummonsControls"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift::singleTapDuringOpeningNeverPauses",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift",
       "testName": "singleTapDuringOpeningNeverPauses",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::singleTapDuringOpeningNeverPauses"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift::doubleTapWhenSettledTogglesPlayback",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift",
       "testName": "doubleTapWhenSettledTogglesPlayback",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::doubleTapWhenSettledTogglesPlayback"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift::unsettledTransportRefusesToggleIntent",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift",
       "testName": "unsettledTransportRefusesToggleIntent",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::unsettledTransportRefusesToggleIntent"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift::doubleTapDuringOpeningDoesNotPauseRuntime",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift",
       "testName": "doubleTapDuringOpeningDoesNotPauseRuntime",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::doubleTapDuringOpeningDoesNotPauseRuntime"
     },
     {
       "id": "Tests/PlaybackPresentationTests/PlaybackSurfaceSeekFeedbackTests.swift::seekFeedbackGeometryAndReadout",
       "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackSurfaceSeekFeedbackTests.swift",
       "testName": "seekFeedbackGeometryAndReadout",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::seekFeedbackGeometryAndReadout"
     },
     {
       "id": "Tests/PlaybackPresentationTests/ScreenPositionPersistenceTests.swift::testScreenPositionPersistenceRoundTripIsolationUnclampedAndLegacyFallback",
       "upstreamFile": "Tests/PlaybackPresentationTests/ScreenPositionPersistenceTests.swift",
       "testName": "testScreenPositionPersistenceRoundTripIsolationUnclampedAndLegacyFallback",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::testScreenPositionPersistenceRoundTripIsolationUnclampedAndLegacyFallback"
     },
     {
       "id": "Tests/PlaybackPresentationTests/SpatialPlatformExecutionLeaseTests.swift::serializedLaneOrderingAndRetryReuse",
       "upstreamFile": "Tests/PlaybackPresentationTests/SpatialPlatformExecutionLeaseTests.swift",
       "testName": "serializedLaneOrderingAndRetryReuse",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::serializedLaneOrderingAndRetryReuse"
     },
     {
       "id": "Tests/PlaybackPresentationTests/SpatialPlatformExecutionLeaseTests.swift::provenanceAndOpenWaitOutcomes",
       "upstreamFile": "Tests/PlaybackPresentationTests/SpatialPlatformExecutionLeaseTests.swift",
       "testName": "provenanceAndOpenWaitOutcomes",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::provenanceAndOpenWaitOutcomes"
     },
     {
       "id": "Tests/PlaybackPresentationTests/SpatialPlaybackPresentationContractTests.swift::availabilityDefaultsAbandonmentAndStopReplacement",
       "upstreamFile": "Tests/PlaybackPresentationTests/SpatialPlaybackPresentationContractTests.swift",
       "testName": "availabilityDefaultsAbandonmentAndStopReplacement",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::availabilityDefaultsAbandonmentAndStopReplacement"
     },
     {
       "id": "Tests/PlaybackPresentationTests/SpatialPlaybackPresentationContractTests.swift::fullSpatialPresentationLifecycleContracts",
       "upstreamFile": "Tests/PlaybackPresentationTests/SpatialPlaybackPresentationContractTests.swift",
       "testName": "fullSpatialPresentationLifecycleContracts",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::fullSpatialPresentationLifecycleContracts"
     },
     {
       "id": "Tests/PlaybackPresentationTests/TidalEnvironmentTests.swift::twoStagePrewarmAndMainActorBudget",
       "upstreamFile": "Tests/PlaybackPresentationTests/TidalEnvironmentTests.swift",
       "testName": "twoStagePrewarmAndMainActorBudget",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "Loads TidalEnvironment .reality asset via RealityKit Entity(contentsOf:) and times MainActor shader prewarm on Metal; Tidal motion timeline and debris orbits are covered on JVM by TidalMotionTimelineTest and DebrisOrbitTest."
     },
     {
       "id": "Tests/PlaybackPresentationTests/TidalEnvironmentTests.swift::appearanceRoundTrip",
       "upstreamFile": "Tests/PlaybackPresentationTests/TidalEnvironmentTests.swift",
       "testName": "appearanceRoundTrip",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "Renders TidalEnvironment through Apple Metal (MTLCreateSystemDefaultDevice) and RealityRenderer into an offscreen rgba16Float texture for pixel luminance readback; Tidal dissolve math is covered by TidalMotionTimelineTest::tidalMotionTimelineDissolveReverseAndSkyYaw."
     },
     {
       "id": "Tests/PlaybackPresentationTests/TidalMotionTimelineTests.swift::tidalMotionTimelineDissolveReverseAndSkyYaw",
       "upstreamFile": "Tests/PlaybackPresentationTests/TidalMotionTimelineTests.swift",
       "testName": "tidalMotionTimelineDissolveReverseAndSkyYaw",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "scene/tidal/src/test/kotlin/com/xiongzhipeng/enchron/scene/tidal/TidalMotionTimelineTest.kt::tidalMotionTimelineDissolveReverseAndSkyYaw"
     },
     {
       "id": "Tests/PlaybackPresentationTests/WindowPlaybackPageGeometryTests.swift::windowLayoutAndGeometryPolicies",
       "upstreamFile": "Tests/PlaybackPresentationTests/WindowPlaybackPageGeometryTests.swift",
       "testName": "windowLayoutAndGeometryPolicies",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::windowLayoutAndGeometryPolicies"
     },
     {
       "id": "Tests/PlaybackPresentationTests/WindowPlaybackPageGeometryTests.swift::wideWindowRatiosKeepTopChromeVisible",
       "upstreamFile": "Tests/PlaybackPresentationTests/WindowPlaybackPageGeometryTests.swift",
       "testName": "wideWindowRatiosKeepTopChromeVisible",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::wideWindowRatiosKeepTopChromeVisible"
     },
     {
       "id": "Tests/PlaybackPresentationTests/WindowPlaybackPageGeometryTests.swift::immersiveControlsAttachmentAndPlacementGeometry",
       "upstreamFile": "Tests/PlaybackPresentationTests/WindowPlaybackPageGeometryTests.swift",
       "testName": "immersiveControlsAttachmentAndPlacementGeometry",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::immersiveControlsAttachmentAndPlacementGeometry"
     },
     {
       "id": "Tests/PlaybackPresentationTests/WindowPlaybackPageGeometryTests.swift::videoFormatEditingAndTopActionsContracts",
       "upstreamFile": "Tests/PlaybackPresentationTests/WindowPlaybackPageGeometryTests.swift",
       "testName": "videoFormatEditingAndTopActionsContracts",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/playback/src/test/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentationOracleTest.kt::videoFormatEditingAndTopActionsContracts"
     }
   ]
 }
