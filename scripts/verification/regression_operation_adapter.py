@@ -18,6 +18,7 @@ for _p in (SCRIPTS_DIR, VERIFICATION_DIR):
 
 from harness.budgets import BudgetProvider
 from harness.controller import ControllerClient, RunnerResponse
+import transport
 from harness.failures import InstrumentFault, ProductFailure
 from harness.recovery import FaultRecord, Halt, RecoveryPolicy
 from harness.waits import wait_for
@@ -112,7 +113,7 @@ class ResidentOperationBackend:
         lane = context.lane if context.lane in ("simulator", "device", "host") else "simulator"
         if self._client_factory is not None:
             return self._client_factory(lane, budgets), budgets
-        return ControllerClient(lane=lane, budgets=budgets), budgets
+        return ControllerClient(lane=lane, budgets=budgets, run=transport.in_process_runner), budgets
 
     def _invoke(
         self,

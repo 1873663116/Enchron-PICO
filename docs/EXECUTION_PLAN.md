@@ -39,7 +39,7 @@ flowchart LR
     Workspace --> SceneSource["Xrplay_scene 原始 3D 场景工程"]
 ```
 
-- **外置工具链隔离。** `pico-cli`、Temurin JDK 21、Android NDK、CMake、PICO Spatial Editor、PICO Emulator、AVD 虚拟设备镜像与 Gradle 缓存在外置盘独立目录 `PicoToolchain` 中统一管理，通过环境加载脚本以及 `~/.pico`、`~/.pico-cli` 符号链接重定向，避免占用 macOS 内置系统盘空间。
+- **外置工具链隔离。** `pico-cli`、Temurin JDK 21、Android NDK、CMake、PICO Spatial Editor、本地缓存与远程模拟器控制脚本 `pico-remote-emu` 在外置盘独立目录 `PicoToolchain` 中统一管理，通过环境加载脚本以及 `~/.pico`、`~/.pico-cli` 符号链接重定向，避免占用 macOS 内置系统盘空间。端到端 PICO Emulator 6.3.x 运行在局域网 Windows 节点，经 `pico-remote-emu` 管控生命周期并由 Mac 本地 `adb` 直连 `:5555`（详见 `docs/REMOTE_EMULATOR.md`）。
 - **跨仓资产迁移方式。** 起步时将本仓高纯度 C 引擎源码、`QuietRoom` 与 `Tidal` 原始场景素材、16 份 Promise 合同、纯 Python 回归核心 `Scripts/regression/core` 以及 8 语字符串目录一次性迁入 `Enchron-PICO` 独立演进。运行期仅在仓库外部共享 `TestMedia`、本地测试服务与 Windows Sunshine 验收主机。
 - **包身份与签名。** Release 构建使用 `applicationId = "com.xiongzhipeng.enchron"`，Debug 构建通过 `applicationIdSuffix = ".debug"` 产出 `com.xiongzhipeng.enchron.debug`，支持正式版与调试版同机共存。Debug 构建使用本地调试密钥自动签名，保证 Android Keystore 身份跨覆盖安装持续稳定。
 

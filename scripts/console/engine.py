@@ -20,6 +20,7 @@ from harness.waits import wait_for
 import known
 from model import Plan, Report, Step, StepOutcome, TerminalOutcome
 import reuse
+import transport
 from report import (
     EXIT_ENGINE,
     EXIT_GUARDRAIL,
@@ -108,7 +109,11 @@ def execute_plan(
 
     lane = "device" if plan.target and not plan.target.startswith("emulator-") else "simulator"
     active_budgets = budgets or BudgetProvider()
-    active_client = client or ControllerClient(lane=lane, budgets=active_budgets)
+    active_client = client or ControllerClient(
+        lane=lane,
+        budgets=active_budgets,
+        run=transport.in_process_runner,
+    )
     supervisor = Supervisor(plan.guardrails, timeout_scale)
 
     outcomes: list[StepOutcome] = []

@@ -16,6 +16,7 @@ from harness.budgets import BudgetProvider
 from harness.controller import ControllerClient
 from harness.failures import InstrumentFault
 from report import EXIT_ENGINE, EXIT_OK, EXIT_TERMINAL, write_json
+import transport
 
 
 def _debug_dir(root: Path, session: str) -> Path:
@@ -32,7 +33,11 @@ def run_op(
     device: str | None = None,
     lane: str = "simulator",
 ) -> tuple[int, dict[str, Any]]:
-    client = ControllerClient(lane=lane, budgets=BudgetProvider())
+    client = ControllerClient(
+        lane=lane,
+        budgets=BudgetProvider(),
+        run=transport.in_process_runner,
+    )
     cli_args = ["--args-json", json.dumps(args_dict, ensure_ascii=False)]
     if device:
         cli_args.extend(["--device", device])

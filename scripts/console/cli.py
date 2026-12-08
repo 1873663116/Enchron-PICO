@@ -49,6 +49,15 @@ def _profile(root: Path, machine_name: str | None):
     return machine.probe(root)
 
 
+def _ensure_emulator_profile(root: Path, machine_name: str | None, profile):
+    if machine_name or profile.has("emulator"):
+        return profile
+    ensured = transport.ensure_emulator_online()
+    if ensured.get("ok"):
+        return machine.probe(root)
+    return profile
+
+
 def _emit(payload: Any, text: str, as_json: bool) -> None:
     if as_json:
         print(json.dumps(payload, indent=2, ensure_ascii=False))
@@ -297,6 +306,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "plan":
         return _cmd_plan(root, args, profile, args.as_json)
     if args.cmd == "run":
+        if args.tier == "e2e":
+            profile = _ensure_emulator_profile(root, args.machine, profile)
         return _cmd_run(root, args, profile, args.as_json)
     if args.cmd == "inspect":
         text = explain.inspect_unit(root, args.unit) if hasattr(explain, "inspect_unit") else f"unit {args.unit}"
@@ -325,6 +336,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps(payload, indent=2, ensure_ascii=False))
             return code
         if args.name == "e2e":
+            profile = _ensure_emulator_profile(root, args.machine, profile)
             if not profile.has("emulator"):
                 _emit({"error": "missing capability: emulator"}, "missing capability: emulator", args.as_json)
                 return EXIT_CAPABILITY
@@ -344,10 +356,12 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(payload, indent=2, ensure_ascii=False))
         return code
     if args.cmd == "op":
+        _ensure_emulator_profile(root, args.machine, profile)
         code, payload = ops.run_op(root, args.verb, json.loads(args.args), session=args.session, device=args.device)
         _emit(payload, json.dumps(payload, indent=2, ensure_ascii=False), args.as_json)
         return code
     if args.cmd == "replay":
+        _ensure_emulator_profile(root, args.machine, profile)
         code, payload = ops.replay_session(root, args.session, device=args.device)
         _emit(payload, json.dumps(payload, indent=2, ensure_ascii=False), args.as_json)
         return code
@@ -356,6 +370,7 @@ def main(argv: list[str] | None = None) -> int:
         _emit(payload, json.dumps(payload, indent=2, ensure_ascii=False), args.as_json)
         return code
     if args.cmd == "probe":
+        _ensure_emulator_profile(root, args.machine, profile)
         doc = transport.handle_verb("app-command", {"verb": args.verb, "arguments": json.loads(args.args)}, timeout_seconds=20.0)
         _emit(doc, json.dumps(doc, indent=2, ensure_ascii=False), args.as_json)
         return EXIT_OK if doc.get("success") else EXIT_TERMINAL

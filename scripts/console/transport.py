@@ -4,8 +4,11 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
+import http.client
 import json
 import os
+import shlex
+import socket
 import subprocess
 import sys
 import tempfile
@@ -14,7 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Iterator, Sequence
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 TOOLCHAIN_ENV = Path(os.environ.get("PICO_TOOLCHAIN_ROOT", "/Volumes/Cortisol/DevSpace/PicoToolchain")) / "env.sh"
@@ -29,6 +32,64 @@ EXIT_REPORTED_FAILURE = 2
 PRODUCT_FAILURE_KINDS = frozenset({"assertion-mismatch", "app-crashed"})
 
 _CACHED_ENV: dict[str, str] | None = None
+_CACHED_SERIAL: tuple[str, float] | None = None
+_FORWARDED_SERIALS: set[str] = set()
+_STAGED_MEDIA_CACHE: dict[tuple[str, str], tuple[int, int]] = {}
+_SERIAL_CACHE_TTL_SEC = 10.0
+
+
+def _adb_wire_query(payload: str, timeout: float = 3.0) -> str | None:
+    try:
+        with socket.create_connection(("127.0.0.1", 5037), timeout=timeout) as sock:
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            raw = payload.encode("utf-8")
+            sock.sendall(f"{len(raw):04x}".encode("ascii") + raw)
+            status = sock.recv(4)
+            if status != b"OKAY":
+                return None
+            chunks: list[bytes] = []
+            while True:
+                buf = sock.recv(65536)
+                if not buf:
+                    break
+                chunks.append(buf)
+            return b"".join(chunks).decode("utf-8", errors="ignore")
+    except OSError:
+        return None
+
+
+def _adb_wire_devices() -> list[str] | None:
+    resp = _adb_wire_query("host:devices", timeout=2.0)
+    if resp is None or len(resp) < 4:
+        return None
+    try:
+        body_len = int(resp[:4], 16)
+        body = resp[4 : 4 + body_len]
+    except ValueError:
+        body = resp
+    return [
+        line.split("\t")[0].strip()
+        for line in body.splitlines()
+        if "\tdevice" in line
+    ]
+
+
+def _adb_wire_forward(serial: str, port: int) -> bool:
+    resp = _adb_wire_query(f"host-serial:{serial}:forward:tcp:{port};tcp:{port}", timeout=2.0)
+    return resp is not None
+
+
+def _invalidate_device_caches(serial: str | None = None) -> None:
+    global _CACHED_SERIAL
+    _CACHED_SERIAL = None
+    if serial:
+        _FORWARDED_SERIALS.discard(serial)
+        for key in list(_STAGED_MEDIA_CACHE):
+            if key[0] == serial:
+                _STAGED_MEDIA_CACHE.pop(key, None)
+    else:
+        _FORWARDED_SERIALS.clear()
+        _STAGED_MEDIA_CACHE.clear()
 
 
 def toolchain_env() -> dict[str, str]:
@@ -89,24 +150,33 @@ def _run(
 
 
 def resolve_device_serial(preferred: str | None = None, env: dict[str, str] | None = None) -> str | None:
+    global _CACHED_SERIAL
     resolved_env = env or toolchain_env()
     explicit = (
         (preferred or "").strip()
         or resolved_env.get("PICO_CLI_DEVICE", "").strip()
         or resolved_env.get("ENCHRON_ADB_SERIAL", "").strip()
     )
-    proc = _run(["adb", "devices"], timeout_seconds=10.0, env=resolved_env)
-    if proc.returncode != 0:
-        return None
-    online = [
-        line.split("\t")[0].strip()
-        for line in proc.stdout.splitlines()
-        if "\tdevice" in line
-    ]
+    now = time.monotonic()
+    if not explicit and _CACHED_SERIAL is not None and (now - _CACHED_SERIAL[1]) < _SERIAL_CACHE_TTL_SEC:
+        return _CACHED_SERIAL[0]
+    online = _adb_wire_devices()
+    if online is None:
+        proc = _run(["adb", "devices"], timeout_seconds=10.0, env=resolved_env)
+        if proc.returncode != 0:
+            return None
+        online = [
+            line.split("\t")[0].strip()
+            for line in proc.stdout.splitlines()
+            if "\tdevice" in line
+        ]
     if explicit:
         return explicit if explicit in online else None
     emu = next((s for s in online if s.startswith("emulator-")), None)
-    return emu or (online[0] if online else None)
+    chosen = emu or (online[0] if online else None)
+    if chosen:
+        _CACHED_SERIAL = (chosen, now)
+    return chosen
 
 
 @contextlib.contextmanager
@@ -130,7 +200,12 @@ def device_lock(serial: str) -> Iterator[Path]:
         handle.close()
 
 
-def ensure_probe_forward(serial: str, env: dict[str, str]) -> None:
+def ensure_probe_forward(serial: str, env: dict[str, str], force: bool = False) -> None:
+    if not force and serial in _FORWARDED_SERIALS:
+        return
+    if _adb_wire_forward(serial, PROBE_PORT):
+        _FORWARDED_SERIALS.add(serial)
+        return
     proc = _run(
         ["adb", "-s", serial, "forward", f"tcp:{PROBE_PORT}", f"tcp:{PROBE_PORT}"],
         timeout_seconds=10.0,
@@ -138,6 +213,7 @@ def ensure_probe_forward(serial: str, env: dict[str, str]) -> None:
     )
     if proc.returncode != 0:
         raise RuntimeError(f"adb forward failed: {proc.stderr.strip() or proc.stdout.strip()}")
+    _FORWARDED_SERIALS.add(serial)
 
 
 def probe_http(verb: str, params: dict[str, Any] | None = None, timeout_seconds: float = 15.0) -> dict[str, Any]:
@@ -145,10 +221,37 @@ def probe_http(verb: str, params: dict[str, Any] | None = None, timeout_seconds:
     for key, value in (params or {}).items():
         if value is not None:
             query[str(key)] = str(value)
-    url = f"http://127.0.0.1:{PROBE_PORT}/command?{urllib.parse.urlencode(query)}"
-    with urllib.request.urlopen(url, timeout=timeout_seconds) as resp:
+    path = f"/command?{urllib.parse.urlencode(query)}"
+    conn = http.client.HTTPConnection("127.0.0.1", PROBE_PORT, timeout=timeout_seconds)
+    try:
+        conn.connect()
+        if conn.sock is not None:
+            conn.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        conn.request("GET", path, headers={"Connection": "close"})
+        resp = conn.getresponse()
         raw = resp.read().decode("utf-8")
+        if resp.status >= 400:
+            raise urllib.error.HTTPError(
+                f"http://127.0.0.1:{PROBE_PORT}{path}", resp.status, resp.reason, resp.headers, None
+            )
         return json.loads(raw)
+    finally:
+        conn.close()
+
+
+def _probe_http_with_retry(
+    serial: str,
+    env: dict[str, str],
+    verb: str,
+    params: dict[str, Any] | None = None,
+    timeout_seconds: float = 15.0,
+) -> dict[str, Any]:
+    ensure_probe_forward(serial, env)
+    try:
+        return probe_http(verb, params, timeout_seconds=timeout_seconds)
+    except (OSError, http.client.HTTPException, urllib.error.URLError):
+        ensure_probe_forward(serial, env, force=True)
+        return probe_http(verb, params, timeout_seconds=timeout_seconds)
 
 
 def _parse_json_stdout(stdout: str) -> dict[str, Any] | None:
@@ -184,14 +287,26 @@ def _interact_query(serial: str, env: dict[str, str], timeout_seconds: float, ex
     return ok_response(parsed)
 
 
-def _wait_ready(serial: str, env: dict[str, str], deadline_seconds: float) -> dict[str, Any]:
+def _wait_ready(
+    serial: str,
+    env: dict[str, str],
+    deadline_seconds: float,
+    verify_interact: bool = False,
+) -> dict[str, Any]:
     end = time.monotonic() + max(deadline_seconds, 5.0)
     last_err = "readiness timeout"
     while time.monotonic() < end:
         try:
-            ensure_probe_forward(serial, env)
-            ping = probe_http("ping", timeout_seconds=5.0)
+            ping = _probe_http_with_retry(serial, env, "ping", timeout_seconds=5.0)
             if ping.get("commandResult", {}).get("ok") is True:
+                if not verify_interact:
+                    return ok_response(
+                        {
+                            "serial": serial,
+                            "package": DEBUG_PACKAGE,
+                            "probe": ping,
+                        }
+                    )
                 q = _interact_query(serial, env, timeout_seconds=10.0)
                 if q.get("success"):
                     payload = q["payload"]
@@ -217,7 +332,7 @@ def _wait_ready(serial: str, env: dict[str, str], deadline_seconds: float) -> di
                 last_err = "probe ping returned ok=false"
         except Exception as exc:
             last_err = str(exc)
-        time.sleep(0.4)
+        time.sleep(0.12)
     return attach_failure("wait-expired", f"app did not become ready within {deadline_seconds:.1f}s: {last_err}")
 
 
@@ -338,14 +453,61 @@ def handle_verb(
         with device_lock(serial):
             if verb == "ensure-session":
                 apk = arguments.get("apkPath")
+                verify_interact = bool(arguments.get("verifyInteract", False))
+                need_install = False
+                apk_stamp = ""
                 if apk:
-                    inst = _run(["pico-cli", "app", "install", str(apk), "--replace", "-d", serial], timeout_seconds=timeout_seconds, env=env)
+                    apk_path = Path(str(apk))
+                    if not apk_path.is_file():
+                        return attach_failure("contract-mismatch", f"apk does not exist: {apk}")
+                    st = apk_path.stat()
+                    apk_stamp = f"{st.st_size}:{st.st_mtime_ns}"
+                    chk = _run(
+                        [
+                            "adb", "-s", serial, "shell",
+                            f"pm path {DEBUG_PACKAGE} >/dev/null 2>&1 && cat /data/local/tmp/.enchron_apk_stamp 2>/dev/null || true",
+                        ],
+                        timeout_seconds=15.0,
+                        env=env,
+                    )
+                    need_install = chk.stdout.strip() != apk_stamp
+                if not need_install:
+                    try:
+                        ping = _probe_http_with_retry(serial, env, "ping", timeout_seconds=3.0)
+                        if ping.get("commandResult", {}).get("ok") is True:
+                            return ok_response(
+                                {
+                                    "serial": serial,
+                                    "package": DEBUG_PACKAGE,
+                                    "fastPath": True,
+                                    "probe": ping,
+                                }
+                            )
+                    except Exception:
+                        pass
+                if need_install and apk:
+                    inst = _run(
+                        ["adb", "-s", serial, "install", "-r", "-d", str(apk)],
+                        timeout_seconds=timeout_seconds,
+                        env=env,
+                    )
                     if inst.returncode != 0:
                         return attach_failure("runner-crashed", f"apk install failed: {inst.stderr.strip() or inst.stdout.strip()}")
-                launch = _run(["pico-cli", "app", "launch", DEBUG_PACKAGE, "-d", serial], timeout_seconds=30.0, env=env)
+                    _run(
+                        ["adb", "-s", serial, "shell", f"printf '%s' {shlex.quote(apk_stamp)} > /data/local/tmp/.enchron_apk_stamp"],
+                        timeout_seconds=10.0,
+                        env=env,
+                    )
+                launch = _run(
+                    ["adb", "-s", serial, "shell", "monkey", "-p", DEBUG_PACKAGE, "-c", "android.intent.category.LAUNCHER", "1"],
+                    timeout_seconds=20.0,
+                    env=env,
+                )
                 if launch.returncode != 0:
-                    return attach_failure("app-not-running", f"app launch failed: {launch.stderr.strip() or launch.stdout.strip()}")
-                return _wait_ready(serial, env, deadline_seconds=min(timeout_seconds, 60.0))
+                    launch = _run(["pico-cli", "app", "launch", DEBUG_PACKAGE, "-d", serial], timeout_seconds=30.0, env=env)
+                    if launch.returncode != 0:
+                        return attach_failure("app-not-running", f"app launch failed: {launch.stderr.strip() or launch.stdout.strip()}")
+                return _wait_ready(serial, env, deadline_seconds=min(timeout_seconds, 60.0), verify_interact=verify_interact)
 
             if verb in ("halt-session", "halt", "terminate", "stop"):
                 _run(["pico-cli", "app", "stop", DEBUG_PACKAGE, "-d", serial], timeout_seconds=15.0, env=env)
@@ -367,14 +529,14 @@ def handle_verb(
                 return _interact_query(serial, env, timeout_seconds=timeout_seconds, extra_args=extra)
 
             if verb in ("app-command", "probe"):
-                ensure_probe_forward(serial, env)
                 app_verb = str(arguments.get("verb") or arguments.get("probe") or "snapshot")
                 app_args = arguments.get("arguments") or {}
                 if not isinstance(app_args, dict):
                     return attach_failure("contract-mismatch", "app-command arguments must be a JSON object")
                 try:
-                    snap = probe_http(app_verb, app_args, timeout_seconds=timeout_seconds)
-                except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                    snap = _probe_http_with_retry(serial, env, app_verb, app_args, timeout_seconds=timeout_seconds)
+                except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
+                    _invalidate_device_caches(serial)
                     return attach_failure("app-not-running", f"DebugProbeServer unreachable: {exc}")
                 cmd_res = snap.get("commandResult", {})
                 if cmd_res.get("ok") is False:
@@ -386,7 +548,6 @@ def handle_verb(
                 return ok_response(snap)
 
             if verb == "app-commands":
-                ensure_probe_forward(serial, env)
                 calls = arguments.get("calls") or []
                 if not isinstance(calls, list):
                     return attach_failure("contract-mismatch", "app-commands calls must be a list")
@@ -394,7 +555,7 @@ def handle_verb(
                 for call in calls:
                     c_verb = str(call.get("verb", "snapshot"))
                     c_args = call.get("arguments") or {}
-                    snap = probe_http(c_verb, c_args, timeout_seconds=timeout_seconds)
+                    snap = _probe_http_with_retry(serial, env, c_verb, c_args, timeout_seconds=timeout_seconds)
                     results.append({"verb": c_verb, "result": snap.get("commandResult", {}), "snapshot": snap})
                     if snap.get("commandResult", {}).get("ok") is False:
                         return attach_failure(
@@ -529,11 +690,28 @@ def handle_verb(
                     return attach_failure("contract-mismatch", f"stage-media source does not exist: {src}")
                 target_name = str(arguments.get("target") or src.name)
                 remote_path = target_name if target_name.startswith("/") else f"{STAGED_MEDIA_ROOT}/{target_name}"
+                if src.is_file():
+                    st = src.stat()
+                    sig = (st.st_size, st.st_mtime_ns)
+                    cache_key = (serial, remote_path)
+                    if _STAGED_MEDIA_CACHE.get(cache_key) == sig:
+                        return ok_response({"source": str(src), "remotePath": remote_path, "cached": True})
+                    stat_proc = _run(
+                        ["adb", "-s", serial, "shell", f"stat -c %s {shlex.quote(remote_path)} 2>/dev/null || true"],
+                        timeout_seconds=10.0,
+                        env=env,
+                    )
+                    if stat_proc.returncode == 0 and stat_proc.stdout.strip() == str(st.st_size):
+                        _STAGED_MEDIA_CACHE[cache_key] = sig
+                        return ok_response({"source": str(src), "remotePath": remote_path, "cached": True})
                 remote_parent = os.path.dirname(remote_path) or STAGED_MEDIA_ROOT
                 _run(["adb", "-s", serial, "shell", "mkdir", "-p", remote_parent], timeout_seconds=15.0, env=env)
                 proc = _run(["adb", "-s", serial, "push", str(src), remote_path], timeout_seconds=timeout_seconds, env=env)
                 if proc.returncode != 0:
                     return attach_failure("runner-crashed", f"adb push failed: {proc.stderr.strip() or proc.stdout.strip()}")
+                if src.is_file():
+                    st = src.stat()
+                    _STAGED_MEDIA_CACHE[(serial, remote_path)] = (st.st_size, st.st_mtime_ns)
                 return ok_response({"source": str(src), "remotePath": remote_path})
 
             if verb in ("remote-preflight-faults", "remote-preflight"):
@@ -580,6 +758,33 @@ def run_accessibility_contract(root: Path, action: str, runtime: bool = False) -
     return proc.returncode, parsed, (proc.stdout.strip() or proc.stderr.strip())
 
 
+def ensure_emulator_online(
+    env: dict[str, str] | None = None,
+    timeout_seconds: float = 120.0,
+) -> dict[str, Any]:
+    import shutil
+
+    resolved_env = env or toolchain_env()
+    existing = resolve_device_serial(env=resolved_env)
+    if existing:
+        return {"ok": True, "serial": existing, "backend": "existing"}
+    helper = shutil.which("pico-remote-emu", path=resolved_env.get("PATH"))
+    if not helper:
+        return {"ok": False, "error": "pico-remote-emu not found on PATH"}
+    proc = _run(
+        [helper, "ensure", "--timeout", str(int(max(timeout_seconds, 15.0))), "--json"],
+        timeout_seconds=max(timeout_seconds + 20.0, 45.0),
+        env=resolved_env,
+    )
+    parsed = _parse_json_stdout(proc.stdout)
+    if isinstance(parsed, dict):
+        return parsed
+    return {
+        "ok": proc.returncode == 0,
+        "error": proc.stderr.strip() or proc.stdout.strip(),
+    }
+
+
 def probe_host_tools() -> dict[str, bool]:
     import shutil
     env = toolchain_env()
@@ -589,6 +794,42 @@ def probe_host_tools() -> dict[str, bool]:
         "deviceBridge": shutil.which("adb", path=path) is not None,
         "java": shutil.which("java", path=path) is not None,
     }
+
+
+def in_process_runner(command: Sequence[str], timeout_seconds: float):
+    scripts_dir = Path(__file__).resolve().parents[1]
+    verif_dir = scripts_dir / "verification"
+    if str(verif_dir) not in sys.path:
+        sys.path.insert(0, str(verif_dir))
+    from harness.controller import CompletedInvocation
+
+    argv = list(command)
+    if len(argv) >= 2 and Path(argv[1]).name == "transport.py":
+        argv = argv[2:]
+    elif argv and Path(argv[0]).name == "transport.py":
+        argv = argv[1:]
+    parser = argparse.ArgumentParser(prog="pico-transport")
+    parser.add_argument("verb")
+    parser.add_argument("--args-json", default="{}")
+    parser.add_argument("--device", default=None)
+    parser.add_argument("--timeout-seconds", type=float, default=timeout_seconds)
+    try:
+        parsed = parser.parse_args(argv)
+        parsed_args = json.loads(parsed.args_json)
+        if not isinstance(parsed_args, dict):
+            raise ValueError("--args-json must decode to a JSON object")
+    except Exception as exc:
+        doc = attach_failure("contract-mismatch", f"invalid runner arguments: {exc}")
+        return CompletedInvocation(EXIT_REPORTED_FAILURE, json.dumps(doc, ensure_ascii=False), "")
+
+    try:
+        doc = handle_verb(parsed.verb, parsed_args, min(parsed.timeout_seconds, timeout_seconds), parsed.device)
+    except Exception as exc:
+        doc = attach_failure("runner-crashed", str(exc))
+        return CompletedInvocation(EXIT_UNCAUGHT_EXCEPTION, json.dumps(doc, ensure_ascii=False), "")
+
+    rc = EXIT_SUCCESS if doc.get("success") else EXIT_REPORTED_FAILURE
+    return CompletedInvocation(rc, json.dumps(doc, ensure_ascii=False), "")
 
 
 def main(argv: list[str] | None = None) -> int:
