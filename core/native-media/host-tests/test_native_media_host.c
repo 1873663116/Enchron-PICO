@@ -1,10 +1,14 @@
 #include "BluRayDiscBridge.h"
+#include "bluray_host_helpers.h"
 #include "enchron_ffmpeg_core.h"
 #include "enchron_strbuf.h"
 #include "enchron_subtitle_core.h"
 
 #include <libavcodec/codec_id.h>
 #include <fcntl.h>
+#include <limits.h>
+#include <math.h>
+#include <pthread.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -164,6 +168,509 @@ static void test_bluray_reader_io_cancelled_fails_cleanly(void) {
     PBBlurayReader *r = PBBlurayOpenWithIO(PBBlurayAccessImage, &io, 0, err, sizeof(err));
     CHECK(r == NULL, "cancelled bluray open must return NULL");
     CHECK(ctx.close_calls == 1, "contextClose must be called once when cancelled");
+}
+
+typedef struct BlockedReadThreadArgs {
+    PBBlurayReader *reader;
+    uint8_t buf[192];
+    int result;
+} BlockedReadThreadArgs;
+
+static void *blocked_read_thread_fn(void *arg) {
+    BlockedReadThreadArgs *a = (BlockedReadThreadArgs *)arg;
+    a->result = PBBlurayRead(a->reader, a->buf, (int)sizeof(a->buf));
+    return NULL;
+}
+
+static void test_bluray_interrupt_unblocks_remote_callback_and_allows_fresh_operation(void) {
+    const char *corpus = bluray_resolve_corpus_root();
+    char synth_dir[PATH_MAX] = {0};
+    int close_calls = 0;
+    PBBlurayIOCallbacks io;
+    PBBlurayReader *reader = NULL;
+    char err[256] = {0};
+    BlurayLocalImageCtx *img_ctx = NULL;
+    BlurayLocalTreeCtx *tree_ctx = NULL;
+
+    if (corpus) {
+        char image_path[PATH_MAX];
+        snprintf(image_path, sizeof(image_path), "%s/DolbyVision-Profile7-FEL/FEL_test_for_AVS.iso", corpus);
+        img_ctx = bluray_local_image_ctx_create(image_path, &close_calls, &io);
+        CHECK(img_ctx != NULL, "failed to create local image IO context");
+        reader = PBBlurayOpenWithIO(PBBlurayAccessImage, &io, 0, err, sizeof(err));
+        CHECK(reader != NULL, "failed to open FEL ISO reader with IO callbacks");
+    } else {
+        CHECK(bluray_create_synthetic_bdmv(synth_dir, sizeof(synth_dir)), "failed to create synthetic BDMV");
+        tree_ctx = bluray_local_tree_ctx_create(synth_dir, NULL, 0, false, &close_calls, &io);
+        CHECK(tree_ctx != NULL, "failed to create synthetic tree IO context");
+        reader = PBBlurayOpenWithIO(PBBlurayAccessFiles, &io, 0, err, sizeof(err));
+        CHECK(reader != NULL, "failed to open synthetic BDMV reader with IO callbacks");
+    }
+
+    pthread_mutex_t *mu = img_ctx ? &img_ctx->mu : &tree_ctx->mu;
+    pthread_cond_t *entered_cond = img_ctx ? &img_ctx->entered_cond : &tree_ctx->entered_cond;
+    bool *block_flag = img_ctx ? &img_ctx->block_next_read : &tree_ctx->block_next_read;
+    bool *entered_flag = img_ctx ? &img_ctx->read_entered : &tree_ctx->read_entered;
+
+    pthread_mutex_lock(mu);
+    *block_flag = true;
+    *entered_flag = false;
+    pthread_mutex_unlock(mu);
+
+    BlockedReadThreadArgs targs;
+    memset(&targs, 0, sizeof(targs));
+    targs.reader = reader;
+    targs.result = 999;
+
+    double t_start = now_sec();
+    pthread_t th;
+    CHECK(pthread_create(&th, NULL, blocked_read_thread_fn, &targs) == 0, "pthread_create failed");
+
+    pthread_mutex_lock(mu);
+    struct timespec wait_deadline;
+    clock_gettime(CLOCK_REALTIME, &wait_deadline);
+    wait_deadline.tv_sec += 2;
+    while (!*entered_flag) {
+        if (pthread_cond_timedwait(entered_cond, mu, &wait_deadline) != 0) {
+            break;
+        }
+    }
+    bool did_enter = *entered_flag;
+    pthread_mutex_unlock(mu);
+    CHECK(did_enter, "remote read callback never entered blocking wait");
+
+    PBBlurayReaderSetInterrupted(reader, true);
+    pthread_join(th, NULL);
+    double elapsed = now_sec() - t_start;
+    CHECK(targs.result <= 0, "interrupted PBBlurayRead must fail or return <= 0");
+    CHECK(elapsed < 2.0, "PBBlurayReaderSetInterrupted must unblock remote callback well under 2s");
+
+    PBBlurayReaderSetInterrupted(reader, false);
+    int64_t sought = PBBluraySeekBytes(reader, 0);
+    CHECK(sought == 0, "fresh seek after clearing interrupt must succeed");
+
+    uint8_t fresh_buf[192];
+    memset(fresh_buf, 0, sizeof(fresh_buf));
+    int got = PBBlurayRead(reader, fresh_buf, (int)sizeof(fresh_buf));
+    CHECK(got == 192, "fresh PBBlurayRead after clearing interrupt must read 192 bytes");
+    CHECK(fresh_buf[4] == 0x47, "fresh read packet must contain MPEG-TS sync byte 0x47");
+
+    PBBlurayClose(reader);
+    CHECK(close_calls == 1, "contextClose must be called exactly once on PBBlurayClose");
+    if (synth_dir[0] != '\0') {
+        bluray_remove_tree(synth_dir);
+    }
+}
+
+static void test_bluray_fel_iso_and_directory_expose_same_selected_title(void) {
+    const char *corpus = bluray_resolve_corpus_root();
+    if (!corpus) {
+        char synth_dir[PATH_MAX] = {0};
+        CHECK(bluray_create_synthetic_bdmv(synth_dir, sizeof(synth_dir)), "failed to create synthetic BDMV");
+        char bdmv_dir[PATH_MAX];
+        snprintf(bdmv_dir, sizeof(bdmv_dir), "%s/BDMV", synth_dir);
+        char err[256] = {0};
+        PBBlurayCatalog *root_cat = PBBlurayCatalogOpen(synth_dir, err, sizeof(err));
+        CHECK(root_cat != NULL, "synthetic root catalog open failed");
+        PBBlurayCatalog *bdmv_cat = PBBlurayCatalogOpen(bdmv_dir, err, sizeof(err));
+        CHECK(bdmv_cat != NULL, "synthetic BDMV subdir catalog open failed");
+        CHECK(bluray_catalogs_equal(root_cat, bdmv_cat), "root and BDMV catalog must match");
+        CHECK(PBBlurayCatalogCount(root_cat) == 1, "expected 1 synthetic title");
+        PBBlurayCatalogClose(root_cat);
+        PBBlurayCatalogClose(bdmv_cat);
+        bluray_remove_tree(synth_dir);
+        return;
+    }
+
+    char folder_bdmv[PATH_MAX];
+    char image_path[PATH_MAX];
+    snprintf(folder_bdmv, sizeof(folder_bdmv), "%s/DolbyVision-Profile7-FEL/FEL_test_for_AVS/BDMV", corpus);
+    snprintf(image_path, sizeof(image_path), "%s/DolbyVision-Profile7-FEL/FEL_test_for_AVS.iso", corpus);
+
+    char err[256] = {0};
+    PBBlurayCatalog *image_cat = PBBlurayCatalogOpen(image_path, err, sizeof(err));
+    CHECK(image_cat != NULL, "FEL ISO catalog open failed");
+    PBBlurayCatalog *dir_cat = PBBlurayCatalogOpen(folder_bdmv, err, sizeof(err));
+    CHECK(dir_cat != NULL, "FEL BDMV directory catalog open failed");
+
+    int io_close_calls = 0;
+    PBBlurayIOCallbacks io;
+    BlurayLocalImageCtx *img_ctx = bluray_local_image_ctx_create(image_path, &io_close_calls, &io);
+    CHECK(img_ctx != NULL, "failed to create ranged image IO context");
+    PBBlurayCatalog *ranged_cat = PBBlurayCatalogOpenWithIO(PBBlurayAccessImage, &io, err, sizeof(err));
+    CHECK(ranged_cat != NULL, "FEL ranged image IO catalog open failed");
+
+    CHECK(bluray_catalogs_equal(image_cat, dir_cat), "FEL ISO and BDMV directory catalogs must be identical");
+    CHECK(bluray_catalogs_equal(image_cat, ranged_cat), "FEL ISO and ranged image IO catalogs must be identical");
+
+    int64_t xml_size = -1;
+    const uint8_t *xml = PBBlurayCatalogMetadataXML(image_cat, &xml_size);
+    CHECK(xml == NULL && xml_size == 0, "FEL disc must have no metadata XML");
+    CHECK(PBBlurayCatalogCount(image_cat) == 1, "FEL disc must expose exactly 1 title");
+
+    PBBlurayTitleInfo title;
+    CHECK(PBBlurayCatalogTitleAt(image_cat, 0, &title), "failed to fetch FEL title 0");
+    CHECK(title.playlistID == 0, "FEL title playlistID must be 0");
+    CHECK(title.isMain, "FEL title must be marked isMain");
+    CHECK(title.chapterCount == 1, "FEL title chapterCount must be 1");
+    CHECK(fabs((double)title.duration90k / 90000.0 - 119.911444444) < 0.000001, "FEL duration mismatch");
+    CHECK(title.clipCount == 1, "FEL title clipCount must be 1");
+
+    PBBlurayClipInfo clip;
+    CHECK(PBBlurayCatalogClipAt(image_cat, 0, 0, &clip), "failed to fetch FEL clip 0");
+    CHECK(strcmp(clip.clipID, "00000") == 0, "FEL clipID must be 00000");
+    CHECK(clip.startTime90k == 0, "FEL clip startTime90k must be 0");
+    CHECK(clip.inTime90k == 4200ULL * 90000ULL, "FEL clip inTime90k must be 4200s");
+    CHECK(fabs((double)clip.outTime90k / 90000.0 - 4319.911444444) < 0.000001, "FEL clip outTime mismatch");
+    CHECK(clip.byteStart == 0, "FEL clip byteStart must be 0");
+    CHECK(clip.byteEnd == 169881600ULL, "FEL clip byteEnd must be 169881600");
+    CHECK(clip.stillMode == 0 && clip.stillTime == 0, "FEL clip stillMode/stillTime must be 0");
+    CHECK(!clip.hasInteractiveGraphics, "FEL clip must not have interactive graphics");
+    CHECK(clip.streamCount == 1, "FEL clip streamCount must be 1");
+
+    PBBlurayStreamInfo stream;
+    CHECK(PBBlurayCatalogStreamAt(image_cat, 0, 0, 0, &stream), "failed to fetch FEL stream 0");
+    CHECK(stream.format == 8, "FEL stream format must be 8");
+    CHECK(stream.rate == 1, "FEL stream rate must be 1");
+
+    PBBlurayCatalogClose(image_cat);
+    PBBlurayCatalogClose(dir_cat);
+    PBBlurayCatalogClose(ranged_cat);
+    CHECK(io_close_calls == 1, "ranged image contextClose must be called once");
+
+    PBBlurayReader *reader = PBBlurayOpen(image_path, title.playlistID, err, sizeof(err));
+    CHECK(reader != NULL, "FEL ISO reader open failed");
+    uint8_t bytes[192];
+    memset(bytes, 0, sizeof(bytes));
+    CHECK(PBBlurayRead(reader, bytes, (int)sizeof(bytes)) == 192, "FEL ISO read 192 bytes failed");
+    const uint8_t expected_prefix[5] = { 0x26, 0x5c, 0x57, 0xbc, 0x47 };
+    CHECK(memcmp(bytes, expected_prefix, 5) == 0, "FEL ISO first 5 bytes mismatch");
+    CHECK(PBBluraySize(reader) == 169881600ULL, "FEL ISO reader size mismatch");
+    CHECK(PBBlurayTell(reader) == 192ULL, "FEL ISO reader tell mismatch");
+    CHECK(PBBluraySeekBytes(reader, 0) == 0, "FEL ISO seek to 0 failed");
+    memset(bytes, 0, sizeof(bytes));
+    CHECK(PBBlurayRead(reader, bytes, (int)sizeof(bytes)) == 192, "FEL ISO re-read after seek failed");
+    CHECK(memcmp(bytes, expected_prefix, 5) == 0, "FEL ISO re-read bytes mismatch");
+    PBBlurayClose(reader);
+}
+
+static void test_bluray_avs_catalog_keeps_stable_playlist_ids_across_iso_and_directory(void) {
+    const char *corpus = bluray_resolve_corpus_root();
+    if (!corpus) {
+        char synth_dir[PATH_MAX] = {0};
+        CHECK(bluray_create_synthetic_bdmv(synth_dir, sizeof(synth_dir)), "failed to create synthetic BDMV");
+        char err[256] = {0};
+        PBBlurayReader *reader = PBBlurayOpen(synth_dir, 0, err, sizeof(err));
+        CHECK(reader != NULL, "synthetic reader open failed");
+        CHECK(PBBlurayReaderClipCount(reader) == 1, "expected 1 synthetic clip");
+        CHECK(PBBluraySeekTime(reader, 0) >= 0, "synthetic seek time failed");
+        uint8_t pkt[192] = {0};
+        CHECK(PBBlurayRead(reader, pkt, 192) == 192 && pkt[4] == 0x47, "synthetic read packet failed");
+        PBBlurayClose(reader);
+        bluray_remove_tree(synth_dir);
+        return;
+    }
+
+    char folder[PATH_MAX];
+    char image_path[PATH_MAX];
+    snprintf(folder, sizeof(folder), "%s/AVS-HD-709/HDMV-2d", corpus);
+    snprintf(image_path, sizeof(image_path), "%s/AVS-HD-709/HDMV-2d.iso", corpus);
+
+    char err[256] = {0};
+    PBBlurayCatalog *image_cat = PBBlurayCatalogOpen(image_path, err, sizeof(err));
+    CHECK(image_cat != NULL, "AVS ISO catalog open failed");
+    PBBlurayCatalog *dir_cat = PBBlurayCatalogOpen(folder, err, sizeof(err));
+    CHECK(dir_cat != NULL, "AVS directory catalog open failed");
+
+    CHECK(bluray_catalogs_equal(image_cat, dir_cat), "AVS ISO and directory catalogs must match exactly");
+    CHECK(PBBlurayCatalogCount(image_cat) == 110, "AVS catalog must expose 110 titles");
+
+    for (uint32_t expected_id = 0; expected_id < 3; ++expected_id) {
+        PBBlurayTitleInfo ti;
+        CHECK(PBBlurayCatalogTitleAt(image_cat, expected_id, &ti), "AVS prefix title lookup failed");
+        CHECK(ti.playlistID == expected_id, "AVS first 3 playlistIDs must be 0, 1, 2");
+    }
+
+    uint32_t idx_pl2 = UINT32_MAX;
+    uint32_t idx_pl99 = UINT32_MAX;
+    uint32_t total = PBBlurayCatalogCount(image_cat);
+    for (uint32_t i = 0; i < total; ++i) {
+        PBBlurayTitleInfo ti;
+        if (PBBlurayCatalogTitleAt(image_cat, i, &ti)) {
+            if (ti.playlistID == 2) idx_pl2 = i;
+            if (ti.playlistID == 99) idx_pl99 = i;
+        }
+    }
+    CHECK(idx_pl2 != UINT32_MAX, "AVS playlist 2 not found");
+    CHECK(idx_pl99 != UINT32_MAX, "AVS playlist 99 not found");
+
+    PBBlurayTitleInfo pl2;
+    PBBlurayClipInfo pl2_clip;
+    CHECK(PBBlurayCatalogTitleAt(image_cat, idx_pl2, &pl2), "fetch AVS playlist 2 failed");
+    CHECK(pl2.duration90k == 324324000ULL, "AVS playlist 2 duration must be 3603.6s");
+    CHECK(PBBlurayCatalogClipAt(image_cat, idx_pl2, 0, &pl2_clip), "fetch AVS playlist 2 clip 0 failed");
+    CHECK(strcmp(pl2_clip.clipID, "00004") == 0, "AVS playlist 2 clipID must be 00004");
+    CHECK(pl2_clip.inTime90k == 600ULL * 90000ULL, "AVS playlist 2 inTime must be 600s");
+    CHECK(pl2_clip.outTime90k == 378324000ULL, "AVS playlist 2 outTime must be 4203.6s");
+    CHECK(pl2_clip.byteStart == 0, "AVS playlist 2 byteStart must be 0");
+    CHECK(pl2_clip.byteEnd == 58841088ULL, "AVS playlist 2 byteEnd must be 58841088");
+
+    PBBlurayTitleInfo pl99;
+    PBBlurayClipInfo pl99_clip;
+    CHECK(PBBlurayCatalogTitleAt(image_cat, idx_pl99, &pl99), "fetch AVS playlist 99 failed");
+    CHECK(pl99.chapterCount == 2, "AVS playlist 99 chapterCount must be 2");
+    CHECK(PBBlurayCatalogClipAt(image_cat, idx_pl99, 0, &pl99_clip), "fetch AVS playlist 99 clip 0 failed");
+    CHECK(pl99_clip.stillMode == 0 && pl99_clip.stillTime == 0, "AVS playlist 99 stillMode/stillTime must be 0");
+    CHECK(pl99_clip.hasInteractiveGraphics, "AVS playlist 99 clip 0 must have interactive graphics");
+
+    PBBlurayCatalogClose(image_cat);
+    PBBlurayCatalogClose(dir_cat);
+
+    PBBlurayReader *reader = PBBlurayOpen(image_path, 99, err, sizeof(err));
+    CHECK(reader != NULL, "AVS ISO reader open playlist 99 failed");
+    CHECK(PBBlurayReaderClipCount(reader) == 30, "AVS playlist 99 clipCount must be 30");
+    PBBlurayClipInfo middle;
+    CHECK(PBBlurayReaderClipAt(reader, 10, &middle), "AVS playlist 99 clip 10 lookup failed");
+    CHECK(middle.byteStart == 208128ULL, "AVS playlist 99 clip 10 byteStart mismatch");
+    CHECK(middle.startTime90k == 900900ULL, "AVS playlist 99 clip 10 startTime90k mismatch");
+
+    int64_t sought = PBBluraySeekTime(reader, 900900ULL);
+    CHECK(sought >= 0, "AVS playlist 99 PBBluraySeekTime failed");
+    CHECK((uint64_t)sought < PBBluraySize(reader), "AVS playlist 99 seek position must be within title size");
+    uint8_t packet[192];
+    memset(packet, 0, sizeof(packet));
+    CHECK(PBBlurayRead(reader, packet, (int)sizeof(packet)) == 192, "AVS playlist 99 post-seek read failed");
+    CHECK(packet[4] == 0x47, "AVS playlist 99 post-seek packet missing 0x47 sync byte");
+    PBBlurayClose(reader);
+}
+
+static void test_bluray_directory_callbacks_read_real_remote_shape(void) {
+    const char *corpus = bluray_resolve_corpus_root();
+    char synth_dir[PATH_MAX] = {0};
+    char folder[PATH_MAX];
+    if (corpus) {
+        snprintf(folder, sizeof(folder), "%s/DolbyVision-Profile7-FEL/FEL_test_for_AVS", corpus);
+    } else {
+        CHECK(bluray_create_synthetic_bdmv(synth_dir, sizeof(synth_dir)), "failed to create synthetic BDMV");
+        strcpy(folder, synth_dir);
+    }
+
+    int cat_close_calls = 0;
+    PBBlurayIOCallbacks io;
+    BlurayLocalTreeCtx *cat_ctx = bluray_local_tree_ctx_create(folder, NULL, 0, false, &cat_close_calls, &io);
+    CHECK(cat_ctx != NULL, "failed to create directory callback context");
+    char err[256] = {0};
+    PBBlurayCatalog *catalog = PBBlurayCatalogOpenWithIO(PBBlurayAccessFiles, &io, err, sizeof(err));
+    CHECK(catalog != NULL, "PBBlurayCatalogOpenWithIO(PBBlurayAccessFiles) failed");
+    CHECK(PBBlurayCatalogCount(catalog) == 1, "expected 1 title from directory callbacks");
+    PBBlurayTitleInfo ti;
+    PBBlurayClipInfo ci;
+    CHECK(PBBlurayCatalogTitleAt(catalog, 0, &ti) && ti.playlistID == 0, "expected playlistID 0");
+    CHECK(PBBlurayCatalogClipAt(catalog, 0, 0, &ci), "expected clip 0");
+    if (corpus) {
+        CHECK(ci.byteEnd == 169881600ULL, "FEL directory callback clip byteEnd mismatch");
+    } else {
+        CHECK(ci.byteEnd == 6144ULL, "synthetic directory callback clip byteEnd mismatch");
+    }
+    int f_open = cat_ctx->file_open_calls;
+    int f_close = cat_ctx->file_close_calls;
+    int d_open = cat_ctx->dir_open_calls;
+    int d_close = cat_ctx->dir_close_calls;
+    PBBlurayCatalogClose(catalog);
+    CHECK(cat_close_calls == 1, "catalog directory contextClose must be called once");
+    CHECK(f_open > 0 && d_open > 0, "directory callbacks must have been exercised");
+    CHECK(f_open >= f_close && d_open >= d_close, "handle tracking sanity");
+
+    int rdr_close_calls = 0;
+    PBBlurayIOCallbacks rio;
+    BlurayLocalTreeCtx *rdr_ctx = bluray_local_tree_ctx_create(folder, NULL, 0, false, &rdr_close_calls, &rio);
+    CHECK(rdr_ctx != NULL, "failed to create reader directory callback context");
+    PBBlurayReader *reader = PBBlurayOpenWithIO(PBBlurayAccessFiles, &rio, 0, err, sizeof(err));
+    CHECK(reader != NULL, "PBBlurayOpenWithIO(PBBlurayAccessFiles) failed");
+    uint8_t bytes[192];
+    memset(bytes, 0, sizeof(bytes));
+    CHECK(PBBlurayRead(reader, bytes, (int)sizeof(bytes)) == 192, "directory callback reader read failed");
+    if (corpus) {
+        const uint8_t expected_prefix[5] = { 0x26, 0x5c, 0x57, 0xbc, 0x47 };
+        CHECK(memcmp(bytes, expected_prefix, 5) == 0, "FEL directory callback first 5 bytes mismatch");
+    } else {
+        CHECK(bytes[4] == 0x47, "synthetic directory callback packet sync mismatch");
+    }
+    PBBlurayClose(reader);
+    CHECK(rdr_close_calls == 1, "reader directory contextClose must be called once");
+
+    if (synth_dir[0] != '\0') {
+        bluray_remove_tree(synth_dir);
+    }
+}
+
+static void test_bluray_callback_catalog_reads_authoritative_disc_name(void) {
+    const char *corpus = bluray_resolve_corpus_root();
+    char synth_dir[PATH_MAX] = {0};
+    char folder[PATH_MAX];
+    if (corpus) {
+        snprintf(folder, sizeof(folder), "%s/DolbyVision-Profile7-FEL/FEL_test_for_AVS", corpus);
+    } else {
+        CHECK(bluray_create_synthetic_bdmv(synth_dir, sizeof(synth_dir)), "failed to create synthetic BDMV");
+        strcpy(folder, synth_dir);
+    }
+
+    const char *xml =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<disclib xmlns=\"urn:BDA:bdmv;disclib\"\n"
+        "         xmlns:di=\"urn:BDA:bdmv;discinfo\">\n"
+        "  <di:discinfo><di:title><di:name>Injected Authoritative Name</di:name></di:title></di:discinfo>\n"
+        "</disclib>\n";
+
+    int close_calls = 0;
+    PBBlurayIOCallbacks io;
+    BlurayLocalTreeCtx *ctx = bluray_local_tree_ctx_create(
+        folder,
+        (const uint8_t *)xml,
+        strlen(xml),
+        false,
+        &close_calls,
+        &io
+    );
+    CHECK(ctx != NULL, "failed to create metadata overlay tree context");
+
+    char err[256] = {0};
+    PBBlurayCatalog *catalog = PBBlurayCatalogOpenWithIO(PBBlurayAccessFiles, &io, err, sizeof(err));
+    CHECK(catalog != NULL, "metadata overlay catalog open failed");
+
+    int64_t xml_size = 0;
+    const uint8_t *xml_bytes = PBBlurayCatalogMetadataXML(catalog, &xml_size);
+    CHECK(xml_bytes != NULL && xml_size == (int64_t)strlen(xml), "PBBlurayCatalogMetadataXML did not return injected XML");
+    CHECK(memcmp(xml_bytes, xml, (size_t)xml_size) == 0, "returned metadata XML bytes mismatch");
+
+    char disc_name[256] = {0};
+    CHECK(bluray_parse_disc_name_xml(xml_bytes, (size_t)xml_size, disc_name, sizeof(disc_name)), "disc name XML parse failed");
+    CHECK(strcmp(disc_name, "Injected Authoritative Name") == 0, "authoritative disc name mismatch");
+
+    PBBlurayCatalogClose(catalog);
+    CHECK(close_calls == 1, "metadata overlay contextClose must be called once");
+    if (synth_dir[0] != '\0') {
+        bluray_remove_tree(synth_dir);
+    }
+}
+
+static void test_bluray_metadata_parser_reads_only_standard_disc_name_path(void) {
+    const char *xml =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<disclib xmlns=\"urn:BDA:bdmv;disclib\"\n"
+        "         xmlns:di=\"urn:BDA:bdmv;discinfo\">\n"
+        "  <di:discinfo>\n"
+        "    <di:title><di:name>  Sintel Blu-ray  </di:name></di:title>\n"
+        "    <di:toc><di:title di:title_number=\"7\"><di:name>Not a disc name</di:name></di:title></di:toc>\n"
+        "  </di:discinfo>\n"
+        "</disclib>\n";
+    char name[256] = {0};
+    CHECK(bluray_parse_disc_name_xml((const uint8_t *)xml, strlen(xml), name, sizeof(name)), "valid metadata XML must parse");
+    CHECK(strcmp(name, "Sintel Blu-ray") == 0, "trimmed disc name must equal Sintel Blu-ray");
+}
+
+static void test_bluray_metadata_parser_rejects_malformed_xml_and_wrong_name_path(void) {
+    const char *malformed = "<disclib><discinfo><title>";
+    const char *wrong_path =
+        "<disclib xmlns=\"urn:BDA:bdmv;disclib\"\n"
+        "         xmlns:di=\"urn:BDA:bdmv;discinfo\">\n"
+        "  <di:discinfo><di:toc><di:title><di:name>Playlist label</di:name></di:title></di:toc></di:discinfo>\n"
+        "</disclib>\n";
+    char name[256] = {0};
+    CHECK(!bluray_parse_disc_name_xml((const uint8_t *)malformed, strlen(malformed), name, sizeof(name)), "malformed XML must be rejected");
+    CHECK(!bluray_parse_disc_name_xml((const uint8_t *)wrong_path, strlen(wrong_path), name, sizeof(name)), "wrong disc name path must be rejected");
+}
+
+static void test_bluray_metadata_parser_rejects_external_entities(void) {
+    const char *xxe =
+        "<?xml version=\"1.0\"?>\n"
+        "<!DOCTYPE disclib [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]>\n"
+        "<disclib xmlns=\"urn:BDA:bdmv;disclib\"\n"
+        "         xmlns:di=\"urn:BDA:bdmv;discinfo\">\n"
+        "  <di:discinfo><di:title><di:name>&xxe;</di:name></di:title></di:discinfo>\n"
+        "</disclib>\n";
+    char name[256] = {0};
+    CHECK(!bluray_parse_disc_name_xml((const uint8_t *)xxe, strlen(xxe), name, sizeof(name)), "external entity XML must be rejected");
+}
+
+static void test_bluray_raw_m2ts_not_misidentified_as_image(void) {
+    const char *corpus = bluray_resolve_corpus_root();
+    char temp_m2ts[PATH_MAX] = {0};
+    char file_path[PATH_MAX];
+    if (corpus) {
+        snprintf(file_path, sizeof(file_path), "%s/DolbyVision-Profile7-FEL/FEL_test_for_AVS/BDMV/STREAM/00000.m2ts", corpus);
+    } else {
+        char tmpl[] = "/tmp/enchron-raw-m2ts-XXXXXX";
+        int fd = mkstemp(tmpl);
+        CHECK(fd >= 0, "failed to create temp raw M2TS file");
+        uint8_t buf[32 * 192];
+        memset(buf, 0, sizeof(buf));
+        for (int i = 0; i < 32; ++i) {
+            buf[i * 192 + 4] = 0x47;
+        }
+        CHECK(write(fd, buf, sizeof(buf)) == (ssize_t)sizeof(buf), "failed to write temp raw M2TS");
+        close(fd);
+        strcpy(temp_m2ts, tmpl);
+        strcpy(file_path, tmpl);
+    }
+
+    char err[256] = {0};
+    PBBlurayCatalog *catalog = PBBlurayCatalogOpen(file_path, err, sizeof(err));
+    CHECK(catalog == NULL, "raw M2TS must not open as Blu-ray catalog");
+    CHECK(strncmp(err, "unsupported:", 12) == 0, "raw M2TS must be classified as unsupported");
+    if (temp_m2ts[0] != '\0') {
+        unlink(temp_m2ts);
+    }
+}
+
+static void test_bluray_encrypted_disc_rejected_even_when_playlist_readable(void) {
+    const char *corpus = bluray_resolve_corpus_root();
+    char synth_dir[PATH_MAX] = {0};
+    char folder[PATH_MAX];
+    if (corpus) {
+        snprintf(folder, sizeof(folder), "%s/DolbyVision-Profile7-FEL/FEL_test_for_AVS", corpus);
+    } else {
+        CHECK(bluray_create_synthetic_bdmv(synth_dir, sizeof(synth_dir)), "failed to create synthetic BDMV");
+        strcpy(folder, synth_dir);
+    }
+
+    int close_calls = 0;
+    PBBlurayIOCallbacks io;
+    BlurayLocalTreeCtx *ctx = bluray_local_tree_ctx_create(folder, NULL, 0, true, &close_calls, &io);
+    CHECK(ctx != NULL, "failed to create encrypted overlay tree context");
+
+    char err[256] = {0};
+    PBBlurayCatalog *catalog = PBBlurayCatalogOpenWithIO(PBBlurayAccessFiles, &io, err, sizeof(err));
+    CHECK(catalog == NULL, "encrypted disc must be rejected");
+    CHECK(strncmp(err, "encrypted:", 10) == 0, "encrypted disc error must carry encrypted: prefix");
+    CHECK(close_calls == 1, "encrypted disc contextClose must be called once on rejection");
+
+    if (synth_dir[0] != '\0') {
+        bluray_remove_tree(synth_dir);
+    }
+}
+
+static void test_bluray_malformed_bdmv_index_reported_as_corrupt(void) {
+    char tmpl[] = "/tmp/enchron-corrupt-bluray-XXXXXX";
+    char *folder = mkdtemp(tmpl);
+    CHECK(folder != NULL, "mkdtemp failed");
+    char bdmv_dir[PATH_MAX];
+    char index_file[PATH_MAX];
+    snprintf(bdmv_dir, sizeof(bdmv_dir), "%s/BDMV", folder);
+    snprintf(index_file, sizeof(index_file), "%s/BDMV/index.bdmv", folder);
+    CHECK(mkdir(bdmv_dir, 0755) == 0, "mkdir BDMV failed");
+    FILE *fp = fopen(index_file, "wb");
+    CHECK(fp != NULL, "fopen index.bdmv failed");
+    const uint8_t bad_bytes[3] = { 0x00, 0x01, 0x02 };
+    CHECK(fwrite(bad_bytes, 1, sizeof(bad_bytes), fp) == sizeof(bad_bytes), "fwrite index.bdmv failed");
+    fclose(fp);
+
+    char err[256] = {0};
+    PBBlurayCatalog *catalog = PBBlurayCatalogOpen(folder, err, sizeof(err));
+    CHECK(catalog == NULL, "malformed BDMV index must fail catalog open");
+    CHECK(strncmp(err, "corrupt:", 8) == 0, "malformed BDMV/index.bdmv must be classified as corrupt");
+
+    bluray_remove_tree(folder);
 }
 
 static void test_subtitle_srt_parsing_and_ass_render_caching(void) {
@@ -340,6 +847,17 @@ int main(int argc, char **argv) {
     run_case("test_bluray_open_invalid_path_returns_error", test_bluray_open_invalid_path_returns_error);
     run_case("test_bluray_io_context_close_once_on_failure", test_bluray_io_context_close_once_on_failure);
     run_case("test_bluray_reader_io_cancelled_fails_cleanly", test_bluray_reader_io_cancelled_fails_cleanly);
+    run_case("test_bluray_interrupt_unblocks_remote_callback_and_allows_fresh_operation", test_bluray_interrupt_unblocks_remote_callback_and_allows_fresh_operation);
+    run_case("test_bluray_fel_iso_and_directory_expose_same_selected_title", test_bluray_fel_iso_and_directory_expose_same_selected_title);
+    run_case("test_bluray_avs_catalog_keeps_stable_playlist_ids_across_iso_and_directory", test_bluray_avs_catalog_keeps_stable_playlist_ids_across_iso_and_directory);
+    run_case("test_bluray_directory_callbacks_read_real_remote_shape", test_bluray_directory_callbacks_read_real_remote_shape);
+    run_case("test_bluray_callback_catalog_reads_authoritative_disc_name", test_bluray_callback_catalog_reads_authoritative_disc_name);
+    run_case("test_bluray_metadata_parser_reads_only_standard_disc_name_path", test_bluray_metadata_parser_reads_only_standard_disc_name_path);
+    run_case("test_bluray_metadata_parser_rejects_malformed_xml_and_wrong_name_path", test_bluray_metadata_parser_rejects_malformed_xml_and_wrong_name_path);
+    run_case("test_bluray_metadata_parser_rejects_external_entities", test_bluray_metadata_parser_rejects_external_entities);
+    run_case("test_bluray_raw_m2ts_not_misidentified_as_image", test_bluray_raw_m2ts_not_misidentified_as_image);
+    run_case("test_bluray_encrypted_disc_rejected_even_when_playlist_readable", test_bluray_encrypted_disc_rejected_even_when_playlist_readable);
+    run_case("test_bluray_malformed_bdmv_index_reported_as_corrupt", test_bluray_malformed_bdmv_index_reported_as_corrupt);
     run_case("test_subtitle_srt_parsing_and_ass_render_caching", test_subtitle_srt_parsing_and_ass_render_caching);
     run_case("test_bitmap_subtitle_pgs_decoder_lifecycle", test_bitmap_subtitle_pgs_decoder_lifecycle);
     run_case("test_ffmpeg_probe_demux_audio_seek_and_custom_io", test_ffmpeg_probe_demux_audio_seek_and_custom_io);

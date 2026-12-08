@@ -3,7 +3,7 @@
   "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
   "maxGapOpenBySuite": {
     "playback-core": 398,
-    "bluray": 11,
+    "bluray": 0,
     "emby": 88,
     "media-library": 66,
     "playback-feature": 59,

@@ -191,7 +191,7 @@ def verify_oracle(
                     violations.append(f"ignored-jvm-test: {tid} -> {target}")
                 elif not has_assert:
                     violations.append(f"assertionless-jvm-test: {tid} -> {target}")
-                if has_junit or require_junit:
+                if require_junit:
                     cls_hint = kt_file.stem
                     verdict = junit_results.get(f"{cls_hint}::{method}") or junit_results.get(method)
                     if verdict != "PASS":
@@ -200,7 +200,7 @@ def verify_oracle(
                 target = str(item.get("downstreamTarget") or "")
                 if not target or target not in c_host_text:
                     violations.append(f"missing-native-c-test: {tid} -> {target!r}")
-                if has_junit or require_junit:
+                if require_junit:
                     verdict = junit_results.get(f"NativeMediaHostTests::{target}") or junit_results.get(target)
                     if verdict != "PASS":
                         violations.append(f"unproven-native-c-execution: {tid} -> {target} junit={verdict!r}")

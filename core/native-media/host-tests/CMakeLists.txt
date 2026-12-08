@@ -35,6 +35,7 @@ target_compile_options(enchron_media_core_host PRIVATE -O2 -Wall -Wextra)
 
 add_executable(enchron_native_host_tests
     "${CMAKE_CURRENT_SOURCE_DIR}/test_native_media_host.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/bluray_host_helpers.c"
 )
 target_include_directories(enchron_native_host_tests PRIVATE
     "${CPP_SRC}"
