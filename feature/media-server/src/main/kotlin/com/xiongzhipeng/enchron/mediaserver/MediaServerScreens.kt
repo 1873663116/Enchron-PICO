@@ -412,9 +412,15 @@ fun MediaServerScreen(
                                                     flingBehavior = shelfScroll
                                                 ) {
                                                     items(shelf.items, key = { "${shelf.id}_${it.id}" }) { item ->
-                                                        val progress = if (item.runtimeUs > 0L) {
-                                                            (item.resumePositionUs.toFloat() / item.runtimeUs.toFloat()).coerceIn(0f, 1f)
-                                                        } else 0f
+                                                        val rawProgress = if (item.runtimeUs > 0L) {
+                                                            item.resumePositionUs.toDouble() / item.runtimeUs.toDouble()
+                                                        } else null
+                                                        val posterState = GridCardPosterState.create(
+                                                            artworkUrl = item.primaryArtworkUrl,
+                                                            watchedProgress = rawProgress,
+                                                            unplayedCount = item.unplayedCount
+                                                        )
+                                                        val progress = posterState.watchedProgress?.toFloat() ?: 0f
                                                         if (shelf.isStillShelf) {
                                                             EnchronMediaCard(
                                                                 title = item.title,
@@ -430,9 +436,9 @@ fun MediaServerScreen(
                                                             EnchronMediaCard(
                                                                 title = item.title,
                                                                 subtitle = item.year?.toString(),
-                                                                badge = item.unplayedCount?.takeIf { it > 0 }?.toString(),
+                                                                badge = posterState.unplayedCount?.toString(),
                                                                 badgeAlwaysVisible = true,
-                                                                artworkUrl = item.primaryArtworkUrl,
+                                                                artworkUrl = posterState.artworkUrl,
                                                                 fallbackIcon = brandIcon,
                                                                 watchedFraction = progress,
                                                                 cardWidth = DesignTokens.Card.posterWidth,
@@ -469,15 +475,21 @@ fun MediaServerScreen(
                                         minItemWidth = DesignTokens.Card.posterWidth
                                     ) {
                                         displayedItems.forEach { item ->
-                                            val progress = if (item.runtimeUs > 0L) {
-                                                (item.resumePositionUs.toFloat() / item.runtimeUs.toFloat()).coerceIn(0f, 1f)
-                                            } else 0f
+                                            val rawProgress = if (item.runtimeUs > 0L) {
+                                                item.resumePositionUs.toDouble() / item.runtimeUs.toDouble()
+                                            } else null
+                                            val posterState = GridCardPosterState.create(
+                                                artworkUrl = item.primaryArtworkUrl,
+                                                watchedProgress = rawProgress,
+                                                unplayedCount = item.unplayedCount
+                                            )
+                                            val progress = posterState.watchedProgress?.toFloat() ?: 0f
                                             EnchronMediaCard(
                                                 title = item.title,
                                                 subtitle = item.year?.toString(),
-                                                badge = item.unplayedCount?.takeIf { it > 0 }?.toString(),
+                                                badge = posterState.unplayedCount?.toString(),
                                                 badgeAlwaysVisible = true,
-                                                artworkUrl = item.primaryArtworkUrl,
+                                                artworkUrl = posterState.artworkUrl,
                                                 fallbackIcon = brandIcon,
                                                 watchedFraction = progress,
                                                 cardWidth = DesignTokens.Card.posterWidth,
@@ -1395,6 +1407,7 @@ private fun formatKindLabel(kind: MediaServerItemKind): String {
         MediaServerItemKind.SERIES -> "Series"
         MediaServerItemKind.SEASON -> "Season"
         MediaServerItemKind.EPISODE -> "Episode"
+        MediaServerItemKind.BOX_SET,
         MediaServerItemKind.FOLDER -> "Collection"
         MediaServerItemKind.OTHER -> "Media"
     }

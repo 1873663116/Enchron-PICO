@@ -1,0 +1,213 @@
+{
+  "schema": "enchron-pico.golden-vectors@1",
+  "suite": "emby",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "urlConstruction": [
+    {
+      "name": "emby-direct-play-extensionless",
+      "dialect": "EMBY",
+      "baseAddress": "http://example.test",
+      "itemId": "movie-1",
+      "mediaSourceId": "source-1",
+      "accessToken": "token",
+      "expectedPath": "/emby/Videos/movie-1/stream",
+      "expectedQuery": {
+        "Static": "true",
+        "MediaSourceId": "source-1",
+        "api_key": "token"
+      },
+      "forbiddenSuffix": ".mkv"
+    },
+    {
+      "name": "jellyfin-direct-play-extensionless",
+      "dialect": "JELLYFIN",
+      "baseAddress": "http://example.test",
+      "itemId": "movie-2",
+      "mediaSourceId": "source-2",
+      "accessToken": "jf-token",
+      "expectedPath": "/Videos/movie-2/stream",
+      "expectedQuery": {
+        "Static": "true",
+        "MediaSourceId": "source-2",
+        "api_key": "jf-token"
+      },
+      "forbiddenSuffix": ".mp4"
+    },
+    {
+      "name": "emby-primary-image-fitting",
+      "dialect": "EMBY",
+      "baseAddress": "http://example.test",
+      "itemId": "movie-1",
+      "imageType": "PRIMARY",
+      "tag": "image-tag",
+      "maxWidth": 600,
+      "maxHeight": 900,
+      "accessToken": "token",
+      "expectedPath": "/emby/Items/movie-1/Images/Primary",
+      "expectedQuery": {
+        "api_key": "token",
+        "Tag": "image-tag",
+        "MaxWidth": "600",
+        "MaxHeight": "900"
+      }
+    },
+    {
+      "name": "emby-indexed-backdrop",
+      "dialect": "EMBY",
+      "baseAddress": "http://example.test",
+      "itemId": "movie-1",
+      "backdropIndex": 0,
+      "tag": "backdrop-tag",
+      "maxWidth": 1920,
+      "accessToken": "token",
+      "expectedPath": "/emby/Items/movie-1/Images/Backdrop/0",
+      "expectedQuery": {
+        "api_key": "token",
+        "Tag": "backdrop-tag",
+        "MaxWidth": "1920"
+      }
+    },
+    {
+      "name": "plex-part-direct-play",
+      "dialect": "PLEX",
+      "baseAddress": "http://example.test",
+      "partKey": "/library/parts/8/file.mkv",
+      "accessToken": "plex-token",
+      "expectedPath": "/library/parts/8/file.mkv",
+      "expectedQuery": {
+        "X-Plex-Token": "plex-token"
+      }
+    }
+  ],
+  "subtitleIndexOffsets": [
+    {
+      "name": "jellyfin-12-2-leading-external-subtitles",
+      "dialect": "JELLYFIN",
+      "itemId": "movie",
+      "mediaSourceId": "file",
+      "streams": [
+        { "index": 0, "type": "Subtitle", "codec": "srt", "isExternal": true },
+        { "index": 1, "type": "Subtitle", "codec": "ass", "isExternal": true },
+        { "index": 2, "type": "Video", "codec": "h264", "isExternal": false },
+        { "index": 3, "type": "Audio", "codec": "aac", "isExternal": false },
+        { "index": 4, "type": "Subtitle", "codec": "srt", "isExternal": false }
+      ],
+      "expectedIndexes": [0, 1, 2, 3, 4],
+      "expectedPlaybackIndexes": [null, null, 0, 1, 2],
+      "expectedFirstExternalSubtitlePath": "/Videos/movie/file/Subtitles/0/Stream.srt"
+    },
+    {
+      "name": "jellyfin-subrip-and-webvtt-normalization",
+      "dialect": "JELLYFIN",
+      "itemId": "ep-9",
+      "mediaSourceId": "ms-9",
+      "streams": [
+        { "index": 0, "type": "Video", "codec": "hevc", "isExternal": false },
+        { "index": 1, "type": "Subtitle", "codec": "subrip", "isExternal": true },
+        { "index": 2, "type": "Subtitle", "codec": "webvtt", "isExternal": true },
+        { "index": 3, "type": "Audio", "codec": "eac3", "isExternal": false }
+      ],
+      "expectedIndexes": [0, 1, 2, 3],
+      "expectedPlaybackIndexes": [0, null, null, 1],
+      "expectedFirstExternalSubtitlePath": "/Videos/ep-9/ms-9/Subtitles/1/Stream.srt"
+    },
+    {
+      "name": "emby-preserves-direct-stream-indexes",
+      "dialect": "EMBY",
+      "itemId": "movie",
+      "mediaSourceId": "file",
+      "streams": [
+        { "index": 0, "type": "Subtitle", "codec": "srt", "isExternal": true },
+        { "index": 1, "type": "Video", "codec": "h264", "isExternal": false },
+        { "index": 2, "type": "Audio", "codec": "aac", "isExternal": false }
+      ],
+      "expectedIndexes": [0, 1, 2],
+      "expectedPlaybackIndexes": [null, 1, 2],
+      "expectedFirstExternalSubtitlePath": "/emby/Videos/movie/file/Subtitles/0/Stream.srt"
+    }
+  ],
+  "naturalSorting": [
+    {
+      "name": "zh-seasons",
+      "items": [
+        { "id": "s10", "name": "第10季", "number": null },
+        { "id": "s2", "name": "第2季", "number": null },
+        { "id": "s100", "name": "第100季", "number": null },
+        { "id": "s1", "name": "第1季", "number": null }
+      ],
+      "expectedIds": ["s1", "s2", "s10", "s100"]
+    },
+    {
+      "name": "en-episodes",
+      "items": [
+        { "id": "e10", "name": "Episode 10", "number": null },
+        { "id": "e2", "name": "Episode 2", "number": null },
+        { "id": "e100", "name": "Episode 100", "number": null },
+        { "id": "e1", "name": "Episode 1", "number": null }
+      ],
+      "expectedIds": ["e1", "e2", "e10", "e100"]
+    },
+    {
+      "name": "ja-episodes",
+      "items": [
+        { "id": "e10", "name": "第10話", "number": null },
+        { "id": "e2", "name": "第2話", "number": null },
+        { "id": "e100", "name": "第100話", "number": null },
+        { "id": "e1", "name": "第1話", "number": null }
+      ],
+      "expectedIds": ["e1", "e2", "e10", "e100"]
+    },
+    {
+      "name": "numeric-precedence-over-title",
+      "items": [
+        { "id": "second", "name": "Season 1", "number": 2 },
+        { "id": "first", "name": "Season 100", "number": 1 }
+      ],
+      "expectedIds": ["first", "second"]
+    },
+    {
+      "name": "mixed-numbering-preserves-unnumbered-slots-and-ties",
+      "items": [
+        { "id": "special", "name": "Specials", "number": null },
+        { "id": "s2", "name": "Season 2", "number": 2 },
+        { "id": "extra", "name": "Season 100", "number": null },
+        { "id": "s1b", "name": "Season 100", "number": 1 },
+        { "id": "s1a", "name": "Season 1", "number": 1 }
+      ],
+      "expectedIds": ["special", "s1b", "extra", "s1a", "s2"]
+    }
+  ],
+  "failureMapping": {
+    "httpReadFailures": [
+      { "status": 401, "expected": "ACCESS_DENIED" },
+      { "status": 403, "expected": "ACCESS_DENIED" },
+      { "status": 404, "expected": "RESOURCE_MISSING" },
+      { "status": 410, "expected": "RESOURCE_MISSING" },
+      { "status": 408, "expected": "TRANSPORT_INTERRUPTED" },
+      { "status": 416, "expected": "INVALID_DATA" },
+      { "status": 429, "expected": "TRANSPORT_INTERRUPTED" },
+      { "status": 500, "expected": "TRANSPORT_INTERRUPTED" },
+      { "status": 502, "expected": "TRANSPORT_INTERRUPTED" },
+      { "status": 503, "expected": "TRANSPORT_INTERRUPTED" },
+      { "status": 504, "expected": "TRANSPORT_INTERRUPTED" }
+    ],
+    "remoteConnectionFailures": [
+      {
+        "code": "CREDENTIALS_REJECTED",
+        "expectedMessage": "Credentials rejected. Check your username and password."
+      },
+      {
+        "code": "REQUIRES_HTTPS",
+        "expectedMessage": "This server requires HTTPS. Add https:// to the address and try again."
+      },
+      {
+        "code": "SERVER_UNREACHABLE",
+        "expectedMessage": "Server unreachable. Check the address and your network connection."
+      },
+      {
+        "code": "INVALID_ADDRESS",
+        "expectedMessage": "Invalid address. Check the server address and try again."
+      }
+    ]
+  }
+}

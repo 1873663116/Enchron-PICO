@@ -1,5 +1,17 @@
 package com.xiongzhipeng.enchron.mediaserver
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -11,6 +23,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class MediaServerClientsTest {
     @Test
@@ -74,7 +87,7 @@ class MediaServerClientsTest {
             val versions = items.first().versions
             assertEquals(1, versions.size)
             assertEquals("ms-direct", versions.first().id)
-            assertTrue(versions.first().streamUrl.contains("/Videos/item-42/stream?static=true"))
+            assertTrue(versions.first().streamUrl.contains("/Videos/item-42/stream?Static=true"))
             assertFalse(versions.first().streamUrl.contains(".mkv"))
             assertEquals(1, versions.first().externalSubtitles.size)
             assertEquals(5, versions.first().externalSubtitles.first().deliveryIndex)
@@ -101,7 +114,7 @@ class MediaServerClientsTest {
                         if (pinPolls == 1) MockResponse().setResponseCode(404)
                         else MockResponse().setBody("""{"id":9001,"code":"ABCD","authToken":"plex-tok-9"}""")
                     }
-                    path.startsWith("/hubs/continueWatching/items") -> MockResponse().setBody(
+                    path.startsWith("/hubs/home/continueWatching") -> MockResponse().setBody(
                         """{"MediaContainer":{"Metadata":[{"ratingKey":"101","title":"Continue Movie","type":"movie","duration":600000,"viewOffset":120000,"primaryExtraKey":"/library/metadata/999"}]}}"""
                     )
                     path.startsWith("/library/onDeck") -> MockResponse().setBody(
@@ -139,6 +152,128 @@ class MediaServerClientsTest {
             assertTrue(timelineRequestPath.contains("time=45000"))
         } finally {
             server.shutdown()
+        }
+    }
+
+    @Test
+    fun goldenVectorsMatchUpstreamContracts() {
+        val candidates = listOf(
+            File("config/upstream/vectors/emby.json"),
+            File("../../config/upstream/vectors/emby.json")
+        )
+        val vectorFile = candidates.firstOrNull { it.isFile }
+        assertNotNull("Expected config/upstream/vectors/emby.json", vectorFile)
+        val root = Json.parseToJsonElement(vectorFile!!.readText(Charsets.UTF_8)).jsonObject
+        assertEquals("enchron-pico.golden-vectors@1", root["schema"]?.jsonPrimitive?.contentOrNull)
+
+        for (entry in root["urlConstruction"]!!.jsonArray) {
+            val obj = entry.jsonObject
+            val dialect = obj["dialect"]!!.jsonPrimitive.content
+            val base = obj["baseAddress"]!!.jsonPrimitive.content
+            val token = obj["accessToken"]!!.jsonPrimitive.content
+            val expectedPath = obj["expectedPath"]!!.jsonPrimitive.content
+            val expectedQuery = obj["expectedQuery"]!!.jsonObject
+            val actualUrl = when (dialect) {
+                "PLEX" -> {
+                    val plex = PlexClient(clientIdentity = EmbyFixture.testIdentity)
+                    val srv = MediaServerAuthenticatedServer(MediaServerKind.PLEX, "s", "Plex", base, token, "u")
+                    plex.buildPlexUrl(obj["partKey"]!!.jsonPrimitive.content, srv)
+                }
+                else -> {
+                    val mbDialect = MediaBrowserDialect.valueOf(dialect)
+                    val mb = MediaBrowserClient(dialect = mbDialect, clientIdentity = EmbyFixture.testIdentity)
+                    val srv = MediaServerAuthenticatedServer(mb.kind, "s", "Srv", base, token, "u")
+                    val itemId = obj["itemId"]!!.jsonPrimitive.content
+                    when {
+                        obj["mediaSourceId"] != null -> mb.buildUrl(
+                            base,
+                            "/Videos/$itemId/stream",
+                            listOf("Static" to "true", "MediaSourceId" to obj["mediaSourceId"]!!.jsonPrimitive.content, "api_key" to token)
+                        )
+                        obj["backdropIndex"] != null -> mb.backdropImageUrl(
+                            itemId = itemId,
+                            index = obj["backdropIndex"]!!.jsonPrimitive.int,
+                            tag = obj["tag"]?.jsonPrimitive?.contentOrNull,
+                            size = obj["maxWidth"]?.jsonPrimitive?.intOrNull?.let { MediaServerImageSize.width(it) },
+                            server = srv
+                        )
+                        else -> mb.imageUrl(
+                            itemId = itemId,
+                            type = MediaServerImageType.valueOf(obj["imageType"]!!.jsonPrimitive.content),
+                            tag = obj["tag"]?.jsonPrimitive?.contentOrNull,
+                            size = MediaServerImageSize.fitting(
+                                obj["maxWidth"]!!.jsonPrimitive.int,
+                                obj["maxHeight"]!!.jsonPrimitive.int
+                            ),
+                            server = srv
+                        )
+                    }
+                }
+            }
+            val parsed = actualUrl.toHttpUrl()
+            assertEquals(expectedPath, parsed.encodedPath)
+            for ((k, v) in expectedQuery) {
+                assertEquals(v.jsonPrimitive.content, parsed.queryParameter(k))
+            }
+            obj["forbiddenSuffix"]?.jsonPrimitive?.contentOrNull?.let { forbidden ->
+                assertFalse(parsed.encodedPath.endsWith(forbidden))
+            }
+        }
+
+        for (entry in root["subtitleIndexOffsets"]!!.jsonArray) {
+            val obj = entry.jsonObject
+            val dialect = MediaBrowserDialect.valueOf(obj["dialect"]!!.jsonPrimitive.content)
+            val client = MediaBrowserClient(dialect = dialect, clientIdentity = EmbyFixture.testIdentity)
+            val itemId = obj["itemId"]!!.jsonPrimitive.content
+            val msId = obj["mediaSourceId"]!!.jsonPrimitive.content
+            val rawStreams = JsonArray(
+                obj["streams"]!!.jsonArray.map { el ->
+                    val s = el.jsonObject
+                    buildJsonObject {
+                        put("Index", s["index"]!!.jsonPrimitive.int)
+                        put("Type", s["type"]!!.jsonPrimitive.content)
+                        put("Codec", s["codec"]!!.jsonPrimitive.content)
+                        put("IsExternal", s["isExternal"]!!.jsonPrimitive.boolean)
+                    }
+                }
+            )
+            val mapped = client.mapStreams(rawStreams, subtitlePath = "/Videos/$itemId/$msId")
+            val expectedIndexes = obj["expectedIndexes"]!!.jsonArray.map { it.jsonPrimitive.int }
+            val expectedPlayback = obj["expectedPlaybackIndexes"]!!.jsonArray.map { it.jsonPrimitive.intOrNull }
+            assertEquals(expectedIndexes, mapped.map { it.index })
+            assertEquals(expectedPlayback, mapped.map { it.resolvedPlaybackIndex })
+            val firstExt = mapped.first { it.isExternal }
+            val srv = MediaServerAuthenticatedServer(client.kind, "s", "Srv", "http://example.test", "tok", "u")
+            val subUrl = client.externalSubtitleUrl(firstExt, srv).toHttpUrl()
+            assertEquals(obj["expectedFirstExternalSubtitlePath"]!!.jsonPrimitive.content, subUrl.encodedPath)
+        }
+
+        for (entry in root["naturalSorting"]!!.jsonArray) {
+            val obj = entry.jsonObject
+            val items = obj["items"]!!.jsonArray.map { el ->
+                val it = el.jsonObject
+                Triple(
+                    it["id"]!!.jsonPrimitive.content,
+                    it["name"]!!.jsonPrimitive.content,
+                    it["number"]?.jsonPrimitive?.intOrNull
+                )
+            }
+            val ordered = MediaServerCatalogOrder.order(items, { it.third }, { it.second })
+            val expectedIds = obj["expectedIds"]!!.jsonArray.map { it.jsonPrimitive.content }
+            assertEquals(expectedIds, ordered.map { it.first })
+        }
+
+        val failureMapping = root["failureMapping"]!!.jsonObject
+        for (entry in failureMapping["httpReadFailures"]!!.jsonArray) {
+            val obj = entry.jsonObject
+            val status = obj["status"]!!.jsonPrimitive.int
+            val expected = MediaSourceReadFailure.valueOf(obj["expected"]!!.jsonPrimitive.content)
+            assertEquals(expected, MediaSourceReadFailure.fromHttpStatus(status))
+        }
+        for (entry in failureMapping["remoteConnectionFailures"]!!.jsonArray) {
+            val obj = entry.jsonObject
+            val code = RemoteConnectionFailure.valueOf(obj["code"]!!.jsonPrimitive.content)
+            assertEquals(obj["expectedMessage"]!!.jsonPrimitive.content, code.userMessage)
         }
     }
 }
