@@ -50,18 +50,29 @@ FORBIDDEN_USER_JOURNEY_APP_COMMANDS = frozenset(
         "playMedia",
         "enterImmersive",
         "exitImmersive",
+        "enterSpatial",
+        "exitSpatial",
         "selectSubtitle",
         "selectAudioTrack",
+        "selectAudio",
         "setPictureFormat",
+        "setRate",
+        "stopPlayback",
+        "stepFrames",
         "seek",
         "seekNormalized",
         "toggleControls",
+        "togglePlayPause",
+        "pause",
+        "resume",
         "selectMenuItem",
         "selectTab",
         "addWebDavSource",
         "connectWebDAV",
         "addExternalSubtitle",
         "setStereoLayout",
+        "setEnvironment",
+        "setAppearance",
     }
 )
 
@@ -117,8 +128,9 @@ class Compiler:
         for index, precondition in enumerate(unit.preconditions):
             provider = precondition.get("provider")
             if precondition["kind"] == "media-server" and provider not in MEDIA_PROVIDERS:
-                errors.append(
+                findings.append(
                     (
+                        identifier,
                         "C016",
                         f"precondition {index} names provider {provider!r}; the closed set is "
                         + ", ".join(sorted(MEDIA_PROVIDERS)),
@@ -544,8 +556,9 @@ def check_all(
         for index, precondition in enumerate(unit.preconditions):
             provider = precondition.get("provider")
             if precondition["kind"] == "media-server" and provider not in MEDIA_PROVIDERS:
-                errors.append(
+                findings.append(
                     (
+                        identifier,
                         "C016",
                         f"precondition {index} names provider {provider!r}; the closed set is "
                         + ", ".join(sorted(MEDIA_PROVIDERS)),

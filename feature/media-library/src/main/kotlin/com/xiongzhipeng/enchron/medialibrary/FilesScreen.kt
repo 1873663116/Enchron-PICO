@@ -1054,12 +1054,12 @@ private fun AddWebDavSourceSheet(
                         val trimmed = baseUrl.trim()
                         val normalized = if (trimmed.contains("://")) trimmed else "https://$trimmed"
                         val parsed = runCatching { URI(normalized) }.getOrNull()
-                        val scheme = parsed?.scheme?.ifBlank { "https" } ?: "https"
+                        val scheme = parsed?.scheme?.lowercase()?.ifBlank { "https" } ?: "https"
                         val host = parsed?.host.orEmpty()
                         val rawPort = parsed?.port ?: -1
                         val port = if (rawPort > 0) rawPort else if (scheme == "https") 443 else 80
                         val rootPath = parsed?.path?.ifBlank { "/" } ?: "/"
-                        if (host.isBlank() || port !in 1..65535) {
+                        if (scheme !in setOf("http", "https") || host.isBlank() || port !in 1..65535) {
                             addressError = invalidAddressMessage
                             return@Button
                         }

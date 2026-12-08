@@ -224,7 +224,9 @@ class MoonlightStreamCoordinator(
                     activeDecoder?.switchSurface(SurfaceOwnerKind.WINDOW, surface)
                 },
                 onSurfaceDetached = {
+                    val detached = activeSurface
                     activeSurface = null
+                    activeDecoder?.detachSurface(SurfaceOwnerKind.WINDOW, detached)
                 },
                 onStopRequested = {
                     disconnectStream(quitHostApp = false)

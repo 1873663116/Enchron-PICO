@@ -362,6 +362,17 @@ def execute_plan(
         except Exception:
             pass
 
+    if oracle_verdicts:
+        write_json(
+            evidence_dir / "oracle.json",
+            {
+                "schema": "enchron.console.oracle@1",
+                "unit": plan.unit,
+                "allPassed": all(v.ok for v in oracle_verdicts),
+                "verdicts": [v.to_dict() for v in oracle_verdicts],
+            },
+        )
+
     term_ok = False
     term_detail = ""
     if plan.terminal.kind == "exit":
@@ -373,14 +384,18 @@ def execute_plan(
         term_detail = f"{plan.terminal.path}={val!r} (expected {plan.terminal.equals!r})"
     elif plan.terminal.kind == "artifact":
         art = evidence_dir / (plan.terminal.path or "")
-        term_ok = art.exists() or any(
-            (steps_dir / f"{s.index:02d}-{s.verb}.json").exists() for s in outcomes
-        )
+        if plan.terminal.path == "oracle.json":
+            term_ok = art.is_file() and bool(oracle_verdicts) and all(v.ok for v in oracle_verdicts)
+        else:
+            term_ok = art.exists() or any(
+                (steps_dir / f"{s.index:02d}-{s.verb}.json").exists() for s in outcomes
+            )
         term_detail = f"artifact {plan.terminal.path} {'present' if term_ok else 'missing'}"
 
     terminal_outcome = TerminalOutcome(kind=plan.terminal.kind, ok=term_ok, detail=term_detail)
     total_ms = int((datetime.datetime.now(datetime.timezone.utc) - started_at).total_seconds() * 1000)
 
+    allow_known_downgrade = not plan.unit.startswith("journey-")
     if guardrail_aborted:
         verdict = "blocked"
         exit_code = EXIT_GUARDRAIL
@@ -390,7 +405,7 @@ def execute_plan(
     elif term_ok and all(s.ok for s in outcomes):
         verdict = "passed"
         exit_code = EXIT_OK
-    elif known.matching(root, plan.unit, outcomes) is not None:
+    elif allow_known_downgrade and known.matching(root, plan.unit, outcomes) is not None:
         verdict = "known"
         exit_code = EXIT_KNOWN
     else:

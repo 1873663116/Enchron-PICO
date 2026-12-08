@@ -68,7 +68,6 @@
     "seconds": 30
   },
   "ensure-session": {
-    "floorSeconds": 60,
     "seconds": 300
   },
   "expected-issue": {

@@ -165,6 +165,13 @@
       }
     },
     {
+      "verb": "device.capture-frames",
+      "args": {
+        "count": 1,
+        "intervalMs": 200
+      }
+    },
+    {
       "verb": "device.camera",
       "args": {
         "action": "move",
@@ -177,6 +184,13 @@
       "args": {
         "count": 1,
         "intervalMs": 200
+      }
+    },
+    {
+      "verb": "device.assert-oracle",
+      "args": {
+        "kind": "visual.camera-6dof-delta",
+        "minDelta": 0.002
       }
     },
     {

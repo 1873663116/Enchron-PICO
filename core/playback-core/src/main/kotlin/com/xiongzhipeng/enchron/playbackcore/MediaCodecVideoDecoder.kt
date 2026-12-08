@@ -457,13 +457,14 @@ class MediaCodecVideoDecoder(
                 runCatching { activeCodec.releaseOutputBuffer(outIdx, false) }
                 droppedFrameCount++
                 consecutiveDrops++
-                return ptsUs
+                return null
             }
             val released = runCatching {
                 activeCodec.releaseOutputBuffer(outIdx, true)
                 true
             }.onFailure { err ->
                 Log.w("EnchronVideoDecoder", "releaseOutputBuffer failed on $activeCodecName: ${err.message}")
+                runCatching { activeCodec.releaseOutputBuffer(outIdx, false) }
             }.getOrDefault(false)
             if (!released) {
                 return null

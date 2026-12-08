@@ -1285,6 +1285,8 @@ def in_process_runner(command: Sequence[str], timeout_seconds: float):
         argv = argv[2:]
     elif argv and Path(argv[0]).name == "transport.py":
         argv = argv[1:]
+    if argv and argv[0] == "ensure-session":
+        timeout_seconds = max(timeout_seconds, 60.0)
     parser = argparse.ArgumentParser(prog="pico-transport")
     parser.add_argument("verb")
     parser.add_argument("--args-json", default="{}")
