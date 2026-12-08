@@ -1,0 +1,3102 @@
+{
+  "schemaVersion": "1.0",
+  "status": "arena-reviewed-v1",
+  "domains": [
+    "domain1_localLibraryAndBluRay",
+    "domain2_webdavSmbAndSecurity",
+    "domain3_mediaServers",
+    "domain4_playbackAndSpatialPresentation",
+    "domain5_moonlight",
+    "domain6_environmentsNavigationSettings"
+  ],
+  "counts": {
+    "uiControlsBySection": {
+      "sharedShell": 8,
+      "domain1_localLibraryAndBluRay": 44,
+      "domain2_webdavSmbAndSecurity": 18,
+      "domain3_mediaServers": 25,
+      "domain4_playbackAndSpatialPresentation": 29,
+      "domain5_moonlight": 11,
+      "domain6_environmentsNavigationSettings": 12
+    },
+    "totalUiControls": 147,
+    "totalStateMachines": 22,
+    "totalParameterClasses": 24,
+    "arenaAddedMissedControls": 13,
+    "arenaAddedMissedTransitions": 12,
+    "arenaAddedMissedEquivalenceClasses": 8,
+    "arenaAddedProductBugs": 12
+  },
+  "uiControls": {
+    "sharedShell": [
+      {
+        "id": "shell.root",
+        "composable": "Box (EnchronBrowseShell)",
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "lines": "278-285",
+        "stringRes": null,
+        "testTag": "BrowseWindowRoot",
+        "role": "container (testTagsAsResourceId=true)",
+        "trigger": "non-interactive root",
+        "condition": "always"
+      },
+      {
+        "id": "shell.tab.files",
+        "composable": "TabBar.item",
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "lines": "237,349-368",
+        "stringRes": "R.string.str_files_abc7e9",
+        "englishLabel": "Files",
+        "testTag": "Tab_FILES",
+        "role": "TabBar.item (PICO SDK tab)",
+        "trigger": "onClick -> graph.selectTab(EnchronPrimaryTab.FILES)",
+        "condition": "activeContainer == browse_window && !(selectedTab == ENVIRONMENTS && environmentsCompact)"
+      },
+      {
+        "id": "shell.tab.emby",
+        "composable": "TabBar.item",
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "lines": "238-240,349-368",
+        "stringRes": "R.string.str_emby_745833",
+        "englishLabel": "Emby",
+        "testTag": "Tab_EMBY",
+        "role": "TabBar.item (PICO SDK tab)",
+        "trigger": "onClick -> graph.selectTab(EnchronPrimaryTab.EMBY)",
+        "condition": "preferences.showEmbyTab && tabBar visible"
+      },
+      {
+        "id": "shell.tab.plex",
+        "composable": "TabBar.item",
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "lines": "241-243,349-368",
+        "stringRes": "R.string.str_plex_f9624f",
+        "englishLabel": "Plex",
+        "testTag": "Tab_PLEX",
+        "role": "TabBar.item (PICO SDK tab)",
+        "trigger": "onClick -> graph.selectTab(EnchronPrimaryTab.PLEX)",
+        "condition": "preferences.showPlexTab && tabBar visible"
+      },
+      {
+        "id": "shell.tab.jellyfin",
+        "composable": "TabBar.item",
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "lines": "244-246,349-368",
+        "stringRes": "R.string.str_jellyfin_8e03b3",
+        "englishLabel": "Jellyfin",
+        "testTag": "Tab_JELLYFIN",
+        "role": "TabBar.item (PICO SDK tab)",
+        "trigger": "onClick -> graph.selectTab(EnchronPrimaryTab.JELLYFIN)",
+        "condition": "preferences.showJellyfinTab && tabBar visible"
+      },
+      {
+        "id": "shell.resumeDialog.dismiss",
+        "composable": "AlertDialog (ResumePlaybackDecisionDialog)",
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "lines": "490-491",
+        "stringRes": "R.string.str_resume_playback_8eb56f",
+        "englishLabel": "Resume Playback?",
+        "testTag": null,
+        "role": "AlertDialog",
+        "trigger": "onDismissRequest -> pendingResumeDecision = null",
+        "condition": "MediaServer onPlayItem with resumePosUs > 0 && preferences.resumePolicy == ASK_EVERY_TIME"
+      },
+      {
+        "id": "shell.resumeDialog.startOver",
+        "composable": "Button (ResumePlaybackDecisionDialog)",
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "lines": "511-517",
+        "stringRes": "R.string.str_play_from_start_2d5355",
+        "englishLabel": "Play from Start",
+        "testTag": "PlayerUI-resumeDecision-secondary",
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> openQueueItem(resumePositionUs = 0L)",
+        "condition": "pendingResumeDecision != null"
+      },
+      {
+        "id": "shell.resumeDialog.resume",
+        "composable": "Button (ResumePlaybackDecisionDialog)",
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "lines": "518-524",
+        "stringRes": "R.string.str_resume_d640c7",
+        "englishLabel": "Resume",
+        "testTag": "PlayerUI-resumeDecision-primary",
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> openQueueItem(resumePositionUs = savedPositionUs)",
+        "condition": "pendingResumeDecision != null"
+      }
+    ],
+    "domain1_localLibraryAndBluRay": [
+      {
+        "id": "d1.files.root",
+        "composable": "EnchronSidebarSplitLayout (FilesBrowserScreen)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "172-174",
+        "stringRes": null,
+        "testTag": "FilesBrowserScreen",
+        "role": "container",
+        "trigger": "non-interactive",
+        "condition": "selectedTab == FILES"
+      },
+      {
+        "id": "d1.sidebar.root",
+        "composable": "SideNavigation",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "177-181",
+        "stringRes": "R.string.str_media_library_3b414f",
+        "englishLabel": "MEDIA LIBRARY",
+        "testTag": "FilesSourceSidebar",
+        "role": "SideNavigation",
+        "trigger": "non-interactive container",
+        "condition": "sidebarVisible == true"
+      },
+      {
+        "id": "d1.sidebar.moreActions",
+        "composable": "EnchronCircleIconButton",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "201-205",
+        "stringRes": "R.string.str_more_source_actions_f3b507",
+        "englishLabel": "More source actions",
+        "testTag": null,
+        "role": "custom Box.clickable (no Role.Button)",
+        "trigger": "onClick -> showSidebarMenu = true",
+        "condition": "sidebarVisible == true"
+      },
+      {
+        "id": "d1.sidebar.menu.refresh",
+        "composable": "MenuItem",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "214-223",
+        "stringRes": "R.string.str_refresh_0e9161",
+        "englishLabel": "Refresh",
+        "testTag": null,
+        "role": "MenuItem (PICO SDK)",
+        "trigger": "onClick -> controller.refreshCurrentLocation()",
+        "condition": "showSidebarMenu && !libraryMode"
+      },
+      {
+        "id": "d1.sidebar.menu.delete",
+        "composable": "MenuItem",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "224-235",
+        "stringRes": "R.string.str_delete_e2d0a5",
+        "englishLabel": "Delete",
+        "testTag": null,
+        "role": "MenuItem (PICO SDK)",
+        "trigger": "onClick -> if (hasRemovableRemoteSources) sidebarDeleteMode = true",
+        "condition": "showSidebarMenu (visually dimmed via alpha when !hasRemovableRemoteSources; still semantically enabled)"
+      },
+      {
+        "id": "d1.sidebar.libraryRow",
+        "composable": "SideNavigationItem",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "263-288",
+        "stringRes": "R.string.pico_library",
+        "englishLabel": "Library",
+        "testTag": "LibraryRow",
+        "role": "SideNavigationItem + Modifier.clickable",
+        "trigger": "onClick -> exit sidebarDeleteMode or libraryController.enterLibrary()",
+        "condition": "sidebarVisible == true"
+      },
+      {
+        "id": "d1.sidebar.sourceRow",
+        "composable": "SideNavigationItem (per FileSourceConfig)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "289-332",
+        "stringRes": null,
+        "dynamicLabel": "src.displayName",
+        "testTag": "SourceRow_${src.id}",
+        "role": "SideNavigationItem + Modifier.clickable",
+        "trigger": "onClick -> if sidebarDeleteMode && remote toggle selectedSourceIds else exitLibrary() + controller.selectSource(src.id)",
+        "condition": "sidebarVisible && state.sources.isNotEmpty()"
+      },
+      {
+        "id": "d1.sidebar.deleteSelectedSources",
+        "composable": "EnchronCircleIconButton",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "363-372",
+        "stringRes": "R.string.str_delete_selected_sources_03b358",
+        "englishLabel": "Delete selected sources",
+        "testTag": null,
+        "role": "custom Box.clickable (no Role.Button)",
+        "trigger": "onClick -> controller.removeSources(selectedSourceIds); exit delete mode",
+        "condition": "sidebarDeleteMode; enabled = selectedSourceIds.isNotEmpty()"
+      },
+      {
+        "id": "d1.sidebar.deleteDone",
+        "composable": "EnchronCircleIconButton",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "373-381",
+        "stringRes": "R.string.str_done_11a676",
+        "englishLabel": "Done",
+        "testTag": null,
+        "role": "custom Box.clickable (no Role.Button)",
+        "trigger": "onClick -> clear selectedSourceIds; sidebarDeleteMode = false",
+        "condition": "sidebarDeleteMode"
+      },
+      {
+        "id": "d1.titleBar.toggleSidebar",
+        "composable": "EnchronCircleIconButton",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "399-403",
+        "stringRes": null,
+        "hardcodedContentDescription": "Toggle Sidebar",
+        "testTag": null,
+        "role": "custom Box.clickable (no Role.Button)",
+        "trigger": "onClick -> sidebarVisible = !sidebarVisible",
+        "condition": "always"
+      },
+      {
+        "id": "d1.titleBar.navBack",
+        "composable": "EnchronTwinNavCapsule -> Box.clickable",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "404-413",
+        "sharedImpl": "core/design-system/src/main/kotlin/com/xiongzhipeng/enchron/designsystem/EnchronSpatialControls.kt:164-179",
+        "stringRes": "R.string.str_back_76900f",
+        "englishLabel": "Back",
+        "testTag": "FilesBackButton",
+        "role": "custom Box.clickable (no Role.Button)",
+        "trigger": "onClick -> if libraryMode libraryController.navigateUp() else controller.navigateUp()",
+        "condition": "enabled when (if libraryMode libraryState.canGoBack else state.canNavigateBack)"
+      },
+      {
+        "id": "d1.titleBar.navForward",
+        "composable": "EnchronTwinNavCapsule -> Box.clickable",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "404-421",
+        "sharedImpl": "core/design-system/src/main/kotlin/com/xiongzhipeng/enchron/designsystem/EnchronSpatialControls.kt:180-195",
+        "stringRes": "R.string.str_forward_f1c65e",
+        "englishLabel": "Forward",
+        "testTag": "FilesForwardButton",
+        "role": "custom Box.clickable (no Role.Button)",
+        "trigger": "onClick -> if libraryMode libraryController.navigateForward() else controller.navigateForward()",
+        "condition": "enabled when (if libraryMode libraryState.canGoForward else state.canNavigateForward)"
+      },
+      {
+        "id": "d1.titleBar.librarySelectionCancel",
+        "composable": "EnchronCircleIconButton (LibrarySelectionHeader)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "301-306",
+        "stringRes": "R.string.str_finish_selecting_bf16b6",
+        "englishLabel": "Finish selecting",
+        "testTag": "LibrarySelectionCancel",
+        "role": "custom Box.clickable (no Role.Button)",
+        "trigger": "onClick -> libraryController.cancelReferenceSelection()",
+        "condition": "libraryMode && libraryState.isSelecting"
+      },
+      {
+        "id": "d1.titleBar.librarySelectionDelete",
+        "composable": "EnchronCircleIconButton (LibrarySelectionHeader)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "307-313",
+        "stringRes": "R.string.str_delete_selected_666275",
+        "englishLabel": "Delete Selected",
+        "testTag": "LibrarySelectionDelete",
+        "role": "custom Box.clickable (no Role.Button)",
+        "trigger": "onClick -> showDeleteSelectionConfirmation = true",
+        "condition": "libraryMode && libraryState.isSelecting; enabled = selectedReferences.isNotEmpty()"
+      },
+      {
+        "id": "d1.titleBar.viewMode.grid",
+        "composable": "EnchronViewModeControl -> EnchronSegmentedCapsule segment 0",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "453-456",
+        "sharedImpl": "core/design-system/src/main/kotlin/com/xiongzhipeng/enchron/designsystem/EnchronSpatialComponents.kt:532-549; EnchronSpatialControls.kt:441-459",
+        "stringRes": "R.string.str_grid_view_47da4e",
+        "englishLabel": "Grid view",
+        "testTag": null,
+        "role": "custom Box.clickable (no Role.Tab/Role.RadioButton)",
+        "trigger": "onClick -> isGridMode = true",
+        "condition": "always"
+      },
+      {
+        "id": "d1.titleBar.viewMode.list",
+        "composable": "EnchronViewModeControl -> EnchronSegmentedCapsule segment 1",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "453-456",
+        "sharedImpl": "core/design-system/src/main/kotlin/com/xiongzhipeng/enchron/designsystem/EnchronSpatialComponents.kt:532-549; EnchronSpatialControls.kt:441-459",
+        "stringRes": "R.string.str_list_view_5d8c3e",
+        "englishLabel": "List view",
+        "testTag": null,
+        "role": "custom Box.clickable (no Role.Tab/Role.RadioButton)",
+        "trigger": "onClick -> isGridMode = false",
+        "condition": "always"
+      },
+      {
+        "id": "d1.titleBar.sortButton",
+        "composable": "EnchronCircleIconButton",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "459-463",
+        "stringRes": "R.string.str_sort_bec690",
+        "englishLabel": "Sort",
+        "testTag": null,
+        "role": "custom Box.clickable (no Role.Button)",
+        "trigger": "onClick -> showSortMenu = true",
+        "condition": "!libraryMode"
+      },
+      {
+        "id": "d1.titleBar.sortMenu.key",
+        "composable": "MenuItem (per state.availableSortKeys)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "472-483,1077-1083",
+        "stringRes": null,
+        "hardcodedLabels": [
+          "Name",
+          "Date Modified",
+          "Size"
+        ],
+        "testTag": null,
+        "role": "MenuItem (PICO SDK)",
+        "trigger": "onClick -> controller.setSort(key, state.sortAscending)",
+        "condition": "showSortMenu && !libraryMode"
+      },
+      {
+        "id": "d1.titleBar.sortMenu.ascending",
+        "composable": "MenuItem",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "485-494",
+        "stringRes": "R.string.str_ascending_771845",
+        "englishLabel": "Ascending",
+        "testTag": null,
+        "role": "MenuItem (PICO SDK)",
+        "trigger": "onClick -> controller.setSort(state.sortKey, true)",
+        "condition": "showSortMenu && !libraryMode"
+      },
+      {
+        "id": "d1.titleBar.sortMenu.descending",
+        "composable": "MenuItem",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "495-504",
+        "stringRes": "R.string.str_descending_79479a",
+        "englishLabel": "Descending",
+        "testTag": null,
+        "role": "MenuItem (PICO SDK)",
+        "trigger": "onClick -> controller.setSort(state.sortKey, false)",
+        "condition": "showSortMenu && !libraryMode"
+      },
+      {
+        "id": "d1.titleBar.manageMenuButton",
+        "composable": "EnchronCircleIconButton",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "510-514",
+        "stringRes": "R.string.str_manage_media_library_402065",
+        "englishLabel": "Manage media library",
+        "testTag": null,
+        "role": "custom Box.clickable (no Role.Button)",
+        "trigger": "onClick -> showManageMenu = true",
+        "condition": "always"
+      },
+      {
+        "id": "d1.titleBar.manageMenu.addFiles",
+        "composable": "EnchronMenuItem",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "523-531",
+        "stringRes": "R.string.str_add_files_7e6977",
+        "englishLabel": "Add Files",
+        "testTag": null,
+        "role": "MenuItem (PICO SDK)",
+        "trigger": "onClick -> DocumentPicker.openDocuments(activity) -> SafDocuments.importDocument -> libraryController.addDocuments",
+        "condition": "showManageMenu; enabled = libraryMode"
+      },
+      {
+        "id": "d1.titleBar.manageMenu.addFolder",
+        "composable": "EnchronMenuItem",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "532-540",
+        "stringRes": "R.string.str_add_folder_e23d8e",
+        "englishLabel": "Add Folder",
+        "testTag": null,
+        "role": "MenuItem (PICO SDK)",
+        "trigger": "onClick -> DocumentPicker.openTree(activity) -> SafDocuments.importTree -> libraryController.importDirectory",
+        "condition": "showManageMenu; enabled = libraryMode"
+      },
+      {
+        "id": "d1.titleBar.manageMenu.newLibraryFolder",
+        "composable": "EnchronMenuItem",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "542-550",
+        "stringRes": "R.string.str_new_library_folder_91ffb2",
+        "englishLabel": "New Library Folder",
+        "testTag": null,
+        "role": "MenuItem (PICO SDK)",
+        "trigger": "onClick -> showNewLibraryFolder = true",
+        "condition": "showManageMenu; enabled = libraryMode"
+      },
+      {
+        "id": "d1.titleBar.manageMenu.selectMultiple",
+        "composable": "EnchronMenuItem",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "552-565",
+        "stringRes": "R.string.str_select_multiple_ac78b0",
+        "englishLabel": "Select Multiple",
+        "testTag": null,
+        "role": "MenuItem (PICO SDK)",
+        "trigger": "onClick -> libraryController.beginReferenceSelection()",
+        "condition": "showManageMenu; enabled = libraryState.canSelectReferences (libraryMode && references.isNotEmpty())"
+      },
+      {
+        "id": "d1.titleBar.searchField",
+        "composable": "EnchronExpandableSearchField (Row + BasicTextField + Search Box + Clear Box)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "569-574",
+        "sharedImpl": "core/design-system/src/main/kotlin/com/xiongzhipeng/enchron/designsystem/EnchronSpatialControls.kt:200-349",
+        "stringRes": "R.string.str_search_49c266 (placeholder & search button), R.string.str_clear_search_3b7ea5 (clear button)",
+        "testTag": "FilesSearchField (outer Row only; inner BasicTextField, search button, and clear button have testTag=null)",
+        "role": "Row container + BasicTextField (when expanded) + custom Box.clickable buttons",
+        "trigger": "click search icon expands & focuses BasicTextField; typing filters current view; click clear clears query; IME Search closes",
+        "condition": "always"
+      },
+      {
+        "id": "d1.library.emptyAddFolderButton",
+        "composable": "Button (via EnchronEmptyState)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "81-92",
+        "sharedImpl": "core/design-system/src/main/kotlin/com/xiongzhipeng/enchron/designsystem/EnchronSpatialComponents.kt:518-526",
+        "stringRes": "R.string.str_add_folder_e23d8e",
+        "englishLabel": "Add Folder",
+        "testTag": null,
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> pickFolder()",
+        "condition": "libraryMode && visibleFolders.isEmpty() && visibleReferences.isEmpty() && searchQuery.trim().isEmpty()"
+      },
+      {
+        "id": "d1.library.folderCardOrRow",
+        "composable": "EnchronMediaCard (grid) / ListItem (list)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "106-117 (grid), 181-210 (list)",
+        "stringRes": "R.string.pico_library_folder (list supportingContent only); grid hoverMetaLeading hardcoded 'Folder'",
+        "dynamicLabel": "folder.name",
+        "testTag": "LibraryFolderCard_${folder.name} (grid) / LibraryFolderRow_${folder.name} (list)",
+        "role": "custom Column.combinedClickable / ListItem.combinedClickable",
+        "trigger": "onClick -> libraryController.openFolder(folder.id); onLongClick -> open FolderContextMenu",
+        "condition": "libraryMode && visibleFolders.isNotEmpty()"
+      },
+      {
+        "id": "d1.library.folderContextMenu.rename",
+        "composable": "MenuItem (FolderContextMenu)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "330-334",
+        "stringRes": "R.string.str_rename_3064d7",
+        "englishLabel": "Rename",
+        "testTag": null,
+        "role": "MenuItem (PICO SDK)",
+        "trigger": "onClick -> libraryRenameTarget = folder",
+        "condition": "folderMenuId == folder.id (long-click on folder)"
+      },
+      {
+        "id": "d1.library.folderContextMenu.remove",
+        "composable": "MenuItem (FolderContextMenu)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "335-339",
+        "stringRes": "R.string.pico_remove_folder",
+        "englishLabel": "Remove Folder",
+        "testTag": null,
+        "role": "MenuItem (PICO SDK)",
+        "trigger": "onClick -> libraryFolderRemoveTarget = folder",
+        "condition": "folderMenuId == folder.id (long-click on folder)"
+      },
+      {
+        "id": "d1.library.referenceCardOrRow",
+        "composable": "EnchronMediaCard (grid) / ListItem (list)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "135-156 (grid), 229-266 (list)",
+        "stringRes": null,
+        "dynamicLabel": "reference.name",
+        "testTag": "LibraryReferenceCard_${reference.name} (grid) / LibraryReferenceRow_${reference.name} (list)",
+        "role": "custom Column.combinedClickable / ListItem.combinedClickable",
+        "trigger": "onClick -> if selection.isActive toggleReferenceSelection else playMediaEntry; onLongClick -> open ReferenceContextMenu",
+        "condition": "libraryMode && visibleReferences.isNotEmpty()"
+      },
+      {
+        "id": "d1.library.referenceContextMenu.remove",
+        "composable": "MenuItem (ReferenceContextMenu)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "355-359",
+        "stringRes": "R.string.str_remove_from_library_8025a3",
+        "englishLabel": "Remove from Library",
+        "testTag": null,
+        "role": "MenuItem (PICO SDK)",
+        "trigger": "onClick -> libraryController.removeReferences(setOf(reference.id))",
+        "condition": "referenceMenuId == reference.id (long-click on reference)"
+      },
+      {
+        "id": "d1.source.entryCardOrRow",
+        "composable": "EnchronMediaCard (grid) / ListItem (list)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "675-694 (grid), 720-769 (list)",
+        "stringRes": "R.string.pico_folder (list directory supportingContent); grid hoverMetaLeading hardcoded 'Folder'",
+        "dynamicLabel": "entry.name",
+        "testTag": "FileCard_${entry.name}",
+        "role": "custom Column.combinedClickable / ListItem.combinedClickable",
+        "trigger": "onClick -> if entry.isDirectory controller.openDirectory(entry) else playMediaEntry(entry); onLongClick -> open SourceEntryContextMenu",
+        "condition": "!libraryMode && filteredEntries.isNotEmpty()"
+      },
+      {
+        "id": "d1.source.entryContextMenu.addToLibrary",
+        "composable": "MenuItem (SourceEntryContextMenu)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "865-869",
+        "stringRes": "R.string.str_add_to_media_library_b52c62",
+        "englishLabel": "Add to Media Library",
+        "testTag": null,
+        "role": "MenuItem (PICO SDK)",
+        "trigger": "onClick -> libraryController.addFile(entry.sourceId, entry.path)",
+        "condition": "contextMenuEntryId == entry.id (long-click on source entry)"
+      },
+      {
+        "id": "d1.dialog.newFolder.field",
+        "composable": "TextField (NewLibraryFolderDialog)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "381-391",
+        "stringRes": "R.string.str_folder_name_14d34e",
+        "englishLabel": "Folder name",
+        "testTag": "NewLibraryFolderField",
+        "role": "TextField (PICO SDK)",
+        "trigger": "onValueChange -> name = it; errorMessage = null",
+        "condition": "showNewLibraryFolder == true"
+      },
+      {
+        "id": "d1.dialog.newFolder.cancel",
+        "composable": "Button (NewLibraryFolderDialog)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "408-410",
+        "stringRes": "R.string.str_cancel_19766e",
+        "englishLabel": "Cancel",
+        "testTag": null,
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> onDismiss()",
+        "condition": "showNewLibraryFolder == true"
+      },
+      {
+        "id": "d1.dialog.newFolder.create",
+        "composable": "Button (NewLibraryFolderDialog)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "411-422",
+        "stringRes": "R.string.str_create_475949",
+        "englishLabel": "Create",
+        "testTag": null,
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> libraryController.createFolder(name.trim()); dismiss on Created or show NewLibraryFolderError",
+        "condition": "showNewLibraryFolder == true; enabled = name.isNotBlank()"
+      },
+      {
+        "id": "d1.dialog.renameFolder.field",
+        "composable": "TextField (RenameLibraryFolderDialog)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "447-454",
+        "stringRes": "R.string.str_folder_name_14d34e",
+        "englishLabel": "Folder name",
+        "testTag": "RenameLibraryFolderField",
+        "role": "TextField (PICO SDK)",
+        "trigger": "onValueChange -> name = it",
+        "condition": "libraryRenameTarget != null"
+      },
+      {
+        "id": "d1.dialog.renameFolder.cancel",
+        "composable": "Button (RenameLibraryFolderDialog)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "470-472",
+        "stringRes": "R.string.str_cancel_19766e",
+        "englishLabel": "Cancel",
+        "testTag": null,
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> onDismiss()",
+        "condition": "libraryRenameTarget != null"
+      },
+      {
+        "id": "d1.dialog.renameFolder.rename",
+        "composable": "Button (RenameLibraryFolderDialog)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "473-481",
+        "stringRes": "R.string.str_rename_3064d7",
+        "englishLabel": "Rename",
+        "testTag": null,
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> libraryController.renameFolder(target.id, name.trim())",
+        "condition": "libraryRenameTarget != null; enabled = name.isNotBlank() && name.trim() != initialName"
+      },
+      {
+        "id": "d1.dialog.removeFolder.cancel",
+        "composable": "Button (RemoveLibraryFolderDialog)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "514-516",
+        "stringRes": "R.string.str_cancel_19766e",
+        "englishLabel": "Cancel",
+        "testTag": null,
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> onDismiss()",
+        "condition": "libraryFolderRemoveTarget != null"
+      },
+      {
+        "id": "d1.dialog.removeFolder.confirm",
+        "composable": "Button (RemoveLibraryFolderDialog)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "517-523",
+        "stringRes": "R.string.pico_remove_folder",
+        "englishLabel": "Remove Folder",
+        "testTag": "LibraryFolderConfirmRemove",
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> libraryController.removeFolder(target.id)",
+        "condition": "libraryFolderRemoveTarget != null"
+      },
+      {
+        "id": "d1.dialog.removeReferences.cancel",
+        "composable": "Button (RemoveLibraryReferencesDialog)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "556-558",
+        "stringRes": "R.string.str_cancel_19766e",
+        "englishLabel": "Cancel",
+        "testTag": null,
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> onDismiss()",
+        "condition": "showDeleteSelectionConfirmation && libraryState.isSelecting"
+      },
+      {
+        "id": "d1.dialog.removeReferences.confirm",
+        "composable": "Button (RemoveLibraryReferencesDialog)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+        "lines": "559-565",
+        "stringRes": "R.string.str_delete_selected_666275",
+        "englishLabel": "Delete Selected",
+        "testTag": "LibrarySelectionConfirmDelete",
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> libraryController.deleteSelectedReferences()",
+        "condition": "showDeleteSelectionConfirmation && libraryState.isSelecting"
+      }
+    ],
+    "domain2_webdavSmbAndSecurity": [
+      {
+        "id": "d2.sidebar.menu.webdav",
+        "composable": "MenuItem",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "237-244",
+        "stringRes": "R.string.pico_webdav",
+        "englishLabel": "WebDAV",
+        "testTag": null,
+        "role": "MenuItem (PICO SDK)",
+        "trigger": "onClick -> activeSurface = FilesOverlay.WebDav",
+        "condition": "showSidebarMenu"
+      },
+      {
+        "id": "d2.sidebar.menu.smb",
+        "composable": "MenuItem",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "245-252",
+        "stringRes": "R.string.pico_smb",
+        "englishLabel": "SMB",
+        "testTag": null,
+        "role": "MenuItem (PICO SDK)",
+        "trigger": "onClick -> activeSurface = FilesOverlay.Smb",
+        "condition": "showSidebarMenu"
+      },
+      {
+        "id": "d2.smbSheet.displayName",
+        "composable": "TextField (AddSmbSourceSheet)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "932-937",
+        "stringRes": "R.string.pico_display_name_optional",
+        "englishLabel": "Display Name (Optional)",
+        "testTag": null,
+        "role": "TextField (PICO SDK)",
+        "trigger": "onValueChange -> displayName = it",
+        "condition": "activeSurface == FilesOverlay.Smb"
+      },
+      {
+        "id": "d2.smbSheet.address",
+        "composable": "TextField (AddSmbSourceSheet)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "938-943",
+        "stringRes": "R.string.pico_smb_address_placeholder",
+        "englishLabel": "Address (e.g. smb://server.local/Media)",
+        "testTag": null,
+        "role": "TextField (PICO SDK)",
+        "trigger": "onValueChange -> address = it",
+        "condition": "activeSurface == FilesOverlay.Smb"
+      },
+      {
+        "id": "d2.smbSheet.connectAsGuest",
+        "composable": "Switch (AddSmbSourceSheet)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "951-959",
+        "stringRes": "R.string.str_connect_as_guest_548001 (sibling Text only; Switch itself has no label/testTag)",
+        "englishLabel": "Connect as Guest",
+        "testTag": null,
+        "role": "Switch (PICO SDK)",
+        "trigger": "onCheckedChange -> connectAsGuest = it (hides username/password fields when true)",
+        "condition": "activeSurface == FilesOverlay.Smb"
+      },
+      {
+        "id": "d2.smbSheet.username",
+        "composable": "TextField (AddSmbSourceSheet)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "962-967",
+        "stringRes": "R.string.str_username_e3b89e",
+        "englishLabel": "Username",
+        "testTag": null,
+        "role": "TextField (PICO SDK)",
+        "trigger": "onValueChange -> username = it",
+        "condition": "activeSurface == FilesOverlay.Smb && !connectAsGuest"
+      },
+      {
+        "id": "d2.smbSheet.password",
+        "composable": "TextField (AddSmbSourceSheet)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "968-974",
+        "stringRes": "R.string.str_password_e7cf3e",
+        "englishLabel": "Password",
+        "testTag": null,
+        "role": "TextField (PICO SDK, PasswordVisualTransformation)",
+        "trigger": "onValueChange -> password = it",
+        "condition": "activeSurface == FilesOverlay.Smb && !connectAsGuest"
+      },
+      {
+        "id": "d2.smbSheet.cancel",
+        "composable": "Button (AddSmbSourceSheet)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "893-895",
+        "stringRes": "R.string.str_cancel_19766e",
+        "englishLabel": "Cancel",
+        "testTag": null,
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> onDismiss()",
+        "condition": "activeSurface == FilesOverlay.Smb"
+      },
+      {
+        "id": "d2.smbSheet.connect",
+        "composable": "Button (AddSmbSourceSheet)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "896-924",
+        "stringRes": "R.string.str_connect_1a2303",
+        "englishLabel": "Connect",
+        "testTag": null,
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> parse SMB address -> controller.addSource + selectSource + exitLibrary + close sheet",
+        "condition": "activeSurface == FilesOverlay.Smb; enabled = address.trim().isNotEmpty()"
+      },
+      {
+        "id": "d2.webdavSheet.displayName",
+        "composable": "TextField (AddWebDavSourceSheet)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "1040-1045",
+        "stringRes": "R.string.pico_display_name_optional",
+        "englishLabel": "Display Name (Optional)",
+        "testTag": null,
+        "role": "TextField (PICO SDK)",
+        "trigger": "onValueChange -> displayName = it",
+        "condition": "activeSurface == FilesOverlay.WebDav"
+      },
+      {
+        "id": "d2.webdavSheet.baseUrl",
+        "composable": "TextField (AddWebDavSourceSheet)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "1046-1051",
+        "stringRes": "R.string.pico_webdav_address_placeholder",
+        "englishLabel": "Address (e.g. https://server.local/dav)",
+        "testTag": null,
+        "role": "TextField (PICO SDK)",
+        "trigger": "onValueChange -> baseUrl = it",
+        "condition": "activeSurface == FilesOverlay.WebDav"
+      },
+      {
+        "id": "d2.webdavSheet.username",
+        "composable": "TextField (AddWebDavSourceSheet)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "1052-1057",
+        "stringRes": "R.string.str_username_e3b89e",
+        "englishLabel": "Username",
+        "testTag": null,
+        "role": "TextField (PICO SDK)",
+        "trigger": "onValueChange -> username = it",
+        "condition": "activeSurface == FilesOverlay.WebDav"
+      },
+      {
+        "id": "d2.webdavSheet.password",
+        "composable": "TextField (AddWebDavSourceSheet)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "1058-1064",
+        "stringRes": "R.string.str_password_e7cf3e",
+        "englishLabel": "Password",
+        "testTag": null,
+        "role": "TextField (PICO SDK, PasswordVisualTransformation)",
+        "trigger": "onValueChange -> password = it",
+        "condition": "activeSurface == FilesOverlay.WebDav"
+      },
+      {
+        "id": "d2.webdavSheet.cancel",
+        "composable": "Button (AddWebDavSourceSheet)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "999-1001",
+        "stringRes": "R.string.str_cancel_19766e",
+        "englishLabel": "Cancel",
+        "testTag": null,
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> onDismiss()",
+        "condition": "activeSurface == FilesOverlay.WebDav"
+      },
+      {
+        "id": "d2.webdavSheet.connect",
+        "composable": "Button (AddWebDavSourceSheet)",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "1002-1032",
+        "stringRes": "R.string.str_connect_1a2303",
+        "englishLabel": "Connect",
+        "testTag": null,
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> parse URI (no-op if host blank!) -> controller.addSource + selectSource + exitLibrary + close sheet",
+        "condition": "activeSurface == FilesOverlay.WebDav; enabled = baseUrl.trim().isNotEmpty()"
+      },
+      {
+        "id": "d2.securityDialog.dismiss",
+        "composable": "AlertDialog (ConnectionSecurityPromptDialog)",
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "lines": "414-437",
+        "stringRes": "R.string.str_this_address_will_not_encrypt_your_password_ba184f / R.string.str_the_server_certificate_has_changed_af7ceb / R.string.str_cannot_verify_the_server_certificate_3b6150",
+        "testTag": null,
+        "role": "AlertDialog",
+        "trigger": "onDismissRequest -> onResolve(false)",
+        "condition": "graph.connectionSecurityPrompt.questionFlow.value != null"
+      },
+      {
+        "id": "d2.securityDialog.cancel",
+        "composable": "Button (ConnectionSecurityPromptDialog)",
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "lines": "450-460",
+        "stringRes": "R.string.str_cancel_19766e",
+        "englishLabel": "Cancel",
+        "testTag": "FileBrowsing-CleartextExposure-cancel (cleartext) / FileBrowsing-CertificateTrust-cancel (certificate)",
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> graph.connectionSecurityPrompt.resolve(false)",
+        "condition": "securityQuestion != null"
+      },
+      {
+        "id": "d2.securityDialog.proceedOrTrust",
+        "composable": "Button (ConnectionSecurityPromptDialog)",
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "lines": "461-475",
+        "stringRes": "R.string.str_connect_anyway_35ca09 (cleartext) / R.string.str_trust_ade924 (certificate)",
+        "englishLabel": "Connect Anyway / Trust",
+        "testTag": "FileBrowsing-CleartextExposure-proceed (cleartext) / FileBrowsing-CertificateTrust-trust (certificate)",
+        "role": "Button (PICO SDK, destructive style)",
+        "trigger": "onClick -> graph.connectionSecurityPrompt.resolve(true)",
+        "condition": "securityQuestion != null"
+      }
+    ],
+    "domain3_mediaServers": [
+      {
+        "id": "d3.screen.root",
+        "composable": "Box (empty) / EnchronSidebarSplitLayout (signed-in)",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "138-143,175-177",
+        "stringRes": null,
+        "testTag": "MediaServerScreen",
+        "role": "container",
+        "trigger": "non-interactive",
+        "condition": "selectedTab in {EMBY, PLEX, JELLYFIN}"
+      },
+      {
+        "id": "d3.signIn.serverAddress",
+        "composable": "TextField (InlineMediaServerSignInCard)",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "562-567",
+        "stringRes": "R.string.pico_server_address_placeholder",
+        "englishLabel": "Server address (e.g. media.example.local:8096)",
+        "testTag": null,
+        "role": "TextField (PICO SDK)",
+        "trigger": "onValueChange -> serverAddress = it",
+        "condition": "filteredServers.isEmpty()"
+      },
+      {
+        "id": "d3.signIn.plexToken",
+        "composable": "TextField (InlineMediaServerSignInCard)",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "568-574",
+        "stringRes": "R.string.pico_x_plex_token",
+        "englishLabel": "X-Plex-Token",
+        "testTag": null,
+        "role": "TextField (PICO SDK)",
+        "trigger": "onValueChange -> plexToken = it",
+        "condition": "filteredServers.isEmpty() && kind == PLEX"
+      },
+      {
+        "id": "d3.signIn.username",
+        "composable": "TextField (InlineMediaServerSignInCard)",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "576-581",
+        "stringRes": "R.string.str_username_e3b89e",
+        "englishLabel": "Username",
+        "testTag": null,
+        "role": "TextField (PICO SDK)",
+        "trigger": "onValueChange -> username = it",
+        "condition": "filteredServers.isEmpty() && kind in {EMBY, JELLYFIN}"
+      },
+      {
+        "id": "d3.signIn.password",
+        "composable": "TextField (InlineMediaServerSignInCard)",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "582-588",
+        "stringRes": "R.string.str_password_e7cf3e",
+        "englishLabel": "Password",
+        "testTag": null,
+        "role": "TextField (PICO SDK, PasswordVisualTransformation)",
+        "trigger": "onValueChange -> password = it",
+        "condition": "filteredServers.isEmpty() && kind in {EMBY, JELLYFIN}"
+      },
+      {
+        "id": "d3.signIn.connect",
+        "composable": "Button (InlineMediaServerSignInCard)",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "598-641",
+        "stringRes": "R.string.str_connect_1a2303",
+        "englishLabel": "Connect",
+        "testTag": null,
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> Plex saves token directly; Emby/Jellyfin calls MediaBrowserClient(baseCfg).authenticateByName -> controller.addOrUpdateServer + selectServer",
+        "condition": "filteredServers.isEmpty(); enabled = !isConnecting && serverAddress.trim().isNotEmpty() && (plexToken.trim().isNotEmpty() or username.trim().isNotEmpty())"
+      },
+      {
+        "id": "d3.sidebar.homeRow",
+        "composable": "SideNavigationItem",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "211-229",
+        "stringRes": "R.string.str_home_3a7869",
+        "englishLabel": "Home",
+        "testTag": "ServerRow_${activeServer.id}",
+        "role": "SideNavigationItem + Modifier.clickable",
+        "trigger": "onClick -> searchQuery = \"\"; controller.selectServer(activeServer.id)",
+        "condition": "filteredServers.isNotEmpty() && sidebarVisible && activeBundle == null"
+      },
+      {
+        "id": "d3.sidebar.libraryRow",
+        "composable": "SideNavigationItem (per state.libraries)",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "231-251",
+        "stringRes": null,
+        "dynamicLabel": "lib.title",
+        "testTag": "LibraryRow_${lib.id}",
+        "role": "SideNavigationItem + Modifier.clickable",
+        "trigger": "onClick -> searchQuery = \"\"; controller.selectLibrary(lib.id)",
+        "condition": "filteredServers.isNotEmpty() && sidebarVisible && activeBundle == null"
+      },
+      {
+        "id": "d3.sidebar.signOut",
+        "composable": "SideNavigationItem",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "270-285",
+        "stringRes": "R.string.str_sign_out_0b184b",
+        "englishLabel": "Sign Out",
+        "testTag": "MediaServerSignOut",
+        "role": "SideNavigationItem + Modifier.clickable",
+        "trigger": "onClick -> controller.removeServer(activeServer.id)",
+        "condition": "filteredServers.isNotEmpty() && sidebarVisible && activeBundle == null"
+      },
+      {
+        "id": "d3.titleBar.toggleSidebar",
+        "composable": "EnchronCircleIconButton",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "331-335",
+        "stringRes": "R.string.str_more_d47d7c",
+        "englishLabel": "More (misleading label for sidebar toggle)",
+        "testTag": null,
+        "role": "custom Box.clickable (no Role.Button)",
+        "trigger": "onClick -> sidebarVisible = !sidebarVisible",
+        "condition": "filteredServers.isNotEmpty() && activeBundle == null"
+      },
+      {
+        "id": "d3.titleBar.sortSegment",
+        "composable": "EnchronTextSegmentedCapsule (2 segments)",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "350-356",
+        "sharedImpl": "core/design-system/src/main/kotlin/com/xiongzhipeng/enchron/designsystem/EnchronSpatialControls.kt:466-486",
+        "stringRes": null,
+        "hardcodedLabels": [
+          "Recently Added",
+          "Alphabetical"
+        ],
+        "testTag": null,
+        "role": "custom Box.clickable segments (no Role.Tab/Role.RadioButton)",
+        "trigger": "onSelect -> controller.setSortAlphabetical(it == 1)",
+        "condition": "filteredServers.isNotEmpty() && activeBundle == null && searchQuery.isBlank() && state.selectedLibraryId != null"
+      },
+      {
+        "id": "d3.titleBar.searchField",
+        "composable": "EnchronExpandableSearchField",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "358-363",
+        "sharedImpl": "core/design-system/src/main/kotlin/com/xiongzhipeng/enchron/designsystem/EnchronSpatialControls.kt:200-349",
+        "stringRes": "R.string.str_search_49c266 (placeholder & search button), R.string.str_clear_search_3b7ea5 (clear button)",
+        "testTag": "MediaServerSearchField (outer Row only; inner controls untagged)",
+        "role": "Row + BasicTextField + custom Box.clickable buttons",
+        "trigger": "typing filters current library/home items in-memory by title substring",
+        "condition": "filteredServers.isNotEmpty() && activeBundle == null"
+      },
+      {
+        "id": "d3.home.shelfCard",
+        "composable": "EnchronMediaCard (still shelf & poster shelf)",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "427-451",
+        "stringRes": null,
+        "dynamicLabel": "item.title",
+        "testTag": null,
+        "role": "custom Column.combinedClickable",
+        "trigger": "onClick -> controller.openItemDetail(item)",
+        "condition": "selectedLibraryId == null && searchQuery.isBlank() && homeShelves.isNotEmpty()"
+      },
+      {
+        "id": "d3.libraryOrSearch.itemCard",
+        "composable": "EnchronMediaCard",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "490-502",
+        "stringRes": null,
+        "dynamicLabel": "item.title",
+        "testTag": "ServerItem_${item.id}",
+        "role": "custom Column.combinedClickable",
+        "trigger": "onClick -> controller.openItemDetail(item)",
+        "condition": "(selectedLibraryId != null || searchQuery.isNotBlank()) && displayedItems.isNotEmpty()"
+      },
+      {
+        "id": "d3.detail.root",
+        "composable": "BoxWithConstraints (MediaItemDetailView)",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "736-741",
+        "stringRes": null,
+        "testTag": "MediaItemDetailView",
+        "role": "container",
+        "trigger": "non-interactive",
+        "condition": "activeBundle != null"
+      },
+      {
+        "id": "d3.detail.back",
+        "composable": "EnchronFloatingGlassCircleButton",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "1364-1372",
+        "sharedImpl": "core/design-system/src/main/kotlin/com/xiongzhipeng/enchron/designsystem/EnchronSpatialComponents.kt:870-911",
+        "stringRes": "R.string.str_back_76900f",
+        "englishLabel": "Back",
+        "testTag": "MediaDetailBackButton",
+        "role": "custom Box.clickable (no Role.Button)",
+        "trigger": "onClick -> controller.closeItemDetail()",
+        "condition": "activeBundle != null"
+      },
+      {
+        "id": "d3.detail.overviewToggle",
+        "composable": "Text.clickable",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "854-863",
+        "stringRes": "R.string.str_show_more_ba8a80 / R.string.str_show_less_0264d7",
+        "englishLabel": "Show More / Show Less",
+        "testTag": null,
+        "role": "clickable Text (no Role.Button)",
+        "trigger": "onClick -> overviewExpanded = !overviewExpanded",
+        "condition": "item.overview.length > 140"
+      },
+      {
+        "id": "d3.detail.primaryPlay",
+        "composable": "Button",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "909-922",
+        "stringRes": "R.string.pico_play",
+        "englishLabel": "Play",
+        "testTag": "DetailPrimaryPlayButton",
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> controller.preparePlaybackQueueItem(primaryTarget, selectedVersion) -> onPlayItem (launchWithPolicy)",
+        "condition": "primaryTarget != null"
+      },
+      {
+        "id": "d3.detail.versionPickerButton",
+        "composable": "Button",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "923-942",
+        "stringRes": null,
+        "dynamicLabel": "selectedVersion.name",
+        "testTag": null,
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> versionMenuExpanded = true",
+        "condition": "primaryTarget != null && primaryTarget.versions.size > 1 && selectedVersion != null"
+      },
+      {
+        "id": "d3.detail.versionPickerItem",
+        "composable": "MenuItem",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "951-978",
+        "stringRes": "R.string.pico_version_size_mb (subtitle only); title is dynamic ver.name",
+        "testTag": null,
+        "role": "MenuItem (PICO SDK)",
+        "trigger": "onClick -> selectedVersionId = ver.id; versionMenuExpanded = false",
+        "condition": "versionMenuExpanded"
+      },
+      {
+        "id": "d3.detail.seasonPickerButton",
+        "composable": "Button",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "1033-1049",
+        "stringRes": null,
+        "dynamicLabel": "currentSeason.title",
+        "testTag": null,
+        "role": "Button (PICO SDK)",
+        "trigger": "onClick -> seasonMenuExpanded = true",
+        "condition": "bundle.seasons.size > 1"
+      },
+      {
+        "id": "d3.detail.seasonPickerItem",
+        "composable": "MenuItem",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "1058-1075",
+        "stringRes": null,
+        "dynamicLabel": "season.title",
+        "testTag": null,
+        "role": "MenuItem (PICO SDK)",
+        "trigger": "onClick -> seasonMenuExpanded = false; controller.selectDetailSeason(season.id)",
+        "condition": "seasonMenuExpanded"
+      },
+      {
+        "id": "d3.detail.episodeCard",
+        "composable": "EnchronMediaCard",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "1104-1126",
+        "stringRes": null,
+        "dynamicLabel": "ep.title",
+        "testTag": "EpisodeCard_${ep.id}",
+        "role": "custom Column.combinedClickable",
+        "trigger": "onClick -> onPlayTarget(ep, ep.versions.firstOrNull())",
+        "condition": "bundle.episodes.isNotEmpty()"
+      },
+      {
+        "id": "d3.detail.specialFeatureCard",
+        "composable": "EnchronMediaCard",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "1147-1163",
+        "stringRes": null,
+        "dynamicLabel": "extra.title",
+        "testTag": null,
+        "role": "custom Column.combinedClickable",
+        "trigger": "onClick -> if extra.versions.isNotEmpty() onPlayTarget else onOpenRelated",
+        "condition": "bundle.specialFeatures.isNotEmpty()"
+      },
+      {
+        "id": "d3.detail.relatedItemCard",
+        "composable": "EnchronMediaCard",
+        "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+        "lines": "1182-1192",
+        "stringRes": null,
+        "dynamicLabel": "rel.title",
+        "testTag": null,
+        "role": "custom Column.combinedClickable",
+        "trigger": "onClick -> controller.openItemDetail(rel)",
+        "condition": "bundle.relatedItems.isNotEmpty()"
+      }
+    ],
+    "domain4_playbackAndSpatialPresentation": [
+      {
+        "surface": "PlayerWindowScreen",
+        "composable": "Box.clickable (video backdrop tap)",
+        "uiRole": "tap_surface",
+        "action": "runtime.toggleControls()",
+        "stringRes": null,
+        "testTag": "PlayerWindowRoot",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackScreens.kt:108-125"
+      },
+      {
+        "surface": "SpatialWindowVideoSurface",
+        "composable": "Box.enchronPanoramicDragRotation",
+        "uiRole": "panoramic_drag_gesture",
+        "action": "rotates rig.rootEntity yaw/pitch (enabled when projectionKind.isPanoramic; pitch clamped +/-30 deg, sensitivity 0.005 rad/px)",
+        "stringRes": null,
+        "testTag": null,
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackScreens.kt:455-464,686-705"
+      },
+      {
+        "surface": "PlayerTopChromeBar",
+        "composable": "EnchronFloatingGlassCircleButton (Back/Close)",
+        "uiRole": "icon_button",
+        "action": "runtime.stopPlayback(); onClosePlayerWindow()",
+        "stringRes": "R.string.str_back_76900f",
+        "testTag": "PlaybackCloseButton",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:259-264"
+      },
+      {
+        "surface": "PlayerTopChromeBar",
+        "composable": "EnchronFloatingGlassCircleButton (Immersive/Dock Toggle)",
+        "uiRole": "icon_button_or_popup_trigger",
+        "action": "if isPanoramic: runtime.enterImmersive() + onEnterImmersiveStage(); else toggles EnvironmentQuickPickerContent popup",
+        "stringRes": "R.string.str_enter_panorama_c7e524 (panoramic) | R.string.str_dock_49c1e2 (flat)",
+        "testTag": "PlaybackImmersiveToggleButton",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:266-282"
+      },
+      {
+        "surface": "EnvironmentQuickPickerContent (EnchronSecondaryPopup)",
+        "composable": "DockEnvironmentRow x3 (QUIET_ROOM; cardEnv LIGHT; cardEnv DARK)",
+        "uiRole": "popup_list_item",
+        "action": "dismisses popup; runtime.setEnvironment(env); runtime.setAppearance(appearance); runtime.enterImmersive(env); onEnterImmersiveStage()",
+        "stringRes": "header: R.string.str_view_in_an_environment_b69609; row labels hardcoded in environmentLabel()/appearanceLabel()",
+        "testTag": null,
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:283-298,1460-1542,1742-1752"
+      },
+      {
+        "surface": "PlayerTopChromeBar",
+        "composable": "EnchronFloatingGlassCircleButton (Video Format)",
+        "uiRole": "popup_trigger_button",
+        "action": "toggles PictureFormatPopupContent popup",
+        "stringRes": "R.string.str_video_format_5a25e1",
+        "testTag": "PlaybackVideoFormatButton",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:307-317"
+      },
+      {
+        "surface": "PictureFormatPopupContent (EnchronSecondaryPopup)",
+        "composable": "Row.clickable (Automatic restore)",
+        "uiRole": "action_row",
+        "action": "enabled when format.isUserOverride; calls runtime.restoreAutomaticPictureFormat()",
+        "stringRes": "R.string.str_automatic_d461a4",
+        "testTag": null,
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:1588-1619"
+      },
+      {
+        "surface": "PictureFormatPopupContent (EnchronSecondaryPopup)",
+        "composable": "EnchronTextSegmentedCapsule (Projection)",
+        "uiRole": "segmented_control",
+        "action": "selects draftProjection in [RECTANGULAR, VR180, EQUIRECTANGULAR360]",
+        "stringRes": "section: R.string.str_projection_54be5f; items hardcoded in projectionLabel()",
+        "testTag": null,
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:1623-1635,1774-1781"
+      },
+      {
+        "surface": "PictureFormatPopupContent (EnchronSecondaryPopup)",
+        "composable": "EnchronDetentedRangeSlider (Custom Angle)",
+        "uiRole": "detented_slider",
+        "action": "sets draftCustomAngle in 180..360 step 10 (19 detents) and switches draftProjection = CUSTOM_ANGLE",
+        "stringRes": "R.string.str_custom_angle_81a118",
+        "testTag": null,
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:1637-1668"
+      },
+      {
+        "surface": "PictureFormatPopupContent (EnchronSecondaryPopup)",
+        "composable": "EnchronTextSegmentedCapsule (Stereo Layout)",
+        "uiRole": "segmented_control",
+        "action": "selects draftStereo in [MONO, SIDE_BY_SIDE, TOP_AND_BOTTOM]",
+        "stringRes": "section: R.string.str_stereo_layout_abd967; items hardcoded in packingLabel()",
+        "testTag": null,
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:1670-1682,1783-1789"
+      },
+      {
+        "surface": "PictureFormatPopupContent (EnchronSecondaryPopup)",
+        "composable": "Button (Cancel) & Button (Apply)",
+        "uiRole": "dialog_action_buttons",
+        "action": "Cancel dismisses without commit; Apply commits VideoPictureFormat(isUserOverride=true) via runtime.setPictureFormat()",
+        "stringRes": "R.string.str_cancel_19766e, R.string.str_apply_31e392",
+        "testTag": null,
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:1688-1711"
+      },
+      {
+        "surface": "PlayerTopChromeBar & PlaybackControlOverlay",
+        "composable": "EnchronFloatingGlassCircleButton / EnchronGlassCircleButton (More Options)",
+        "uiRole": "menu_trigger_button",
+        "action": "toggles NativePlaybackOptionsMenu",
+        "stringRes": "R.string.str_more_playback_settings_21931e",
+        "testTag": "PlaybackMenuButton",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:343-353,847-856"
+      },
+      {
+        "surface": "NativePlaybackOptionsMenu (Menu + SubMenu)",
+        "composable": "MenuItem Subtitles -> SubMenu (track items + Off)",
+        "uiRole": "submenu_selector",
+        "action": "onSelectSubtitle(track.streamIndex) or onSelectSubtitle(null)",
+        "stringRes": "R.string.str_subtitles_0ee695, R.string.str_off_ca7981",
+        "testTag": "NativePlaybackOptionsMenu (container); items have no testTag",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:1247-1314"
+      },
+      {
+        "surface": "NativePlaybackOptionsMenu (Menu + SubMenu)",
+        "composable": "MenuItem Audio Track -> SubMenu (conditional: audioTracks.isNotEmpty())",
+        "uiRole": "submenu_selector",
+        "action": "onSelectAudio(track.streamIndex)",
+        "stringRes": "R.string.str_audio_track_f3161d, R.string.str_default_21b111, R.string.pico_audio_track_meta",
+        "testTag": null,
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:1316-1368"
+      },
+      {
+        "surface": "NativePlaybackOptionsMenu (Menu + SubMenu)",
+        "composable": "MenuItem Playback Speed -> SubMenu (10 presets: 0.25x..5x)",
+        "uiRole": "submenu_selector",
+        "action": "onSetRate(rate)",
+        "stringRes": "R.string.str_playback_speed_4b2f5d",
+        "testTag": null,
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:1245,1370-1411"
+      },
+      {
+        "surface": "NativePlaybackOptionsMenu (Menu + SubMenu)",
+        "composable": "MenuItem Episodes -> SubMenu (conditional: state.queue.size > 1)",
+        "uiRole": "submenu_selector",
+        "action": "onSelectEpisode(idx)",
+        "stringRes": "R.string.str_episodes_83f972",
+        "testTag": null,
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:1413-1455"
+      },
+      {
+        "surface": "WindowPlaybackBottomDeck (Augment) & PlaybackControlOverlay (Immersive)",
+        "composable": "PlaybackMediaInfoWell (Box.clickable)",
+        "uiRole": "expandable_info_well",
+        "action": "expands DeckExpansionMode.MEDIA_INFO",
+        "stringRes": "fallback: R.string.app_name",
+        "testTag": "PlayerPanelMediaInformation",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:656-659,803-806,921-984"
+      },
+      {
+        "surface": "ExpandedMediaInformationPanel",
+        "composable": "EnchronGlassCircleButton (Back)",
+        "uiRole": "icon_button",
+        "action": "collapses MEDIA_INFO panel back to COLLAPSED",
+        "stringRes": "R.string.str_back_76900f",
+        "testTag": "PlayerPanelMediaInfoClose (container: PlayerPanelMediaInformationExpanded)",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:987-1049"
+      },
+      {
+        "surface": "WindowPlaybackBottomDeck & PlaybackControlOverlay",
+        "composable": "EnchronGlassCircleButton (Seek Back 15s)",
+        "uiRole": "icon_button",
+        "action": "onSeekRelative(-15000000L); disabled when isPlaybackLocked; hidden when externalSession != null",
+        "stringRes": "R.string.str_back_76900f",
+        "testTag": null,
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:671-676,879-884"
+      },
+      {
+        "surface": "WindowPlaybackBottomDeck & PlaybackControlOverlay",
+        "composable": "EnchronGlassCircleButton (Play/Pause)",
+        "uiRole": "icon_button",
+        "action": "runtime.togglePlayPause(); disabled when isPlaybackLocked; hidden when externalSession != null",
+        "stringRes": "R.string.pico_pause | R.string.pico_play",
+        "testTag": "PlaybackPlayPauseButton",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:677-683,885-891"
+      },
+      {
+        "surface": "WindowPlaybackBottomDeck & PlaybackControlOverlay",
+        "composable": "EnchronGlassCircleButton (Seek Forward 15s)",
+        "uiRole": "icon_button",
+        "action": "onSeekRelative(+15000000L); disabled when isPlaybackLocked; hidden when externalSession != null",
+        "stringRes": "R.string.str_forward_f1c65e",
+        "testTag": null,
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:684-689,892-897"
+      },
+      {
+        "surface": "WindowPlaybackBottomDeck & PlaybackControlOverlay",
+        "composable": "EnchronPlaybackProgressBar",
+        "uiRole": "scrub_slider_with_double_tap",
+        "action": "tap or drag thumb seeks via onSeekTo(us); double-tap when shortcutsEnabled toggles Precision Timeline",
+        "stringRes": null,
+        "testTag": "PlaybackScrubSlider",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:691-700,903-911; core/design-system/src/main/kotlin/com/xiongzhipeng/enchron/designsystem/EnchronSpatialControls.kt:519-746"
+      },
+      {
+        "surface": "EnchronPrecisionTimeline (DeckExpansionMode.PRECISION_TIMELINE)",
+        "composable": "Close, StepBackFrame (-1), Play/Pause, StepForwardFrame (+1), Zoom EnchronRangeSlider, Filmstrip Canvas horizontal drag",
+        "uiRole": "timeline_editor_deck",
+        "action": "onClose -> togglePrecisionTimeline(); StepBack/Forward -> stepFrames(-1/+1); Play/Pause -> togglePlayPause(); Zoom slider updates logarithmic dpPerSecond; Filmstrip drag seeks continuously via onSeekTo()",
+        "stringRes": "Close: R.string.str_close_timeline_6f23a7; StepBack: R.string.str_back_76900f; Play/Pause: R.string.pico_play/pico_pause; StepForward: R.string.str_forward_f1c65e",
+        "testTag": "container: PrecisionTimelineBar; StepBackFrameButton; StepForwardFrameButton; (Close, Play/Pause, Zoom slider, Filmstrip canvas have no testTag)",
+        "source": "core/design-system/src/main/kotlin/com/xiongzhipeng/enchron/designsystem/EnchronSpatialComponents.kt:1312-1657"
+      },
+      {
+        "surface": "PlaybackControlOverlay (Immersive only)",
+        "composable": "EnchronGlassCircleButton (Docked Settings; visible only when presentation == DOCKED)",
+        "uiRole": "icon_button",
+        "action": "expands DeckExpansionMode.DOCKED_PLACEMENT",
+        "stringRes": "R.string.str_playback_settings_8bfd34",
+        "testTag": "PlayerPanelDockedSettingsButton",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:823-835"
+      },
+      {
+        "surface": "PlaybackControlOverlay (Immersive only)",
+        "composable": "EnchronGlassCircleButton (Exit Immersive)",
+        "uiRole": "icon_button",
+        "action": "runtime.exitImmersive(); onExitImmersiveStage()",
+        "stringRes": "R.string.str_return_to_window_ac5e7e (DOCKED) | R.string.str_return_to_portal_7feab4 (PANORAMA)",
+        "testTag": "PlaybackImmersiveToggleButton",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:836-843"
+      },
+      {
+        "surface": "DockedPlacementPanel (DeckExpansionMode.DOCKED_PLACEMENT)",
+        "composable": "Back button, Restore Defaults button, Height slider, Distance slider, Elevation slider",
+        "uiRole": "spatial_placement_panel",
+        "action": "Back collapses panel; Refresh calls runtime.resetDockedPlacement(); sliders call runtime.updateDockedPlacement(h, d, e) with steps 0.1m / 0.5m / 5deg (disabled per-environment when range span == 0)",
+        "stringRes": "Close: R.string.str_close_advanced_settings_6df56e; Restore: R.string.str_restore_defaults_33a392; Height: R.string.str_height_bfe2ec; Distance: R.string.str_distance_b7bdf7; Elevation: R.string.str_elevation_8a7d4c",
+        "testTag": "container: PlayerPanelDockedPlacement (inner buttons/sliders have no testTag)",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:1052-1175"
+      },
+      {
+        "surface": "PlaybackIssueView",
+        "composable": "AlertDialog (when locksPlaybackUntilStopped) | EnchronStatusBanner (otherwise)",
+        "uiRole": "blocking_alert_dialog_or_banner",
+        "action": "Blocking AlertDialog: Close button calls stopPlayback() + close; Non-blocking banner: OK button calls runtime.dismissIssue()",
+        "stringRes": "R.string.str_close_7d9eb7 | R.string.str_ok_565339",
+        "testTag": "PlaybackIssueBanner_${issue.code}",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt:1178-1226"
+      },
+      {
+        "surface": "ImmersiveCinemaStage",
+        "composable": "Box.clickable + AttachmentPanel(immersive_controls_panel)",
+        "uiRole": "spatial_stage_and_attachment",
+        "action": "Box tap toggles controls; ECS panelEntity exposes onClick(toggleControls), customAction(play_or_pause), customAction(exit_immersive_stage)",
+        "stringRes": null,
+        "testTag": "ImmersiveStageRoot; ImmersiveControlsPanel; semanticId: enchron_immersive_controls_panel",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackScreens.kt:556-683,707-712"
+      },
+      {
+        "surface": "EnchronBrowseShell (ResumePlaybackDecisionDialog)",
+        "composable": "AlertDialog (Play From Start / Resume)",
+        "uiRole": "alert_dialog",
+        "action": "Primary resumes from savedPositionUs; Secondary starts at 0L; onDismiss cancels launch",
+        "stringRes": "title: R.string.str_resume_playback_8eb56f; body: R.string.str_continue_from_or_start_from_the_beginning_34526f; secondary: R.string.str_play_from_start_2d5355; primary: R.string.str_resume_d640c7",
+        "testTag": "PlayerUI-resumeDecision-secondary; PlayerUI-resumeDecision-primary",
+        "source": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt:482-528"
+      }
+    ],
+    "domain5_moonlight": [
+      {
+        "surface": "GameStreamingScreen (Empty state)",
+        "composable": "EnchronEmptyState action Button",
+        "uiRole": "button",
+        "action": "opens AddMoonlightHostSheet",
+        "stringRes": "title: R.string.str_entry_ee9fc2; desc: R.string.str_entry_fc8ead; action: R.string.str_entry_03c9fc",
+        "testTag": "container: GameStreamingScreen (button has no testTag)",
+        "source": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt:88-102"
+      },
+      {
+        "surface": "GameStreamingScreen Sidebar",
+        "composable": "EnchronCircleIconButton (Add Host)",
+        "uiRole": "icon_button",
+        "action": "opens AddMoonlightHostSheet",
+        "stringRes": "R.string.str_entry_03c9fc",
+        "testTag": null,
+        "source": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt:154-158"
+      },
+      {
+        "surface": "GameStreamingScreen Sidebar",
+        "composable": "SideNavigationItem (per host)",
+        "uiRole": "navigation_item",
+        "action": "selects host and calls coordinator.refreshAppList(host.id) on Dispatchers.IO",
+        "stringRes": "trailing icon desc: R.string.str_entry_841d07 (paired) | R.string.str_entry_08d2e5 (unpaired)",
+        "testTag": "HostRow_${host.id}",
+        "source": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt:166-220"
+      },
+      {
+        "surface": "GameStreamingScreen TitleBar",
+        "composable": "EnchronCircleIconButton (Toggle Sidebar)",
+        "uiRole": "icon_button",
+        "action": "toggles sidebarVisible",
+        "stringRes": "R.string.str_more_d47d7c",
+        "testTag": null,
+        "source": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt:232-236"
+      },
+      {
+        "surface": "GameStreamingScreen TitleBar (conditional: isHostOffline)",
+        "composable": "Button (Reconnect / Retry Probe)",
+        "uiRole": "button",
+        "action": "calls coordinator.addOrProbeHost() then coordinator.refreshAppList()",
+        "stringRes": "R.string.str_entry_6bb95a",
+        "testTag": null,
+        "source": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt:247-260"
+      },
+      {
+        "surface": "GameStreamingScreen Content",
+        "composable": "EnchronStatusBanner (Unpaired host banner) + EnchronEmptyState (Unpaired host action)",
+        "uiRole": "banner_action_button_and_empty_state_button",
+        "action": "calls coordinator.pairHost(selectedHost.id) and on success coordinator.refreshAppList(selectedHost.id)",
+        "stringRes": "title: R.string.str_entry_08d2e5 / R.string.pico_host_unpaired_title; detail: R.string.str_pin_sunshine_web_ui_c6d1ce; action: R.string.str_entry_7d1042",
+        "testTag": null,
+        "source": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt:280-293,312-327"
+      },
+      {
+        "surface": "GameStreamingScreen Content (conditional: STREAMING)",
+        "composable": "EnchronStatusBanner (Live HUD Disconnect)",
+        "uiRole": "banner_action_button",
+        "action": "coordinator.disconnectStream(quitHostApp = false)",
+        "stringRes": "title: R.string.pico_streaming_app; action: R.string.str_disconnected_04dfac",
+        "testTag": "MoonlightLiveHud (plus high-RTT warning banner tag: Stream-Session-networkHint when rttMs >= 60)",
+        "source": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt:295-310"
+      },
+      {
+        "surface": "GameStreamingScreen App Grid",
+        "composable": "PriorityAppSlot (Steam Big Picture, Desktop) & EnchronMediaCard (otherApps)",
+        "uiRole": "media_card_and_context_menu",
+        "action": "onClick: coordinator.startStream(selectedHost.id, app) + onLaunchStreamWindow(); onLongClick (otherApps only): opens context Menu with Remove/Hide MenuItem",
+        "stringRes": "Steam: R.string.pico_steam_big_picture; Desktop: R.string.str_entry_f48d33; Remove: R.string.str_entry_330223; HDR badge: R.string.pico_hdr",
+        "testTag": "MoonlightApp_${app.id}; Stream-AppCard-remove-${app.id}",
+        "source": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt:338-390,449-506"
+      },
+      {
+        "surface": "GameStreamingScreen PIN Dialog (conditional: !pendingPin.isNullOrBlank())",
+        "composable": "AlertDialog (non-dismissible pairing PIN display)",
+        "uiRole": "progress_dialog",
+        "action": "displays 4-digit PIN and CircularProgressIndicator while 5-phase handshake completes",
+        "stringRes": "title: R.string.pico_enter_pin_on_host; body: R.string.str_pin_sunshine_web_ui_c6d1ce",
+        "testTag": null,
+        "source": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt:407-445"
+      },
+      {
+        "surface": "AddMoonlightHostSheet (Sheet)",
+        "composable": "EnchronTextSegmentedCapsule (LAN Discovery vs Manual), TextField(address), TextField(port), Button(Scan/Stop), ListItem(discovered host), Button(Cancel), Button(Connect)",
+        "uiRole": "modal_sheet_form",
+        "action": "Segmented toggle switches mode (switching to LAN auto-starts NSD discovery); Manual Connect calls coordinator.addOrProbeHost(cleanAddr, port); LAN Scan/Stop toggles startDiscovery()/stopDiscovery(); Host ListItem calls refreshAppList(host.id) + dismisses",
+        "stringRes": "title: R.string.str_entry_03c9fc; segments: R.string.str_entry_8e7454, R.string.str_entry_ddfe2c; placeholders: R.string.pico_host_ip_or_domain, R.string.pico_http_port_placeholder; buttons: R.string.str_entry_2cd0f3, R.string.str_connect_1a2303, R.string.pico_scan/pico_stop",
+        "testTag": "Stream-Discovery-empty; Stream-Discovery-list; Stream-Discovery-row-${host.displayName}",
+        "source": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt:509-662"
+      },
+      {
+        "surface": "MainWindowActivity (hardware input routing while STREAMING)",
+        "composable": "dispatchKeyEvent & dispatchGenericMotionEvent",
+        "uiRole": "hardware_input_intercept",
+        "action": "Ctrl+Alt+Shift+M/Q releases pointer capture and summons controls; gamepad keys/axes map to NativeMoonlightClient.sendMultiControllerEvent; keyboard maps to Windows VK codes",
+        "stringRes": null,
+        "testTag": null,
+        "source": "app/src/main/kotlin/com/xiongzhipeng/enchron/MainWindowActivity.kt:12-37; feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/StreamInputAdapters.kt:66-71,153-216"
+      }
+    ],
+    "domain6_environmentsNavigationSettings": [
+      {
+        "surface": "EnchronBrowseShell TabBar",
+        "composable": "TabBar items (FILES, [EMBY], [PLEX], [JELLYFIN], [MOONLIGHT], SETTINGS, ENVIRONMENTS)",
+        "uiRole": "spatial_tab_bar",
+        "action": "resets environmentsCompact=false; calls graph.selectTab(spec.tab); hidden when activeContainer != browse_window or (ENVIRONMENTS && environmentsCompact)",
+        "stringRes": "R.string.str_files_abc7e9, str_emby_745833, str_plex_f9624f, str_jellyfin_8e03b3, str_moonlight_791916, str_settings_74a883, str_environments_07437c",
+        "testTag": "BrowseWindowRoot; Tab_${spec.tab.name} (Tab_FILES, Tab_EMBY, Tab_PLEX, Tab_JELLYFIN, Tab_MOONLIGHT, Tab_SETTINGS, Tab_ENVIRONMENTS)",
+        "source": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt:235-253,278-285,344-370"
+      },
+      {
+        "surface": "EnchronBrowseShell (ConnectionSecurityPromptDialog)",
+        "composable": "AlertDialog (Cancel / Connect Anyway or Trust)",
+        "uiRole": "security_alert_dialog",
+        "action": "graph.connectionSecurityPrompt.resolve(false|true)",
+        "stringRes": "titles: R.string.str_this_address_will_not_encrypt_your_password_ba184f / str_the_server_certificate_has_changed_af7ceb / str_cannot_verify_the_server_certificate_3b6150; buttons: str_cancel_19766e, str_connect_anyway_35ca09 / str_trust_ade924",
+        "testTag": "FileBrowsing-CleartextExposure-cancel; FileBrowsing-CleartextExposure-proceed; FileBrowsing-CertificateTrust-cancel; FileBrowsing-CertificateTrust-trust",
+        "source": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt:374-380,414-479"
+      },
+      {
+        "surface": "EnvironmentsGalleryScreen (Full Mode)",
+        "composable": "EnchronCircleIconButton (Minimize)",
+        "uiRole": "icon_button",
+        "action": "onSetCompact(true) -> switches to EnvironmentsCompactScreen and hides TabBar",
+        "stringRes": "R.string.str_minimize_environments_c03ab8",
+        "testTag": "EnvironmentsMinimizeButton (screen: EnvironmentsGalleryScreen)",
+        "source": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt:664-680"
+      },
+      {
+        "surface": "EnvironmentsGalleryScreen -> EnchronEnvironmentCarousel",
+        "composable": "Horizontal drag gesture + centered card controls: Appearance toggle button, Enter Environment button, Set as Default button",
+        "uiRole": "spatial_3d_carousel",
+        "action": "Drag snaps centeredIndex between OCEAN(0) and TIDAL(1) calling setCardEnvironment(); Appearance toggles tidalAppearance DARK/LIGHT + playbackRuntime.setAppearance(); Enter calls setEnvironment + setAppearance + enterImmersive + openImmersiveStage(); Set as Default updates prefs.defaultEnvironment (disabled when already default)",
+        "stringRes": "cards: R.string.str_ocean_fed126, str_tidal_f8251b; appearance: str_light_mode_4d72e7 / str_dark_mode_df8c7c; open: str_open_environment_6d7cc6; default: str_default_21b111 / str_set_as_default_d09b4d",
+        "testTag": "EnvCard_OCEAN; EnvCard_TIDAL (inner buttons have no testTag)",
+        "source": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt:697-721; core/design-system/src/main/kotlin/com/xiongzhipeng/enchron/designsystem/EnchronSpatialComponents.kt:1672-1982"
+      },
+      {
+        "surface": "EnvironmentsGalleryScreen (Compact Mode -> EnchronEnvironmentMiniControls)",
+        "composable": "3 EnchronCircleIconButtons: Toggle Appearance, Restore Gallery, Open/Close Environment",
+        "uiRole": "floating_mini_control_capsule",
+        "action": "Appearance toggles tidalAppearance; Restore calls onSetCompact(false); ToggleEnvironment calls setEnvironment(centeredEnv) + setAppearance + enterImmersive(centeredEnv) + openImmersiveStage(target)",
+        "stringRes": "R.string.str_light_mode_4d72e7/str_dark_mode_df8c7c; R.string.str_restore_environments_49c469; R.string.str_close_environment_4e0a1a/str_open_environment_6d7cc6",
+        "testTag": "EnvironmentsCompactScreen (buttons have no testTag)",
+        "source": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt:636-662; core/design-system/src/main/kotlin/com/xiongzhipeng/enchron/designsystem/EnchronSpatialComponents.kt:1985-2031"
+      },
+      {
+        "surface": "EnchronSettingsScreen Sidebar",
+        "composable": "SideNavigationItem x5-6 (GENERAL, PLAYBACK, [MOONLIGHT if moonlightEnabled], STORAGE, DEVELOPER, ABOUT)",
+        "uiRole": "navigation_item",
+        "action": "switches selectedCategory (falls back to GENERAL if moonlightEnabled turns false while MOONLIGHT is selected)",
+        "stringRes": "R.string.str_general_c910d4, str_playback_behavior_908dcc, str_moonlight_791916, str_storage_privacy_547547, str_developer_3fb7b3, str_about_4efca0",
+        "testTag": "SettingsScreen; SettingsCategory_GENERAL; SettingsCategory_PLAYBACK; SettingsCategory_MOONLIGHT; SettingsCategory_STORAGE; SettingsCategory_DEVELOPER; SettingsCategory_ABOUT",
+        "source": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronSettingsScreen.kt:67-77,210-268"
+      },
+      {
+        "surface": "Settings -> GeneralSettingsPane",
+        "composable": "TabVisibilityRow x3 (Emby, Plex, Jellyfin) + EnchronSettingSwitchRow (Moonlight)",
+        "uiRole": "checkable_row_and_switch",
+        "action": "toggles showEmbyTab, showPlexTab, showJellyfinTab, moonlightEnabled via graph.updatePreferences()",
+        "stringRes": "groups: R.string.str_media_library_tabs_231422, pico_game_streaming; rows: str_emby_745833, str_plex_f9624f, str_jellyfin_8e03b3, str_moonlight_791916, pico_show_moonlight_tab",
+        "testTag": null,
+        "source": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronSettingsScreen.kt:326-389"
+      },
+      {
+        "surface": "Settings -> PlaybackSettingsPane",
+        "composable": "EnchronSettingMenuRow x4 (Resume Playback, When Playback Ends, Default Speed, Auto-Hide Controls) + EnchronSettingSwitchRow x2 (Lower Ambient Brightness, Enable Playback Shortcuts) + conditional EnchronSettingMenuRow (Hold Playback Speed)",
+        "uiRole": "dropdown_menu_rows_and_switches",
+        "action": "updates resumePolicy, endBehavior, defaultSpeed (also calls playbackRuntime.setPlaybackRate), autoHideSeconds (also updates playbackRuntime), lowerAmbientBrightness, playbackShortcutsEnabled (also updates playbackRuntime), holdPlaybackSpeed",
+        "stringRes": "R.string.str_resume_playback_f4e7e3, str_when_playback_ends_53d1e1, str_default_speed_ae8f31, str_auto_hide_playback_controls_5ef0fa, str_lower_ambient_brightness_34d702, pico_enable_playback_shortcuts, str_hold_playback_speed_a2bc7a",
+        "testTag": null,
+        "source": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronSettingsScreen.kt:392-507"
+      },
+      {
+        "surface": "Settings -> MoonlightSettingsPane",
+        "composable": "EnchronSettingMenuRow x3 (Resolution, Frame Rate, Codec) + EnchronSettingSliderRow (Bitrate 5..150 Mbps step 5) + EnchronSettingSwitchRow x2 (HDR, 5.1 Surround)",
+        "uiRole": "menu_slider_and_switch_rows",
+        "action": "calls graph.moonlightCoordinator.updateSettings()",
+        "stringRes": "R.string.pico_resolution, str_entry_f9404b, str_entry_339543, str_entry_1111e6, pico_hdr, str_k_51_c61913",
+        "testTag": null,
+        "source": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronSettingsScreen.kt:510-587"
+      },
+      {
+        "surface": "Settings -> StorageSettingsPane",
+        "composable": "Button x3 (Clear Artwork Cache, Clear Container Index Cache, Clear All Playback Progress) + Expandable Row (Privacy Notice)",
+        "uiRole": "action_buttons_and_disclosure_row",
+        "action": "calls storageManager.clearArtworkCache() / clearContainerIndexCache() / clearViewingProgress() (shows 1200ms Cleared confirmation); Privacy Notice toggles 3 info rows",
+        "stringRes": "R.string.str_artwork_cache_2e5aa0, str_container_index_cache_1ca18f, str_playback_progress_ed76e1, str_clear_83b12c, str_clear_all_ddceb7, str_cleared_15f3a2, str_privacy_notice_840b0e, pico_show/pico_hide",
+        "testTag": null,
+        "source": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronSettingsScreen.kt:590-695"
+      },
+      {
+        "surface": "Settings -> DeveloperSettingsPane",
+        "composable": "EnchronSettingSwitchRow x2 (Performance Overlay, Detailed Metrics) + NativeRuntimeCard read-only rows",
+        "uiRole": "switches_and_diagnostic_list",
+        "action": "updates developerOverlayEnabled, developerDetailedMetrics",
+        "stringRes": "R.string.str_performance_overlay_7fa0dc, str_detailed_metrics_46b3a6, pico_native_media_runtime",
+        "testTag": "NativeRuntimeCard (switches have no testTag)",
+        "source": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronSettingsScreen.kt:698-750"
+      },
+      {
+        "surface": "Settings -> AboutSettingsPane & OpenSourceLicensesSheet",
+        "composable": "Copy Version button, Open Source Licenses row/View button, Expandable Support & Feedback row (Copy Email, Copy Discord buttons); Sheet with 13 license ListItems -> Detail view + Back button + Done button",
+        "uiRole": "action_buttons_disclosure_and_modal_sheet",
+        "action": "copies version/email/discord to clipboard (1200ms confirmation); opens OpenSourceLicensesSheet; tapping any license opens notice detail; Back returns to list; Done dismisses sheet",
+        "stringRes": "R.string.str_version_build_d5bd9a, str_copy_e21f93, str_copied_8d525e, str_open_source_licenses_7ba619, str_view_dcc839, str_support_feedback_e3487f, str_email_969ccb, pico_discord, str_back_76900f, str_done_11a676",
+        "testTag": null,
+        "source": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronSettingsScreen.kt:753-942"
+      }
+    ]
+  },
+  "stateMachines": [
+    {
+      "name": "LibraryController",
+      "domain": "Domain 1",
+      "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryController.kt",
+      "lines": "149-510",
+      "stateType": "LibraryUiState (snapshot, currentFolderId, backStack, forwardStack, libraryMode, errorMessage, selection, referenceArtworkFiles)",
+      "states": [
+        "Inactive (libraryMode=false)",
+        "LibraryRoot (libraryMode=true, currentFolderId=null, selection=INACTIVE)",
+        "LibraryFolder (libraryMode=true, currentFolderId=<id>, selection=INACTIVE)",
+        "MultiSelect (libraryMode=true, selection=ACTIVE, ids subset of current folder references)",
+        "Error (errorMessage != null)"
+      ],
+      "transitions": [
+        "Inactive -> LibraryRoot/LibraryFolder via enterLibrary() (clears errorMessage & selection) [166-168]",
+        "LibraryRoot/Folder/MultiSelect -> Inactive via exitLibrary() (clears errorMessage & selection) [170-172]",
+        "LibraryRoot/Folder -> LibraryFolder via openFolder(folderId): pushes currentFolderId onto backStack, clears forwardStack, resets selection; if folder missing -> Error(FOLDER_NOT_FOUND) [174-186]",
+        "LibraryFolder -> Parent/Root via navigateUp() [198-208], navigateToRoot() [188-196], navigateBack() [210-220], navigateForward() [222-232]",
+        "Any -> Created/Rejected via createFolder(name): atomic persist to FileLibrarySnapshotStore; persist failure -> Error + Rejected(FOLDER_NOT_FOUND) [234-242,477-489]",
+        "Any -> Folder via importDirectory(scan): idempotent if sourceIdentity already imported; navigates into rootFolder on success; Rejected -> Error [244-258; LibraryModel.kt:226-272]",
+        "Any -> Added/Error via addDocuments(refs) [285-288] / addFile(sourceId, path) [279-283] / addLocalDirectory(rootDir) [260-277]",
+        "LibraryRoot/Folder -> MultiSelect via beginReferenceSelection() (only if libraryMode && references.isNotEmpty()) [300-304]",
+        "MultiSelect -> MultiSelect via toggleReferenceSelection(id) [306-311]",
+        "MultiSelect -> LibraryRoot/Folder via cancelReferenceSelection() [313-315]",
+        "MultiSelect -> MultiSelect (if remaining references > 0) or LibraryRoot/Folder (if references now empty) via deleteSelectedReferences() [317-327]",
+        "Folder -> Renamed/Error via renameFolder(id, name): validates EMPTY_NAME, DUPLICATE_NAME (case-insensitive among siblings), FOLDER_NOT_FOUND [329-336; LibraryModel.kt:183-196]",
+        "Folder -> Removed via removeFolder(id): deletes subtree, reparents references to target.parentId, prunes backStack/forwardStack, relocates currentFolderId to parentId if deleted [338-350; LibraryModel.kt:198-208]",
+        "Any -> Initial via resetCleanState() (deletes library.json) [451-454]"
+      ]
+    },
+    {
+      "name": "DocumentPicker (SAF Activity Result Coordinator)",
+      "domain": "Domain 1",
+      "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/DocumentPicker.kt",
+      "lines": "9-81",
+      "wiredIn": "app/src/main/kotlin/com/xiongzhipeng/enchron/MainWindowActivity.kt:22-25",
+      "states": [
+        "Idle",
+        "AwaitingDocuments (0x454E01)",
+        "AwaitingTree (0x454E02)"
+      ],
+      "transitions": [
+        "Idle -> AwaitingDocuments via openDocuments(activity): ACTION_OPEN_DOCUMENT (EXTRA_ALLOW_MULTIPLE=true, MIME video/* + application/octet-stream); failure -> FilesScreen reports DocumentPicker.UNAVAILABLE_MESSAGE [26-36; FilesScreen.kt:122-135]",
+        "Idle -> AwaitingTree via openTree(activity): ACTION_OPEN_DOCUMENT_TREE; failure -> DocumentPicker.UNAVAILABLE_MESSAGE [38-48; FilesScreen.kt:136-150]",
+        "AwaitingDocuments -> Idle via deliver(): RESULT_OK yields ClipData/data URIs -> SafDocuments.importDocument (partial failures report SKIPPED_DOCUMENTS_MESSAGE); RESULT_CANCELED yields emptyList() (no error) [50-58; FilesScreen.kt:123-132]",
+        "AwaitingTree -> Idle via deliver(): RESULT_OK yields treeUri -> SafDocuments.importTree (null -> TREE_UNREADABLE_MESSAGE); RESULT_CANCELED yields null (no-op) [59-64; FilesScreen.kt:137-148]"
+      ]
+    },
+    {
+      "name": "FilesBrowsingController",
+      "domain": "Domain 1 & Domain 2",
+      "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesBrowsingController.kt",
+      "lines": "81-843",
+      "stateType": "FilesBrowserUiState (sources, selectedSourceId, navigationStack, forwardStack, entries, sortKey, sortAscending, isLoading, errorMessage, currentLevelHasSettled, searchText, currentBluRayTitles, currentBluRayGroups, currentBluRayDiscName, isBrowsingBluRayDisc)",
+      "states": [
+        "Empty (sources=[])",
+        "Loading (isLoading=true, currentLevelHasSettled=false or true on refresh)",
+        "SettledDirectory (isLoading=false, errorMessage=null, currentLevelHasSettled=true)",
+        "DirectoryError (isLoading=false, errorMessage!=null, entries=cached or empty)",
+        "BluRayBrowsing (isBrowsingBluRayDisc=true, currentBluRayTitles populated) [domain-only; NOT wired in FilesScreen.kt UI]",
+        "RemoteConnecting / Reconnecting (connectToDataSource / loadCurrentLevel async path)"
+      ],
+      "transitions": [
+        "Init -> loadSavedSources(): loads file_sources.json, filters kind.isPersistedSource (drops LOCAL_FOLDER), auto-selects first source [118-123,776-790]",
+        "Any -> Loading/SettledDirectory via selectSource(id) [588-599], openDirectory(entry) [601-612], navigateUp() [614-629], navigateForward() [631-644], refreshCurrentLocation() [646-651]: cancels prior loadJob; serves locationCache hit immediately then refreshes asynchronously [703-751]",
+        "Loading -> SettledDirectory on fetchEntriesSync success (only if currentLocation still matches) [726-737]",
+        "Loading -> DirectoryError on fetchEntriesSync failure (retains cached entries if present, invokes onSourceError -> PlaybackRuntime SourceUnavailable issue) [738-749]",
+        "Any -> UpdatedSources via addSource / removeSource / removeSources / reorderSource (updates credentialStore & persists file_sources.json; removing selected source auto-selects first remaining) [479-586]",
+        "SettledDirectory -> SettledDirectory via setSort(sortKey, ascending): clamps unsupported sortKey to NAME [653-658]",
+        "Async Remote Path: connectToDataSource(source) increments sourceGeneration, disconnects stale adapter, connects + lists root; stale generation results discarded; network-recoverable errors in loadCurrentLevel() attempt single auto-reconnect (reconnectAttempted guard) [148-269,472-477]",
+        "Blu-ray Path (controller-only): SettledDirectory -> Loading -> BluRayBrowsing via openBluRayDisc(file); error -> restores parentEntries + BluRayDiscErrorPresentation.message(err); navigateUpAsync() exits disc into forwardBluRaySession; navigateForwardAsync() re-enters disc; selectBluRayTitle() invokes onPlayItem [291-425]"
+      ]
+    },
+    {
+      "name": "ConnectionSecurityPrompt & AppModalPresentationCoordinator",
+      "domain": "Domain 2",
+      "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/ConnectionSecurityCoordinator.kt",
+      "lines": "21-194",
+      "states": [
+        "Idle (active=null, queue empty, isPreparingPresentation=false)",
+        "PreparingPresentation (awaiting AppModalPresentationCoordinator.dismissPresentedModalBeforePresentingNext())",
+        "PresentingCleartext (questionFlow = CleartextCredentials(host))",
+        "PresentingCertificateFirstContact (questionFlow = UnverifiedCertificate(FirstContact))",
+        "PresentingCertificateReplacement (questionFlow = UnverifiedCertificate(Replacement))",
+        "Queued (FIFO ArrayDeque of PendingRequest)"
+      ],
+      "transitions": [
+        "Idle -> PreparingPresentation -> Presenting* via requestApproval(question): enqueues CompletableDeferred<Boolean>, dismisses any presented modal first, then emits questionFlow [146-161,181-193]",
+        "Presenting* -> Idle (or PreparingPresentation for next queued item) via resolve(approved): clears questionFlow, completes deferred with true (Connect Anyway / Trust) or false (Cancel / Dialog Dismiss) [163-179]",
+        "CRITICAL WIRING GAP: EnchronAppGraph.kt (lines 139-175) instantiates connectionSecurityPrompt, cleartextPolicy, and trustPolicy, but NEVER assigns cleartextPolicy.approvalHandler or trustPolicy.onApprovalRequested/approvalHandler, and FilesScreen never registers sheets with modalPresentationCoordinator.modalDidPresent()."
+      ]
+    },
+    {
+      "name": "ServerTrustPolicy & CertificatePinStore (TOFU + Pin Change Detection)",
+      "domain": "Domain 2",
+      "file": "core/media-source/src/main/kotlin/com/xiongzhipeng/enchron/mediasource/ServerTrustPolicy.kt",
+      "lines": "75-375",
+      "states": [
+        "ApprovalWindowClosed (globalApprovalDepth == 0 && connectionApprovalDepth[host:port] == 0)",
+        "ApprovalWindowOpen (depth > 0 via withApprovalWindow / withConnectionApproval)",
+        "Outcomes: TRUSTED_SYSTEM | TRUSTED_PINNED | REQUIRES_APPROVAL | REJECTED_OUTSIDE_APPROVAL_WINDOW | CERTIFICATE_CHANGED"
+      ],
+      "transitions": [
+        "Pinned host + matching SHA-256 -> TRUSTED_PINNED [233-240]",
+        "Pinned host + mismatched SHA-256 -> invokes onCertificateChanged & certificateChangeHandler -> CERTIFICATE_CHANGED -> throws ServerCertificateChangedException [241-256,331-335]",
+        "Unpinned + systemTrusted -> TRUSTED_SYSTEM [258-264]",
+        "Unpinned + !systemTrusted + outside approval window -> REJECTED_OUTSIDE_APPROVAL_WINDOW -> throws UntrustedServerCertificateException(insideApprovalWindow=false) [265-271,341-345]",
+        "Unpinned + !systemTrusted + inside approval window -> calls onApprovalRequested(host, fp): if true pins fingerprint to certificate_pins.json -> TRUSTED_PINNED; else REQUIRES_APPROVAL -> throws UntrustedServerCertificateException(insideApprovalWindow=true) [272-285,336-340]"
+      ]
+    },
+    {
+      "name": "ServerCertificateChangePlaybackBoundary",
+      "domain": "Domain 2",
+      "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/ConnectionSecurityCoordinator.kt",
+      "lines": "216-258",
+      "wiredIn": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronAppGraph.kt:149-175",
+      "states": [
+        "Unprotected",
+        "ProtectedCertificateChange (protectsCertificateChangeIssue=true, lockedIssue!=null)"
+      ],
+      "transitions": [
+        "Any -> ProtectedCertificateChange (if hasActivePlayback) via receive(ServerCertificateChange): pauses playback if playing, reports PlaybackUserVisibleIssue.ServerCertificateChanged [226-239]",
+        "ProtectedCertificateChange -> ProtectedCertificateChange via receive(ActiveFailure): re-asserts lockedIssue so downstream transport failures cannot overwrite cert-change warning [243-247]",
+        "ProtectedCertificateChange -> Unprotected via receive(Stopped) [248-251]"
+      ]
+    },
+    {
+      "name": "CleartextExposurePolicy",
+      "domain": "Domain 2 & Domain 3",
+      "file": "core/media-source/src/main/kotlin/com/xiongzhipeng/enchron/mediasource/MediaSourceContracts.kt",
+      "lines": "194-253",
+      "states": [
+        "UnacknowledgedPublicHost",
+        "AcknowledgedHost (in-memory set)",
+        "LocalOrEncrypted (Proceed)"
+      ],
+      "transitions": [
+        "Non-http scheme or empty host or local RemoteAddressScope (LOOPBACK, PRIVATE_NETWORK, LINK_LOCAL, CARRIER_GRADE_NAT, MULTICAST_DNS_NAME, UNQUALIFIED_NAME) -> Proceed [200-205]",
+        "http + PUBLIC_ADDRESS/QUALIFIED_NAME + unacknowledged -> AskBeforeSending(host) [206-209]",
+        "authorize(uri): invokes approvalHandler(host); if true -> acknowledge(host) -> future calls Proceed; if false -> returns false [223-235]",
+        "NOTE: WebDavDataSourceAdapter.resolveClient [MediaLibrarySources.kt:1436-1439], MediaBrowserClient.clientFor [MediaBrowserClient.kt:88-91], and PlexClient.client [PlexClient.kt:83-86] call synchronous decision() and throw IOException instead of calling authorize()."
+      ]
+    },
+    {
+      "name": "ResilientMediaByteSource & MediaSourcePreparation",
+      "domain": "Domain 2 & Domain 3",
+      "file": "core/media-source/src/main/kotlin/com/xiongzhipeng/enchron/mediasource/ResilientMediaByteSource.kt (46-117); MediaSourceLifecycle.kt (252-366)",
+      "states": [
+        "ResilientMediaByteSource: Normal (initialTimeoutMs=30000, maxAttempts=1+maxRetriesBeforeDegrade=2) | Degraded (degradedTimeoutMs=10000, maxAttempts=1) | Cancelled",
+        "MediaSourcePreparation: Idle | Resolving(id) | Suspended"
+      ],
+      "transitions": [
+        "Normal -> Normal (retry on TRANSPORT_INTERRUPTED / IOException up to maxRetriesBeforeDegrade) -> Degraded (if all attempts fail) [ResilientMediaByteSource.kt:75-105]",
+        "Degraded -> Normal on first successful readAt >= 0 [83-88]",
+        "Non-TRANSPORT_INTERRUPTED MediaSourceReadFailureException (ACCESS_DENIED, RESOURCE_MISSING, INVALID_DATA) rethrows immediately without retry [90-93]",
+        "MediaSourcePreparation: resolve() cancels prior in-flight operation and its MediaSourcePreparationResources (byteStreamHandles + servers); suspend() sets suspended=true and cancels active work; resume() clears suspended [MediaSourceLifecycle.kt:258-365]"
+      ]
+    },
+    {
+      "name": "MediaServerController (Active UI Controller)",
+      "domain": "Domain 3",
+      "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerController.kt",
+      "lines": "53-577",
+      "stateType": "MediaServerUiState (servers, selectedServerId, libraries, selectedLibraryId, sortAlphabetical, continueWatching, homeShelves, items, selectedItemDetail, detailBundle, isLoading, errorMessage)",
+      "states": [
+        "SignedOut (filteredServers empty -> InlineMediaServerSignInCard)",
+        "LoadingServerHome (selectedServerId!=null, selectedLibraryId=null, isLoading=true)",
+        "HomeReady (selectedLibraryId=null, homeShelves populated)",
+        "LoadingLibrary (selectedLibraryId!=null, isLoading=true if cache miss)",
+        "LibraryReady (selectedLibraryId!=null, items populated)",
+        "DetailLoading (detailBundle.isLoading=true)",
+        "DetailReady (detailBundle.isLoading=false, seasons/episodes/specialFeatures/relatedItems loaded)",
+        "Error (errorMessage!=null)"
+      ],
+      "transitions": [
+        "SignedOut -> LoadingServerHome via addOrUpdateServer() + selectServer() [74-79,207-242]",
+        "LoadingServerHome -> HomeReady (populates libraries, continueWatching, homeShelves, items) or Error (if selectedServerId still matches) [217-241]",
+        "HomeReady/LibraryReady -> LoadingLibrary -> LibraryReady/Error via selectLibrary(id, sortOverride) (uses libraryCache key srv::lib::alphabetical) [244-284]",
+        "LibraryReady -> LoadingLibrary via setSortAlphabetical(bool) [286-294]",
+        "Home/Library/Detail -> DetailLoading -> DetailReady via openItemDetail(item): increments detailRequestId to drop stale responses; resolves Episode resume to parent Series + matching Season [296-433]",
+        "DetailReady -> DetailReady (updated episodes) via selectDetailSeason(seasonId) [435-465]",
+        "Detail* -> HomeReady/LibraryReady via closeItemDetail() [467-469]",
+        "DetailReady -> PlaybackLaunch via preparePlaybackQueueItem(item, version) -> EnchronBrowseShell.launchWithPolicy (checks resumePolicy -> ResumePlaybackDecisionDialog or openQueueItem) [471-551; EnchronApplication.kt:255-275]",
+        "Any SignedIn -> SignedOut via removeServer(serverId): clears credentials, persists media_servers.json, resets selection/items (NOTE: does not clear homeShelves or detailBundle!) [193-205]"
+      ]
+    },
+    {
+      "name": "MediaServerViewModels & PlexAccount (Domain State Machines; Not Wired to MediaServerScreens.kt)",
+      "domain": "Domain 3",
+      "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerViewModels.kt (16-847); PlexClient.kt (1001-1183); MediaServerPlaybackBridge.kt (154-535)",
+      "states": [
+        "MediaServerSessionViewModel: Unauthenticated | Authenticated (auto signs out on HTTP 401 via handleRequestError)",
+        "MediaServerConnectionViewModel: Idle | Connecting | Connected | ValidationError/ConnectError",
+        "MediaServerSearchViewModel: Idle | Searching(requestId) | Results | Error (stale requestId dropped)",
+        "MediaServerDetailViewModel: Empty | Loading(requestId) | Loaded(Item | SeriesResume) | Error",
+        "PlexAccount: Idle | Authorizing(authUrl) | Servers(servers, userId) | Connecting",
+        "MediaServerPlaybackBridge: Unconfigured | Ready(queue, currentQueueId) with serialized MediaServerPlaybackSessionReporter (STARTED -> PROGRESS* -> STOPPED)"
+      ],
+      "transitions": [
+        "PlexAccount: Idle -> Authorizing(authUrl) via start() (POST /api/v2/pins?strong=true, opens authUrl, polls /api/v2/pins/{id} ignoring 404 until token or expiresIn deadline) -> Servers(servers, userId) or Idle+error on timeout/failure [PlexClient.kt:1033-1076]",
+        "PlexAccount: Servers -> Connecting via connect()/connectToServer() (ranks connections HTTPS > local > non-relay, checks authorizeCleartext, verifies clientIdentifier match, installs into session) -> Idle (success) or Servers+error (all connections failed) [1078-1113]",
+        "PlexAccount: Any -> Idle via cancel() [1027-1031]",
+        "MediaServerSessionViewModel: Any HTTP 401 in Home/Library/Search/Detail/PlaybackBridge/Reporter -> signOut() [MediaServerViewModels.kt:180-186; MediaServerPlaybackBridge.kt:242-245,377-379]"
+      ]
+    },
+    {
+      "name": "PresentationTransitions_6Bidirectional",
+      "transitions": {
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackPresentation.kt:24-71; PlaybackPresentationStateMachine.kt:177-939",
+        "states": [
+          "WINDOW",
+          "PORTAL",
+          "DOCKED",
+          "PANORAMA"
+        ],
+        "validBidirectionalEdges": [
+          {
+            "id": 1,
+            "transition": "WINDOW -> DOCKED",
+            "edge": "ENTER_IMMERSIVE",
+            "platformEffect": "EnterImmersivePlayback(FLAT)",
+            "preconditions": "transition == null; pendingSpatialPlatformEffect == null; mediaSessionId non-empty; requestedEnvironment != null",
+            "sideEffects": "saves environmentBeforeDockedPresentation; activates environment+effect; transportPlan resumes afterSuccess if wasPlaying",
+            "rollbackOnFailure": "restores presented=WINDOW and previousEnvironment; clears transition"
+          },
+          {
+            "id": 2,
+            "transition": "DOCKED -> WINDOW",
+            "edge": "EXIT_IMMERSIVE",
+            "platformEffect": "ExitImmersivePlayback(FLAT, keepsEnvironmentOpen) or CollapseImmersivePlayback(FLAT) on ImmersiveSpaceDisappeared",
+            "preconditions": "mediaSessionId non-empty",
+            "sideEffects": "restores environmentBeforeDockedPresentation (or None); if environmentCardEntryPending chains PresentEnvironmentCard",
+            "rollbackOnFailure": "ExitImmersivePlayback rolls back to DOCKED and clears environmentCardEntryPending; CollapseImmersivePlayback forces commit to WINDOW and closes immersiveSpaceResidency"
+          },
+          {
+            "id": 3,
+            "transition": "PORTAL -> PANORAMA",
+            "edge": "ENTER_IMMERSIVE",
+            "platformEffect": "EnterImmersivePlayback(PANORAMIC)",
+            "preconditions": "transition == null; pendingSpatialPlatformEffect == null; mediaSessionId non-empty",
+            "sideEffects": "sets environment=None; saves environmentBeforePanoramaPresentation and immersionAmountBeforePanorama; opens StageStyle.Full (immersion 1.0)",
+            "rollbackOnFailure": "restores presented=PORTAL, previousEnvironment, and immersionAmountBeforePanorama"
+          },
+          {
+            "id": 4,
+            "transition": "PANORAMA -> PORTAL",
+            "edge": "EXIT_IMMERSIVE",
+            "platformEffect": "ExitImmersivePlayback(PANORAMIC, keepsEnvironmentOpen) or CollapseImmersivePlayback(PANORAMIC)",
+            "preconditions": "mediaSessionId non-empty",
+            "sideEffects": "restores environmentBeforePanoramaPresentation and immersionAmountBeforePanorama; CollapseImmersivePlayback triggers PortalPlaybackViewportRefreshPolicy",
+            "rollbackOnFailure": "ExitImmersivePlayback rolls back to PANORAMA; CollapseImmersivePlayback forces commit to PORTAL"
+          },
+          {
+            "id": 5,
+            "transition": "WINDOW -> PORTAL",
+            "edge": "PROJECTION_SWAP",
+            "platformEffect": "SwapWindowPlaybackProjection(PANORAMIC)",
+            "preconditions": "format changed from flat to panoramic while in WINDOW",
+            "sideEffects": "preserves environmentContext; switches PlayerWindow geometry to 16:9 Fallback and SpatialVideoRig to PortalComponent+PortalWorldComponent",
+            "rollbackOnFailure": "rolls back to WINDOW"
+          },
+          {
+            "id": 6,
+            "transition": "PORTAL -> WINDOW",
+            "edge": "PROJECTION_SWAP",
+            "platformEffect": "SwapWindowPlaybackProjection(FLAT)",
+            "preconditions": "format changed from panoramic to flat while in PORTAL",
+            "sideEffects": "preserves environmentContext; switches PlayerWindow to video aspect-locked layout",
+            "rollbackOnFailure": "rolls back to PORTAL"
+          }
+        ],
+        "crossFamilyAndIllegalEdges": [
+          "DOCKED -> PORTAL and PANORAMA -> WINDOW classified as EXIT_IMMERSIVE (PlaybackPresentation.kt:65; used by PlaybackRuntime.resolveEpisodeSwitchPresentation lines 597-613)",
+          "DOCKED <-> PANORAMA, WINDOW -> PANORAMA, PORTAL -> DOCKED classified as ILLEGAL (throws PlaybackPresentationTransitionError.IllegalEdge)",
+          "X -> X classified as IN_PLACE (throws PlaybackPresentationTransitionError.AlreadyPresented)",
+          "MediaSessionInvalidated rolls back active effect with MEDIA_SESSION_CHANGED, resets state to WINDOW, and optionally queues NormalizeInvalidatedSpatialPlayback (PlaybackPresentationStateMachine.kt:779-804)",
+          "SpatialPlatformPresentationFailurePolicy.shouldStopPlayback returns true on Enter/Exit/Swap failure unless recovery == PREVIOUS_PRESENTATION_RESTORED (lines 1564-1576)"
+        ]
+      }
+    },
+    {
+      "name": "EnchronContainerCoordinator",
+      "source": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronAppGraph.kt:77-126",
+      "states": [
+        "browse_window",
+        "player_window",
+        "immersive_stage"
+      ],
+      "transitions": [
+        "any -> player_window (openPlayerWindow: calls openWindowContainer)",
+        "any -> immersive_stage (openImmersiveStage: openStage Full for PANORAMA else Progressive -> delay 200ms -> minimize player_window & BrowseWindowContainer)",
+        "immersive_stage -> player_window (exitImmersiveStageToPlayerWindow: restore BrowseWindowContainer & player_window -> delay 100ms -> closeStage)",
+        "any -> browse_window (closePlayerWindowToBrowse: restore BrowseWindowContainer -> delay 100ms -> closeStage -> closeWindowContainer player_window)"
+      ]
+    },
+    {
+      "name": "PlaybackResidencySessionManager & PlaybackProductLifecycle",
+      "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackDomainContracts.kt:17-25; PlaybackSessionStateMachines.kt:839-1188",
+      "states": {
+        "residency": [
+          "Browsing",
+          "Playing(WINDOW)",
+          "Playing(IMMERSIVE_SPACE)",
+          "Closing(reason: BACK_BUTTON|WINDOW_CLOSED_BY_WEARER|APPLICATION_BACKGROUNDED|FAILURE)"
+        ],
+        "productLifecycle": [
+          "IDLE",
+          "LOADING",
+          "READY",
+          "PLAYING",
+          "PAUSED",
+          "ENDED",
+          "FAILED"
+        ]
+      },
+      "transitions": [
+        "Browsing -> Playing(WINDOW) via prepareForPlayback()/open() (IDLE->LOADING->PLAYING; failure sets MediaOpeningFailed)",
+        "Playing(WINDOW) <-> Playing(IMMERSIVE_SPACE) via recordPlaybackHost()",
+        "Playing -> Closing(reason) -> Browsing via leavePlayback() with 1000ms closeBudgetMs; timeout abandons driver and finishes cleanup asynchronously on backgroundScope",
+        "PLAYING -> ENDED via deliverNaturalEnd() (deferred if seekPreviewActive until preview ends)",
+        "FAILED -> resume() invokes onResumeHealingRequired instead of direct PLAYING"
+      ]
+    },
+    {
+      "name": "PlaybackPipelineStatus (PlaybackSessionController)",
+      "source": "core/playback-core/src/main/kotlin/com/xiongzhipeng/enchron/playbackcore/PlaybackEngineContract.kt:12-21; PlaybackSessionController.kt:93-858",
+      "states": [
+        "IDLE",
+        "PREPARING",
+        "RUNNING",
+        "PAUSED",
+        "STARVED",
+        "FLUSHING",
+        "STOPPED",
+        "FAILED"
+      ],
+      "transitions": [
+        "any -> PREPARING -> RUNNING|PAUSED (openPath/openFd/openByteSource/openBluRayPath) or FAILED (failOpen)",
+        "RUNNING <-> PAUSED (pause/play/togglePlayPause); stepFrames pauses and increments stepFrameCredit or seeks back",
+        "RUNNING|PAUSED -> FLUSHING -> RUNNING|PAUSED (seek increments epochCounter, flushes video/audio/subtitle)",
+        "RUNNING -> FAILED (watchdog 20s first-frame timeout -> VIDEO_DECODER_UNAVAILABLE or VIDEO_DECODER_STALLED; or decoder configure failure -> VIDEO_DECODER_UNAVAILABLE)",
+        "any -> STOPPED (stop() cancels jobs, releases codec/ffmpeg/bluray/byteSource, clears subtitles)"
+      ]
+    },
+    {
+      "name": "SpatialSurfaceOwnershipMachine",
+      "source": "core/playback-core/src/main/kotlin/com/xiongzhipeng/enchron/playbackcore/SpatialSurfaceOwnershipMachine.kt:3-111",
+      "states": [
+        "DETACHED (owner=NONE)",
+        "ATTACHED (owner=WINDOW|STAGE)",
+        "SWITCHING_DYNAMIC",
+        "FALLBACK_REBUILD"
+      ],
+      "transitions": [
+        "DETACHED -> ATTACHED on attach(WINDOW|STAGE)",
+        "ATTACHED(ownerA) -> SWITCHING_DYNAMIC(pending=ownerB) on attach(ownerB)",
+        "SWITCHING_DYNAMIC -> ATTACHED(ownerB) on completeDynamicSwitch(true)",
+        "SWITCHING_DYNAMIC -> FALLBACK_REBUILD (fallbackCount++) on completeDynamicSwitch(false) -> ATTACHED(ownerB) or DETACHED on completeFallbackRebuild()",
+        "any -> DETACHED on detach(owner)"
+      ]
+    },
+    {
+      "name": "RendererTransferCoordinator",
+      "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackSessionStateMachines.kt:1190-1474",
+      "states": [
+        "EMPTY",
+        "ACTIVE",
+        "PREPARING",
+        "PREPARED",
+        "CUTOVER",
+        "SETTLED",
+        "CLOSING"
+      ],
+      "transitions": [
+        "EMPTY -> ACTIVE (installActive)",
+        "ACTIVE -> PREPARING (beginTransfer TECHNICAL_SESSION|RENDERER_GRAPH) -> PREPARED -> CUTOVER (activate*) -> SETTLED (completeCutover) -> ACTIVE (retireDepartingAfterSceneDisappearance)",
+        "Rollback: PREPARING|PREPARED -> ACTIVE (cancelPreparedTransfer closes prepared driver or restarts graph delivery); PREPARED -> ACTIVE (abandonInstalledRendererGraph); CUTOVER -> ACTIVE (recoverAbortedCutover)",
+        "any non-EMPTY -> CLOSING -> EMPTY (close)"
+      ]
+    },
+    {
+      "name": "PlaybackLoadingStateMachine",
+      "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackSessionStateMachines.kt:23-342",
+      "states": [
+        "None",
+        "Loading(OPENING)",
+        "Loading(STARVED)",
+        "Loading(SEEKING)",
+        "Loading(RECOVERING)",
+        "Loading(SWITCHING_AUDIO_TRACK)"
+      ],
+      "transitions": [
+        "any -> OPENING (beginOpening) -> None (presentationBecameUsable)",
+        "any -> SEEKING (beginSeek after 200ms SeekIndicationController delay) -> None (endSeek)",
+        "any -> RECOVERING (beginRecovery) -> None (endRecovery or RECOVERED observation)",
+        "any -> SWITCHING_AUDIO_TRACK (beginAudioTrackSwitch) -> None (endAudioTrackSwitch matching token)",
+        "None -> STARVED (when PLAYING and not OPENING/SEEKING/SWITCHING) -> None (RECOVERED matching incidentId or INACTIVE)"
+      ]
+    },
+    {
+      "name": "PlaybackSurfaceGestureState",
+      "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackSessionStateMachines.kt:376-620",
+      "states": [
+        "IDLE",
+        "PRESSING",
+        "WAITING_FOR_SECOND_TAP",
+        "HOLDING",
+        "SEEKING",
+        "REJECTED"
+      ],
+      "transitions": [
+        "IDLE -> PRESSING (begin) -> WAITING_FOR_SECOND_TAP (first tap end < 0.35s) -> IDLE (0.3s deadline -> ToggleControls, or second tap -> TogglePlayback)",
+        "PRESSING -> HOLDING (stationary >= 0.35s while playing & controls hidden -> SetRate(holdPlaybackRate)) -> IDLE (end/cancel restores originalRate)",
+        "PRESSING -> SEEKING (horizontal >= min(12, width*0.025) & duration > 0 -> SeekPreviewActive(true)) -> IDLE (end emits Seek + SeekPreviewActive(false))",
+        "PRESSING -> REJECTED (vertical drag or disabled drag or duration <= 0) -> IDLE (end/cancel)"
+      ]
+    },
+    {
+      "name": "SubtitleOutcomeStateMachine",
+      "source": "core/playback-core/src/main/kotlin/com/xiongzhipeng/enchron/playbackcore/SubtitleTrackScheduler.kt:8-62",
+      "states": [
+        "NOT_SELECTED",
+        "SELECTED",
+        "PRODUCING",
+        "PRODUCED_NOTHING",
+        "UNSUPPORTED",
+        "RETIRED"
+      ],
+      "transitions": [
+        "any -> NOT_SELECTED (trackId==null) | UNSUPPORTED (!supported) | SELECTED (supported)",
+        "SELECTED|PRODUCED_NOTHING -> PRODUCING (producedPixels=true on 100ms beat)",
+        "SELECTED -> PRODUCED_NOTHING (producedPixels=false)",
+        "any -> RETIRED (retire on close)"
+      ]
+    },
+    {
+      "name": "PlaybackTimelineProgressRecovery & PlaybackDeliveryContinuity",
+      "source": "core/playback-core/src/main/kotlin/com/xiongzhipeng/enchron/playbackcore/PlaybackContinuityAndRecovery.kt:176-729",
+      "states": {
+        "timelineRecovery": [
+          "Inactive",
+          "Observing",
+          "Claimed",
+          "ReanchorApplied",
+          "NotResumed"
+        ],
+        "deliveryContinuity": [
+          "Inactive",
+          "Monitoring",
+          "Starved"
+        ]
+      },
+      "transitions": [
+        "Inactive -> Observing (activate) -> Claimed (3 consecutive STOPPED_TIMEBASE/FROZEN_MEDIA_CLOCK watchdog hits OR all requiredLanes frozen) -> ReanchorApplied (didApplyReanchor) -> Observing (Resumed when mediaTime advances) | NotResumed (hostTime advances while mediaTime stuck)",
+        "DeliveryContinuity: Inactive -> Monitoring -> Starved (observeIncident or observeDeliveryLag) -> Monitoring (RECOVERED when mediaTime and lane presentationEnd advance) or Inactive (invalidate)"
+      ]
+    },
+    {
+      "name": "MoonlightStreamCoordinator & Sunshine 5-Phase Pairing",
+      "source": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/MoonlightStreamCoordinator.kt:39-500; SunshineHttpClient.kt:169-235; MoonlightDomain.kt:51-58",
+      "states": [
+        "IDLE",
+        "CONNECTING",
+        "STREAMING",
+        "RECONNECTING",
+        "DISCONNECTED",
+        "FAILED"
+      ],
+      "transitions": [
+        "Host discovery/probe: NSD (_nvstream._tcp.) or manual addOrProbeHost -> HTTP GET /serverinfo -> HostStore.upsert (moonlight_hosts.json)",
+        "5-Phase PIN Pairing (pairHost): sets pendingPin (4-digit) -> Phase1 HTTP /pair?phrase=getservercert -> Phase2 HTTP clientchallenge (AES-128-ECB(SHA256(salt+pin)[0..15])) -> Phase3 HTTP serverchallengeresp -> Phase4 HTTP clientpairingsecret (SHA256-RSA signed) -> Phase5 HTTPS mTLS /pair?phrase=pairchallenge -> paired=true, serverCertPem saved, pendingPin=null (any error clears pendingPin and sets statusMessage)",
+        "Session lifecycle: IDLE|DISCONNECTED|FAILED -> CONNECTING (startStream; beginExternalVideoSession on PlaybackRuntime; HTTPS /launch or /resume; NativeMoonlightClient.startConnection) -> STREAMING (onConnectionStarted) -> DISCONNECTED (disconnectStream or onConnectionTerminated(0)) | FAILED (launch error, LiStartConnection!=0, onStageFailed, onConnectionTerminated(!=0))",
+        "Note: RECONNECTING enum value is declared in MoonlightDomain.kt:55 but no transition currently enters RECONNECTING in MoonlightStreamCoordinator.kt"
+      ]
+    },
+    {
+      "name": "Settings, Navigation, Security Prompt & Tidal Scene Lifecycle",
+      "source": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronAppGraph.kt:207-275; PreferencesStore.kt:46-390; ConnectionSecurityCoordinator.kt:21-258; scene/tidal/src/main/kotlin/com/xiongzhipeng/enchron/scene/tidal/TidalMotionTimeline.kt:8-119",
+      "transitions": [
+        "Tab routing: EnchronPrimaryTab.contentDestination() redirects EMBY/PLEX/JELLYFIN/MOONLIGHT to FILES whenever corresponding tab toggle is disabled (PreferencesStore.kt:46-59, EnchronAppGraph.kt:219-246)",
+        "Settings persistence: EnchronAppGraph.updatePreferences() normalizes holdPlaybackSpeed, writes 10 keys to storageDir/preferences.json via JsonFileKeyValueStore, syncs autoHideSeconds & playbackShortcutsEnabled to PlaybackRuntime, and re-validates selectedTab. GAP: developerDetailedMetrics, defaultEnvironment, and tidalAppearance are NOT persisted in EnchronPreferencesStore.kt:213-281; developerOverlayEnabled is stripped in release builds (!isDebugBuild)",
+        "ConnectionSecurityPrompt FIFO queue: requestApproval() enqueues -> dismisses active modal via AppModalPresentationCoordinator -> sets questionFlow -> resolve(Boolean) completes deferred & presents next queued prompt",
+        "ServerCertificateChangePlaybackBoundary: receive(ServerCertificateChange) pauses active playback, sets priority-100 locksPlaybackUntilStopped issue, and re-asserts locked issue over ActiveFailure until Stopped",
+        "TidalMotionTimeline: prepared=true snaps appearance immediately; after first advance() prepared=false and request(LIGHT|DARK) runs 1.2s cubic smoothstep transition with +PI sky rotation; prepareForReuse() snaps transition and resets prepared=true"
+      ]
+    }
+  ],
+  "parameterEquivalenceClasses": [
+    {
+      "parameter": "Library folder name (NewLibraryFolderDialog / RenameLibraryFolderDialog)",
+      "domain": "Domain 1",
+      "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryModel.kt:183-196; LibraryPane.kt:412,474",
+      "equivalenceClasses": [
+        "Empty or whitespace-only ('', '   ') -> submit button disabled; controller rejects EMPTY_NAME",
+        "Leading/trailing whitespace ('  Movies  ') -> trimmed before validation and storage",
+        "Case-insensitive sibling duplicate ('movies' when 'Movies' exists in same parent) -> Rejected(DUPLICATE_NAME)",
+        "Same name in different parent folder -> valid",
+        "Rename to identical trimmed name -> Rename button disabled (name.trim() != initialName)",
+        "Rename to different case of same name ('movies' -> 'Movies') -> valid because excluding = id",
+        "Deleted parentFolderId -> Rejected(FOLDER_NOT_FOUND)",
+        "Unicode / natural-sort numeric names ('Season 2' vs 'Season 10') -> ordered via NaturalMediaNameOrder"
+      ]
+    },
+    {
+      "parameter": "Files & Library Search Query (searchQuery)",
+      "domain": "Domain 1",
+      "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt:160-170; LibraryModel.kt:324-342",
+      "equivalenceClasses": [
+        "Empty or whitespace-only -> shows all items; Library empty state shows 'Add Folder' CTA",
+        "Non-empty matching substring (case-insensitive) -> Library matches folder.name and reference stem (extension stripped via ExternalSubtitleAssociation.stemOfName); Source browsing matches full entry.name (including extension)",
+        "Non-empty non-matching -> empty state changes to 'No Matching Items' / 'No Matching Files' without Add Folder CTA",
+        "Special characters / dots ('.mkv') -> matches in Source browsing, does NOT match extension in Library mode because stem strips extension"
+      ]
+    },
+    {
+      "parameter": "File Sort Key & Direction (FileSortKey, sortAscending)",
+      "domain": "Domain 1 & Domain 2",
+      "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibrarySources.kt:120-170; MediaLibraryDomain.kt:89-162",
+      "equivalenceClasses": [
+        "Directory with only undated folders (filesCount==0, datedFoldersCount==0) -> availableSortKeys = [NAME] only",
+        "Directory with dated folders only (filesCount==0, datedFoldersCount>0) -> availableSortKeys = [NAME, DATE_MODIFIED]",
+        "Directory with >= 1 file -> availableSortKeys = [NAME, DATE_MODIFIED, SIZE]",
+        "Unsupported sortKey passed to setSort() -> falls back to NAME",
+        "Folders always precede files; undated folders always trail dated folders when sorting by DATE_MODIFIED; ties break by NaturalMediaNameOrder"
+      ]
+    },
+    {
+      "parameter": "Playable Media & Subtitle File Admission Extensions",
+      "domain": "Domain 1 & Domain 2",
+      "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomain.kt:14-87; MediaLibrarySources.kt:84-89; DirectoryImport.kt:65-67",
+      "equivalenceClasses": [
+        "MediaDiscoveryAdmissionPolicy.mediaFiles (LocalDirectoryScanner, LocalFileDataSourceAdapter async, SMB async, WebDAV async): mp4, mkv, avi, mov, m4v, webm, ts, m2ts, flv, iso, m4a, mp3, flac, wav, ogg, opus, aiff",
+        "MediaFileEntry.VIDEO_EXTENSIONS (SafTreeScan.isPlayable): mkv, mp4, m4v, mov, ts, m2ts, avi, webm, wmv, flv, mpg, mpeg, iso (NOTE: diverges from MediaDiscoveryAdmissionPolicy — excludes audio formats, includes wmv/mpg/mpeg)",
+        "Hidden files/dirs starting with '.' -> skipped by LocalDirectoryScanner, LocalFileDataSourceAdapter, SafDocuments.importTree",
+        "Symlinks -> skipped by LocalDirectoryScanner; path traversal ('..', '.', leading '/', symlink escaping root) -> FileReferenceResolutionException in SafeFileReferenceResolver",
+        "External subtitles: srt, vtt, ass, ssa matching stem == base || stem.startsWith('$base.')",
+        "Blu-ray ISO from SAF document (contentUri != null && isBluRayDisc) -> rejected at launchFileEntryAsync (EnchronApplication.kt:562-564)"
+      ]
+    },
+    {
+      "parameter": "Blu-ray Disc Detection & Catalog Projection",
+      "domain": "Domain 1",
+      "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibrarySources.kt:92-118; BluRayDiscContent.kt:137-188; BluRayBrowsing.kt:144-157",
+      "equivalenceClasses": [
+        "ISO file (*.iso, case-insensitive) -> isBluRayDisc=true",
+        "Directory containing BDMV/index.bdmv or BDMV/BACKUP/index.bdmv (or named BDMV itself) -> isBluRayDisc=true, isDirectory=false in LocalFileDataSourceAdapter.listDirectory",
+        "Catalog empty / duplicate playlistIds / non-finite or negative or >= (Long.MAX_VALUE/90000)/2 duration / clip outTime < inTime -> BluRayDiscError.Corrupt",
+        "Playability filter (LoadedBluRayCatalog.isPlayable): duration < 20.0s excluded; no VIDEO stream excluded; all stillMode != 0 excluded; <=4 unique clipIds with >=8 clips excluded; superset of >=2 other playlists excluded",
+        "Feature vs Collection classification: Feature if remaining candidates all satisfy duration * 2 < anchor.duration; else Collection grouped into VIDEOS / SEQUENCES / STILL_IMAGES / ADDITIONAL",
+        "Control file digest cap: MAXIMUM_CONTROL_FILE_BYTES = 16 MiB (16,777,216 bytes)"
+      ]
+    },
+    {
+      "parameter": "SAF Document / Tree Picker Import",
+      "domain": "Domain 1",
+      "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt:122-150; SafDocuments.kt:44-135; DirectoryImport.kt:76-95",
+      "equivalenceClasses": [
+        "Activity null or startActivityForResult throws -> DocumentPicker.UNAVAILABLE_MESSAGE",
+        "0 URIs (user cancelled) -> silent no-op",
+        "All URIs readable -> added to current Library folder",
+        "Partial unreadable URIs (0 < references.size < uris.size) -> readable added + SKIPPED_DOCUMENTS_MESSAGE",
+        "All URIs unreadable -> SKIPPED_DOCUMENTS_MESSAGE",
+        "Tree unreadable (query returns null or invalid treeDocumentId) -> TREE_UNREADABLE_MESSAGE",
+        "Duplicate tree sourceIdentity -> idempotent return of existing root folder (LibraryModel.kt:227-230)"
+      ]
+    },
+    {
+      "parameter": "SMB Connection Form (AddSmbSourceSheet vs RemoteConnectionInfo.remote)",
+      "domain": "Domain 2",
+      "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt:896-921; MediaLibraryDomain.kt:427-464",
+      "equivalenceClasses": [
+        "Empty/whitespace address -> Connect button disabled",
+        "Address formats accepted by AddSmbSourceSheet: 'host', 'host:port', 'smb://host/share', '//host:port/share/subpath'",
+        "Port omitted or non-numeric -> defaults to 445",
+        "Share omitted/blank -> defaults to 'Media' (line 903)",
+        "Display name blank -> defaults to '$hostPart/$sharePart'",
+        "connectAsGuest == true -> username='', password=null (ignores prior typed credentials)",
+        "connectAsGuest == false -> username=trimmed, password=null if empty else raw password",
+        "NOTE: AddSmbSourceSheet parses share & subpath directly, whereas domain RemoteConnectionInfo.remote(SMB) rejects any non-root path with INVALID_SMB_ADDRESS (MediaLibraryDomain.kt:453-455)",
+        "SMB share enumeration filters out administrative shares ending with '$' (MediaLibrarySources.kt:791-793)"
+      ]
+    },
+    {
+      "parameter": "WebDAV Connection Form (AddWebDavSourceSheet)",
+      "domain": "Domain 2",
+      "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt:1002-1029",
+      "equivalenceClasses": [
+        "Empty/whitespace baseUrl -> Connect button disabled",
+        "No scheme ('nas.local/dav') -> prepends 'https://', default port 443",
+        "Explicit 'http://' -> default port 80; explicit 'https://' -> default port 443; explicit ':port' (>0) overrides",
+        "Path omitted -> defaults to '/'",
+        "Malformed URI or blank host (e.g., 'https://' or 'http://bad host') -> Connect button IS enabled, but onClick silently does nothing (if (host.isNotBlank()) guard at line 1012) with NO error feedback!",
+        "Display name blank -> defaults to host",
+        "Source ID collision: 'webdav_${host}_${port}' ignores rootPath -> two WebDAV shares on same host:port overwrite each other (line 1014)"
+      ]
+    },
+    {
+      "parameter": "Cleartext Exposure Host Classification (RemoteAddressScope)",
+      "domain": "Domain 2 & Domain 3",
+      "file": "core/media-source/src/main/kotlin/com/xiongzhipeng/enchron/mediasource/MediaSourceContracts.kt:34-187",
+      "equivalenceClasses": [
+        "Scheme != 'http' (https, smb, etc.) -> Proceed",
+        "IPv4 Loopback (127.0.0.0/8) -> Proceed",
+        "IPv4 Private (203.0.113.0/8, 198.51.100.0/12 [172.16..31], 198.51.100.0/16) -> Proceed (boundaries: 172.15.x.x and 172.32.x.x are PUBLIC_ADDRESS)",
+        "IPv4 Link-Local (169.254.0.0/16) -> Proceed",
+        "IPv4 CGNAT (100.64.0.0/10 [100.64..127]) -> Proceed (boundaries: 100.63.x.x and 100.128.x.x are PUBLIC_ADDRESS)",
+        "IPv4 Public (e.g. 8.8.8.8, 192.0.2.20) -> AskBeforeSending",
+        "IPv6 Loopback (::1), Link-Local (fe80::/10), Unique Local (fc00::/7), IPv4-mapped private (::ffff:198.51.100.1) -> Proceed",
+        "IPv6 Public (2001:db8::1), IPv4-mapped public (::ffff:192.0.2.1) -> AskBeforeSending",
+        "mDNS (*.local) and unqualified hostnames ('nas', 'localhost') -> Proceed",
+        "Qualified domain name ('media.example.com') -> AskBeforeSending",
+        "IPv4 leading zeros ('198.51.100.1') -> rejected by parseIpv4 -> classified as QUALIFIED_NAME -> AskBeforeSending"
+      ]
+    },
+    {
+      "parameter": "HTTP Status & Read Failure Mapping",
+      "domain": "Domain 2 & Domain 3",
+      "file": "core/media-source/src/main/kotlin/com/xiongzhipeng/enchron/mediasource/MediaReadPipeline.kt:44-88; feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerModels.kt:517-553",
+      "equivalenceClasses": [
+        "HTTP 401, 403 -> ACCESS_DENIED (CREDENTIALS_REJECTED; MediaServerViewModels auto-signs out on 401)",
+        "HTTP 404, 410 -> RESOURCE_MISSING (WebDAV connect -> INVALID_ADDRESS)",
+        "HTTP 416 -> INVALID_DATA (or unsatisfied length probe in MediaServerByteSource)",
+        "HTTP 408, 429, 500, 502, 503, 504 -> TRANSPORT_INTERRUPTED (retried by ResilientMediaByteSource)",
+        "HTTP 200 on Range request (WebDavByteRangeSource) -> supportsSeeking=false; HTTP 206 with mismatched Content-Range -> INVALID_DATA",
+        "HTTP on TLS-only port -> RemoteConnectionFailureDiagnoser TLS probe returns REQUIRES_HTTPS"
+      ]
+    },
+    {
+      "parameter": "Media Server Sign-In Form (InlineMediaServerSignInCard)",
+      "domain": "Domain 3",
+      "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt:536-634",
+      "equivalenceClasses": [
+        "Emby / Jellyfin: empty address OR empty username -> Connect disabled; empty password IS allowed (supports passwordless accounts)",
+        "Plex: empty address OR empty plexToken -> Connect disabled",
+        "Address without scheme -> prepends 'http://' (line 606); trailing '/' stripped",
+        "Emby dialect auto-appends '/emby' path prefix unless already ending in '/emby' (MediaBrowserClient.kt:76-80,149-151)",
+        "Jellyfin dialect does NOT append '/emby' and uses 'Authorization' header instead of 'X-Emby-Authorization' (MediaBrowserClient.kt:95-96)",
+        "Plex sign-in does NOT validate token or reachability before saving server config; failures surface only on subsequent selectServer() load banner (MediaServerScreens.kt:618-630)"
+      ]
+    },
+    {
+      "parameter": "Media Server Library Sort, Search & Resume Policy",
+      "domain": "Domain 3",
+      "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt:164-173,350-356; EnchronApplication.kt:255-275",
+      "equivalenceClasses": [
+        "Sort toggle (only visible when selectedLibraryId != null && searchQuery.isBlank()): index 0 = Recently Added (sortAlphabetical=false), index 1 = Alphabetical (sortAlphabetical=true)",
+        "Search query: filters in-memory against current library items (if selectedLibraryId != null) or deduplicated homeShelves items (if on Home); does NOT call remote server search endpoint (unlike MediaServerSearchViewModel)",
+        "ResumePolicy x savedPositionUs: (pos==0) -> plays from start directly; (pos>0 && ASK_EVERY_TIME) -> opens ResumePlaybackDecisionDialog; (pos>0 && ALWAYS_RESUME) -> resumes immediately; (pos>0 && ALWAYS_START_OVER) -> resets resumePositionUs=0L",
+        "Detail overview expansion threshold: item.overview.length <= 140 (no toggle) vs > 140 (shows Show More / Show Less)",
+        "Detail version selector: versions.size <= 1 (hidden) vs > 1 (dropdown Menu)",
+        "Detail season selector: seasons.size <= 1 (static Text title) vs > 1 (dropdown Menu)",
+        "Detail Cast & Crew cap: displays at most 18 people (MediaServerScreens.kt:1211)"
+      ]
+    },
+    {
+      "parameter": "Media Server Tab Visibility Preferences",
+      "domain": "Domain 3",
+      "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronAppGraph.kt:59-64,219-246; PreferencesStore.kt:20-59",
+      "equivalenceClasses": [
+        "showEmbyTab / showPlexTab / showJellyfinTab ∈ {true, false} (default true)",
+        "Disabling currently active tab redirects selectedTab to EnchronPrimaryTab.FILES via contentDestination()"
+      ]
+    },
+    {
+      "domain": "Domain 4",
+      "parameter": "VideoPictureFormat.horizontalFieldOfViewDegrees / Custom Angle",
+      "source": "core/playback-core/src/main/kotlin/com/xiongzhipeng/enchron/playbackcore/PlaybackEngineContract.kt:118-143; PlaybackControlsUi.kt:1553,1659-1667; PanoramaMesh.kt:29",
+      "equivalenceClasses": [
+        "Preset RECTANGULAR -> normalized to 200 (persisted as null)",
+        "Preset VR180 -> 180",
+        "Preset EQUIRECTANGULAR360 -> 360",
+        "CUSTOM_ANGLE -> 19 discrete detents 180..360 step 10 (default 200)"
+      ],
+      "boundaryValues": [
+        179,
+        180,
+        185,
+        200,
+        355,
+        360,
+        361,
+        "mesh lower clamp 30f"
+      ]
+    },
+    {
+      "domain": "Domain 4",
+      "parameter": "VideoPictureFormat.viewPackingKind",
+      "source": "PlaybackEngineContract.kt:65-88; PlaybackControlsUi.kt:1561-1565",
+      "equivalenceClasses": [
+        "MONO",
+        "SIDE_BY_SIDE (aspect halved horizontally)",
+        "TOP_AND_BOTTOM (aspect halved vertically)"
+      ],
+      "boundaryValues": [
+        "probe aliases: sbs/lr/sidebyside, tab/tb/ou/overunder, unknown->MONO"
+      ]
+    },
+    {
+      "domain": "Domain 4",
+      "parameter": "Playback speed (UI presets, Settings defaultSpeed, holdPlaybackSpeed, Audio/Controller clamp)",
+      "source": "EnchronSettingsScreen.kt:394-395; PlaybackControlsUi.kt:1245; PreferencesStore.kt:61-72; PlaybackSessionController.kt:281-285; AudioTrackClockOutput.kt:38,252",
+      "equivalenceClasses": [
+        "UI presets: [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0, 5.0]",
+        "Hold speed presets: same excluding 1.0 (HoldPlaybackSpeedPolicy normalizes 1.0 or non-finite to 2.0, clamps 0.25..5.0)",
+        "DISCREPANCY: PlaybackSessionController.setPlaybackRate() & AudioMasterClock clamp to 0.25f..4.0f (5.0f preset clamps to 4.0f)"
+      ],
+      "boundaryValues": [
+        0.0,
+        0.24,
+        0.25,
+        1.0,
+        4.0,
+        5.0,
+        5.01,
+        "NaN",
+        "Infinity"
+      ]
+    },
+    {
+      "domain": "Domain 4",
+      "parameter": "DockedPlacementBounds (heightMeters, distanceMeters, elevationDegrees)",
+      "source": "PlaybackPresentation.kt:83-125; PlaybackControlsUi.kt:1058-1174; EnvironmentSceneContract.kt:372-429",
+      "equivalenceClasses": [
+        "QUIET_ROOM: height -1.0..3.0 (default 0.5, step 0.1), distance 5.0..18.0 (default 12.0, step 0.5), elevation 0..90 (default 0, step 5)",
+        "OCEAN: height -3.0..5.0 (default 1.0, step 0.1), distance 12.0..47.0 (default 30.0, step 0.5), elevation 0..90 (default 0, step 5)",
+        "TIDAL: height 0.0..0.0 (disabled), distance 14.450059..14.450059 (disabled), elevation 0..90 (default 0, step 5)"
+      ],
+      "boundaryValues": [
+        "range start",
+        "range end",
+        "below start (clamped)",
+        "above end (clamped)",
+        "zero-span range disables slider"
+      ]
+    },
+    {
+      "domain": "Domain 4",
+      "parameter": "Seek positionUs, relative seek, frame step, Precision Timeline zoom, ViewingState thresholds",
+      "source": "PlaybackSessionController.kt:241-279; PlaybackDomainState.kt:59-80,114-117; PlaybackDomainContracts.kt:64-88; EnchronSpatialComponents.kt:1332-1350",
+      "equivalenceClasses": [
+        "seek(targetUs): clamped to 0..durationUs (or >=0 if durationUs<=0)",
+        "seekRelative: +/-15000000L",
+        "stepFrames: 0 (no-op), >0 (credit), <0 (seek back by frames/fps)",
+        "ViewingStateStore: <10s resets pos=0; >=95% marks watched=true & pos=0",
+        "ViewingStatePolicy (contract): <900s removes; <15s actual playback unchanged; remaining <= min(10% duration, 300s) removes"
+      ],
+      "boundaryValues": [
+        -1,
+        0,
+        9999999,
+        10000000,
+        "0.9499*dur",
+        "0.95*dur",
+        "dur",
+        "dur+1"
+      ]
+    },
+    {
+      "domain": "Domain 4",
+      "parameter": "WindowPlaybackLayout & WindowSurfaceFit",
+      "source": "PlaybackPresentation.kt:127-275",
+      "equivalenceClasses": [
+        "aspectRatio <=0 or non-finite -> 16/9 fallback",
+        "aspectRatio coerced to 0.2..5.0",
+        "PORTAL forces 16:9 Fallback",
+        "minWidth 750dp, minHeight 513dp, minArea 912*513, defaultArea 1280*720"
+      ],
+      "boundaryValues": [
+        0.0,
+        0.19,
+        0.2,
+        "16.0/9.0",
+        5.0,
+        5.1,
+        "NaN"
+      ]
+    },
+    {
+      "domain": "Domain 4",
+      "parameter": "PlaybackRuntime reflection tuning & volume",
+      "source": "PlaybackRuntime.kt:403-408; PlaybackSessionController.kt:287-291",
+      "equivalenceClasses": [
+        "reflectionLod: 0f..7f",
+        "reflectionGain: 0f..1.5f",
+        "volume: 0f..1f, muted: Boolean"
+      ],
+      "boundaryValues": [
+        -0.1,
+        0.0,
+        1.0,
+        1.5,
+        7.0,
+        7.1
+      ]
+    },
+    {
+      "domain": "Domain 5",
+      "parameter": "AddMoonlightHostSheet address & port / HostAddress.parse",
+      "source": "GameStreamingScreen.kt:540-546,587-598; StreamDomainModels.kt:17-69",
+      "equivalenceClasses": [
+        "Blank address -> Connect button disabled",
+        "IPv4 / hostname / [IPv6] with optional :port",
+        "Port text non-numeric -> falls back to 47989; HostAddress.parse validates 1..65535; httpsPort=(portBase-5)&0xFFFF, rtspPort=(portBase+21)&0xFFFF"
+      ],
+      "boundaryValues": [
+        "\"\"",
+        "\"   \"",
+        "0",
+        "1",
+        "47989",
+        "65535",
+        "65536",
+        "abc",
+        "[::1]",
+        "[::1]:47989",
+        "[::1]:bad"
+      ]
+    },
+    {
+      "domain": "Domain 5",
+      "parameter": "MoonlightStreamSettings (Settings UI vs StreamOptions domain model)",
+      "source": "EnchronSettingsScreen.kt:513-586; MoonlightDomain.kt:8-26; StreamDomainModels.kt:111-305",
+      "equivalenceClasses": [
+        "UI Resolution presets: 1920x1080, 2560x1440, 3840x2160 (StreamOptions also supports 720p, 3360x1440, 5120x1440, CUSTOM 320..7680 x 240..4320 max 33,177,600 px)",
+        "UI FPS presets: 60, 90, 120 (StreamOptions default list includes 30)",
+        "UI Bitrate slider: 5..150 Mbps step 5 (5,000..150,000 kbps; default 20,000 kbps); StreamOptions ladder 5..200 Mbps or custom 1,000..500,000 kbps",
+        "Codec: AUTO, H264, HEVC, AV1",
+        "enableHdr: Boolean (UI allows HDR+H264; StreamOptions.normalized() forces HDR=false for H264)",
+        "enableSurroundAudio: Boolean (stereo 0x00030002 vs 5.1 0x003F0006)"
+      ],
+      "boundaryValues": [
+        "bitrate 5 Mbps (5000 kbps)",
+        "bitrate 20 Mbps",
+        "bitrate 150 Mbps (150000 kbps)",
+        "RTT 59ms (no hint) vs 60ms (Stream-Session-networkHint shown)"
+      ]
+    },
+    {
+      "domain": "Domain 5",
+      "parameter": "Gamepad & Mouse Input Normalization / Wake-on-LAN MAC",
+      "source": "StreamInputAdapters.kt:112-119,175-229; StreamInputModels.kt:9-83,170-174; SunshineHttpClient.kt:48-66",
+      "equivalenceClasses": [
+        "Stick axis: |v| < 0.08 deadzone -> 0; else coerced -1f..1f * 32766",
+        "Trigger axis: coerced 0f..1f * 255",
+        "Hat X/Y: <-0.5 / >0.5 digital D-pad threshold",
+        "Mouse move delta: coerced -32767..32767; scroll coerced -127..127",
+        "Rumble amplitude: (low+high)/512 coerced 0..255 (0 cancels)",
+        "WOL MAC: 12 hex chars after stripping ':'/'-' -> 102-byte magic packet; else null"
+      ],
+      "boundaryValues": [
+        -1.01,
+        -1.0,
+        -0.08,
+        -0.079,
+        0.0,
+        0.079,
+        0.08,
+        1.0,
+        1.01,
+        "00:11:22:33:44:55",
+        "invalid-mac"
+      ]
+    },
+    {
+      "domain": "Domain 6",
+      "parameter": "EnchronAppPreferences & 8-Locale Resources",
+      "source": "EnchronAppGraph.kt:59-75; EnchronSettingsScreen.kt:392-495; PreferencesStore.kt:209-342; core/design-system/src/main/res/values*",
+      "equivalenceClasses": [
+        "Tab visibility booleans: showEmbyTab (true), showPlexTab (true), showJellyfinTab (true), moonlightEnabled (false)",
+        "resumePolicy: ASK_EVERY_TIME (default), ALWAYS_RESUME, ALWAYS_START_OVER",
+        "endBehavior: REPLAY (default, stored as 'repeatOne'), PLAY_NEXT (stored as 'playNext')",
+        "autoHideSeconds: [5, 8 (default), 15, 0 (Never)]",
+        "lowerAmbientBrightness: Boolean (default true)",
+        "playbackShortcutsEnabled: Boolean (default true; disabling collapses holdPlaybackSpeed row & precision timeline)",
+        "developerOverlayEnabled: Boolean (default false; forced false & removed on save in Release builds)",
+        "developerDetailedMetrics: Boolean (default false; in-memory only, not persisted)",
+        "defaultEnvironment: OCEAN | TIDAL (UI carousel; EnchronAppPreferences default=OCEAN vs CinemaEnvironmentId.defaultCardEnvironment=TIDAL; in-memory only, not persisted)",
+        "tidalAppearance: LIGHT (default) | DARK (in-memory only, not persisted)",
+        "8 Locales (system-locale driven, no in-app picker): values (en), values-de, values-fr, values-ja, values-ko, values-ru, values-zh-rCN, values-zh-rTW"
+      ],
+      "boundaryValues": [
+        "All 4 optional tabs disabled -> visibleTabs = [FILES, SETTINGS, ENVIRONMENTS]",
+        "autoHideSeconds <= 0 disables auto-hide timer",
+        "isDebugBuild=false forces developerOverlayEnabled=false on load and deletes key on save",
+        "Disabling moonlightEnabled while on MOONLIGHT settings category resets selectedCategory to GENERAL and selectedTab to FILES"
+      ]
+    }
+  ],
+  "auditFindingsAndGaps": {
+    "domains1to3": [
+      {
+        "severity": "P0_BLOCKING",
+        "category": "Unwired State Machine",
+        "domain": "Domain 2",
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronAppGraph.kt",
+        "lines": "139-175",
+        "summary": "ConnectionSecurityPromptDialog is unreachable from live WebDAV/Emby/Jellyfin/Plex flows: cleartextPolicy.approvalHandler and trustPolicy.onApprovalRequested/approvalHandler are never bound to graph.connectionSecurityPrompt.requestApproval(...), and WebDavDataSourceAdapter/MediaBrowserClient/PlexClient call synchronous cleartextPolicy.decision() and throw IOException instead of invoking authorize(). Also InlineMediaServerSignInCard (MediaServerScreens.kt:621) constructs MediaBrowserClient(baseCfg) with default fresh policies instead of graph's policies."
+      },
+      {
+        "severity": "P0_BLOCKING",
+        "category": "Missing UI Surface",
+        "domain": "Domain 1",
+        "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+        "lines": "673-780",
+        "summary": "Blu-ray disc title browsing (state.isBrowsingBluRayDisc, currentBluRayTitles, openBluRayDisc(), selectBluRayTitle() in FilesBrowsingController.kt:43-46,354-425) has zero UI rendering or trigger wiring in FilesScreen.kt, and EnchronAppGraph.kt:176-190 does not supply bluRayCatalogLoader or onPlayItem."
+      },
+      {
+        "severity": "P1_HARD_TO_ADDRESS",
+        "category": "Hardcoded Non-Localized Labels (Breaks multi-locale selector_resolver.py)",
+        "domain": "Domain 1 & Domain 3",
+        "items": [
+          {
+            "control": "Files sidebar toggle button",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "lines": "399-403",
+            "issue": "contentDescription = \"Toggle Sidebar\" (hardcoded English, no R.string.*, no testTag)"
+          },
+          {
+            "control": "Files sort key menu items",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "lines": "472-483,1077-1083",
+            "issue": "sortKeyLabel() returns hardcoded English \"Name\", \"Date Modified\", \"Size\" (no R.string.*, no testTag)"
+          },
+          {
+            "control": "MediaServer library sort segmented control",
+            "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+            "lines": "350-356",
+            "issue": "labels = listOf(\"Recently Added\", \"Alphabetical\") (hardcoded English, no R.string.*, no testTag)"
+          },
+          {
+            "control": "MediaServer sidebar toggle button",
+            "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+            "lines": "331-335",
+            "issue": "Misleading contentDescription = R.string.str_more_d47d7c (\"More\") instead of a sidebar toggle string, and no testTag"
+          }
+        ]
+      },
+      {
+        "severity": "P1_HARD_TO_ADDRESS",
+        "category": "Missing testTag on Form Inputs, Switches, Menus, and Dialog/Sheet Buttons",
+        "domain": "Domain 1, Domain 2, Domain 3",
+        "items": [
+          {
+            "surface": "AddSmbSourceSheet",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "lines": "889-976",
+            "issue": "ALL 7 interactive controls (displayName, address, connectAsGuest Switch, username, password, Cancel, Connect) have NO testTag; Connect as Guest Switch is an unlabeled sibling of its Text label so pico-cli cannot reliably target the Switch by stringKey."
+          },
+          {
+            "surface": "AddWebDavSourceSheet",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "lines": "995-1065",
+            "issue": "ALL 6 interactive controls (displayName, baseUrl, username, password, Cancel, Connect) have NO testTag."
+          },
+          {
+            "surface": "InlineMediaServerSignInCard",
+            "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+            "lines": "562-641",
+            "issue": "ALL sign-in controls (serverAddress, plexToken, username, password, Connect button, errorText) have NO testTag."
+          },
+          {
+            "surface": "FilesScreen toolbar & sidebar buttons/menus",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "lines": "201-254,363-381,399-403,453-568",
+            "issue": "Sidebar More button, all 4 sidebar MenuItems, Delete-selected-sources button, Done button, Sidebar Toggle button, Grid/List segments, Sort button & MenuItems, Manage Library button & 4 MenuItems all lack testTag."
+          },
+          {
+            "surface": "EnchronExpandableSearchField internals",
+            "file": "core/design-system/src/main/kotlin/com/xiongzhipeng/enchron/designsystem/EnchronSpatialControls.kt",
+            "lines": "252-348",
+            "issue": "Only outer Row has tag ('FilesSearchField' / 'MediaServerSearchField'); inner BasicTextField, search trigger Box, and clear Box have no testTag and no Role.Button. Clicking the outer Row does not invoke openSearch() unless hit lands on the right-aligned icon Box."
+          },
+          {
+            "surface": "LibraryPane dialogs & context menus",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+            "lines": "81-92,330-359,408-422,470-481,514-516,556-558",
+            "issue": "Empty-state Add Folder button, context menu items (Rename, Remove Folder, Remove from Library), and New/Rename dialog Create/Rename/Cancel buttons lack testTag. Context menus require long-click (onLongClick), which must be supported by automation gesture primitives."
+          },
+          {
+            "surface": "MediaServerScreens home shelves & detail controls",
+            "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+            "lines": "376-382,428-451,854-863,925-978,1037-1075,1148-1192",
+            "issue": "Home shelf cards (still & poster), error status banner, Detail overview Show More/Less text, Version picker button & items, Season picker button & items, Special Features cards, and Related Items cards all lack testTag (unlike ServerItem_* and EpisodeCard_*)."
+          }
+        ]
+      },
+      {
+        "severity": "P2_SEMANTICS_ROLE",
+        "category": "Missing Explicit Compose Semantics Roles",
+        "domain": "Domain 1, Domain 2, Domain 3",
+        "file": "core/design-system/src/main/kotlin/com/xiongzhipeng/enchron/designsystem/EnchronSpatialControls.kt (120-196,306-347,441-459); EnchronSpatialComponents.kt (265-274,881-900)",
+        "summary": "EnchronCircleIconButton, EnchronTwinNavCapsule, EnchronExpandableSearchField buttons, EnchronSegmentedCapsule segments, EnchronFloatingGlassCircleButton, and EnchronMediaCard use raw Box/Column + clickable/combinedClickable without Role.Button / Role.Tab / selected state semantics, reducing role-filtered selector reliability in pico-cli interact."
+      },
+      {
+        "severity": "P2_UX_EDGE",
+        "category": "Silent Failure / Unreachable State",
+        "domain": "Domain 2 & Domain 3",
+        "items": [
+          {
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "lines": "1002-1029",
+            "issue": "AddWebDavSourceSheet Connect button silently no-ops with no error banner when URI parsing yields blank host."
+          },
+          {
+            "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerController.kt",
+            "lines": "193-205",
+            "issue": "removeServer() does not clear homeShelves or detailBundle, risking stale state if another server of the same kind remains."
+          },
+          {
+            "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/PlexClient.kt",
+            "lines": "1001-1183",
+            "issue": "PlexAccount PIN OAuth flow (requestPin -> pollPin -> fetchResources -> rankConnections -> connectToServer) is implemented in domain layer but has no UI screen in MediaServerScreens.kt (which only exposes manual X-Plex-Token entry)."
+          }
+        ]
+      }
+    ],
+    "domains4to6": [
+      "Stale line range in .pico/accessibility/contract.json:8-12 (455-471 vs actual PlaybackScreens.kt:568-680).",
+      "Playback speed preset 5.0x in EnchronSettingsScreen.kt:394 and PlaybackControlsUi.kt:1245 is silently clamped to 4.0f in PlaybackSessionController.kt:282 and AudioTrackClockOutput.kt:38,252.",
+      "EnchronPreferencesStore.kt:213-281 omits persistence for developerDetailedMetrics, defaultEnvironment, and tidalAppearance despite them living on EnchronAppPreferences (EnchronAppGraph.kt:72-74).",
+      "EnchronEnvironmentMiniControls onToggleEnvironment (EnchronApplication.kt:653-658) always opens immersive_stage even when isEnvironmentOpen == true.",
+      "PlaybackControlsUi.kt:1726-1789 uses hardcoded English strings for environmentLabel, appearanceLabel, projectionLabel, packingLabel, and 'Media information unavailable' instead of R.string.* resources.",
+      "Multiple interactive controls lack explicit Compose testTags (Settings rows/switches/menus/sliders, Playback SeekBack15/SeekForward15, PictureFormatPopup controls, DockedPlacementPanel sliders/buttons, NativePlaybackOptionsMenu sub-items, EnvironmentsCarousel inner buttons, EnvironmentsCompactScreen buttons, AddMoonlightHostSheet inputs/buttons)."
+    ]
+  },
+  "crossModelArenaReviews": [
+    {
+      "model": "command-code/deepseek/deepseek-v4.1-flash:high",
+      "focus": "Domains 1-3 + cross-domain",
+      "review": {
+        "auditorVerdict": "coverage-authority.json is NOT complete. Cross-checking FilesScreen.kt / LibraryPane.kt / LibraryController.kt / MediaServerScreens.kt against its 147 controls, 22 state machines and 24 parameter classes found 12 unregistered interactive surfaces, 10 unregistered transitions/lifecycle paths, 7 unregistered parameter classes and 8 additional product bugs. Focus areas D1 (Local Library/Blu-ray) and D2 (WebDAV/SMB) are the weakest: whole controller features (artwork pipeline, navigateToRoot, moveReferences) and the SMB address grammar are absent from the authority.",
+        "missedUiControls": [
+          {
+            "id": "d1.errors.banner.noDismiss",
+            "control": "EnchronStatusBanner (FilesErrorBanner) — no actionLabel/onAction, therefore NO dismiss/retry control",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "line": "588-596 (anchor: FilesScreen.kt:595 tag=\"FilesErrorBanner\")",
+            "why": "Authority lists no error-banner control for Domain 1 at all. Banner is created without actionLabel/onAction, so every D1/D2 error ('Some picked documents cannot be read.', playback failure, SAF unavailable) is permanently stuck until the user navigates folders."
+          },
+          {
+            "id": "d3.errors.banner",
+            "control": "EnchronStatusBanner(title=R.string.pico_server_error) — no testTag, no dismiss/retry action",
+            "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+            "line": "376-382 (anchor: MediaServerScreens.kt:378)",
+            "why": "Not present in uiControls.domain3_mediaServers at all (only mentioned inside auditFindings). Untagged and unactionable → unreachable for pico-cli and unclearable by the wearer."
+          },
+          {
+            "id": "d1.titleBar.breadcrumb",
+            "control": "Non-interactive breadcrumb/title Text (libraryState.title) — no root/breadcrumb jump control although LibraryController.navigateToRoot() exists",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryController.kt",
+            "line": "188 (navigateToRoot, zero production callers — grep shows only tests); rendered as plain Text in FilesScreen.kt title slot (~440-452)",
+            "why": "Authority's LibraryController transitions claim navigateToRoot() is reachable; no UI control invokes it. Multi-level library trees can only be exited one level at a time via Back."
+          },
+          {
+            "id": "d1.library.moveReferences",
+            "control": "Missing 'Move to folder' action for library references (LibraryController.moveReferences unexposed)",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryController.kt",
+            "line": "352 (moveReferences: only callers are LibraryControllerTest.kt:255/259 and MediaLibraryPersistenceAndUIStateOracleTest.kt:100/108)",
+            "why": "ReferenceContextMenu (LibraryPane.kt:355-359) exposes only 'Remove from Library'. Domain capability exists and is persisted/tested but has no UI surface, so it is untestable E2E and unreachable by users."
+          },
+          {
+            "id": "d1.library.artwork",
+            "control": "Missing artwork refresh/surface: referenceArtworkFiles never populated (loadViewingStatesForCurrentFolder / forgetArtwork never invoked)",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryController.kt",
+            "line": "358-376 (loadViewingStatesForCurrentFolder, forgetArtwork — only test callers MediaLibraryPersistenceAndUIStateOracleTest.kt:46/53/57)",
+            "why": "Authority declares 'referenceArtworkFiles' as part of LibraryUiState but registers no trigger/control/transition; the LibraryArtworkStore is effectively dead code and MediaReference cards can never show cached artwork."
+          },
+          {
+            "id": "d2.sidebar.moreActions.noTag",
+            "control": "Sidebar 'More source actions' EnchronCircleIconButton",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "line": "201-205 (restated at 227-235 for Delete dimming)",
+            "why": "Registered as d1.sidebar.moreActions, but the WebDAV/SMB entry menu itself (the ONLY way to open AddSmbSourceSheet/AddWebDavSourceSheet) is untagged, and the Delete item at 224-235 remains clickable while visually disabled (alpha only) — neither its untagged-but-enabled semantics nor its no-op-when-!hasRemovableRemoteSources branch is in the authority's condition string."
+          },
+          {
+            "id": "d3.sidebar.noServerSwitcher",
+            "control": "Missing multi-server switcher (sidebar renders only activeServer.displayName header + one Home row bound to activeServer.id)",
+            "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+            "line": "196-229 (header Text activeServer.displayName not clickable; ServerRow_${activeServer.id} at 227)",
+            "why": "With 2+ Emby (or 2+ Plex) servers, filteredServers has >1 entry but only filteredServers.first()/selectedServerId is reachable; the other server is unselectable. No such control or condition appears in domain3_mediaServers."
+          },
+          {
+            "id": "d3.signIn.errorText",
+            "control": "InlineMediaServerSignInCard errorText Text (inline credential-failure surface) + isConnecting CircularProgressIndicator inside Connect button",
+            "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+            "line": "590-620 (errorText Text; Connect Button enabled=canSubmit at 599)",
+            "why": "Authority registers d3.signIn.connect but not its in-card error/progress states, so no assertion target exists for the auth-failure rollback path (result.onFailure -> errorText)."
+          },
+          {
+            "id": "d1.sheets.untagged",
+            "control": "AddSmbSourceSheet / AddWebDavSourceSheet controls (7 + 6) — verified still untagged",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "line": "897 (SMB Connect enabled), 951-959 (guest Switch), 1012 (WebDAV host guard), 1040-1064",
+            "why": "Listed as a P1 gap in auditFindings, so they are 'known', but the authority's uiControls entries keep testTag=null for every one of them, meaning the completeness claim ('147 controls addressable') is false for D2."
+          },
+          {
+            "id": "d1.gesture.longPress",
+            "control": "Long-press gesture (combinedClickable onLongClick) opening FolderContextMenu / ReferenceContextMenu / SourceEntryContextMenu",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+            "line": "117 (folder card), 152 (reference card), 195/259 (list rows); FilesScreen.kt:688/756",
+            "why": "The gesture itself is modeled only as a prose 'trigger' on the card controls; no gesture primitive/equivalence class exists in the authority, and 3 of the 4 contexts have no cancel/dismiss assertion path (onDismissRequest only)."
+          },
+          {
+            "id": "d3.detail.infoColumns",
+            "control": "Detail 'About' info columns (DetailInfoColumn rows) and Cast & Crew row",
+            "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+            "line": "1290-1360 (DetailInfoColumn calls), 1210-1245 (Cast & Crew, take(18))",
+            "why": "Only 'Cast & Crew cap: 18' appears as a parameter class; the six DetailInfoColumn blocks that render all metadata are unregistered surfaces/labels, so no assertion covers the metadata contract."
+          }
+        ],
+        "missedStateTransitions": [
+          {
+            "id": "x.tab.switch.autoSelectServer",
+            "transition": "Primary-tab switch (EMBY->PLEX->JELLYFIN) -> LaunchedEffect auto-selects first server of that kind (controller.selectServer)",
+            "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+            "line": "116-122",
+            "why": "Hidden cross-domain flow (Domain 6 tab -> Domain 3 load). Authority models selectServer only from sign-in; this implicit re-selection on every filteredServers identity change is untested and can re-trigger network loads on recomposition."
+          },
+          {
+            "id": "x.activity.recreate.dropSheet",
+            "transition": "Activity recreate / window close while a sheet, menu, or delete-mode is open -> state lost (remember, not rememberSaveable)",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "line": "104-118 (only sidebarVisible/isGridMode/searchQuery/sidebarDeleteMode are rememberSaveable; activeSurface, showSortMenu, showManageMenu, showSidebarMenu, selectedSourceIds, libraryRenameTarget, libraryFolderRemoveTarget, contextMenuEntryId, showDeleteSelectionConfirmation are plain remember)",
+            "why": "No lifecycle/recreate transition exists in the authority for Domain 1/2. Recreate mid-SMB/WebDAV form silently discards typed host/credentials (see new bug #7)."
+          },
+          {
+            "id": "x.library.error.lifecycle",
+            "transition": "Library error banner lifecycle: errorMessage set by reportError/addFile/addDocuments/playback-failure is cleared ONLY by withLocation()/withLibraryMode()/beginReferenceSelection()/applyAtomically()",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryController.kt",
+            "line": "286-293 (reportError), 358-376 unaffected; cleared at 133-140 (withLocation/withLibraryMode) and 474-484 (applyAtomically)",
+            "why": "The authority models 'Error (errorMessage != null)' as a state but has no recover/dismiss edge. Combined with the action-less banner (FilesScreen.kt:595) the state is unrecoverable in place — a missing error/rollback path across D1/D2."
+          },
+          {
+            "id": "x.library.renameDialog.staleError",
+            "transition": "Open Rename dialog after any unrelated error -> dialog immediately renders 'Cannot rename folder' + stale message",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+            "line": "449-460 (if (errorMessage != null) EnchronStatusBanner(pico_cannot_rename_folder)); passed from FilesScreen.kt libraryState.errorMessage",
+            "why": "No such path in stateMachines.LibraryController: the rename dialog's error surface is bound to global library state, not to the rename result (renameFolder validates into the same errorMessage at LibraryController.kt:330-336)."
+          },
+          {
+            "id": "x.smb.webdav.relaunch",
+            "transition": "Overwrite/relaunch path: addSource with an existing id replaces the source config and immediately selectSource()s it (no duplicate guard, no confirmation)",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "line": "906 (SMB id = smb_<host>_<share>), 1014 (WebDAV id = webdav_<host>_<port>), consumed at 653-671 onAdd -> controller.addSource + selectSource + exitLibrary",
+            "why": "FilesBrowsingController.addSource/removeSource is modelled only as 'Any -> UpdatedSources'; the id-collision overwrite branch (credential replacement under an existing local-selected source) is unregistered and only WebDAV's variant is documented as a parameter note."
+          },
+          {
+            "id": "x.bluray.deadPath",
+            "transition": "Blu-ray state path openBluRayDisc -> BluRayBrowsing -> selectBluRayTitle -> onPlayItem is unreachable from UI (no bluRayCatalogLoader/onPlayItem wiring)",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesBrowsingController.kt",
+            "line": "354 (openBluRayDisc), 410 (selectBluRayTitle)",
+            "why": "Known as an auditFinding only; the authority still records 'BluRayBrowsing' as a live FilesBrowsingController state and lists zero guard/assertion that it is unreachable — a state machine claim that cannot be exercised E2E."
+          },
+          {
+            "id": "x.library.restart",
+            "transition": "Process restart -> LibraryController.load() silently swallows corrupt library.json (no error state, no fallback signal)",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryController.kt",
+            "line": "484-490 (load() wraps targetStore.load() in runCatching and drops all failures)",
+            "why": "Authority lists only 'Any -> Initial via resetCleanState()'. Corrupt/partial snapshot recovery (LibrarySnapshotCodec.decodeWithPartialRecovery at 20-26) and silent-load-failure are untested transitions."
+          },
+          {
+            "id": "x.files.staleSelection",
+            "transition": "Delete-mode with selectedSourceIds: exiting delete mode via LibraryRow clears selection but exiting via source-row/library-nav does not reset hasRemovableRemoteSources-driven UI",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "line": "263-288 (LibraryRow clears selectedSourceIds), 289-332 (SourceRow toggles only)",
+            "why": "Only 'sidebarDeleteMode exits' is modelled; the divergence in selection-clearing between the two exit paths (and that selectedSourceIds survives menu dismissal/sort re-render) is unregistered."
+          },
+          {
+            "id": "x.files.refreshDuringError",
+            "transition": "refreshCurrentLocation() while DirectoryError -> cached entries retained then silently replaced (no user-visible retry affordance other than the sidebar menu)",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesBrowsingController.kt",
+            "line": "646-651 (refreshCurrentLocation), 703-751 (cache-hit then async refresh), 738-749 (error keeps cached entries)",
+            "why": "Authority describes the transition but no UI trigger/equivalence for 'refresh while in error' and no assertion for error-banner clearing after a successful refresh."
+          },
+          {
+            "id": "x.auth.401.signout",
+            "transition": "Session expiry (HTTP 401) -> MediaServerSessionViewModel.signOut() only exists on the ViewModel layer that MediaServerScreens never uses",
+            "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerViewModels.kt",
+            "line": "180-186",
+            "why": "The live screen path (MediaServerController/MediaServerScreens.kt) has no 401 -> sign-in-card transition; a revoked token leaves a dead signed-in UI with only an error banner. Authority registers the ViewModel machine but does not mark the missing live equivalent beyond a P1 note."
+          }
+        ],
+        "missedEquivalenceClasses": [
+          {
+            "parameter": "SMB host substring parsing (IPv6 / bracketed hosts)",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "line": "899-906",
+            "missingClasses": [
+              "smb://[::1]/share -> hostPart becomes \"[\" (substringBefore(':') truncates at the first colon) => invalid FileSourceConfig, connecting to a bogus host with no validation error",
+              "[fe80::1%wlan0]:445 -> same truncation",
+              "Authority documents only 'host', 'host:port', 'smb://host/share', '//host:port/share' — all IPv6 forms are missing."
+            ]
+          },
+          {
+            "parameter": "SMB port text parsing (toIntOrNull ?: 445)",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "line": "901",
+            "missingClasses": [
+              "\"host:0/share\" -> port 0 accepted (no 1..65535 validation, unlike HostAddress.parse in Domain 5 which rejects 0/65536)",
+              "\"host:99999/share\" -> port 99999 accepted",
+              "\"host:-1/share\" -> toIntOrNull() = -1 accepted",
+              "\"host:445:extra/share\" -> substringAfter(':') yields \"445:extra\" -> null -> silent 445 fallback (user typo masked)",
+              "Authority lists only 'Port omitted or non-numeric -> 445'."
+            ]
+          },
+          {
+            "parameter": "Source id derivation collisions (SMB and WebDAV)",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "line": "906 (smb_${hostPart}_${sharePart}) / 1014 (webdav_${host}_${port})",
+            "missingClasses": [
+              "SMB: same host+share, different rootPath ('//nas/Media/Films' vs '//nas/Media/Series') -> identical id -> second source silently overwrites the first (authority documents this collision only for WebDAV)",
+              "SMB: host 'nas-prod' share 'x' vs host 'nas' share 'prod_x' -> both sanitize to smb_nas_prod_x (regex replacement of separators is lossy)",
+              "WebDAV: same host:port different rootPath -> overwrite (documented), plus two different users on same host:port -> single id, credentials replaced"
+            ]
+          },
+          {
+            "parameter": "Media server config identity (id derivation in InlineMediaServerSignInCard)",
+            "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+            "line": "604-615 (id = \"${kind.name.lowercase()}_${normalizedUrl.hashCode().toUInt()}\")",
+            "missingClasses": [
+              "Two different users on the same baseUrl -> same id -> addOrUpdateServer overwrites the first account's token (no userId in the key)",
+              "hashCode() collisions between distinct URLs -> silent server-config replacement",
+              "Same host with/without trailing '/emby' path for Emby (dialect appends /emby later) -> two ids for what is one server",
+              "Authority's Media Server Sign-In parameter class covers only field-level validation, not id identity/overwrite semantics."
+            ]
+          },
+          {
+            "parameter": "Emby/Jellyfin sign-in username+password echo-back",
+            "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+            "line": "618-630 (controller.addOrUpdateServer(cfg, ..., username = username.trim(), ...) after authenticateByName)",
+            "missingClasses": [
+              "Plex branch: username param is set to the (empty) username field while plexToken authenticates -> stored username is \"\" for Plex",
+              "Jellyfin/Emby with passwordless account (password=\"\") has no distinct class beyond 'empty password allowed'",
+              "Non-ASCII / whitespace-only username ('   ') passes enabled=canSubmit? no — username.trim().isNotEmpty() is required; but a username differing only by internal spaces is not normalized"
+            ]
+          },
+          {
+            "parameter": "Library error message content (non-localized, arbitrary strings surface in FilesErrorBanner)",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryController.kt",
+            "line": "145, 156 (DEFAULT_LIBRARY_TITLE, NO_DOCUMENT_MESSAGE), FilesScreen.kt:1097-1104 (formatFileSize), LibraryPane.kt:588-593 (referenceBadge)",
+            "missingClasses": [
+              "Byte-size boundaries 1023 / 1024 / 1_048_575 / 1_048_576 / 1_073_741_823 / 1_073_741_824 and negative sizeBytes (renders '-5 B')",
+              "Zero/unknown sizeBytes -> '0 B' rendered as if known",
+              "Empty extension -> 'FILE' / 'BDMV' / 'DIR' badges (hardcoded, locale-invariant)",
+              "Authority has no equivalence class for formatFileSize/entryBadge/referenceBadge output at all."
+            ]
+          },
+          {
+            "parameter": "Blu-ray badge visibility on source entries vs library references",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "line": "676-694 (badge = if (entry.isBluRayDisc) \"BDMV\" else null, hoverMetaLeading = \"Folder\" for dirs)",
+            "missingClasses": [
+              "isBluRayDisc=true + isDirectory=true combination (LocalFileDataSourceAdapter sets isDirectory=false for BDMV dirs; MediaReference always isDirectory=false) — no class covers the inconsistent combination or its badge/hover-meta precedence",
+              "Directory named like an ISO ('Movie.iso' folder) — directory branch takes precedence over BDMV badge"
+            ]
+          }
+        ],
+        "newlyFoundProductBugs": [
+          {
+            "id": "BUG-D1-01",
+            "severity": "P1",
+            "bug": "Hardcoded non-localized library title and error strings leak into the localized UI",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryController.kt",
+            "line": "145 (DEFAULT_LIBRARY_TITLE = \"Media Library\"), 156 (NO_DOCUMENT_MESSAGE = \"The picked document cannot be read.\"), also FilesScreen.kt:1097-1104 (formatFileSize \"GB/MB/KB/B\"), LibraryPane.kt:588-593 (referenceBadge \"BDMV\"/\"FILE\"), FilesScreen.kt:~1087 (entryBadge \"BDMV\"/\"DIR\"/\"FILE\"), FilesScreen.kt:~109 SKIPPED_DOCUMENTS_MESSAGE",
+            "why": "Not in auditFindingsAndGaps (which lists only 'Toggle Sidebar', sortKeyLabel, media-server sort labels, sidebar 'More'). Breaks the 8-locale resource contract: the Files title at library root renders English 'Media Library' in all 8 locales, and size badges/suffixes are untranslatable."
+          },
+          {
+            "id": "BUG-D3-01",
+            "severity": "P1",
+            "bug": "Entire detail 'About' metadata block and media-kind labels are hardcoded English",
+            "file": "feature/media-server/src/main/kotlin/com/xiongzhipeng/enchron/mediaserver/MediaServerScreens.kt",
+            "line": "1302 ('Type' to formatKindLabel), 1303 ('Source'), 1305-1308 ('Released','Genres','Rating'), 1310-1330 ('Resolution','Codec','Dynamic Range','Audio','Subtitles'), 1331-1355 ('Container','Size','Bitrate',\"N external tracks\",\"None\", \"%.2f GB\"/\"MB\", \"%.1f Mbps\"), 1421-1439 (formatKindLabel 'Movie'/'Series'/'Collection'/'Media', formatRuntimeUs \"Xh Ym\"), ~1101 (epBadge \"E%02d\"), ~1131/1263/1285 (row titles via R.string are fine)",
+            "why": "Not in auditFindingsAndGaps. Only the sort capsule was flagged; this is 16+ user-visible English literals inside Domain 3 detail view, plus a non-localizable 'E%02d' episode badge."
+          },
+          {
+            "id": "BUG-D2-01",
+            "severity": "P1",
+            "bug": "SMB IPv6 / bracketed addresses silently produce a corrupt host",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "line": "899-906",
+            "why": "raw.substringBefore('/').substringBefore(':') truncates '[::1]' to '['; Connect stays enabled and the source is persisted with host='[', so failures surface much later as an opaque transport error from FilesBrowsingController.loadCurrentLevel, with no validation error and no rollback of the added source."
+          },
+          {
+            "id": "BUG-D2-02",
+            "severity": "P1",
+            "bug": "SMB source id ignores rootPath → adding a second share path on the same host/share silently replaces the first source and its credentials",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "line": "906 (id) + 653-671 (onAdd -> addSource + selectSource + exitLibrary)",
+            "why": "The authority documents this collision only for WebDAV. For SMB the sheet accepts subpaths ('//nas/Media/Films'), so two distinct folders collapse to one id; the first source's displayName/rootPath/credentials are overwritten without confirmation and the user is navigated into the replacement."
+          },
+          {
+            "id": "BUG-D2-03",
+            "severity": "P2",
+            "bug": "SMB port parsed with no range validation and typo masking",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "line": "901 (toIntOrNull() ?: 445)",
+            "why": "'host:0/share', 'host:99999/share', 'host:-1/share' are persisted verbatim; any unparsable/compound port ('host:445:extra') is silently coerced to 445, so the user believes they targeted another port. Domain 5's HostAddress.parse validates 1..65535 — D2 has no equivalent."
+          },
+          {
+            "id": "BUG-D1-02",
+            "severity": "P1",
+            "bug": "Library artwork pipeline is dead: artwork store is never queried, referenceArtworkFiles always empty",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryController.kt",
+            "line": "358-376 (loadViewingStatesForCurrentFolder / forgetArtwork have zero production callers)",
+            "why": "LibraryArtworkStore.store/loadFile are implemented and LibraryUiState exposes referenceArtworkFiles, but no production code path calls loadViewingStatesForCurrentFolder, so MediaReference cards can never show cached artwork even though the storage/clear settings (StorageSettingsPane 'Clear Artwork Cache') operate on the same store — a silent feature omission + persistence mismatch."
+          },
+          {
+            "id": "BUG-D1-03",
+            "severity": "P2",
+            "bug": "Rename-folder dialog shows the global library error as 'Cannot rename folder' (stale/foreign error)",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/LibraryPane.kt",
+            "line": "449-460 (EnchronStatusBanner title=R.string.pico_cannot_rename_folder gated only on errorMessage != null); source of the value is FilesScreen.kt RenameLibraryFolderDialog(errorMessage = libraryState.errorMessage)",
+            "why": "errorMessage is shared with every other D1 operation (skipped SAF documents, playback failure, import rejection). Opening Rename after any such error immediately displays a rename-specific error banner for an unrelated failure; no code clears it when the dialog opens."
+          },
+          {
+            "id": "BUG-D1-04",
+            "severity": "P2",
+            "bug": "Typed SMB/WebDAV form input and open sheets/menus are lost on activity recreate (remember, not rememberSaveable; no ViewModel)",
+            "file": "feature/media-library/src/main/kotlin/com/xiongzhipeng/enchron/medialibrary/FilesScreen.kt",
+            "line": "104-118 (activeSurface/showSidebarMenu/showManageMenu/showSortMenu/contextMenuEntryId/selectedSourceIds = remember), 879-884 & 985-989 (sheet fields = remember)",
+            "why": "Only sidebarVisible/isGridMode/searchQuery/sidebarDeleteMode are saveable. A background/resume or window recreate while the user has typed a WebDAV URL and password discards the whole form and closes the sheet with no message — a lifecycle rollback path absent from the authority and from auditFindingsAndGaps."
+          }
+        ],
+        "limitations": [
+          "Line numbers for FilesScreen.kt:588-596, 1087-1104 and MediaServerScreens.kt:196-229, 590-620, 1290-1360 are anchored to grep-verified lines (595, 1077, 1097 / 116, 227, 378, 599, 1302, 1421) plus the contiguous blocks read in this session; blocks without a verified single line are given as ranges.",
+          "Not audited in this pass: feature/playback, feature/game-streaming, scene/*, core/* internals, and .pico/accessibility/contract.json beyond the authority's own citations. Domains 4-6 therefore carry only the gaps implied by the authority's own text (already largely self-declared) rather than independently verified ones.",
+          "No code was executed; all findings are static reads of the Kotlin sources listed."
+        ]
+      }
+    },
+    {
+      "model": "command-code/gpt-6-luna",
+      "focus": "Domains 4-6 + cross-domain",
+      "review": {
+        "missedUiControls": [
+          {
+            "control": "Immersive-stage video entity (`screenEntity`), distinct from the Compose backdrop and controls attachment; it has no accessibility actions/component registered in `.pico/accessibility/contract.json`.",
+            "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackScreens.kt:565,631"
+          },
+          {
+            "control": "Portal aperture/video surface entities in the spatial window; neither is registered in `.pico/accessibility/contract.json`.",
+            "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackScreens.kt:466-479"
+          }
+        ],
+        "missedStateTransitions": [
+          {
+            "transition": "Moonlight CONNECTING → user disconnect/window stop before the asynchronous launch completes; the launch coroutine is not cancelled or invalidated, so it may still start a native connection after disconnect.",
+            "source": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/MoonlightStreamCoordinator.kt:232-233,293-308"
+          },
+          {
+            "transition": "Browse-shell activity recreation while a resume decision is pending: `pendingResumeDecision` is ordinary `remember` state, so recreation drops the decision rather than restoring or explicitly cancelling the pending launch.",
+            "source": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt:232-233"
+          }
+        ],
+        "missedEquivalenceClasses": [
+          {
+            "parameter": "Moonlight manual port text",
+            "missingClasses": [
+              "Numeric values outside 1..65535 are accepted by `toIntOrNull()` and passed to probing unchanged.",
+              "Blank port text falls back to 47989."
+            ],
+            "source": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt:545-546"
+          }
+        ],
+        "newlyFoundProductBugs": [
+          {
+            "bug": "Moonlight stream-launch failures update `session.lastError` but not `statusMessage`; the screen renders the status banner only from `statusMessage`, and renders the live HUD only for STREAMING. A failed launch can therefore have no visible error/retry affordance.",
+            "source": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/MoonlightStreamCoordinator.kt:282-287; feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt:272-276,295-296"
+          },
+          {
+            "bug": "The coordinator retains `nsdListener` after `discoverServices` throws or `onStartDiscoveryFailed` fires. `startDiscovery()` then returns early because the listener is non-null, preventing another scan attempt.",
+            "source": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/MoonlightStreamCoordinator.kt:315-318,336-342"
+          },
+          {
+            "bug": "Captured mouse input handling exists, but `MainWindowActivity` does not route pointer events to `handleCapturedPointerEvent`; mouse movement, buttons, and scrolling therefore have no live dispatch path shown in the activity.",
+            "source": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/StreamInputAdapters.kt:175-198; app/src/main/kotlin/com/xiongzhipeng/enchron/MainWindowActivity.kt:11-37"
+          },
+          {
+            "bug": "Moonlight probe/pair/app-list failures expose raw hardcoded English status strings directly in the UI, bypassing the app’s localized string resources.",
+            "source": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/MoonlightStreamCoordinator.kt:147,166-170,181-182; feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt:272-276"
+          }
+        ]
+      }
+    }
+  ],
+  "spatialSdkContractInventory": {
+    "existingContractFile": ".pico/accessibility/contract.json",
+    "registeredInContract": [
+      {
+        "contractId": "attachment:0013983212698f19",
+        "semanticId": "enchron_immersive_controls_panel",
+        "attachmentId": "immersive_controls_panel",
+        "kind": "AttachmentPanel",
+        "label": "Immersive Playback Controls",
+        "actions": [
+          "click (toggleControls)",
+          "play_or_pause (togglePlayPause)",
+          "exit_immersive_stage (exitImmersive + onExitImmersiveStage)"
+        ],
+        "stateSource": "AccessibilityComponent.value = 'Visible' | 'Hidden'",
+        "actualSource": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackScreens.kt:568-680,707-712",
+        "contractAuditNote": "Registered in .pico/accessibility/contract.json:4-65, but contract.json source.line (455-471) is stale compared to current PlaybackScreens.kt lines 568-680."
+      }
+    ],
+    "unregisteredSpatialEntitiesToConsider": [
+      {
+        "entity": "SpatialVideoRig.screenEntity (ImmersiveCinemaStage)",
+        "kind": "ECS Entity (VideoComponent: flat docked panel or panoramic dome mesh)",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackScreens.kt:565,631; SpatialVideoRig.kt:78,222-307,509-553",
+        "status": "NOT in contract.json; no AccessibilityComponent or setAccessibilityActions attached",
+        "recommendation": "Register with AccessibilityComponent + setAccessibilityActions (e.g. semanticId 'enchron_immersive_video_surface', onClick -> toggleControls) if pico-cli interact needs to tap the 3D cinema screen/dome directly instead of the 2D Compose Box wrapper."
+      },
+      {
+        "entity": "SpatialVideoRig.portalApertureEntity & screenEntity (SpatialWindowVideoSurface)",
+        "kind": "ECS Entities (PortalComponent + PortalWorldComponent + panoramic/stereo VideoComponent inside PlayerWindow SpatialView)",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackScreens.kt:466-479; SpatialVideoRig.kt:77-89,126-208",
+        "status": "NOT in contract.json; no AccessibilityComponent or setAccessibilityActions attached",
+        "recommendation": "Register portalApertureEntity/screenEntity (e.g. semanticId 'enchron_spatial_window_video_surface') if pico-cli interact needs to target or inspect the 3D Portal / Stereo SpatialView surface."
+      },
+      {
+        "entity": "SpatialVideoRig.subtitleEntity",
+        "kind": "ECS Entity (ModelComponent transparent UnlitMaterial plane)",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/SpatialVideoRig.kt:79,480-505,555-572",
+        "status": "NOT in contract.json (display-only overlay; non-interactive, optional read-only AccessibilityComponent if E2E needs subtitle visibility assertion in 3D Stage)"
+      },
+      {
+        "entity": "QuietRoomSceneLoader & TidalSceneLoader AssetBundle scene roots",
+        "kind": "ECS Entities (quiet-room.bundle: Scenes/QuietRoom, QuietRoomFloorGlow, QuietRoomCeilingGlow, Plane, FloorTiles, CeilingTiles; tidal.bundle: Scenes/SkyPool, skybox_cube_v3/SkyDome, ScreenPreview, TidalShellDark/Light, TidalFloorMirror, TidalRecessWall, BrokenRoad01, BuildingFragment02, Debris_Near/Mid/Far + 24 TidalDebrisClass_*)",
+        "source": "scene/quiet-room/src/main/kotlin/com/xiongzhipeng/enchron/scene/quietroom/QuietRoomSceneLoader.kt:314-334; scene/tidal/src/main/kotlin/com/xiongzhipeng/enchron/scene/tidal/TidalSceneLoader.kt:112-183; TidalEnvironmentRuntime.kt:250-292; DebrisOrbit.kt:130-201",
+        "status": "Non-interactive environment geometry; should NOT require interactive actions in contract.json"
+      },
+      {
+        "entity": "Window-level Spatial UI Ornaments (Augment in PlayerWindowScreen; TabBar in EnchronBrowseShell)",
+        "kind": "Compose Spatial UI window ornaments (NOT ECS SpatialView AttachmentPanels)",
+        "source": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackScreens.kt:209-241; app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt:346-369",
+        "status": "Exposed via Compose semantics / Android accessibility tree (testTags: PlaybackControlOverlay, PlaybackControlBar, Tab_*), not ECS contract.json."
+      }
+    ]
+  }
+}
