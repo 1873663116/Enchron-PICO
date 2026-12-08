@@ -61,6 +61,8 @@ class MediaServerController(
     private val libraryCache = LinkedHashMap<String, List<MediaServerItem>>()
     @Volatile
     private var loadJob: Job? = null
+    @Volatile
+    private var detailRequestId: Long = 0L
 
     private val _state = MutableStateFlow(MediaServerUiState())
     val state: StateFlow<MediaServerUiState> = _state.asStateFlow()
@@ -164,15 +166,20 @@ class MediaServerController(
                 val client = PlexClient(srv, accessToken, trustPolicy = trustPolicy, cleartextPolicy = cleartextPolicy)
                 val libs = client.listLibraries()
                 val resume = runCatching { client.listContinueWatching() }.getOrDefault(emptyList())
+                val nextUp = runCatching { client.listOnDeck() }.getOrDefault(emptyList())
                 val allItems = mutableListOf<MediaServerItem>()
                 val shelves = buildList {
                     if (resume.isNotEmpty()) {
                         add(MediaServerHomeShelf("continue", "Continue Watching", true, resume))
                     }
+                    if (nextUp.isNotEmpty()) {
+                        add(MediaServerHomeShelf("nextup", "Next Up", false, nextUp))
+                    }
                     libs.forEach { lib ->
+                        val latest = runCatching { client.listLatest(lib.id) }.getOrDefault(emptyList())
                         val sectionItems = runCatching { client.listSectionItems(lib.id) }.getOrDefault(emptyList())
                         allItems.addAll(sectionItems)
-                        val preview = sectionItems.take(20)
+                        val preview = if (latest.isNotEmpty()) latest else sectionItems.take(20)
                         if (preview.isNotEmpty()) {
                             add(MediaServerHomeShelf("latest_${lib.id}", "Recently Added in ${lib.title}", false, preview))
                         }
@@ -287,6 +294,7 @@ class MediaServerController(
     }
 
     fun openItemDetail(item: MediaServerItem) {
+        val reqId = ++detailRequestId
         _state.value = _state.value.copy(
             selectedItemDetail = item,
             detailBundle = MediaServerDetailBundle(
@@ -304,35 +312,50 @@ class MediaServerController(
                     MediaServerKind.EMBY, MediaServerKind.JELLYFIN -> {
                         val client = MediaBrowserClient(srv, cred?.accessToken, trustPolicy, cleartextPolicy)
                         val detailed = runCatching { client.getItemDetails(userId, item.id) }.getOrNull() ?: item
-                        val seasons = if (detailed.kind == MediaServerItemKind.SERIES) {
-                            runCatching { client.listSeasons(userId, detailed.id) }.getOrDefault(emptyList())
+                        val isEpisodeResume = detailed.kind == MediaServerItemKind.EPISODE && !detailed.seriesId.isNullOrBlank()
+                        val displayItem = if (isEpisodeResume) {
+                            runCatching { client.getItemDetails(userId, detailed.seriesId!!) }.getOrNull() ?: detailed
+                        } else {
+                            detailed
+                        }
+                        val rawSeasons = if (displayItem.kind == MediaServerItemKind.SERIES) {
+                            runCatching { client.listSeasons(userId, displayItem.id) }.getOrDefault(emptyList())
                         } else emptyList()
-                        val selectedSeason = seasons.firstOrNull()
-                        val episodes = when (detailed.kind) {
+                        val seasons = MediaServerCatalogOrder.order(rawSeasons, { it.episodeNumber }, { it.title })
+                        val selectedSeason = if (isEpisodeResume) {
+                            seasons.firstOrNull { s ->
+                                detailed.seasonNumber != null && s.episodeNumber == detailed.seasonNumber
+                            } ?: seasons.firstOrNull()
+                        } else {
+                            seasons.firstOrNull()
+                        }
+                        val rawEpisodes = when (displayItem.kind) {
                             MediaServerItemKind.SERIES -> {
                                 runCatching {
-                                    client.listEpisodes(userId, detailed.id, selectedSeason?.id)
+                                    client.listEpisodes(userId, displayItem.id, selectedSeason?.id)
                                 }.getOrDefault(emptyList())
                             }
                             MediaServerItemKind.SEASON -> {
-                                val sId = detailed.seriesId ?: detailed.id
-                                runCatching { client.listEpisodes(userId, sId, detailed.id) }.getOrDefault(emptyList())
+                                val sId = displayItem.seriesId ?: displayItem.id
+                                runCatching { client.listEpisodes(userId, sId, displayItem.id) }.getOrDefault(emptyList())
                             }
                             else -> emptyList()
                         }
-                        val nextUp = if (detailed.kind == MediaServerItemKind.SERIES) {
-                            runCatching { client.listNextUp(userId, detailed.id) }.getOrNull()
+                        val episodes = MediaServerCatalogOrder.order(rawEpisodes, { it.episodeNumber }, { it.title })
+                        val nextUp = if (displayItem.kind == MediaServerItemKind.SERIES && !isEpisodeResume) {
+                            runCatching { client.listNextUp(userId, displayItem.id) }.getOrNull()
                         } else null
-                        val specials = runCatching { client.listSpecialFeatures(userId, detailed.id) }.getOrDefault(emptyList())
-                        val related = runCatching { client.listSimilar(userId, detailed.id) }.getOrDefault(emptyList())
+                        val specials = runCatching { client.listSpecialFeatures(userId, displayItem.id) }.getOrDefault(emptyList())
+                        val related = runCatching { client.listSimilar(userId, displayItem.id) }.getOrDefault(emptyList())
                         val primaryPlay = when {
-                            detailed.versions.isNotEmpty() -> detailed
+                            isEpisodeResume -> detailed
+                            displayItem.versions.isNotEmpty() -> displayItem
                             nextUp != null && nextUp.versions.isNotEmpty() -> nextUp
                             episodes.isNotEmpty() -> episodes.firstOrNull { it.versions.isNotEmpty() } ?: episodes.first()
                             else -> null
                         }
                         MediaServerDetailBundle(
-                            item = detailed,
+                            item = displayItem,
                             seasons = seasons,
                             selectedSeasonId = selectedSeason?.id,
                             episodes = episodes,
@@ -345,29 +368,44 @@ class MediaServerController(
                     MediaServerKind.PLEX -> {
                         val client = PlexClient(srv, cred?.accessToken, trustPolicy = trustPolicy, cleartextPolicy = cleartextPolicy)
                         val detailed = runCatching { client.getItemDetails(item.id) }.getOrNull() ?: item
-                        val seasons = if (detailed.kind == MediaServerItemKind.SERIES) {
-                            runCatching { client.listChildren(detailed.id) }.getOrDefault(emptyList())
+                        val isEpisodeResume = detailed.kind == MediaServerItemKind.EPISODE && !detailed.seriesId.isNullOrBlank()
+                        val displayItem = if (isEpisodeResume) {
+                            runCatching { client.getItemDetails(detailed.seriesId!!) }.getOrNull() ?: detailed
+                        } else {
+                            detailed
+                        }
+                        val rawSeasons = if (displayItem.kind == MediaServerItemKind.SERIES) {
+                            runCatching { client.listChildren(displayItem.id) }.getOrDefault(emptyList())
                         } else emptyList()
-                        val selectedSeason = seasons.firstOrNull()
-                        val episodes = when (detailed.kind) {
+                        val seasons = MediaServerCatalogOrder.order(rawSeasons, { it.episodeNumber }, { it.title })
+                        val selectedSeason = if (isEpisodeResume) {
+                            seasons.firstOrNull { s ->
+                                detailed.seasonNumber != null && s.episodeNumber == detailed.seasonNumber
+                            } ?: seasons.firstOrNull()
+                        } else {
+                            seasons.firstOrNull()
+                        }
+                        val rawEpisodes = when (displayItem.kind) {
                             MediaServerItemKind.SERIES -> {
                                 selectedSeason?.let {
                                     runCatching { client.listChildren(it.id) }.getOrDefault(emptyList())
                                 }.orEmpty()
                             }
                             MediaServerItemKind.SEASON -> {
-                                runCatching { client.listChildren(detailed.id) }.getOrDefault(emptyList())
+                                runCatching { client.listChildren(displayItem.id) }.getOrDefault(emptyList())
                             }
                             else -> emptyList()
                         }
-                        val related = runCatching { client.listRelatedItems(detailed.id) }.getOrDefault(emptyList())
+                        val episodes = MediaServerCatalogOrder.order(rawEpisodes, { it.episodeNumber }, { it.title })
+                        val related = runCatching { client.listRelatedItems(displayItem.id) }.getOrDefault(emptyList())
                         val primaryPlay = when {
-                            detailed.versions.isNotEmpty() -> detailed
+                            isEpisodeResume -> detailed
+                            displayItem.versions.isNotEmpty() -> displayItem
                             episodes.isNotEmpty() -> episodes.firstOrNull { it.versions.isNotEmpty() } ?: episodes.first()
                             else -> null
                         }
                         MediaServerDetailBundle(
-                            item = detailed,
+                            item = displayItem,
                             seasons = seasons,
                             selectedSeasonId = selectedSeason?.id,
                             episodes = episodes,
@@ -379,7 +417,7 @@ class MediaServerController(
                     }
                 }
             }.onSuccess { bundle ->
-                if (_state.value.selectedItemDetail?.id == item.id) {
+                if (detailRequestId == reqId && _state.value.selectedItemDetail?.id == item.id) {
                     _state.value = _state.value.copy(
                         selectedItemDetail = bundle.item,
                         detailBundle = bundle
@@ -387,7 +425,7 @@ class MediaServerController(
                 }
             }.onFailure {
                 val current = _state.value.detailBundle
-                if (current != null && current.item.id == item.id) {
+                if (detailRequestId == reqId && current != null && current.item.id == item.id) {
                     _state.value = _state.value.copy(detailBundle = current.copy(isLoading = false))
                 }
             }
@@ -397,12 +435,13 @@ class MediaServerController(
     fun selectDetailSeason(seasonId: String) {
         val bundle = _state.value.detailBundle ?: return
         if (bundle.selectedSeasonId == seasonId) return
+        val reqId = ++detailRequestId
         _state.value = _state.value.copy(detailBundle = bundle.copy(selectedSeasonId = seasonId))
         val srv = _state.value.servers.firstOrNull { it.id == bundle.item.serverId } ?: return
         val cred = credentialStore.get(srv.id)
         val userId = cred?.userId?.ifBlank { srv.userId } ?: srv.userId
         scope.launch {
-            val eps = runCatching {
+            val rawEps = runCatching {
                 when (srv.kind) {
                     MediaServerKind.EMBY, MediaServerKind.JELLYFIN ->
                         MediaBrowserClient(srv, cred?.accessToken, trustPolicy, cleartextPolicy)
@@ -412,8 +451,9 @@ class MediaServerController(
                             .listChildren(seasonId)
                 }
             }.getOrDefault(emptyList())
+            val eps = MediaServerCatalogOrder.order(rawEps, { it.episodeNumber }, { it.title })
             val latest = _state.value.detailBundle ?: return@launch
-            if (latest.item.id == bundle.item.id && latest.selectedSeasonId == seasonId) {
+            if (detailRequestId == reqId && latest.item.id == bundle.item.id && latest.selectedSeasonId == seasonId) {
                 _state.value = _state.value.copy(
                     detailBundle = latest.copy(
                         episodes = eps,

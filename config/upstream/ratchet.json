@@ -4,12 +4,12 @@
   "maxGapOpenBySuite": {
     "playback-core": 398,
     "bluray": 0,
-    "emby": 88,
+    "emby": 0,
     "media-library": 66,
     "playback-feature": 59,
     "playback-presentation": 56,
-    "media-source": 34,
-    "media-byte-stream": 10,
+    "media-source": 0,
+    "media-byte-stream": 0,
     "app-logic": 14,
     "app": 89,
     "app-ui": 0
