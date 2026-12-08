@@ -13,462 +13,528 @@
       "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift",
       "testName": "realISOCatalogs",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/BluRayBrowsingAndContentOracleTest.kt::realISOCatalogs"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift::identityAccessibilityAndPersistence",
       "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift",
       "testName": "identityAccessibilityAndPersistence",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/BluRayBrowsingAndContentOracleTest.kt::identityAccessibilityAndPersistence"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift::directoryManifestAndLocalDetection",
       "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift",
       "testName": "directoryManifestAndLocalDetection",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/BluRayBrowsingAndContentOracleTest.kt::directoryManifestAndLocalDetection"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift::playAllExcluded",
       "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift",
       "testName": "playAllExcluded",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/BluRayBrowsingAndContentOracleTest.kt::playAllExcluded"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift::discBrowsingAndSelection",
       "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift",
       "testName": "discBrowsingAndSelection",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/BluRayBrowsingAndContentOracleTest.kt::discBrowsingAndSelection"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift::singleFilmAndAuthoredNaming",
       "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift",
       "testName": "singleFilmAndAuthoredNaming",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/BluRayBrowsingAndContentOracleTest.kt::singleFilmAndAuthoredNaming"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift::editionMatching",
       "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift",
       "testName": "editionMatching",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/BluRayBrowsingAndContentOracleTest.kt::editionMatching"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift::collectionClassification",
       "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift",
       "testName": "collectionClassification",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/BluRayBrowsingAndContentOracleTest.kt::collectionClassification"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift::equalLengthVersions",
       "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift",
       "testName": "equalLengthVersions",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/BluRayBrowsingAndContentOracleTest.kt::equalLengthVersions"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift::primaryAndAdditionalSeparation",
       "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift",
       "testName": "primaryAndAdditionalSeparation",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/BluRayBrowsingAndContentOracleTest.kt::primaryAndAdditionalSeparation"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift::fallbacksOrderAndEmpty",
       "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift",
       "testName": "fallbacksOrderAndEmpty",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/BluRayBrowsingAndContentOracleTest.kt::fallbacksOrderAndEmpty"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift::authoredCorpusProjections",
       "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift",
       "testName": "authoredCorpusProjections",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/BluRayBrowsingAndContentOracleTest.kt::authoredCorpusProjections"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/BrowsingLevelSettlingTests.swift::rootSettlesAndRefreshStaysSettled",
       "upstreamFile": "Tests/MediaLibraryPackageTests/BrowsingLevelSettlingTests.swift",
       "testName": "rootSettlesAndRefreshStaysSettled",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::rootSettlesAndRefreshStaysSettled"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/BrowsingLevelSettlingTests.swift::levelTransitionDropsPreviousListing",
       "upstreamFile": "Tests/MediaLibraryPackageTests/BrowsingLevelSettlingTests.swift",
       "testName": "levelTransitionDropsPreviousListing",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::levelTransitionDropsPreviousListing"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/BrowsingLevelSettlingTests.swift::aFailedListingSettlesTheLevel",
       "upstreamFile": "Tests/MediaLibraryPackageTests/BrowsingLevelSettlingTests.swift",
       "testName": "aFailedListingSettlesTheLevel",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::aFailedListingSettlesTheLevel"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift::sourceDirectoryPlaybackResolvesMatchingExternalSubtitles",
       "upstreamFile": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift",
       "testName": "sourceDirectoryPlaybackResolvesMatchingExternalSubtitles",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::sourceDirectoryPlaybackResolvesMatchingExternalSubtitles"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift::folderBookmarkPlaybackResolvesMatchingExternalSubtitles",
       "upstreamFile": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift",
       "testName": "folderBookmarkPlaybackResolvesMatchingExternalSubtitles",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::folderBookmarkPlaybackResolvesMatchingExternalSubtitles"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift::singleFileBookmarkDoesNotResolveSiblingExternalSubtitles",
       "upstreamFile": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift",
       "testName": "singleFileBookmarkDoesNotResolveSiblingExternalSubtitles",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::singleFileBookmarkDoesNotResolveSiblingExternalSubtitles"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift::savedSourcePlaybackResolvesExternalSubtitles",
       "upstreamFile": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift",
       "testName": "savedSourcePlaybackResolvesExternalSubtitles",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::savedSourcePlaybackResolvesExternalSubtitles"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift::subtitleDiscoveryFailureDoesNotRejectPlaybackItem",
       "upstreamFile": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift",
       "testName": "subtitleDiscoveryFailureDoesNotRejectPlaybackItem",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::subtitleDiscoveryFailureDoesNotRejectPlaybackItem"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/FakeFileDataSourceTests.swift::defaultCatalogBehavior",
       "upstreamFile": "Tests/MediaLibraryPackageTests/FakeFileDataSourceTests.swift",
       "testName": "defaultCatalogBehavior",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::defaultCatalogBehavior"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/FakeFileDataSourceTests.swift::demoDeepCatalogBehavior",
       "upstreamFile": "Tests/MediaLibraryPackageTests/FakeFileDataSourceTests.swift",
       "testName": "demoDeepCatalogBehavior",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::demoDeepCatalogBehavior"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/FilesScreenViewStateTests.swift::viewStateContracts",
       "upstreamFile": "Tests/MediaLibraryPackageTests/FilesScreenViewStateTests.swift",
       "testName": "viewStateContracts",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::viewStateContracts"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/LevelSortingTests.swift::folderOrdering",
       "upstreamFile": "Tests/MediaLibraryPackageTests/LevelSortingTests.swift",
       "testName": "folderOrdering",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::folderOrdering"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/LevelSortingTests.swift::availabilityAndLibraryFolders",
       "upstreamFile": "Tests/MediaLibraryPackageTests/LevelSortingTests.swift",
       "testName": "availabilityAndLibraryFolders",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::availabilityAndLibraryFolders"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/LocalDataSourceAdapterTests.swift::nestedNavigationAndDisconnect",
       "upstreamFile": "Tests/MediaLibraryPackageTests/LocalDataSourceAdapterTests.swift",
       "testName": "nestedNavigationAndDisconnect",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::nestedNavigationAndDisconnect"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/LocalDataSourceAdapterTests.swift::singlePassDirectoryListing",
       "upstreamFile": "Tests/MediaLibraryPackageTests/LocalDataSourceAdapterTests.swift",
       "testName": "singlePassDirectoryListing",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::singlePassDirectoryListing"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/MediaDiscoveryAdmissionPolicyTests.swift::testDiscoveryAdmissionScopeNormalizationAndPlayableDerivation",
       "upstreamFile": "Tests/MediaLibraryPackageTests/MediaDiscoveryAdmissionPolicyTests.swift",
       "testName": "testDiscoveryAdmissionScopeNormalizationAndPlayableDerivation",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::testDiscoveryAdmissionScopeNormalizationAndPlayableDerivation"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift::artworkURLsStayKnownAcrossFolderChanges",
       "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift",
       "testName": "artworkURLsStayKnownAcrossFolderChanges",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryPersistenceAndUIStateOracleTest.kt::artworkURLsStayKnownAcrossFolderChanges"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift::folderNamingRules",
       "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift",
       "testName": "folderNamingRules",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryPersistenceAndUIStateOracleTest.kt::folderNamingRules"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift::referenceAndFolderMutations",
       "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift",
       "testName": "referenceAndFolderMutations",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryPersistenceAndUIStateOracleTest.kt::referenceAndFolderMutations"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift::persistenceAndSearch",
       "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift",
       "testName": "persistenceAndSearch",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryPersistenceAndUIStateOracleTest.kt::persistenceAndSearch"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift::libraryNavigationRestoresLocations",
       "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift",
       "testName": "libraryNavigationRestoresLocations",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryPersistenceAndUIStateOracleTest.kt::libraryNavigationRestoresLocations"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift::directoryImportContracts",
       "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift",
       "testName": "directoryImportContracts",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryPersistenceAndUIStateOracleTest.kt::directoryImportContracts"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/MediaLibraryTests.swift::virtualLibraryOperations",
       "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryTests.swift",
       "testName": "virtualLibraryOperations",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryPersistenceAndUIStateOracleTest.kt::virtualLibraryOperations"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/MediaLibraryTests.swift::persistenceAndPartialRecovery",
       "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryTests.swift",
       "testName": "persistenceAndPartialRecovery",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryPersistenceAndUIStateOracleTest.kt::persistenceAndPartialRecovery"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/MediaLibraryTests.swift::folderBookmarkResolution",
       "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryTests.swift",
       "testName": "folderBookmarkResolution",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryPersistenceAndUIStateOracleTest.kt::folderBookmarkResolution"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/MediaLibraryUIStateTests.swift::persistenceAndDefaults",
       "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryUIStateTests.swift",
       "testName": "persistenceAndDefaults",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryPersistenceAndUIStateOracleTest.kt::persistenceAndDefaults"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/MediaLibraryUIStateTests.swift::sharedSortStateUpdatesBrowser",
       "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryUIStateTests.swift",
       "testName": "sharedSortStateUpdatesBrowser",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryPersistenceAndUIStateOracleTest.kt::sharedSortStateUpdatesBrowser"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift::finiteResultDomain",
       "upstreamFile": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift",
       "testName": "finiteResultDomain",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::finiteResultDomain"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift::urlFailureClassification",
       "upstreamFile": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift",
       "testName": "urlFailureClassification",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::urlFailureClassification"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift::adapterFailureMapping",
       "upstreamFile": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift",
       "testName": "adapterFailureMapping",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::adapterFailureMapping"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift::viewModelReturnsTypedResult",
       "upstreamFile": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift",
       "testName": "viewModelReturnsTypedResult",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::viewModelReturnsTypedResult"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift::automaticReconnectFailuresRemainVisible",
       "upstreamFile": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift",
       "testName": "automaticReconnectFailuresRemainVisible",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::automaticReconnectFailuresRemainVisible"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/RemoteSourceMediaIdentityContractTests.swift::remoteMediaIdentityScoping",
       "upstreamFile": "Tests/MediaLibraryPackageTests/RemoteSourceMediaIdentityContractTests.swift",
       "testName": "remoteMediaIdentityScoping",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryPersistenceAndUIStateOracleTest.kt::remoteMediaIdentityScoping"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::shareRelativePaths",
       "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
       "testName": "shareRelativePaths",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/SmbDataSourceAdapterOracleTest.kt::shareRelativePaths"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::sessionIdentities",
       "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
       "testName": "sessionIdentities",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/SmbDataSourceAdapterOracleTest.kt::sessionIdentities"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::sessionIdentityIsAStableDictionaryKey",
       "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
       "testName": "sessionIdentityIsAStableDictionaryKey",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/SmbDataSourceAdapterOracleTest.kt::sessionIdentityIsAStableDictionaryKey"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::credentialAndShareContracts",
       "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
       "testName": "credentialAndShareContracts",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/SmbDataSourceAdapterOracleTest.kt::credentialAndShareContracts"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::requestedByteRanges",
       "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
       "testName": "requestedByteRanges",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/SmbDataSourceAdapterOracleTest.kt::requestedByteRanges"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::boundedReadsAndHead",
       "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
       "testName": "boundedReadsAndHead",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/SmbDataSourceAdapterOracleTest.kt::boundedReadsAndHead"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::successiveRequestsReuseConnection",
       "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
       "testName": "successiveRequestsReuseConnection",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/SmbDataSourceAdapterOracleTest.kt::successiveRequestsReuseConnection"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::unknownLengthBehavior",
       "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
       "testName": "unknownLengthBehavior",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/SmbDataSourceAdapterOracleTest.kt::unknownLengthBehavior"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::containerIndexCacheReusesRevisionBytes",
       "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
       "testName": "containerIndexCacheReusesRevisionBytes",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/SmbDataSourceAdapterOracleTest.kt::containerIndexCacheReusesRevisionBytes"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::stopCancelsInFlightRead",
       "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
       "testName": "stopCancelsInFlightRead",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/SmbDataSourceAdapterOracleTest.kt::stopCancelsInFlightRead"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::singlePassDirectoryListing",
       "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
       "testName": "singlePassDirectoryListing",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/SmbDataSourceAdapterOracleTest.kt::singlePassDirectoryListing"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/SortCriteriaTests.swift::testSortByNameDateAndSize",
       "upstreamFile": "Tests/MediaLibraryPackageTests/SortCriteriaTests.swift",
       "testName": "testSortByNameDateAndSize",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/MediaLibraryDomainAndBehaviorOracleTest.kt::testSortByNameDateAndSize"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::bluRayDirectoryFileSystem",
       "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
       "testName": "bluRayDirectoryFileSystem",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/WebDavDataSourceAdapterOracleTest.kt::bluRayDirectoryFileSystem"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::authenticatedPROPFIND",
       "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
       "testName": "authenticatedPROPFIND",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/WebDavDataSourceAdapterOracleTest.kt::authenticatedPROPFIND"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::rootListingKeepsTheCollectionSlash",
       "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
       "testName": "rootListingKeepsTheCollectionSlash",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/WebDavDataSourceAdapterOracleTest.kt::rootListingKeepsTheCollectionSlash"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::rangeRequestAndLeaseSurvival",
       "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
       "testName": "rangeRequestAndLeaseSurvival",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/WebDavDataSourceAdapterOracleTest.kt::rangeRequestAndLeaseSurvival"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::rangeFailureIdentity",
       "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
       "testName": "rangeFailureIdentity",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/WebDavDataSourceAdapterOracleTest.kt::rangeFailureIdentity"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::connectionFailures",
       "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
       "testName": "connectionFailures",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/WebDavDataSourceAdapterOracleTest.kt::connectionFailures"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::emptyCollectionListsAsEmpty",
       "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
       "testName": "emptyCollectionListsAsEmpty",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/WebDavDataSourceAdapterOracleTest.kt::emptyCollectionListsAsEmpty"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::folderModificationTime",
       "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
       "testName": "folderModificationTime",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/WebDavDataSourceAdapterOracleTest.kt::folderModificationTime"
     },
     {
       "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::singlePassDirectoryListing",
       "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
       "testName": "singlePassDirectoryListing",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/media-library/src/test/kotlin/com/xiongzhipeng/enchron/medialibrary/WebDavDataSourceAdapterOracleTest.kt::singlePassDirectoryListing"
     }
   ]
 }

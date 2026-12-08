@@ -2,7 +2,13 @@ package com.xiongzhipeng.enchron.medialibrary
 
 import com.xiongzhipeng.enchron.mediasource.NaturalMediaNameOrder
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import java.io.File
+import java.nio.file.Files
 import java.util.UUID
 
 @Serializable
@@ -10,8 +16,14 @@ data class LibraryFolder(
     val id: String,
     val name: String,
     val parentId: String? = null,
-    val createdAtEpochMs: Long = 0L
+    val createdAtEpochMs: Long? = null
 )
+
+@Serializable
+enum class MediaReferenceContent {
+    MEDIA_FILE,
+    BLURAY_DISC
+}
 
 @Serializable
 data class MediaReference(
@@ -23,17 +35,30 @@ data class MediaReference(
     val sizeBytes: Long = 0L,
     val modifiedEpochSec: Long = 0L,
     val extension: String = "",
-    val isBluRayDisc: Boolean = false
-)
+    val isBluRayDisc: Boolean = false,
+    val remoteEntityTag: String? = null,
+    val remoteSourceKey: String? = null,
+    val content: MediaReferenceContent = MediaReferenceContent.MEDIA_FILE,
+    val bookmarkRootPath: String? = null,
+    val relativePath: String = ""
+) {
+    val isBluRay: Boolean
+        get() = isBluRayDisc || content == MediaReferenceContent.BLURAY_DISC
+}
 
 sealed interface MediaReferenceLocator {
     data class Document(val contentUri: String) : MediaReferenceLocator
     data class FilePath(val path: String) : MediaReferenceLocator
+    data class DirectoryRelative(val rootPath: String, val relativePath: String) : MediaReferenceLocator
 }
 
 fun MediaReference.locator(): MediaReferenceLocator? {
     val document = contentUri?.trim().orEmpty()
     if (document.isNotEmpty()) return MediaReferenceLocator.Document(document)
+    val root = bookmarkRootPath?.trim().orEmpty()
+    if (root.isNotEmpty() && relativePath.isNotBlank()) {
+        return MediaReferenceLocator.DirectoryRelative(rootPath = root, relativePath = relativePath)
+    }
     if (path.isNotBlank()) return MediaReferenceLocator.FilePath(path)
     return null
 }
@@ -88,6 +113,7 @@ fun newLibraryFolder(name: String, parentId: String?): LibraryFolder {
 fun newMediaReference(sourceId: String, path: String): MediaReference {
     val name = path.substringAfterLast('/').ifBlank { path }
     val file = fileFor(path)
+    val isBluRay = BluRayLibraryDetector.isBluRayIsoName(name)
     return MediaReference(
         id = UUID.randomUUID().toString(),
         name = name,
@@ -96,12 +122,14 @@ fun newMediaReference(sourceId: String, path: String): MediaReference {
         sizeBytes = file?.length() ?: 0L,
         modifiedEpochSec = (file?.lastModified() ?: 0L) / 1000L,
         extension = extensionOfName(name),
-        isBluRayDisc = BluRayLibraryDetector.isBluRayIsoName(name)
+        isBluRayDisc = isBluRay,
+        content = if (isBluRay) MediaReferenceContent.BLURAY_DISC else MediaReferenceContent.MEDIA_FILE
     )
 }
 
 fun newDocumentReference(name: String, contentUri: String, sizeBytes: Long, modifiedEpochSec: Long): MediaReference {
     val resolvedName = name.trim().ifBlank { contentUri.substringAfterLast('/') }
+    val isBluRay = BluRayLibraryDetector.isBluRayIsoName(resolvedName)
     return MediaReference(
         id = UUID.randomUUID().toString(),
         name = resolvedName,
@@ -110,7 +138,8 @@ fun newDocumentReference(name: String, contentUri: String, sizeBytes: Long, modi
         sizeBytes = sizeBytes,
         modifiedEpochSec = modifiedEpochSec,
         extension = extensionOfName(resolvedName),
-        isBluRayDisc = BluRayLibraryDetector.isBluRayIsoName(resolvedName)
+        isBluRayDisc = isBluRay,
+        content = if (isBluRay) MediaReferenceContent.BLURAY_DISC else MediaReferenceContent.MEDIA_FILE
     )
 }
 
@@ -136,6 +165,13 @@ fun LibrarySnapshot.foldersIn(parentId: String?): List<LibraryFolder> {
 
 fun LibrarySnapshot.referencesIn(folderId: String?): List<MediaReference> {
     return entries.filter { it.folderId == folderId }.map { it.reference }
+}
+
+fun LibrarySnapshot.nextReference(afterId: String): MediaReference? {
+    val index = entries.indexOfFirst { it.reference.id == afterId }
+    if (index < 0) return null
+    val folderId = entries[index].folderId
+    return entries.drop(index + 1).firstOrNull { it.folderId == folderId }?.reference
 }
 
 fun LibrarySnapshot.createFolder(named: String, parentId: String? = null): FolderCreation {
@@ -219,7 +255,7 @@ fun LibrarySnapshot.importDirectory(scan: DirectoryScan, parentId: String?): Fol
     for (file in orderedFiles) {
         val folderId = folderIdsByPath[parentPathOf(file.relativePath)]
             ?: return FolderCreation.Rejected(LibraryFolderError.FOLDER_NOT_FOUND)
-        val reference = scannedMediaReference(file)
+        val reference = scannedMediaReference(file, scan.sourceIdentity)
         working = working.addReference(reference, folderId)
             ?: return FolderCreation.Rejected(LibraryFolderError.FOLDER_NOT_FOUND)
     }
@@ -240,9 +276,11 @@ fun parentPathOf(relativePath: String): String {
     return if (slash <= 0) "" else relativePath.substring(0, slash)
 }
 
-private fun scannedMediaReference(file: ScannedFile): MediaReference {
+private fun scannedMediaReference(file: ScannedFile, sourceIdentity: String): MediaReference {
     val document = file.contentUri?.trim().orEmpty()
     val isDocument = document.isNotEmpty()
+    val isBluRay = BluRayLibraryDetector.isBluRayIsoName(file.name)
+    val rootPath = if (!isDocument && File(sourceIdentity).isDirectory) sourceIdentity else null
     return MediaReference(
         id = UUID.randomUUID().toString(),
         name = file.name,
@@ -252,7 +290,10 @@ private fun scannedMediaReference(file: ScannedFile): MediaReference {
         sizeBytes = file.sizeBytes,
         modifiedEpochSec = file.modifiedEpochSec,
         extension = file.extension,
-        isBluRayDisc = BluRayLibraryDetector.isBluRayIsoName(file.name)
+        isBluRayDisc = isBluRay,
+        content = if (isBluRay) MediaReferenceContent.BLURAY_DISC else MediaReferenceContent.MEDIA_FILE,
+        bookmarkRootPath = rootPath,
+        relativePath = if (rootPath != null) file.relativePath else ""
     )
 }
 
@@ -277,5 +318,166 @@ private fun LibrarySnapshot.containsFolderNamed(name: String, parentId: String?,
         folder.id != excluding &&
             folder.parentId == parentId &&
             folder.name.equals(name, ignoreCase = true)
+    }
+}
+
+object MediaLibrarySearch {
+    fun matches(title: BluRayTitleItem, query: String): Boolean {
+        return matchesVisibleName(title.displayName, query)
+    }
+
+    fun matches(folder: LibraryFolder, query: String): Boolean {
+        return matchesVisibleName(folder.name, query)
+    }
+
+    fun matches(reference: MediaReference, query: String): Boolean {
+        val visible = ExternalSubtitleAssociation.stemOfName(reference.name)
+        return matchesVisibleName(visible, query)
+    }
+
+    private fun matchesVisibleName(name: String, query: String): Boolean {
+        val normalized = query.trim()
+        return normalized.isEmpty() || name.contains(normalized, ignoreCase = true)
+    }
+}
+
+object LibrarySnapshotCodec {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        prettyPrint = true
+    }
+
+    fun encode(snapshot: LibrarySnapshot): String {
+        return json.encodeToString(LibrarySnapshot.serializer(), snapshot)
+    }
+
+    fun decodeWithPartialRecovery(raw: String): LibrarySnapshot {
+        val root = json.parseToJsonElement(raw).jsonObject
+        val foldersElement = root["folders"] ?: root["allFolders"]
+        val folders = if (foldersElement is JsonArray) {
+            foldersElement.mapNotNull { elem ->
+                runCatching { json.decodeFromJsonElement(LibraryFolder.serializer(), elem) }.getOrNull()
+            }
+        } else {
+            emptyList()
+        }
+        val entriesElement = root["entries"]
+        val entries = if (entriesElement is JsonArray) {
+            entriesElement.mapNotNull { elem ->
+                runCatching {
+                    val obj = elem.jsonObject
+                    val refObj = obj["reference"] as? JsonObject ?: return@runCatching null
+                    val locatorObj = refObj["locator"] as? JsonObject
+                    if (locatorObj != null && "photoAsset" in locatorObj) return@runCatching null
+                    json.decodeFromJsonElement(LibraryEntry.serializer(), elem)
+                }.getOrNull()
+            }
+        } else {
+            emptyList()
+        }
+        val importedElement = root["importedDirectories"]
+        val imported = if (importedElement is JsonArray) {
+            importedElement.mapNotNull { elem ->
+                runCatching { json.decodeFromJsonElement(ImportedDirectory.serializer(), elem) }.getOrNull()
+            }
+        } else {
+            emptyList()
+        }
+        return LibrarySnapshot(folders = folders, entries = entries, importedDirectories = imported)
+    }
+}
+
+class FileReferenceResolutionException(override val message: String) : Exception(message)
+
+object SafeFileReferenceResolver {
+    const val UNAVAILABLE_MESSAGE: String = "The original file is unavailable. Choose it again to restore access."
+
+    fun resolve(rootDirectory: File, relativePath: String): File {
+        if (relativePath.isEmpty()) {
+            val canonical = runCatching { rootDirectory.canonicalFile }.getOrNull()
+            if (canonical == null || !canonical.exists()) throw FileReferenceResolutionException(UNAVAILABLE_MESSAGE)
+            return canonical
+        }
+        if (relativePath.startsWith("/")) {
+            throw FileReferenceResolutionException(UNAVAILABLE_MESSAGE)
+        }
+        val components = relativePath.split('/')
+        if (components.any { it.isEmpty() || it == "." || it == ".." }) {
+            throw FileReferenceResolutionException(UNAVAILABLE_MESSAGE)
+        }
+        val rootCanonical = runCatching { rootDirectory.canonicalFile }.getOrNull()
+            ?: throw FileReferenceResolutionException(UNAVAILABLE_MESSAGE)
+        var target = rootCanonical
+        for (segment in components) {
+            target = File(target, segment)
+        }
+        val targetCanonical = runCatching { target.canonicalFile }.getOrNull()
+            ?: throw FileReferenceResolutionException(UNAVAILABLE_MESSAGE)
+        val rootPath = rootCanonical.toPath()
+        val targetPath = targetCanonical.toPath()
+        if (targetPath.nameCount <= rootPath.nameCount || !targetPath.startsWith(rootPath)) {
+            throw FileReferenceResolutionException(UNAVAILABLE_MESSAGE)
+        }
+        if (!targetCanonical.exists()) {
+            throw FileReferenceResolutionException(UNAVAILABLE_MESSAGE)
+        }
+        return targetCanonical
+    }
+}
+
+object LocalDirectoryScanner {
+    fun scan(rootDirectory: File): DirectoryScan {
+        if (!rootDirectory.exists() || !rootDirectory.isDirectory) {
+            throw FileReferenceResolutionException("The selected folder is unavailable. Choose it again to restore access.")
+        }
+        val rootCanonical = rootDirectory.canonicalFile
+        val rootPath = rootCanonical.toPath()
+        val directories = mutableListOf<ScannedDirectory>()
+        val files = mutableListOf<ScannedFile>()
+        val seenRelative = linkedSetOf<String>()
+        val queue = ArrayDeque<File>()
+        queue.addLast(rootCanonical)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            val children = current.listFiles()?.sortedBy { it.name }.orEmpty()
+            for (child in children) {
+                if (child.name.startsWith(".")) continue
+                if (Files.isSymbolicLink(child.toPath())) continue
+                val childCanonical = runCatching { child.canonicalFile }.getOrNull() ?: continue
+                val childPath = childCanonical.toPath()
+                if (childPath.nameCount <= rootPath.nameCount || !childPath.startsWith(rootPath)) {
+                    throw FileReferenceResolutionException("The selected folder contains an item outside its authorized directory.")
+                }
+                val relSegments = (rootPath.nameCount until childPath.nameCount).map { childPath.getName(it).toString() }
+                if (relSegments.any { it.isEmpty() || it == "." || it == ".." || it.contains('/') }) {
+                    throw FileReferenceResolutionException("The selected folder contains an item outside its authorized directory.")
+                }
+                val relativePath = relSegments.joinToString("/")
+                if (!seenRelative.add(relativePath)) {
+                    throw FileReferenceResolutionException("The selected folder contains duplicate relative paths.")
+                }
+                if (childCanonical.isDirectory) {
+                    directories.add(ScannedDirectory(relativePath = relativePath, name = childCanonical.name))
+                    queue.addLast(childCanonical)
+                } else if (childCanonical.isFile && MediaFileFilter.playable.matchesName(childCanonical.name)) {
+                    files.add(
+                        ScannedFile(
+                            relativePath = relativePath,
+                            name = childCanonical.name,
+                            sizeBytes = childCanonical.length(),
+                            modifiedEpochSec = childCanonical.lastModified() / 1000L,
+                            extension = extensionOfName(childCanonical.name),
+                            path = childCanonical.absolutePath
+                        )
+                    )
+                }
+            }
+        }
+        return DirectoryScan(
+            name = rootCanonical.name,
+            sourceIdentity = rootCanonical.absolutePath,
+            directories = directories,
+            files = files
+        )
     }
 }

@@ -4,8 +4,48 @@ import com.xiongzhipeng.enchron.mediasource.NaturalMediaNameOrder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.IOException
+
+interface LibrarySnapshotStore {
+    fun load(): LibrarySnapshot?
+    fun save(snapshot: LibrarySnapshot)
+}
+
+class FileLibrarySnapshotStore(
+    private val libraryFile: File
+) : LibrarySnapshotStore {
+    override fun load(): LibrarySnapshot? {
+        if (!libraryFile.exists()) return null
+        return LibrarySnapshotCodec.decodeWithPartialRecovery(libraryFile.readText(Charsets.UTF_8))
+    }
+
+    override fun save(snapshot: LibrarySnapshot) {
+        libraryFile.parentFile?.mkdirs()
+        libraryFile.writeText(LibrarySnapshotCodec.encode(snapshot), Charsets.UTF_8)
+    }
+}
+
+class LibraryArtworkStore(
+    private val rootDir: File
+) {
+    fun store(mediaStorageKey: String, bytes: ByteArray): File {
+        rootDir.mkdirs()
+        val target = fileFor(mediaStorageKey)
+        target.writeBytes(bytes)
+        return target
+    }
+
+    fun loadFile(mediaStorageKey: String): File? {
+        val target = fileFor(mediaStorageKey)
+        return target.takeIf { it.isFile }
+    }
+
+    private fun fileFor(mediaStorageKey: String): File {
+        val safe = sha256HexBytes(mediaStorageKey.toByteArray(Charsets.UTF_8))
+        return File(rootDir, "$safe.img")
+    }
+}
 
 data class LibrarySelection(
     val isActive: Boolean = false,
@@ -28,7 +68,8 @@ data class LibraryUiState(
     val forwardStack: List<String?> = emptyList(),
     val libraryMode: Boolean = false,
     val errorMessage: String? = null,
-    val selection: LibrarySelection = LibrarySelection.INACTIVE
+    val selection: LibrarySelection = LibrarySelection.INACTIVE,
+    val referenceArtworkFiles: Map<String, File> = emptyMap()
 ) {
     val currentFolder: LibraryFolder?
         get() = currentFolderId?.let { snapshot.folder(it) }
@@ -48,6 +89,9 @@ data class LibraryUiState(
     val references: List<MediaReference>
         get() = snapshot.referencesIn(currentFolderId).sortedWith(compareBy(NaturalMediaNameOrder) { it.name })
 
+    val allFolders: List<LibraryFolder>
+        get() = collectFolders(null)
+
     val breadcrumbs: List<LibraryFolder>
         get() {
             val chain = mutableListOf<LibraryFolder>()
@@ -64,11 +108,16 @@ data class LibraryUiState(
     val title: String
         get() = breadcrumbs.joinToString(" / ") { it.name }.ifBlank { DEFAULT_LIBRARY_TITLE }
 
+    val currentFolderName: String
+        get() = currentFolder?.name ?: DEFAULT_LIBRARY_TITLE
+
     val canGoBack: Boolean
-        get() = currentFolderId != null
+        get() = currentFolderId != null || backStack.isNotEmpty()
 
     val canGoForward: Boolean
         get() = forwardStack.isNotEmpty()
+
+    fun artworkFile(reference: MediaReference): File? = referenceArtworkFiles[reference.id]
 
     fun withLocation(
         folderId: String?,
@@ -88,22 +137,25 @@ data class LibraryUiState(
         return copy(libraryMode = active, errorMessage = null, selection = LibrarySelection.INACTIVE)
     }
 
+    private fun collectFolders(parentId: String?): List<LibraryFolder> {
+        return snapshot.foldersIn(parentId).flatMap { listOf(it) + collectFolders(it.id) }
+    }
+
     companion object {
         const val DEFAULT_LIBRARY_TITLE = "Media Library"
     }
 }
 
 class LibraryController(
-    private val libraryFile: File? = null
+    private val libraryFile: File? = null,
+    private val store: LibrarySnapshotStore? = libraryFile?.let(::FileLibrarySnapshotStore),
+    private val artworkStore: LibraryArtworkStore? = null,
+    private val sourceSubtitleDiscovery: (suspend (sourceId: String, path: String, reference: MediaReference) -> List<ResolvedExternalSubtitleSource>)? = null
 ) {
     companion object {
         const val NO_DOCUMENT_MESSAGE: String = "The picked document cannot be read."
     }
 
-    private val json = Json {
-        ignoreUnknownKeys = true
-        prettyPrint = true
-    }
     private val _state = MutableStateFlow(LibraryUiState())
     val state: StateFlow<LibraryUiState> = _state.asStateFlow()
 
@@ -128,6 +180,16 @@ class LibraryController(
         if (current.currentFolderId == target.id) return
         _state.value = current.withLocation(
             folderId = target.id,
+            backStack = current.backStack + current.currentFolderId,
+            forwardStack = emptyList()
+        )
+    }
+
+    fun navigateToRoot() {
+        val current = _state.value
+        if (current.currentFolderId == null) return
+        _state.value = current.withLocation(
+            folderId = null,
             backStack = current.backStack + current.currentFolderId,
             forwardStack = emptyList()
         )
@@ -171,7 +233,11 @@ class LibraryController(
 
     fun createFolder(name: String): FolderCreation {
         val creation = _state.value.snapshot.createFolder(name, _state.value.currentFolderId)
-        if (creation is FolderCreation.Created) apply(creation.snapshot)
+        if (creation is FolderCreation.Created) {
+            if (!applyAtomically(creation.snapshot)) {
+                return FolderCreation.Rejected(LibraryFolderError.FOLDER_NOT_FOUND)
+            }
+        }
         return creation
     }
 
@@ -180,7 +246,7 @@ class LibraryController(
             is FolderCreation.Rejected -> reportError(libraryFolderErrorMessage(creation.error))
             is FolderCreation.Created -> {
                 val previous = _state.value.currentFolderId
-                apply(creation.snapshot)
+                if (!applyAtomically(creation.snapshot)) return false
                 _state.value = _state.value.withLocation(
                     folderId = creation.folder.id,
                     backStack = _state.value.backStack + previous,
@@ -188,6 +254,25 @@ class LibraryController(
                 )
                 true
             }
+        }
+    }
+
+    fun addLocalDirectory(rootDir: File): Boolean {
+        return runCatching {
+            val scan = LocalDirectoryScanner.scan(rootDir)
+            when (val creation = _state.value.snapshot.importDirectory(scan, _state.value.currentFolderId)) {
+                is FolderCreation.Rejected -> reportError(libraryFolderErrorMessage(creation.error))
+                is FolderCreation.Created -> {
+                    if (creation.snapshot == _state.value.snapshot) {
+                        _state.value = _state.value.copy(errorMessage = null)
+                        true
+                    } else {
+                        applyAtomically(creation.snapshot)
+                    }
+                }
+            }
+        }.getOrElse { err ->
+            reportError(err.message ?: err.javaClass.simpleName)
         }
     }
 
@@ -209,7 +294,7 @@ class LibraryController(
 
     fun removeReferences(ids: Set<String>) {
         if (ids.isEmpty()) return
-        apply(_state.value.snapshot.removeReferences(ids))
+        applyAtomically(_state.value.snapshot.removeReferences(ids))
     }
 
     fun beginReferenceSelection(): Boolean {
@@ -247,8 +332,7 @@ class LibraryController(
         val problem = snapshot.folderNameProblem(name, target.parentId, excluding = id)
         if (problem != null) return reportError(libraryFolderErrorMessage(problem))
         val next = snapshot.renameFolder(id, name) ?: return reportFolderGone()
-        apply(next)
-        return true
+        return applyAtomically(next)
     }
 
     fun removeFolder(id: String) {
@@ -257,7 +341,7 @@ class LibraryController(
         val next = snapshot.removeFolder(id)
         val current = _state.value.currentFolderId
         val nextCurrent = if (current != null && next.folder(current) == null) target.parentId else current
-        apply(next)
+        if (!applyAtomically(next)) return
         _state.value = _state.value.withLocation(
             folderId = nextCurrent,
             backStack = _state.value.backStack.filter { it == null || next.folder(it) != null },
@@ -268,8 +352,100 @@ class LibraryController(
     fun moveReferences(ids: Set<String>, folderId: String?): Boolean {
         val next = _state.value.snapshot.moveReferences(ids, folderId)
             ?: return reportFolderGone()
-        apply(next)
-        return true
+        return applyAtomically(next)
+    }
+
+    fun loadViewingStatesForCurrentFolder() {
+        val store = artworkStore ?: return
+        val currentRefs = _state.value.references
+        val retained = LinkedHashMap(_state.value.referenceArtworkFiles)
+        for (ref in currentRefs) {
+            val identity = identityFor(ref) ?: continue
+            val file = store.loadFile(identity.storageKey)
+            if (file != null) {
+                retained[ref.id] = file
+            } else {
+                retained.remove(ref.id)
+            }
+        }
+        _state.value = _state.value.copy(referenceArtworkFiles = retained)
+    }
+
+    fun forgetArtwork() {
+        _state.value = _state.value.copy(referenceArtworkFiles = emptyMap())
+    }
+
+    fun artworkFile(reference: MediaReference): File? = _state.value.artworkFile(reference)
+
+    fun playbackItemFor(reference: MediaReference): LibraryPlaybackItem {
+        val locator = reference.locator()
+        val urlOrPath: String
+        val discovery: ExternalSubtitleDiscovery?
+        when (locator) {
+            is MediaReferenceLocator.DirectoryRelative -> {
+                val root = File(locator.rootPath)
+                val resolvedFile = SafeFileReferenceResolver.resolve(root, locator.relativePath)
+                urlOrPath = resolvedFile.absolutePath
+                discovery = ExternalSubtitleDiscovery {
+                    val parentDir = resolvedFile.parentFile ?: return@ExternalSubtitleDiscovery emptyList()
+                    val siblings = parentDir.listFiles()?.filter { it.isFile }.orEmpty().map { f ->
+                        MediaFileEntry(
+                            id = f.absolutePath,
+                            sourceId = "",
+                            sourceKind = FileSourceKind.LOCAL_FOLDER,
+                            name = f.name,
+                            path = f.absolutePath,
+                            isDirectory = false,
+                            sizeBytes = f.length(),
+                            modifiedEpochSec = f.lastModified() / 1000L
+                        )
+                    }
+                    ExternalSubtitleAssociation.matching(resolvedFile.name, siblings).map { sub ->
+                        val subFile = File(sub.path)
+                        val versioned = LibraryVersionedMediaIdentity.local(subFile)
+                        val id = versioned?.mediaIdentity?.storageKey
+                            ?: LibraryMediaIdentity.localPathFallback(subFile.canonicalPath).storageKey
+                        ResolvedExternalSubtitleSource(
+                            id = id,
+                            pathOrUrl = subFile.canonicalPath,
+                            displayName = sub.name,
+                            versionedIdentity = versioned
+                        )
+                    }
+                }
+            }
+            is MediaReferenceLocator.FilePath -> {
+                if (reference.sourceId.isNotEmpty()) {
+                    urlOrPath = locator.path
+                    val sourceDiscovery = sourceSubtitleDiscovery
+                    discovery = if (sourceDiscovery != null) {
+                        ExternalSubtitleDiscovery {
+                            runCatching { sourceDiscovery(reference.sourceId, locator.path, reference) }.getOrDefault(emptyList())
+                        }
+                    } else {
+                        null
+                    }
+                } else {
+                    val file = File(locator.path)
+                    urlOrPath = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
+                    discovery = null
+                }
+            }
+            is MediaReferenceLocator.Document -> {
+                urlOrPath = locator.contentUri
+                discovery = null
+            }
+            null -> throw IOException(SafeFileReferenceResolver.UNAVAILABLE_MESSAGE)
+        }
+        return LibraryPlaybackItem(
+            id = reference.id,
+            urlOrPath = urlOrPath,
+            displayName = reference.name,
+            stableIdentifier = "media-library/${reference.id}|${reference.sizeBytes}|local",
+            sizeInBytes = reference.sizeBytes,
+            collectionOrigin = MediaCollectionOrigin.MEDIA_LIBRARY,
+            externalSubtitleDiscovery = discovery
+        )
     }
 
     fun resetCleanState() {
@@ -277,9 +453,39 @@ class LibraryController(
         _state.value = LibraryUiState()
     }
 
-    private fun apply(snapshot: LibrarySnapshot) {
+    private fun identityFor(reference: MediaReference): LibraryMediaIdentity? {
+        if (reference.sourceId.isNotEmpty()) {
+            val sourceKey = reference.remoteSourceKey ?: "legacy:${reference.sourceId.lowercase()}"
+            return LibraryMediaIdentity.remote(sourceKey, reference.path)
+        }
+        val locator = reference.locator()
+        return when (locator) {
+            is MediaReferenceLocator.DirectoryRelative -> {
+                val resolved = runCatching { SafeFileReferenceResolver.resolve(File(locator.rootPath), locator.relativePath) }.getOrNull()
+                resolved?.let { LibraryMediaIdentity.localPathFallback(it.canonicalPath) }
+            }
+            is MediaReferenceLocator.FilePath -> {
+                val f = File(locator.path)
+                val canonical = runCatching { f.canonicalPath }.getOrDefault(f.absolutePath)
+                LibraryMediaIdentity.localPathFallback(canonical)
+            }
+            is MediaReferenceLocator.Document -> LibraryMediaIdentity.localPathFallback(locator.contentUri)
+            null -> null
+        }
+    }
+
+    private fun applyAtomically(snapshot: LibrarySnapshot): Boolean {
+        val targetStore = store
+        if (targetStore != null) {
+            val saved = runCatching { targetStore.save(snapshot) }
+            if (saved.isFailure) {
+                val err = saved.exceptionOrNull()
+                reportError(err?.message ?: err?.javaClass?.simpleName ?: "Failed to save library.")
+                return false
+            }
+        }
         _state.value = _state.value.copy(snapshot = snapshot, errorMessage = null)
-        persist(snapshot)
+        return true
     }
 
     private fun addReferences(references: List<MediaReference>): Boolean {
@@ -287,8 +493,7 @@ class LibraryController(
         for (reference in references) {
             working = working.addReference(reference, _state.value.currentFolderId) ?: return reportFolderGone()
         }
-        apply(working)
-        return true
+        return applyAtomically(working)
     }
 
     private fun reportFolderGone(): Boolean {
@@ -296,19 +501,10 @@ class LibraryController(
     }
 
     private fun load() {
-        val file = libraryFile ?: return
-        if (!file.exists()) return
+        val targetStore = store ?: return
         runCatching {
-            val snapshot = json.decodeFromString(LibrarySnapshot.serializer(), file.readText(Charsets.UTF_8))
+            val snapshot = targetStore.load() ?: return
             _state.value = _state.value.copy(snapshot = snapshot)
-        }
-    }
-
-    private fun persist(snapshot: LibrarySnapshot) {
-        val file = libraryFile ?: return
-        runCatching {
-            file.parentFile?.mkdirs()
-            file.writeText(json.encodeToString(LibrarySnapshot.serializer(), snapshot), Charsets.UTF_8)
         }
     }
 }
