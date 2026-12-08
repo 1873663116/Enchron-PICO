@@ -19,7 +19,7 @@
     "v1.1-deferred": 4,
     "hardware-deferred": 0
   },
-  "maxUnusedLocalizationKeys": 445,
-  "maxHardcodedUiStringLiterals": 250,
-  "maxAbsentSurfaces": 32
+  "maxUnusedLocalizationKeys": 0,
+  "maxHardcodedUiStringLiterals": 0,
+  "maxAbsentSurfaces": 0
 }

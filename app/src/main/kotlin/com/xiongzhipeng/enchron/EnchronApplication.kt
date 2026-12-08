@@ -1,11 +1,14 @@
 package com.xiongzhipeng.enchron
 
 import android.app.Application
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -23,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
@@ -37,6 +41,7 @@ import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.TitleAlignment
 import com.pico.spatial.ui.design.TitleBar
+import com.pico.spatial.ui.design.windows.AlertDialog
 import com.pico.spatial.ui.design.windows.SnackbarHost
 import com.pico.spatial.ui.design.windows.TabBar
 import com.pico.spatial.ui.foundation.dsl.DefaultWindowContainer
@@ -58,9 +63,11 @@ import com.xiongzhipeng.enchron.designsystem.EnchronEnvironmentMiniControls
 import com.xiongzhipeng.enchron.designsystem.EnchronIcon
 import com.xiongzhipeng.enchron.designsystem.EnchronIconView
 import com.xiongzhipeng.enchron.designsystem.EnchronIcons
+import com.xiongzhipeng.enchron.designsystem.EnchronLoadingRing
 import com.xiongzhipeng.enchron.designsystem.EnchronTheme
 import com.xiongzhipeng.enchron.designsystem.EnchronTransitions
 import com.xiongzhipeng.enchron.designsystem.EnchronVibrant
+import com.xiongzhipeng.enchron.designsystem.R
 import com.xiongzhipeng.enchron.designsystem.enchronContentPane
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
@@ -199,8 +206,13 @@ class EnchronApplication : Application() {
 
 private data class PrimaryTabSpec(
     val tab: EnchronPrimaryTab,
-    val label: String,
+    @StringRes val labelRes: Int,
     val icon: EnchronIcon
+)
+
+private data class PendingResumeDecision(
+    val queueItem: PlaybackQueueItem,
+    val savedPositionUs: Long
 )
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -212,28 +224,53 @@ private fun EnchronBrowseShell(
     val selectedTab by graph.selectedTab.collectAsState()
     val preferences by graph.preferences.collectAsState()
     val activeContainer by graph.containerCoordinator.activeContainer.collectAsState()
+    val securityQuestion by graph.connectionSecurityPrompt.questionFlow.collectAsState()
     val layoutDirection = LocalLayoutDirection.current
     val isRtl = remember(layoutDirection) { layoutDirection == LayoutDirection.Rtl }
     val playbackLaunchScope = rememberCoroutineScope()
     var environmentsCompact by rememberSaveable { mutableStateOf(false) }
+    var isResolvingPlaybackRequest by remember { mutableStateOf(false) }
+    var pendingResumeDecision by remember { mutableStateOf<PendingResumeDecision?>(null) }
 
     val visibleTabs = remember(preferences) {
         buildList {
-            add(PrimaryTabSpec(EnchronPrimaryTab.FILES, "Files", EnchronIcons.TabFiles))
+            add(PrimaryTabSpec(EnchronPrimaryTab.FILES, R.string.str_files_abc7e9, EnchronIcons.TabFiles))
             if (preferences.showEmbyTab) {
-                add(PrimaryTabSpec(EnchronPrimaryTab.EMBY, "Emby", EnchronIcons.BrandEmby))
+                add(PrimaryTabSpec(EnchronPrimaryTab.EMBY, R.string.str_emby_745833, EnchronIcons.BrandEmby))
             }
             if (preferences.showPlexTab) {
-                add(PrimaryTabSpec(EnchronPrimaryTab.PLEX, "Plex", EnchronIcons.BrandPlex))
+                add(PrimaryTabSpec(EnchronPrimaryTab.PLEX, R.string.str_plex_f9624f, EnchronIcons.BrandPlex))
             }
             if (preferences.showJellyfinTab) {
-                add(PrimaryTabSpec(EnchronPrimaryTab.JELLYFIN, "Jellyfin", EnchronIcons.BrandJellyfin))
+                add(PrimaryTabSpec(EnchronPrimaryTab.JELLYFIN, R.string.str_jellyfin_8e03b3, EnchronIcons.BrandJellyfin))
             }
             if (preferences.moonlightEnabled) {
-                add(PrimaryTabSpec(EnchronPrimaryTab.MOONLIGHT, "Moonlight", EnchronIcons.BrandMoonlight))
+                add(PrimaryTabSpec(EnchronPrimaryTab.MOONLIGHT, R.string.str_moonlight_791916, EnchronIcons.BrandMoonlight))
             }
-            add(PrimaryTabSpec(EnchronPrimaryTab.SETTINGS, "Settings", EnchronIcons.TabSettings))
-            add(PrimaryTabSpec(EnchronPrimaryTab.ENVIRONMENTS, "Environments", EnchronIcons.TabEnvironments))
+            add(PrimaryTabSpec(EnchronPrimaryTab.SETTINGS, R.string.str_settings_74a883, EnchronIcons.TabSettings))
+            add(PrimaryTabSpec(EnchronPrimaryTab.ENVIRONMENTS, R.string.str_environments_07437c, EnchronIcons.TabEnvironments))
+        }
+    }
+
+    val launchWithPolicy: (PlaybackQueueItem) -> Unit = { queueItem ->
+        val savedRecord = graph.playbackRuntime.viewingStateStore.get(queueItem.id)
+        val resumePosUs = savedRecord?.positionUs?.takeIf { it > 0L } ?: queueItem.resumePositionUs
+        if (resumePosUs > 0L && preferences.resumePolicy == ResumePlaybackPolicy.ASK_EVERY_TIME) {
+            pendingResumeDecision = PendingResumeDecision(queueItem, resumePosUs)
+        } else {
+            val effectiveItem = when (preferences.resumePolicy) {
+                ResumePlaybackPolicy.ALWAYS_START_OVER -> queueItem.copy(resumePositionUs = 0L)
+                ResumePlaybackPolicy.ALWAYS_RESUME,
+                ResumePlaybackPolicy.ASK_EVERY_TIME -> queueItem.copy(resumePositionUs = resumePosUs)
+            }
+            playbackLaunchScope.launch {
+                isResolvingPlaybackRequest = true
+                try {
+                    openQueueItem(graph, effectiveItem)
+                } finally {
+                    isResolvingPlaybackRequest = false
+                }
+            }
         }
     }
 
@@ -256,28 +293,29 @@ private fun EnchronBrowseShell(
                     EnchronPrimaryTab.FILES -> FilesBrowserScreen(
                         controller = graph.filesController,
                         libraryController = graph.libraryController,
-                        onPlayEntry = { entry -> launchFileEntryAsync(graph, entry) }
+                        onPlayEntry = { entry ->
+                            isResolvingPlaybackRequest = true
+                            try {
+                                launchFileEntryAsync(graph, entry)
+                            } finally {
+                                isResolvingPlaybackRequest = false
+                            }
+                        }
                     )
                     EnchronPrimaryTab.EMBY -> MediaServerScreen(
                         controller = graph.mediaServerController,
                         filterKind = MediaServerKind.EMBY,
-                        onPlayItem = { queueItem ->
-                            launchQueueItemAsync(playbackLaunchScope, graph, queueItem)
-                        }
+                        onPlayItem = launchWithPolicy
                     )
                     EnchronPrimaryTab.PLEX -> MediaServerScreen(
                         controller = graph.mediaServerController,
                         filterKind = MediaServerKind.PLEX,
-                        onPlayItem = { queueItem ->
-                            launchQueueItemAsync(playbackLaunchScope, graph, queueItem)
-                        }
+                        onPlayItem = launchWithPolicy
                     )
                     EnchronPrimaryTab.JELLYFIN -> MediaServerScreen(
                         controller = graph.mediaServerController,
                         filterKind = MediaServerKind.JELLYFIN,
-                        onPlayItem = { queueItem ->
-                            launchQueueItemAsync(playbackLaunchScope, graph, queueItem)
-                        }
+                        onPlayItem = launchWithPolicy
                     )
                     EnchronPrimaryTab.MOONLIGHT -> GameStreamingScreen(
                         coordinator = graph.moonlightCoordinator,
@@ -292,11 +330,23 @@ private fun EnchronBrowseShell(
                 }
             }
 
+            if (isResolvingPlaybackRequest) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .semantics { testTag = "PlayerUI-requestResolution-spinner" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    EnchronLoadingRing()
+                }
+            }
+
             if (activeContainer == "browse_window" && !(selectedTab == EnchronPrimaryTab.ENVIRONMENTS && environmentsCompact)) {
+                val resolvedTabs = visibleTabs.map { spec -> spec to stringResource(spec.labelRes) }
                 TabBar(
                     followViewpoints = setOf(ViewPoint.Front, if (isRtl) ViewPoint.Right else ViewPoint.Left)
                 ) {
-                    visibleTabs.forEach { spec ->
+                    resolvedTabs.forEach { (spec, tabLabel) ->
                         item(
                             selected = selectedTab == spec.tab,
                             onClick = {
@@ -307,12 +357,12 @@ private fun EnchronBrowseShell(
                             mainContent = {
                                 EnchronIconView(
                                     icon = spec.icon,
-                                    contentDescription = spec.label,
+                                    contentDescription = tabLabel,
                                     tint = LocalContentColor.current
                                 )
                             },
                             supportContent = {
-                                Text(text = spec.label, maxLines = 1)
+                                Text(text = tabLabel, maxLines = 1)
                             }
                         )
                     }
@@ -320,6 +370,161 @@ private fun EnchronBrowseShell(
             }
         }
     }
+
+    val activeQuestion = securityQuestion
+    if (activeQuestion != null) {
+        ConnectionSecurityPromptDialog(
+            question = activeQuestion,
+            onResolve = { approved -> graph.connectionSecurityPrompt.resolve(approved) }
+        )
+    }
+
+    val activeResume = pendingResumeDecision
+    if (activeResume != null) {
+        ResumePlaybackDecisionDialog(
+            decision = activeResume,
+            onResume = {
+                pendingResumeDecision = null
+                playbackLaunchScope.launch {
+                    isResolvingPlaybackRequest = true
+                    try {
+                        openQueueItem(graph, activeResume.queueItem.copy(resumePositionUs = activeResume.savedPositionUs))
+                    } finally {
+                        isResolvingPlaybackRequest = false
+                    }
+                }
+            },
+            onStartOver = {
+                pendingResumeDecision = null
+                playbackLaunchScope.launch {
+                    isResolvingPlaybackRequest = true
+                    try {
+                        openQueueItem(graph, activeResume.queueItem.copy(resumePositionUs = 0L))
+                    } finally {
+                        isResolvingPlaybackRequest = false
+                    }
+                }
+            },
+            onDismiss = { pendingResumeDecision = null }
+        )
+    }
+}
+
+@Composable
+private fun ConnectionSecurityPromptDialog(
+    question: ConnectionSecurityQuestion,
+    onResolve: (Boolean) -> Unit
+) {
+    val isCleartext = question is ConnectionSecurityQuestion.CleartextCredentials
+    val titleText = when (question) {
+        is ConnectionSecurityQuestion.CleartextCredentials ->
+            stringResource(R.string.str_this_address_will_not_encrypt_your_password_ba184f)
+        is ConnectionSecurityQuestion.UnverifiedCertificate -> when (question.approval) {
+            is ServerCertificateApproval.Replacement ->
+                stringResource(R.string.str_the_server_certificate_has_changed_af7ceb)
+            is ServerCertificateApproval.FirstContact ->
+                stringResource(R.string.str_cannot_verify_the_server_certificate_3b6150)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = { onResolve(false) },
+        title = {
+            Text(
+                text = titleText,
+                style = PicoTheme.typography.headlineSmall,
+                color = EnchronVibrant.headlineText
+            )
+        },
+        content = {
+            Text(
+                text = question.message,
+                style = PicoTheme.typography.bodyMedium,
+                color = EnchronVibrant.secondaryText
+            )
+        },
+        buttons = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
+            ) {
+                Button(
+                    onClick = { onResolve(false) },
+                    colors = EnchronButtonStyles.neutral(),
+                    modifier = if (isCleartext) {
+                        Modifier.semantics { testTag = "FileBrowsing-CleartextExposure-cancel" }
+                    } else {
+                        Modifier.semantics { testTag = "FileBrowsing-CertificateTrust-cancel" }
+                    }
+                ) {
+                    Text(text = stringResource(R.string.str_cancel_19766e))
+                }
+                Button(
+                    onClick = { onResolve(true) },
+                    colors = EnchronButtonStyles.destructive(),
+                    modifier = if (isCleartext) {
+                        Modifier.semantics { testTag = "FileBrowsing-CleartextExposure-proceed" }
+                    } else {
+                        Modifier.semantics { testTag = "FileBrowsing-CertificateTrust-trust" }
+                    }
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (isCleartext) R.string.str_connect_anyway_35ca09 else R.string.str_trust_ade924
+                        )
+                    )
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun ResumePlaybackDecisionDialog(
+    decision: PendingResumeDecision,
+    onResume: () -> Unit,
+    onStartOver: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val totalSec = (decision.savedPositionUs / 1_000_000L).coerceAtLeast(0L)
+    val formattedPos = "%d:%02d".format(totalSec / 60L, totalSec % 60L)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(R.string.str_resume_playback_8eb56f),
+                style = PicoTheme.typography.headlineSmall,
+                color = EnchronVibrant.headlineText
+            )
+        },
+        content = {
+            Text(
+                text = stringResource(R.string.str_continue_from_or_start_from_the_beginning_34526f, formattedPos),
+                style = PicoTheme.typography.bodyMedium,
+                color = EnchronVibrant.secondaryText
+            )
+        },
+        buttons = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
+            ) {
+                Button(
+                    onClick = onStartOver,
+                    colors = EnchronButtonStyles.neutral(),
+                    modifier = Modifier.semantics { testTag = "PlayerUI-resumeDecision-secondary" }
+                ) {
+                    Text(text = stringResource(R.string.str_play_from_start_2d5355))
+                }
+                Button(
+                    onClick = onResume,
+                    colors = EnchronButtonStyles.accent(),
+                    modifier = Modifier.semantics { testTag = "PlayerUI-resumeDecision-primary" }
+                ) {
+                    Text(text = stringResource(R.string.str_resume_d640c7))
+                }
+            }
+        }
+    )
 }
 
 private fun launchQueueItemAsync(
@@ -401,11 +606,13 @@ private fun EnvironmentsGalleryScreen(
     val isDark = preferences.tidalAppearance == EnvironmentAppearance.DARK
     val centeredEnv = cardEnvs[centeredIndex.coerceIn(0, cardEnvs.lastIndex)]
 
-    val items = remember(preferences.defaultEnvironment, isDark) {
+    val oceanTitle = stringResource(R.string.str_ocean_fed126)
+    val tidalTitle = stringResource(R.string.str_tidal_f8251b)
+    val items = remember(preferences.defaultEnvironment, isDark, oceanTitle, tidalTitle) {
         listOf(
             EnchronEnvironmentCarouselItem(
                 id = CinemaEnvironmentId.OCEAN.name,
-                title = "Ocean",
+                title = oceanTitle,
                 subtitle = "",
                 topColor = if (isDark) DesignTokens.Surface.oceanDarkTop else DesignTokens.Surface.oceanLightTop,
                 bottomColor = if (isDark) DesignTokens.Surface.oceanDarkBottom else DesignTokens.Surface.oceanLightBottom,
@@ -415,7 +622,7 @@ private fun EnvironmentsGalleryScreen(
             ),
             EnchronEnvironmentCarouselItem(
                 id = CinemaEnvironmentId.TIDAL.name,
-                title = "Tidal",
+                title = tidalTitle,
                 subtitle = "",
                 topColor = if (isDark) DesignTokens.Surface.tidalDarkTop else DesignTokens.Surface.tidalLightTop,
                 bottomColor = if (isDark) DesignTokens.Surface.tidalDarkBottom else DesignTokens.Surface.tidalLightBottom,
@@ -466,14 +673,14 @@ private fun EnvironmentsGalleryScreen(
             leadingActions = {
                 EnchronCircleIconButton(
                     icon = EnchronIcons.Minimize,
-                    contentDescription = "Minimize environments",
+                    contentDescription = stringResource(R.string.str_minimize_environments_c03ab8),
                     tag = "EnvironmentsMinimizeButton",
                     onClick = { onSetCompact(true) }
                 )
             },
             title = {
                 Text(
-                    text = "Environments",
+                    text = stringResource(R.string.str_environments_07437c),
                     style = PicoTheme.typography.titleLarge,
                     color = EnchronVibrant.primaryText
                 )

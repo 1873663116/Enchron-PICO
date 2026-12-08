@@ -290,11 +290,38 @@ class FormatPreferenceStore(
     }
 }
 
+enum class PlaybackUserVisibleIssueCategory(val rawValue: String) {
+    MEDIA_OPENING_FAILED("mediaOpeningFailed"),
+    MEDIA_REQUEST_FAILED("mediaRequestFailed"),
+    UNSUPPORTED_VIDEO_CODEC("unsupportedVideoCodec"),
+    SOURCE_ACCESS_UNAVAILABLE("sourceAccessUnavailable"),
+    PLAYBACK_FAILED("playbackFailed"),
+    SERVER_CERTIFICATE_CHANGED("server-certificate-changed"),
+    CONNECTION_INTERRUPTED("connection-interrupted"),
+    CONNECTION_FAILED("connection-failed"),
+    SOURCE_FILE_MISSING("source-file-missing"),
+    SOURCE_ACCESS_DENIED("source-access-denied"),
+    MEDIA_DATA_CORRUPT("media-data-corrupt"),
+    RENDERER_REQUIRES_FLUSH("renderer-requires-flush"),
+    MEDIA_SERVICES_RESET("media-services-reset"),
+    RENDERER_FAILED("renderer-failed"),
+    PLAYBACK_CONTROL_FAILED("playbackControlFailed"),
+    MEDIA_FORMAT_CHANGE_FAILED("mediaFormatChangeFailed"),
+    AUDIO_TRACK_SELECTION_FAILED("audioTrackSelectionFailed"),
+    SUBTITLE_TRACK_SELECTION_FAILED("subtitleTrackSelectionFailed"),
+    PRESENTATION_TRANSITION_FAILED("presentationTransitionFailed"),
+    PRESENTATION_CONVERSION_FAILED("presentationConversionFailed"),
+    SURFACE_ATTACHMENT_FAILED("surfaceAttachmentFailed"),
+    ENVIRONMENT_LOADING_FAILED("environmentLoadingFailed"),
+    CAPABILITY_UNAVAILABLE("capabilityUnavailable")
+}
+
 sealed interface PlaybackUserVisibleIssue {
     val code: String
     val title: String
     val detail: String
     val locksPlaybackUntilStopped: Boolean
+    val category: PlaybackUserVisibleIssueCategory
 
     data class ServerCertificateChanged(
         val host: String,
@@ -305,6 +332,7 @@ sealed interface PlaybackUserVisibleIssue {
         override val title: String = "Server certificate changed"
         override val detail: String = "Certificate fingerprint for $host changed from $previousFingerprint to $observedFingerprint. Stop playback and verify server trust."
         override val locksPlaybackUntilStopped: Boolean = true
+        override val category: PlaybackUserVisibleIssueCategory = PlaybackUserVisibleIssueCategory.SERVER_CERTIFICATE_CHANGED
     }
 
     data class SourceUnavailable(
@@ -313,6 +341,7 @@ sealed interface PlaybackUserVisibleIssue {
     ) : PlaybackUserVisibleIssue {
         override val code: String = "SourceUnavailable"
         override val locksPlaybackUntilStopped: Boolean = false
+        override val category: PlaybackUserVisibleIssueCategory = PlaybackUserVisibleIssueCategory.SOURCE_ACCESS_UNAVAILABLE
     }
 
     data class UnsupportedFormat(
@@ -321,6 +350,7 @@ sealed interface PlaybackUserVisibleIssue {
     ) : PlaybackUserVisibleIssue {
         override val code: String = "UnsupportedFormat"
         override val locksPlaybackUntilStopped: Boolean = false
+        override val category: PlaybackUserVisibleIssueCategory = PlaybackUserVisibleIssueCategory.UNSUPPORTED_VIDEO_CODEC
     }
 
     data class NetworkInterrupted(
@@ -329,6 +359,79 @@ sealed interface PlaybackUserVisibleIssue {
     ) : PlaybackUserVisibleIssue {
         override val code: String = "NetworkInterrupted"
         override val locksPlaybackUntilStopped: Boolean = false
+        override val category: PlaybackUserVisibleIssueCategory = PlaybackUserVisibleIssueCategory.CONNECTION_INTERRUPTED
+    }
+
+    data class PlaybackControlFailed(
+        override val title: String = "Playback Error",
+        override val detail: String = "The playback command could not be completed."
+    ) : PlaybackUserVisibleIssue {
+        override val code: String = "PlaybackControlFailed"
+        override val locksPlaybackUntilStopped: Boolean = false
+        override val category: PlaybackUserVisibleIssueCategory = PlaybackUserVisibleIssueCategory.PLAYBACK_CONTROL_FAILED
+    }
+
+    data class MediaFormatChangeFailed(
+        override val title: String = "Unable to Change Format",
+        override val detail: String = "The video format could not be changed."
+    ) : PlaybackUserVisibleIssue {
+        override val code: String = "MediaFormatChangeFailed"
+        override val locksPlaybackUntilStopped: Boolean = false
+        override val category: PlaybackUserVisibleIssueCategory = PlaybackUserVisibleIssueCategory.MEDIA_FORMAT_CHANGE_FAILED
+    }
+
+    data class AudioTrackSelectionFailed(
+        override val title: String = "Audio Error",
+        override val detail: String = "The audio track could not be changed."
+    ) : PlaybackUserVisibleIssue {
+        override val code: String = "AudioTrackSelectionFailed"
+        override val locksPlaybackUntilStopped: Boolean = false
+        override val category: PlaybackUserVisibleIssueCategory = PlaybackUserVisibleIssueCategory.AUDIO_TRACK_SELECTION_FAILED
+    }
+
+    data class SubtitleTrackSelectionFailed(
+        override val title: String = "Subtitle Error",
+        override val detail: String = "The subtitle track could not be changed."
+    ) : PlaybackUserVisibleIssue {
+        override val code: String = "SubtitleTrackSelectionFailed"
+        override val locksPlaybackUntilStopped: Boolean = false
+        override val category: PlaybackUserVisibleIssueCategory = PlaybackUserVisibleIssueCategory.SUBTITLE_TRACK_SELECTION_FAILED
+    }
+
+    data class PresentationTransitionFailed(
+        override val title: String = "Unable to Change Display",
+        override val detail: String = "The playback display could not be changed."
+    ) : PlaybackUserVisibleIssue {
+        override val code: String = "PresentationTransitionFailed"
+        override val locksPlaybackUntilStopped: Boolean = false
+        override val category: PlaybackUserVisibleIssueCategory = PlaybackUserVisibleIssueCategory.PRESENTATION_TRANSITION_FAILED
+    }
+
+    data class PresentationConversionFailed(
+        override val title: String = "Conversion Failed",
+        override val detail: String = "The playback display could not be changed. Enchron returned to the Media Library."
+    ) : PlaybackUserVisibleIssue {
+        override val code: String = "PresentationConversionFailed"
+        override val locksPlaybackUntilStopped: Boolean = false
+        override val category: PlaybackUserVisibleIssueCategory = PlaybackUserVisibleIssueCategory.PRESENTATION_CONVERSION_FAILED
+    }
+
+    data class SurfaceAttachmentFailed(
+        override val title: String = "Playback Error",
+        override val detail: String = "The video surface could not be attached."
+    ) : PlaybackUserVisibleIssue {
+        override val code: String = "SurfaceAttachmentFailed"
+        override val locksPlaybackUntilStopped: Boolean = false
+        override val category: PlaybackUserVisibleIssueCategory = PlaybackUserVisibleIssueCategory.SURFACE_ATTACHMENT_FAILED
+    }
+
+    data class EnvironmentLoadingFailed(
+        override val title: String = "Playback Error",
+        override val detail: String = "The selected environment could not be loaded."
+    ) : PlaybackUserVisibleIssue {
+        override val code: String = "EnvironmentLoadingFailed"
+        override val locksPlaybackUntilStopped: Boolean = false
+        override val category: PlaybackUserVisibleIssueCategory = PlaybackUserVisibleIssueCategory.ENVIRONMENT_LOADING_FAILED
     }
 }
 

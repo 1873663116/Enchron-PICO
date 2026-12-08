@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -67,6 +69,7 @@ import com.xiongzhipeng.enchron.designsystem.EnchronVibrant
 import com.xiongzhipeng.enchron.designsystem.EnchronViewModeControl
 import com.xiongzhipeng.enchron.designsystem.FlowGridLayout
 import com.xiongzhipeng.enchron.designsystem.LevelContent
+import com.xiongzhipeng.enchron.designsystem.R
 import com.xiongzhipeng.enchron.designsystem.enchronContentPane
 import com.xiongzhipeng.enchron.designsystem.enchronGazeHighlight
 import com.xiongzhipeng.enchron.designsystem.enchronVerticalScroll
@@ -189,7 +192,7 @@ fun FilesBrowserScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "MEDIA LIBRARY",
+                                text = stringResource(R.string.str_media_library_3b414f).uppercase(),
                                 style = PicoTheme.typography.labelLarge,
                                 color = EnchronVibrant.secondaryText,
                                 maxLines = 1
@@ -197,7 +200,7 @@ fun FilesBrowserScreen(
                             Box {
                                 EnchronCircleIconButton(
                                     icon = EnchronIcons.More,
-                                    contentDescription = "Source Options",
+                                    contentDescription = stringResource(R.string.str_more_source_actions_f3b507),
                                     onClick = { showSidebarMenu = true }
                                 )
                                 if (showSidebarMenu) {
@@ -210,7 +213,7 @@ fun FilesBrowserScreen(
                                     ) {
                                         if (!libraryMode) {
                                             MenuItem(
-                                                title = { Text(text = "Refresh") },
+                                                title = { Text(text = stringResource(R.string.str_refresh_0e9161)) },
                                                 leadingIcon = { EnchronIconView(icon = EnchronIcons.Refresh, contentDescription = null) },
                                                 onClick = {
                                                     showSidebarMenu = false
@@ -219,7 +222,7 @@ fun FilesBrowserScreen(
                                             )
                                         }
                                         MenuItem(
-                                            title = { Text(text = "Delete") },
+                                            title = { Text(text = stringResource(R.string.str_delete_e2d0a5)) },
                                             leadingIcon = { EnchronIconView(icon = EnchronIcons.Delete, contentDescription = null) },
                                             modifier = Modifier.alpha(if (hasRemovableRemoteSources) 1f else DesignTokens.Surface.disabledIconOpacity),
                                             onClick = {
@@ -232,7 +235,7 @@ fun FilesBrowserScreen(
                                         )
                                         Divider(modifier = Modifier.fillMaxWidth())
                                         MenuItem(
-                                            title = { Text(text = "WebDAV") },
+                                            title = { Text(text = stringResource(R.string.pico_webdav)) },
                                             leadingIcon = { EnchronIconView(icon = EnchronIcons.SourceWebDavOutline, contentDescription = null) },
                                             onClick = {
                                                 showSidebarMenu = false
@@ -240,7 +243,7 @@ fun FilesBrowserScreen(
                                             }
                                         )
                                         MenuItem(
-                                            title = { Text(text = "SMB") },
+                                            title = { Text(text = stringResource(R.string.pico_smb)) },
                                             leadingIcon = { EnchronIconView(icon = EnchronIcons.SourceSmbOutline, contentDescription = null) },
                                             onClick = {
                                                 showSidebarMenu = false
@@ -278,7 +281,7 @@ fun FilesBrowserScreen(
                                 .semantics { testTag = "LibraryRow" }
                         ) {
                             Text(
-                                text = "Library",
+                                text = stringResource(R.string.pico_library),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -348,14 +351,18 @@ fun FilesBrowserScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "${selectedSourceIds.size} selected",
+                            text = pluralStringResource(
+                                R.plurals.str_lld_selected_7aeb34,
+                                selectedSourceIds.size,
+                                selectedSourceIds.size
+                            ),
                             style = PicoTheme.typography.labelLarge,
                             color = EnchronVibrant.secondaryText
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)) {
                             EnchronCircleIconButton(
                                 icon = EnchronIcons.Delete,
-                                contentDescription = "Delete Selected Sources",
+                                contentDescription = stringResource(R.string.str_delete_selected_sources_03b358),
                                 enabled = selectedSourceIds.isNotEmpty(),
                                 onClick = {
                                     controller.removeSources(selectedSourceIds)
@@ -365,7 +372,7 @@ fun FilesBrowserScreen(
                             )
                             EnchronCircleIconButton(
                                 icon = EnchronIcons.Check,
-                                contentDescription = "Done",
+                                contentDescription = stringResource(R.string.str_done_11a676),
                                 selected = true,
                                 onClick = {
                                     selectedSourceIds = emptySet()
@@ -426,7 +433,11 @@ fun FilesBrowserScreen(
                             )
                         } else {
                             Text(
-                                text = if (libraryMode) libraryState.title else state.currentLocation?.title ?: "Local Files",
+                                text = if (libraryMode) {
+                                    libraryState.title
+                                } else {
+                                    state.currentLocation?.title ?: stringResource(R.string.str_local_files_024e95)
+                                },
                                 style = PicoTheme.typography.titleLarge,
                                 color = EnchronVibrant.primaryText,
                                 maxLines = 1,
@@ -447,7 +458,7 @@ fun FilesBrowserScreen(
                                 Box {
                                     EnchronCircleIconButton(
                                         icon = EnchronIcons.Sort,
-                                        contentDescription = "Sort",
+                                        contentDescription = stringResource(R.string.str_sort_bec690),
                                         onClick = { showSortMenu = true }
                                     )
                                     if (showSortMenu) {
@@ -472,7 +483,7 @@ fun FilesBrowserScreen(
                                             }
                                             Divider(modifier = Modifier.fillMaxWidth())
                                             MenuItem(
-                                                title = { Text(text = "Ascending") },
+                                                title = { Text(text = stringResource(R.string.str_ascending_771845)) },
                                                 trailingIcon = if (state.sortAscending) {
                                                     { EnchronIconView(icon = EnchronIcons.Check, contentDescription = null) }
                                                 } else null,
@@ -482,7 +493,7 @@ fun FilesBrowserScreen(
                                                 }
                                             )
                                             MenuItem(
-                                                title = { Text(text = "Descending") },
+                                                title = { Text(text = stringResource(R.string.str_descending_79479a)) },
                                                 trailingIcon = if (!state.sortAscending) {
                                                     { EnchronIconView(icon = EnchronIcons.Check, contentDescription = null) }
                                                 } else null,
@@ -498,7 +509,7 @@ fun FilesBrowserScreen(
                             Box {
                                 EnchronCircleIconButton(
                                     icon = EnchronIcons.More,
-                                    contentDescription = "Manage",
+                                    contentDescription = stringResource(R.string.str_manage_media_library_402065),
                                     onClick = { showManageMenu = true }
                                 )
                                 if (showManageMenu) {
@@ -510,7 +521,7 @@ fun FilesBrowserScreen(
                                         )
                                     ) {
                                         EnchronMenuItem(
-                                            title = { Text(text = "Add Files") },
+                                            title = { Text(text = stringResource(R.string.str_add_files_7e6977)) },
                                             leadingIcon = { EnchronIconView(icon = EnchronIcons.Add, contentDescription = null) },
                                             enabled = libraryMode,
                                             onClick = {
@@ -519,7 +530,7 @@ fun FilesBrowserScreen(
                                             }
                                         )
                                         EnchronMenuItem(
-                                            title = { Text(text = "Add Folder") },
+                                            title = { Text(text = stringResource(R.string.str_add_folder_e23d8e)) },
                                             leadingIcon = { EnchronIconView(icon = EnchronIcons.FolderAdd, contentDescription = null) },
                                             enabled = libraryMode,
                                             onClick = {
@@ -529,7 +540,7 @@ fun FilesBrowserScreen(
                                         )
                                         Divider(modifier = Modifier.fillMaxWidth())
                                         EnchronMenuItem(
-                                            title = { Text(text = "New Library Folder") },
+                                            title = { Text(text = stringResource(R.string.str_new_library_folder_91ffb2)) },
                                             leadingIcon = { EnchronIconView(icon = EnchronIcons.FolderAdd, contentDescription = null) },
                                             enabled = libraryMode,
                                             onClick = {
@@ -539,7 +550,7 @@ fun FilesBrowserScreen(
                                         )
                                         Divider(modifier = Modifier.fillMaxWidth())
                                         EnchronMenuItem(
-                                            title = { Text(text = "Select Multiple") },
+                                            title = { Text(text = stringResource(R.string.str_select_multiple_ac78b0)) },
                                             leadingIcon = {
                                                 EnchronIconView(
                                                     icon = EnchronIcons.CheckCircleFilled,
@@ -558,7 +569,7 @@ fun FilesBrowserScreen(
                             EnchronExpandableSearchField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
-                                placeholder = "Search",
+                                placeholder = stringResource(R.string.str_search_49c266),
                                 tag = "FilesSearchField"
                             )
                         }
@@ -576,7 +587,9 @@ fun FilesBrowserScreen(
                     val activeError = if (libraryMode) libraryState.errorMessage else state.errorMessage
                     if (!activeError.isNullOrBlank()) {
                         EnchronStatusBanner(
-                            title = if (libraryMode) "Library error" else "Source error",
+                            title = stringResource(
+                                if (libraryMode) R.string.str_media_library_error_9e693e else R.string.pico_source_error
+                            ),
                             detail = activeError,
                             isError = true,
                             tag = "FilesErrorBanner"
@@ -589,7 +602,7 @@ fun FilesBrowserScreen(
                             horizontalArrangement = Arrangement.End
                         ) {
                             Text(
-                                text = "$displayedCount items",
+                                text = pluralStringResource(R.plurals.str_lld_items_d79826, displayedCount, displayedCount),
                                 style = PicoTheme.typography.labelMedium,
                                 color = EnchronVibrant.secondaryText
                             )
@@ -630,18 +643,20 @@ fun FilesBrowserScreen(
                                 state.sources.isEmpty() -> {
                                     EnchronEmptyState(
                                         icon = EnchronIcons.FolderAdd,
-                                        title = "No Media Sources",
-                                        description = "Connect an SMB share or WebDAV server to browse its files here. Local files live in the Library."
+                                        title = stringResource(R.string.pico_no_media_sources),
+                                        description = stringResource(R.string.str_this_location_does_not_currently_expose_any_63ac4a)
                                     )
                                 }
                                 filteredEntries.isEmpty() -> {
                                     EnchronEmptyState(
                                         icon = EnchronIcons.Folder,
-                                        title = if (searchQuery.isNotBlank()) "No Matching Files" else "Empty Folder",
+                                        title = stringResource(
+                                            if (searchQuery.isNotBlank()) R.string.pico_no_matching_files else R.string.pico_empty_folder
+                                        ),
                                         description = if (searchQuery.isNotBlank()) {
-                                            "No items match \"$searchQuery\" in this directory."
+                                            stringResource(R.string.str_no_folders_or_playable_videos_found_14a287)
                                         } else {
-                                            "This location does not contain any files or subfolders."
+                                            stringResource(R.string.str_this_location_does_not_currently_expose_any_63ac4a)
                                         }
                                     )
                                 }
@@ -701,7 +716,8 @@ fun FilesBrowserScreen(
                                     ) {
                                         filteredEntries.forEach { entry ->
                                             Box {
-                                                ListItem(
+                                                    val folderLabel = stringResource(R.string.pico_folder)
+                                                    ListItem(
                                                     headlineContent = {
                                                         Text(
                                                             text = entry.name,
@@ -712,7 +728,7 @@ fun FilesBrowserScreen(
                                                     supportingContent = {
                                                         Text(
                                                             text = if (entry.isDirectory) {
-                                                                "Folder"
+                                                                folderLabel
                                                             } else {
                                                                 "${entryBadge(entry)} · ${formatFileSize(entry.sizeBytes)}"
                                                             }
@@ -847,7 +863,7 @@ private fun SourceEntryContextMenu(
         )
     ) {
         MenuItem(
-            title = { Text(text = "Add to Media Library") },
+            title = { Text(text = stringResource(R.string.str_add_to_media_library_b52c62)) },
             leadingIcon = { EnchronIconView(icon = EnchronIcons.Add, contentDescription = null) },
             onClick = onAddToLibrary
         )
@@ -868,14 +884,14 @@ private fun AddSmbSourceSheet(
     Sheet(
         onDismissRequest = onDismiss,
         leadingAction = null,
-        title = { Text(text = "Connect to SMB") },
+        title = { Text(text = stringResource(R.string.str_connect_to_5f51bf, stringResource(R.string.pico_smb))) },
         bottom = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
             ) {
                 Button(onClick = onDismiss, colors = EnchronButtonStyles.neutral()) {
-                    Text(text = "Cancel")
+                    Text(text = stringResource(R.string.str_cancel_19766e))
                 }
                 Button(
                     enabled = address.trim().isNotEmpty(),
@@ -904,7 +920,7 @@ private fun AddSmbSourceSheet(
                         )
                     }
                 ) {
-                    Text(text = "Connect")
+                    Text(text = stringResource(R.string.str_connect_1a2303))
                 }
             }
         }
@@ -916,13 +932,13 @@ private fun AddSmbSourceSheet(
             TextField(
                 value = displayName,
                 onValueChange = { displayName = it },
-                placeholder = { Text(text = "Display Name (Optional)") },
+                placeholder = { Text(text = stringResource(R.string.pico_display_name_optional)) },
                 modifier = Modifier.fillMaxWidth()
             )
             TextField(
                 value = address,
                 onValueChange = { address = it },
-                placeholder = { Text(text = "Address (e.g. smb://server.local/Media)") },
+                placeholder = { Text(text = stringResource(R.string.pico_smb_address_placeholder)) },
                 modifier = Modifier.fillMaxWidth()
             )
             Row(
@@ -933,7 +949,7 @@ private fun AddSmbSourceSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Connect as Guest",
+                    text = stringResource(R.string.str_connect_as_guest_548001),
                     style = PicoTheme.typography.bodyLarge,
                     color = EnchronVibrant.primaryText
                 )
@@ -946,13 +962,13 @@ private fun AddSmbSourceSheet(
                 TextField(
                     value = username,
                     onValueChange = { username = it },
-                    placeholder = { Text(text = "Username") },
+                    placeholder = { Text(text = stringResource(R.string.str_username_e3b89e)) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 TextField(
                     value = password,
                     onValueChange = { password = it },
-                    placeholder = { Text(text = "Password") },
+                    placeholder = { Text(text = stringResource(R.string.str_password_e7cf3e)) },
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -974,14 +990,14 @@ private fun AddWebDavSourceSheet(
     Sheet(
         onDismissRequest = onDismiss,
         leadingAction = null,
-        title = { Text(text = "Connect to WebDAV") },
+        title = { Text(text = stringResource(R.string.str_connect_to_5f51bf, stringResource(R.string.pico_webdav))) },
         bottom = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
             ) {
                 Button(onClick = onDismiss, colors = EnchronButtonStyles.neutral()) {
-                    Text(text = "Cancel")
+                    Text(text = stringResource(R.string.str_cancel_19766e))
                 }
                 Button(
                     enabled = baseUrl.trim().isNotEmpty(),
@@ -1012,7 +1028,7 @@ private fun AddWebDavSourceSheet(
                         }
                     }
                 ) {
-                    Text(text = "Connect")
+                    Text(text = stringResource(R.string.str_connect_1a2303))
                 }
             }
         }
@@ -1024,25 +1040,25 @@ private fun AddWebDavSourceSheet(
             TextField(
                 value = displayName,
                 onValueChange = { displayName = it },
-                placeholder = { Text(text = "Display Name (Optional)") },
+                placeholder = { Text(text = stringResource(R.string.pico_display_name_optional)) },
                 modifier = Modifier.fillMaxWidth()
             )
             TextField(
                 value = baseUrl,
                 onValueChange = { baseUrl = it },
-                placeholder = { Text(text = "Address (e.g. https://server.local/dav)") },
+                placeholder = { Text(text = stringResource(R.string.pico_webdav_address_placeholder)) },
                 modifier = Modifier.fillMaxWidth()
             )
             TextField(
                 value = username,
                 onValueChange = { username = it },
-                placeholder = { Text(text = "Username") },
+                placeholder = { Text(text = stringResource(R.string.str_username_e3b89e)) },
                 modifier = Modifier.fillMaxWidth()
             )
             TextField(
                 value = password,
                 onValueChange = { password = it },
-                placeholder = { Text(text = "Password") },
+                placeholder = { Text(text = stringResource(R.string.str_password_e7cf3e)) },
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth()
             )

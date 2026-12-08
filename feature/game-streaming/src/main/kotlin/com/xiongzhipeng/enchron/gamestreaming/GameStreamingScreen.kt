@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +63,7 @@ import com.xiongzhipeng.enchron.designsystem.EnchronStatusBanner
 import com.xiongzhipeng.enchron.designsystem.EnchronTextSegmentedCapsule
 import com.xiongzhipeng.enchron.designsystem.EnchronVibrant
 import com.xiongzhipeng.enchron.designsystem.FlowGridLayout
+import com.xiongzhipeng.enchron.designsystem.R
 import com.xiongzhipeng.enchron.designsystem.enchronContentPane
 import com.xiongzhipeng.enchron.designsystem.enchronVerticalScroll
 import kotlinx.coroutines.Dispatchers
@@ -92,9 +94,9 @@ fun GameStreamingScreen(
         ) {
             EnchronEmptyState(
                 icon = EnchronIcons.BrandMoonlight,
-                title = "还没有主机",
-                description = "添加局域网内的 Sunshine 或 GameStream 主机以开始串流。",
-                actionLabel = "添加主机",
+                title = stringResource(R.string.str_entry_ee9fc2),
+                description = stringResource(R.string.str_entry_fc8ead),
+                actionLabel = stringResource(R.string.str_entry_03c9fc),
                 onAction = { showAddHostSheet = true }
             )
         }
@@ -144,14 +146,14 @@ fun GameStreamingScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "主机",
+                            text = stringResource(R.string.str_entry_e87d9f),
                             style = PicoTheme.typography.titleLarge,
                             color = EnchronVibrant.primaryText,
                             maxLines = 1
                         )
                         EnchronCircleIconButton(
                             icon = EnchronIcons.Add,
-                            contentDescription = "添加主机",
+                            contentDescription = stringResource(R.string.str_entry_03c9fc),
                             onClick = { showAddHostSheet = true }
                         )
                     }
@@ -187,7 +189,7 @@ fun GameStreamingScreen(
                                 {
                                     EnchronIconView(
                                         icon = EnchronIcons.CheckCircleFilled,
-                                        contentDescription = "Paired",
+                                        contentDescription = stringResource(R.string.str_entry_841d07),
                                         modifier = Modifier.size(DesignTokens.ButtonIcon.compactArtwork)
                                     )
                                 }
@@ -195,7 +197,7 @@ fun GameStreamingScreen(
                                 {
                                     EnchronIconView(
                                         icon = EnchronIcons.Lock,
-                                        contentDescription = "Unpaired",
+                                        contentDescription = stringResource(R.string.str_entry_08d2e5),
                                         modifier = Modifier.size(DesignTokens.ButtonIcon.compactArtwork)
                                     )
                                 }
@@ -229,13 +231,13 @@ fun GameStreamingScreen(
                 leadingActions = {
                     EnchronCircleIconButton(
                         icon = if (sidebarVisible) EnchronIcons.SidebarVisible else EnchronIcons.SidebarHidden,
-                        contentDescription = "Toggle Sidebar",
+                        contentDescription = stringResource(R.string.str_more_d47d7c),
                         onClick = { sidebarVisible = !sidebarVisible }
                     )
                 },
                 title = {
                     Text(
-                        text = selectedHost?.displayName ?: "Moonlight",
+                        text = selectedHost?.displayName ?: stringResource(R.string.str_moonlight_791916),
                         style = PicoTheme.typography.titleLarge,
                         color = EnchronVibrant.primaryText,
                         maxLines = 1
@@ -253,7 +255,7 @@ fun GameStreamingScreen(
                             size = ButtonDefaults.Small,
                             colors = EnchronButtonStyles.neutral()
                         ) {
-                            Text(text = "唤醒主机")
+                            Text(text = stringResource(R.string.str_entry_6bb95a))
                         }
                     }
                 },
@@ -269,7 +271,7 @@ fun GameStreamingScreen(
             ) {
                 if (!state.statusMessage.isNullOrBlank()) {
                     EnchronStatusBanner(
-                        title = "Moonlight Status",
+                        title = stringResource(R.string.pico_moonlight_status),
                         detail = state.statusMessage.orEmpty(),
                         tag = "MoonlightStatusBanner"
                     )
@@ -277,9 +279,9 @@ fun GameStreamingScreen(
 
                 if (selectedHost != null && !selectedHost.paired) {
                     EnchronStatusBanner(
-                        title = "主机未配对",
-                        detail = "在 Sunshine 中输入 4 位配对码以完成与 ${selectedHost.displayName} 的配对。",
-                        actionLabel = "配对主机",
+                        title = stringResource(R.string.str_entry_08d2e5),
+                        detail = stringResource(R.string.str_pin_sunshine_web_ui_c6d1ce),
+                        actionLabel = stringResource(R.string.str_entry_7d1042),
                         onAction = {
                             scope.launch(Dispatchers.IO) {
                                 if (coordinator.pairHost(selectedHost.id)) {
@@ -292,20 +294,27 @@ fun GameStreamingScreen(
 
                 if (state.session.state == MoonlightSessionState.STREAMING) {
                     EnchronStatusBanner(
-                        title = "正在串流 ${state.session.activeAppTitle}",
+                        title = stringResource(R.string.pico_streaming_app, state.session.activeAppTitle),
                         detail = "${state.session.width}×${state.session.height} @ ${state.session.fps}fps · RTT ${state.session.rttMs}ms",
-                        actionLabel = "断开连接",
+                        actionLabel = stringResource(R.string.str_disconnected_04dfac),
                         onAction = { coordinator.disconnectStream(quitHostApp = false) },
                         tag = "MoonlightLiveHud"
                     )
+                    if (state.session.rttMs >= 60) {
+                        EnchronStatusBanner(
+                            title = stringResource(R.string.str_entry_ec3820),
+                            detail = stringResource(R.string.str_entry_844bbd),
+                            modifier = Modifier.semantics { testTag = "Stream-Session-networkHint" }
+                        )
+                    }
                 }
 
                 if (selectedHost == null || !selectedHost.paired) {
                     EnchronEmptyState(
                         icon = EnchronIcons.Lock,
-                        title = "主机尚未配对",
-                        description = "完成配对后将显示 Steam Big Picture、桌面及主机应用列表。",
-                        actionLabel = "配对主机",
+                        title = stringResource(R.string.pico_host_unpaired_title),
+                        description = stringResource(R.string.str_entry_fc8ead),
+                        actionLabel = stringResource(R.string.str_entry_7d1042),
                         onAction = {
                             val target = selectedHost ?: return@EnchronEmptyState
                             scope.launch(Dispatchers.IO) {
@@ -327,7 +336,7 @@ fun GameStreamingScreen(
                             minItemWidth = DesignTokens.Card.gridMin
                         ) {
                             PriorityAppSlot(
-                                label = "Steam Big Picture",
+                                label = stringResource(R.string.pico_steam_big_picture),
                                 app = steamApp,
                                 onLaunch = { app ->
                                     coordinator.startStream(selectedHost.id, app)
@@ -335,7 +344,7 @@ fun GameStreamingScreen(
                                 }
                             )
                             PriorityAppSlot(
-                                label = "桌面",
+                                label = stringResource(R.string.str_entry_f48d33),
                                 app = desktopApp,
                                 onLaunch = { app ->
                                     coordinator.startStream(selectedHost.id, app)
@@ -347,7 +356,7 @@ fun GameStreamingScreen(
                                     EnchronMediaCard(
                                         title = app.title,
                                         subtitle = null,
-                                        hoverMetaLeading = if (app.isHdrSupported) "HDR" else null,
+                                        hoverMetaLeading = if (app.isHdrSupported) stringResource(R.string.pico_hdr) else null,
                                         fallbackIcon = EnchronIcons.DesktopHost,
                                         cardWidth = DesignTokens.Card.gridMin,
                                         cardHeight = DesignTokens.Card.thumbnailHeight,
@@ -367,8 +376,9 @@ fun GameStreamingScreen(
                                             )
                                         ) {
                                             MenuItem(
-                                                title = { Text(text = "移除主机应用卡片") },
+                                                title = { Text(text = stringResource(R.string.str_entry_330223)) },
                                                 leadingIcon = { EnchronIconView(icon = EnchronIcons.Delete, contentDescription = null) },
+                                                modifier = Modifier.semantics { testTag = "Stream-AppCard-remove-${app.id}" },
                                                 onClick = {
                                                     hiddenAppIds = hiddenAppIds + app.id
                                                     contextMenuAppId = null
@@ -400,7 +410,7 @@ fun GameStreamingScreen(
             onDismissRequest = {},
             title = {
                 Text(
-                    text = "在主机端输入配对码",
+                    text = stringResource(R.string.pico_enter_pin_on_host),
                     style = PicoTheme.typography.headlineSmall,
                     color = EnchronVibrant.headlineText
                 )
@@ -417,7 +427,7 @@ fun GameStreamingScreen(
                         color = EnchronVibrant.primaryText
                     )
                     Text(
-                        text = "在主机的 Sunshine 配对页面输入上方 4 位数字配对码。",
+                        text = stringResource(R.string.str_pin_sunshine_web_ui_c6d1ce),
                         style = PicoTheme.typography.bodyMedium,
                         color = EnchronVibrant.secondaryText
                     )
@@ -478,7 +488,7 @@ private fun PriorityAppSlot(
                         modifier = Modifier.size(DesignTokens.Interactive.regular)
                     )
                     Text(
-                        text = "主机未提供该应用",
+                        text = stringResource(R.string.pico_host_app_unavailable),
                         style = PicoTheme.typography.bodySmall,
                         color = EnchronVibrant.tertiaryText
                     )
@@ -507,11 +517,12 @@ private fun AddMoonlightHostSheet(
     var isProbing by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val connectFailedMsg = stringResource(R.string.str_entry_b0fef5)
 
     Sheet(
         onDismissRequest = onDismiss,
         leadingAction = null,
-        title = { Text(text = "添加主机") },
+        title = { Text(text = stringResource(R.string.str_entry_03c9fc)) },
         bottom = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -522,7 +533,7 @@ private fun AddMoonlightHostSheet(
                     CircularProgressIndicator()
                 }
                 Button(onClick = onDismiss, colors = EnchronButtonStyles.neutral()) {
-                    Text(text = "取消")
+                    Text(text = stringResource(R.string.str_entry_2cd0f3))
                 }
                 if (manualMode) {
                     Button(
@@ -540,12 +551,12 @@ private fun AddMoonlightHostSheet(
                                 if (host != null) {
                                     onDismiss()
                                 } else {
-                                    errorText = "无法连接主机 $cleanAddr:$port"
+                                    errorText = "$connectFailedMsg ($cleanAddr:$port)"
                                 }
                             }
                         }
                     ) {
-                        Text(text = "连接")
+                        Text(text = stringResource(R.string.str_connect_1a2303))
                     }
                 }
             }
@@ -556,7 +567,10 @@ private fun AddMoonlightHostSheet(
             verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md)
         ) {
             EnchronTextSegmentedCapsule(
-                labels = listOf("自动发现", "手动输入"),
+                labels = listOf(
+                    stringResource(R.string.str_entry_8e7454),
+                    stringResource(R.string.str_entry_ddfe2c)
+                ),
                 selectedIndex = if (manualMode) 1 else 0,
                 onSelect = { idx ->
                     if (idx == 0) {
@@ -573,13 +587,13 @@ private fun AddMoonlightHostSheet(
                 TextField(
                     value = address,
                     onValueChange = { address = it },
-                    placeholder = { Text(text = "主机 IP 地址或域名") },
+                    placeholder = { Text(text = stringResource(R.string.pico_host_ip_or_domain)) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 TextField(
                     value = portText,
                     onValueChange = { portText = it },
-                    placeholder = { Text(text = "HTTP 端口（默认 47989）") },
+                    placeholder = { Text(text = stringResource(R.string.pico_http_port_placeholder)) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (!errorText.isNullOrBlank()) {
@@ -596,7 +610,9 @@ private fun AddMoonlightHostSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (state.isDiscovering) "正在扫描局域网…" else "局域网发现",
+                        text = stringResource(
+                            if (state.isDiscovering) R.string.pico_scanning_lan else R.string.pico_lan_discovery
+                        ),
                         style = PicoTheme.typography.bodyMedium,
                         color = EnchronVibrant.secondaryText
                     )
@@ -607,29 +623,37 @@ private fun AddMoonlightHostSheet(
                         size = ButtonDefaults.Small,
                         colors = EnchronButtonStyles.neutral()
                     ) {
-                        Text(text = if (state.isDiscovering) "停止" else "扫描")
+                        Text(text = stringResource(if (state.isDiscovering) R.string.pico_stop else R.string.pico_scan))
                     }
                 }
                 if (state.hosts.isEmpty()) {
                     Text(
-                        text = "请确认 Sunshine 或 GameStream 主机已开启且位于同一局域网。",
+                        text = stringResource(R.string.str_enchron_8a28ee),
                         style = PicoTheme.typography.bodySmall,
-                        color = EnchronVibrant.tertiaryText
+                        color = EnchronVibrant.tertiaryText,
+                        modifier = Modifier.semantics { testTag = "Stream-Discovery-empty" }
                     )
                 } else {
-                    state.hosts.forEach { host ->
-                        ListItem(
-                            headlineContent = { Text(text = host.displayName) },
-                            supportingContent = { Text(text = "${host.address}:${host.httpPort}") },
-                            leadingContent = { EnchronIconView(icon = EnchronIcons.DesktopHost, contentDescription = null) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .enchronGazeHighlight()
-                                .clickable {
-                                    scope.launch(Dispatchers.IO) { coordinator.refreshAppList(host.id) }
-                                    onDismiss()
-                                }
-                        )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { testTag = "Stream-Discovery-list" }
+                    ) {
+                        state.hosts.forEach { host ->
+                            ListItem(
+                                headlineContent = { Text(text = host.displayName) },
+                                supportingContent = { Text(text = "${host.address}:${host.httpPort}") },
+                                leadingContent = { EnchronIconView(icon = EnchronIcons.DesktopHost, contentDescription = null) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .enchronGazeHighlight()
+                                    .clickable {
+                                        scope.launch(Dispatchers.IO) { coordinator.refreshAppList(host.id) }
+                                        onDismiss()
+                                    }
+                                    .semantics { testTag = "Stream-Discovery-row-${host.displayName}" }
+                            )
+                        }
                     }
                 }
             }

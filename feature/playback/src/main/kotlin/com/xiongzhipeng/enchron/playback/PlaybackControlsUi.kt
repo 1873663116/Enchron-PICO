@@ -2,6 +2,13 @@ package com.xiongzhipeng.enchron.playback
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -31,11 +39,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -114,14 +126,104 @@ fun PlayerDeveloperStatsHud(
         verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs)
     ) {
         Text(
-            text = "${snap.activeVideoCodec.ifBlank { meta.videoCodec }} · ${meta.width}×${meta.height} @ ${fpsFormatted}fps · $hdrTag · ${snap.status.name}",
+            text = stringResource(
+                com.xiongzhipeng.enchron.designsystem.R.string.pico_dev_stats_line1,
+                snap.activeVideoCodec.ifBlank { meta.videoCodec },
+                meta.width,
+                meta.height,
+                fpsFormatted,
+                hdrTag,
+                snap.status.name
+            ),
             color = EnchronVibrant.headlineText,
             style = PicoTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace)
         )
         Text(
-            text = "Frames ${snap.decodedVideoFrames} (drop ${snap.droppedVideoFrames}) · Lag ${snap.deliveryLagMs}ms · Pkts ${snap.queuedVideoPackets}/${snap.readVideoPackets} · Surface ${snap.surfaceOwner.name}",
+            text = stringResource(
+                com.xiongzhipeng.enchron.designsystem.R.string.pico_dev_stats_line2,
+                snap.decodedVideoFrames,
+                snap.droppedVideoFrames,
+                snap.deliveryLagMs,
+                snap.queuedVideoPackets,
+                snap.readVideoPackets,
+                snap.surfaceOwner.name
+            ),
             color = EnchronVibrant.secondaryText,
             style = PicoTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace)
+        )
+    }
+}
+
+@Composable
+fun AudioSpectrumVisualizer(
+    isPlaying: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "AudioSpectrumTransition")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 6.2831855f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "AudioSpectrumPhase"
+    )
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(
+                horizontal = DesignTokens.AudioSpectrum.horizontalInset,
+                vertical = DesignTokens.AudioSpectrum.verticalInset
+            )
+            .semantics { testTag = "PlayerUI-audio-spectrum" },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val barCount = 24
+            val spacingPx = DesignTokens.AudioSpectrum.barSpacing.toPx()
+            val totalSpacing = spacingPx * (barCount - 1)
+            val barWidth = ((size.width - totalSpacing) / barCount).coerceAtLeast(2f)
+            val maxH = size.height * 0.6f
+            val corner = CornerRadius(barWidth * 0.5f, barWidth * 0.5f)
+            for (i in 0 until barCount) {
+                val factor = if (isPlaying) {
+                    val wave = kotlin.math.sin(phase.toDouble() + i * 0.55)
+                    (0.25 + 0.75 * ((wave + 1.0) * 0.5)).toFloat()
+                } else {
+                    0.18f
+                }
+                val h = (maxH * factor).coerceAtLeast(barWidth)
+                val x = i * (barWidth + spacingPx)
+                val y = (size.height - h) * 0.5f
+                drawRoundRect(
+                    color = DesignTokens.AudioSpectrum.barColor,
+                    topLeft = Offset(x, y),
+                    size = Size(barWidth, h),
+                    cornerRadius = corner
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SurfaceSeekFeedbackBadge(
+    deltaSeconds: Int,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(DesignTokens.Surface.hudBackdrop)
+            .padding(horizontal = DesignTokens.Spacing.lg, vertical = DesignTokens.Spacing.sm)
+            .semantics { testTag = "PlayerUI-surface-seek-feedback" },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.pico_seek_delta_seconds, deltaSeconds),
+            color = DesignTokens.Surface.selectionHeaderText,
+            style = PicoTheme.typography.titleMedium
         )
     }
 }
@@ -156,14 +258,16 @@ fun PlayerTopChromeBar(
         ) {
             EnchronFloatingGlassCircleButton(
                 icon = EnchronIcons.Back,
-                contentDescription = "Back",
+                contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_back_76900f),
                 tag = "PlaybackCloseButton",
                 onClick = onClosePlayback
             )
             Box {
                 EnchronFloatingGlassCircleButton(
                     icon = if (isPanoramic) EnchronIcons.ExpandDiagonal else EnchronIcons.EnvironmentFilled,
-                    contentDescription = if (isPanoramic) "Enter Panorama" else "Dock",
+                    contentDescription = stringResource(
+                        if (isPanoramic) com.xiongzhipeng.enchron.designsystem.R.string.str_enter_panorama_c7e524 else com.xiongzhipeng.enchron.designsystem.R.string.str_dock_49c1e2
+                    ),
                     selected = showEnvPopup || state.presentation.usesImmersiveStage,
                     tag = "PlaybackImmersiveToggleButton",
                     onClick = {
@@ -202,7 +306,7 @@ fun PlayerTopChromeBar(
             Box {
                 EnchronFloatingGlassCircleButton(
                     icon = EnchronIcons.SettingsOutline,
-                    contentDescription = "Video Format",
+                    contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_video_format_5a25e1),
                     selected = showFormatPopup,
                     tag = "PlaybackVideoFormatButton",
                     onClick = {
@@ -238,7 +342,7 @@ fun PlayerTopChromeBar(
             Box {
                 EnchronFloatingGlassCircleButton(
                     icon = EnchronIcons.More,
-                    contentDescription = "More playback settings",
+                    contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_more_playback_settings_21931e),
                     selected = showMoreMenu,
                     tag = "PlaybackMenuButton",
                     onClick = {
@@ -566,20 +670,20 @@ fun WindowPlaybackBottomDeck(
                                 ) {
                                     EnchronGlassCircleButton(
                                         icon = EnchronIcons.SeekBack15,
-                                        contentDescription = "Rewind 15 seconds",
+                                        contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_back_76900f),
                                         enabled = !state.isPlaybackLocked,
                                         onClick = { onSeekRelative(-15_000_000L) }
                                     )
                                     EnchronGlassCircleButton(
                                         icon = if (isPlaying) EnchronIcons.PauseFilled else EnchronIcons.PlayFilled,
-                                        contentDescription = if (isPlaying) "Pause" else "Play",
+                                        contentDescription = stringResource(if (isPlaying) com.xiongzhipeng.enchron.designsystem.R.string.pico_pause else com.xiongzhipeng.enchron.designsystem.R.string.pico_play),
                                         enabled = !state.isPlaybackLocked,
                                         tag = "PlaybackPlayPauseButton",
                                         onClick = onTogglePlayPause
                                     )
                                     EnchronGlassCircleButton(
                                         icon = EnchronIcons.SeekForward15,
-                                        contentDescription = "Forward 15 seconds",
+                                        contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_forward_f1c65e),
                                         enabled = !state.isPlaybackLocked,
                                         onClick = { onSeekRelative(15_000_000L) }
                                     )
@@ -597,7 +701,12 @@ fun WindowPlaybackBottomDeck(
                             } else {
                                 Spacer(modifier = Modifier.weight(1f))
                                 Text(
-                                    text = "${state.externalSession.width}×${state.externalSession.height} · ${state.externalSession.fps} fps",
+                                    text = stringResource(
+                                        com.xiongzhipeng.enchron.designsystem.R.string.pico_stream_dimensions_fps,
+                                        state.externalSession.width,
+                                        state.externalSession.height,
+                                        state.externalSession.fps
+                                    ),
                                     color = EnchronVibrant.secondaryText,
                                     style = PicoTheme.typography.labelMedium
                                 )
@@ -714,7 +823,7 @@ fun PlaybackControlOverlay(
                                     if (settingsAvailable) {
                                         EnchronGlassCircleButton(
                                             icon = EnchronIcons.SettingsOutline,
-                                            contentDescription = "Open Advanced Settings",
+                                            contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_playback_settings_8bfd34),
                                             selected = placementExpanded,
                                             iconRotationDegrees = if (placementExpanded) 360f else 0f,
                                             tag = "PlayerPanelDockedSettingsButton",
@@ -726,7 +835,9 @@ fun PlaybackControlOverlay(
                                     }
                                     EnchronGlassCircleButton(
                                         icon = EnchronIcons.CollapseDiagonal,
-                                        contentDescription = if (settingsAvailable) "Return to Window" else "Return to Portal",
+                                        contentDescription = stringResource(
+                                            if (settingsAvailable) com.xiongzhipeng.enchron.designsystem.R.string.str_return_to_window_ac5e7e else com.xiongzhipeng.enchron.designsystem.R.string.str_return_to_portal_7feab4
+                                        ),
                                         tag = "PlaybackImmersiveToggleButton",
                                         onClick = onExitImmersive
                                     )
@@ -735,7 +846,7 @@ fun PlaybackControlOverlay(
                                 Box {
                                     EnchronGlassCircleButton(
                                         icon = EnchronIcons.More,
-                                        contentDescription = "More playback settings",
+                                        contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_more_playback_settings_21931e),
                                         selected = showMoreMenu,
                                         tag = "PlaybackMenuButton",
                                         onClick = {
@@ -767,20 +878,20 @@ fun PlaybackControlOverlay(
                                 ) {
                                     EnchronGlassCircleButton(
                                         icon = EnchronIcons.SeekBack15,
-                                        contentDescription = "Rewind 15 seconds",
+                                        contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_back_76900f),
                                         enabled = !state.isPlaybackLocked,
                                         onClick = { onSeekRelative(-15_000_000L) }
                                     )
                                     EnchronGlassCircleButton(
                                         icon = if (isPlaying) EnchronIcons.PauseFilled else EnchronIcons.PlayFilled,
-                                        contentDescription = if (isPlaying) "Pause" else "Play",
+                                        contentDescription = stringResource(if (isPlaying) com.xiongzhipeng.enchron.designsystem.R.string.pico_pause else com.xiongzhipeng.enchron.designsystem.R.string.pico_play),
                                         enabled = !state.isPlaybackLocked,
                                         tag = "PlaybackPlayPauseButton",
                                         onClick = onTogglePlayPause
                                     )
                                     EnchronGlassCircleButton(
                                         icon = EnchronIcons.SeekForward15,
-                                        contentDescription = "Forward 15 seconds",
+                                        contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_forward_f1c65e),
                                         enabled = !state.isPlaybackLocked,
                                         onClick = { onSeekRelative(15_000_000L) }
                                     )
@@ -827,7 +938,7 @@ private fun PlaybackMediaInfoWell(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = state.currentItem?.title ?: state.externalSession?.title ?: "Enchron",
+            text = state.currentItem?.title ?: state.externalSession?.title ?: stringResource(com.xiongzhipeng.enchron.designsystem.R.string.app_name),
             color = EnchronVibrant.headlineText,
             style = PicoTheme.typography.titleMedium,
             maxLines = 1,
@@ -894,7 +1005,7 @@ private fun ExpandedMediaInformationPanel(
     ) {
         EnchronGlassCircleButton(
             icon = EnchronIcons.Back,
-            contentDescription = "Back",
+            contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_back_76900f),
             tag = "PlayerPanelMediaInfoClose",
             onClick = onClose
         )
@@ -906,7 +1017,7 @@ private fun ExpandedMediaInformationPanel(
             verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)
         ) {
             Text(
-                text = state.currentItem?.title ?: state.externalSession?.title ?: "Enchron",
+                text = state.currentItem?.title ?: state.externalSession?.title ?: stringResource(com.xiongzhipeng.enchron.designsystem.R.string.app_name),
                 color = EnchronVibrant.headlineText,
                 style = PicoTheme.typography.headlineSmall
             )
@@ -973,12 +1084,12 @@ private fun DockedPlacementPanel(
         ) {
             EnchronGlassCircleButton(
                 icon = EnchronIcons.Back,
-                contentDescription = "Close Advanced Settings",
+                contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_close_advanced_settings_6df56e),
                 onClick = onClose
             )
             EnchronGlassCircleButton(
                 icon = EnchronIcons.Refresh,
-                contentDescription = "Restore Defaults",
+                contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_restore_defaults_33a392),
                 onClick = onResetDefaults
             )
         }
@@ -990,7 +1101,7 @@ private fun DockedPlacementPanel(
             verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(text = "Height", style = PicoTheme.typography.labelLarge, color = EnchronVibrant.secondaryText)
+                Text(text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_height_bfe2ec), style = PicoTheme.typography.labelLarge, color = EnchronVibrant.secondaryText)
                 Text(
                     text = "%.1f m".format(state.dockedHeightMeters - bounds.heightRange.start),
                     style = PicoTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
@@ -1016,7 +1127,7 @@ private fun DockedPlacementPanel(
             verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(text = "Distance", style = PicoTheme.typography.labelLarge, color = EnchronVibrant.secondaryText)
+                Text(text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_distance_b7bdf7), style = PicoTheme.typography.labelLarge, color = EnchronVibrant.secondaryText)
                 Text(
                     text = "%.1f m".format(state.dockedDistanceMeters - bounds.distanceRange.start),
                     style = PicoTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
@@ -1042,7 +1153,7 @@ private fun DockedPlacementPanel(
             verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(text = "Elevation", style = PicoTheme.typography.labelLarge, color = EnchronVibrant.secondaryText)
+                Text(text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_elevation_8a7d4c), style = PicoTheme.typography.labelLarge, color = EnchronVibrant.secondaryText)
                 Text(
                     text = "${state.dockedElevationDegrees.roundToInt()}°",
                     style = PicoTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
@@ -1097,7 +1208,7 @@ private fun PlaybackIssueView(
                         onClick = onClosePlayback,
                         colors = EnchronButtonStyles.destructive()
                     ) {
-                        Text(text = "Close")
+                        Text(text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_close_7d9eb7))
                     }
                 }
             }
@@ -1107,7 +1218,7 @@ private fun PlaybackIssueView(
             title = issue.title,
             detail = issue.detail,
             isError = true,
-            actionLabel = "OK",
+            actionLabel = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_ok_565339),
             onAction = onDismissIssue,
             tag = "PlaybackIssueBanner_${issue.code}"
         )
@@ -1128,9 +1239,9 @@ private fun NativePlaybackOptionsMenu(
     val audioTracks = state.pipeline.metadata.audioTracks
     val subtitleTracks = state.pipeline.metadata.subtitleTracks
     val activeAudioName = audioTracks.firstOrNull { it.streamIndex == state.pipeline.selectedAudioStreamIndex }?.title
-        ?: if (audioTracks.isEmpty()) "None" else "Default"
+        ?: if (audioTracks.isEmpty()) stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_off_ca7981) else stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_default_21b111)
     val activeSubName = subtitleTracks.firstOrNull { it.streamIndex == state.pipeline.selectedSubtitleStreamIndex }?.title
-        ?: "Off"
+        ?: stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_off_ca7981)
     val speedPresets = listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 3.0f, 5.0f)
 
     Menu(
@@ -1142,7 +1253,7 @@ private fun NativePlaybackOptionsMenu(
         modifier = Modifier.semantics { testTag = "NativePlaybackOptionsMenu" }
     ) {
         MenuItem(
-            title = { Text(text = "Subtitles") },
+            title = { Text(text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_subtitles_0ee695)) },
             subtitle = { Text(text = activeSubName) },
             trailingIcon = {
                 EnchronIconView(
@@ -1181,7 +1292,7 @@ private fun NativePlaybackOptionsMenu(
                             )
                         }
                         MenuItem(
-                            title = { Text(text = "Off") },
+                            title = { Text(text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_off_ca7981)) },
                             trailingIcon = if (state.pipeline.selectedSubtitleStreamIndex < 0) {
                                 {
                                     EnchronIconView(
@@ -1204,7 +1315,7 @@ private fun NativePlaybackOptionsMenu(
 
         if (audioTracks.isNotEmpty()) {
             MenuItem(
-                title = { Text(text = "Audio Track") },
+                title = { Text(text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_audio_track_f3161d)) },
                 subtitle = { Text(text = activeAudioName) },
                 trailingIcon = {
                     EnchronIconView(
@@ -1225,7 +1336,15 @@ private fun NativePlaybackOptionsMenu(
                             audioTracks.forEach { track ->
                                 MenuItem(
                                     title = { Text(text = track.title) },
-                                    subtitle = { Text(text = "${track.channels}ch · ${track.codecName}") },
+                                    subtitle = {
+                                        Text(
+                                            text = stringResource(
+                                                com.xiongzhipeng.enchron.designsystem.R.string.pico_audio_track_meta,
+                                                track.channels,
+                                                track.codecName
+                                            )
+                                        )
+                                    },
                                     trailingIcon = if (track.streamIndex == state.pipeline.selectedAudioStreamIndex) {
                                         {
                                             EnchronIconView(
@@ -1249,7 +1368,7 @@ private fun NativePlaybackOptionsMenu(
         }
 
         MenuItem(
-            title = { Text(text = "Playback Speed") },
+            title = { Text(text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_playback_speed_4b2f5d)) },
             subtitle = { Text(text = formatRateLabel(state.pipeline.playbackRate)) },
             trailingIcon = {
                 EnchronIconView(
@@ -1293,7 +1412,7 @@ private fun NativePlaybackOptionsMenu(
 
         if (state.queue.size > 1) {
             MenuItem(
-                title = { Text(text = "Episodes") },
+                title = { Text(text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_episodes_83f972)) },
                 trailingIcon = {
                     EnchronIconView(
                         icon = EnchronIcons.ChevronRight,
@@ -1351,7 +1470,7 @@ private fun EnvironmentQuickPickerContent(
         verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)
     ) {
         Text(
-            text = "View in an environment",
+            text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_view_in_an_environment_b69609),
             style = PicoTheme.typography.labelLarge,
             color = EnchronVibrant.secondaryText,
             modifier = Modifier.padding(horizontal = DesignTokens.Spacing.sm, vertical = DesignTokens.Spacing.xxs)
@@ -1455,12 +1574,12 @@ private fun PictureFormatPopupContent(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs)) {
             Text(
-                text = "Video Format",
+                text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_video_format_5a25e1),
                 style = PicoTheme.typography.titleMedium,
                 color = EnchronVibrant.headlineText
             )
             Text(
-                text = "Choose how the video is presented",
+                text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.pico_choose_video_presentation),
                 style = PicoTheme.typography.bodySmall,
                 color = EnchronVibrant.secondaryText
             )
@@ -1487,7 +1606,7 @@ private fun PictureFormatPopupContent(
             )
             Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs)) {
                 Text(
-                    text = "Automatic",
+                    text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_automatic_d461a4),
                     style = PicoTheme.typography.bodyLarge,
                     color = EnchronVibrant.headlineText
                 )
@@ -1503,7 +1622,7 @@ private fun PictureFormatPopupContent(
 
         Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)) {
             Text(
-                text = "Projection",
+                text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_projection_54be5f),
                 style = PicoTheme.typography.labelLarge,
                 color = EnchronVibrant.secondaryText
             )
@@ -1527,7 +1646,7 @@ private fun PictureFormatPopupContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Custom Angle",
+                    text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_custom_angle_81a118),
                     style = PicoTheme.typography.labelLarge,
                     color = EnchronVibrant.secondaryText
                 )
@@ -1550,7 +1669,7 @@ private fun PictureFormatPopupContent(
 
         Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)) {
             Text(
-                text = "Stereo Layout",
+                text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_stereo_layout_abd967),
                 style = PicoTheme.typography.labelLarge,
                 color = EnchronVibrant.secondaryText
             )
@@ -1571,7 +1690,7 @@ private fun PictureFormatPopupContent(
                 size = ButtonDefaults.Small,
                 colors = EnchronButtonStyles.neutral()
             ) {
-                Text(text = "Cancel")
+                Text(text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_cancel_19766e))
             }
             Button(
                 onClick = {
@@ -1587,7 +1706,7 @@ private fun PictureFormatPopupContent(
                 size = ButtonDefaults.Small,
                 colors = EnchronButtonStyles.accent()
             ) {
-                Text(text = "Apply")
+                Text(text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_apply_31e392))
             }
         }
     }
