@@ -359,7 +359,7 @@ data class PlaybackUiState(
     val currentQueueIndex: Int = -1,
     val presentation: PlaybackPresentation = PlaybackPresentation.WINDOW,
     val environment: CinemaEnvironmentId = CinemaEnvironmentId.QUIET_ROOM,
-    val cardEnvironment: CinemaEnvironmentId = CinemaEnvironmentId.OCEAN,
+    val cardEnvironment: CinemaEnvironmentId = CinemaEnvironmentId.defaultCardEnvironment,
     val appearance: EnvironmentAppearance = EnvironmentAppearance.LIGHT,
     val dockedHeightMeters: Float = 0.5f,
     val dockedDistanceMeters: Float = 12.0f,

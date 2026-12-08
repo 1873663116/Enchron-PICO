@@ -87,7 +87,8 @@ data class LoadedQuietRoomScene(
         center: Vector3,
         forward: Vector3,
         halfWidth: Float,
-        halfHeight: Float
+        halfHeight: Float,
+        lightSpillGamma: Float = 1.0f
     ): QuietRoomResolvedGlowParameters {
         val resolved = solveQuietRoomGlowParameters(glowBaseline, halfWidth, halfHeight)
         val materials = glowMaterials ?: collectGlowMaterials(rootEntity).also { glowMaterials = it }
@@ -99,8 +100,25 @@ data class LoadedQuietRoomScene(
             runCatching { material.setParameter("spill_top_half_width", resolved.spillTopHalfWidth) }
             runCatching { material.setParameter("screen_attenuation_distance", resolved.attenuationDistance) }
             runCatching { material.setParameter("room_half_width", resolved.roomHalfWidth) }
+            if (material.getParameterNames().contains("LightSpillGamma")) {
+                runCatching { material.setParameter("LightSpillGamma", lightSpillGamma) }
+            }
         }
         return resolved
+    }
+
+    fun clearScreen() {
+        val materials = glowMaterials ?: collectGlowMaterials(rootEntity).also { glowMaterials = it }
+        for (material in materials) {
+            runCatching { material.setParameter("screen_light_gain", 0f) }
+            if (material.getParameterNames().contains("LightSpillGamma")) {
+                runCatching { material.setParameter("LightSpillGamma", 1.0f) }
+            }
+        }
+    }
+
+    fun prepareForReuse() {
+        clearScreen()
     }
 
     private fun applyToEntity(root: Entity, name: String, lod: Float, gain: Float) {

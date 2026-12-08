@@ -143,4 +143,45 @@ class DebrisOrbitTest {
         assertNotNull(DebrisGroup.entries.firstOrNull { it == DebrisGroup.NEAR })
         assertEquals(PI, TidalMotionTimeline.PI_TURN, 1e-12)
     }
+
+    @Test
+    fun debrisGroupsClassificationOrbitsAndClockContracts() {
+        assertEquals(0x811C9DC5u, DebrisClass.hash(""))
+        assertEquals(0xE40C292Cu, DebrisClass.hash("a"))
+        assertEquals(0xBF9CF968u, DebrisClass.hash("foobar"))
+        assertEquals(0x20B706D7u, DebrisClass.hash("SM_Debris_HC8S7"))
+        assertEquals(0x20B706D7u, DebrisClass.hash("SM_Debris_C7I6F"))
+
+        val collisionIndices = DebrisClass.indices(listOf("SM_Debris_HC8S7", "SM_Debris_C7I6F", "SM_Debris_001"))
+        assertEquals(listOf(1, 0, 2), collisionIndices)
+
+        val groupCounts = listOf(85, 124, 92)
+        groupCounts.forEach { count ->
+            val names = (0 until count).map { "SM_Debris_Rock_%03d".format(it) }
+            val indices = DebrisClass.indices(names)
+            val buckets = IntArray(DebrisOrbit.CLASS_COUNT)
+            indices.forEach { buckets[it]++ }
+            assertEquals(count, buckets.sum())
+            assertTrue(buckets.max() - buckets.min() <= 1)
+        }
+
+        assertEquals(0.95, DebrisGroup.NEAR.multiplier(0), 1e-12)
+        assertEquals(1.05, DebrisGroup.NEAR.multiplier(7), 1e-12)
+        assertEquals(0.070 * (1.0 + 0.05 / 7.0) * 100.0, DebrisGroup.NEAR.degreesAt(4, 100.0), 1e-9)
+        assertEquals(7.05, DebrisGroup.NEAR.degreesAt(4, 100.0), 1e-9)
+
+        assertTrue(DebrisGroup.isMember("SM_Debris_Rock_01"))
+        assertTrue(!DebrisGroup.isMember("SM_Debris_Rock_01_Mesh"))
+        assertEquals(DebrisGroup.NEAR, DebrisGroup.fromRegionName("Debris_Near"))
+        assertEquals(DebrisGroup.MID, DebrisGroup.fromRegionName("Debris_Mid"))
+        assertEquals(DebrisGroup.FAR, DebrisGroup.fromRegionName("Debris_Far"))
+
+        var now = 10_000_000_000L
+        val clock = DebrisClock(clockNanos = { now })
+        assertNull(clock.tick())
+        now += 99_000_000L
+        assertNull(clock.tick())
+        now += 1_000_000L
+        assertEquals(0.1, clock.tick() ?: -1.0, 1e-9)
+    }
 }

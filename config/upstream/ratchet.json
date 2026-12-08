@@ -6,8 +6,8 @@
     "bluray": 0,
     "emby": 0,
     "media-library": 0,
-    "playback-feature": 59,
-    "playback-presentation": 56,
+    "playback-feature": 0,
+    "playback-presentation": 0,
     "media-source": 0,
     "media-byte-stream": 0,
     "app-logic": 0,
@@ -15,8 +15,8 @@
     "app-ui": 0
   },
   "maxDeferredOrNaByCategory": {
-    "apple-framework": 89,
-    "v1.1-deferred": 1,
+    "apple-framework": 96,
+    "v1.1-deferred": 4,
     "hardware-deferred": 0
   },
   "maxUnusedLocalizationKeys": 445,

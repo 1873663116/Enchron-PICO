@@ -598,6 +598,7 @@ class SpatialVideoRig(
     private fun clearSceneAttachments() {
         stopFrameLoop()
         quietRoomScene?.let {
+            runCatching { it.prepareForReuse() }
             runCatching { it.rootEntity.removeFromParent() }
             it.close()
         }
