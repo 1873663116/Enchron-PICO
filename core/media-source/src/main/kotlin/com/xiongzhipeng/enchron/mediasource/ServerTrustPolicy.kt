@@ -5,16 +5,45 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import java.io.File
+import java.net.URI
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
+import java.util.Date
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
+
+data class ServerCertificateInfo(
+    val address: String,
+    val certificateName: String,
+    val sha256Fingerprint: String,
+    val validFrom: Date? = null,
+    val validUntil: Date? = null
+) {
+    val id: String
+        get() = address
+}
+
+sealed interface ServerCertificateApproval {
+    val certificate: ServerCertificateInfo
+
+    data class FirstContact(override val certificate: ServerCertificateInfo) : ServerCertificateApproval
+    data class Replacement(
+        override val certificate: ServerCertificateInfo,
+        val previousFingerprint: String
+    ) : ServerCertificateApproval
+}
+
+data class ServerCertificateChange(
+    val address: String,
+    val previousFingerprint: String,
+    val currentFingerprint: String
+)
 
 class ServerCertificateChangedException(
     val host: String,
@@ -118,20 +147,31 @@ class ServerTrustPolicy(
     val pinStore: CertificatePinStore = CertificatePinStore(),
     private val systemTrustManager: X509TrustManager? = loadDefaultTrustManager(),
     var onApprovalRequested: ((host: String, fingerprint: String) -> Boolean)? = null,
-    var onCertificateChanged: ((host: String, previousFingerprint: String, observedFingerprint: String) -> Unit)? = null
+    var onCertificateChanged: ((host: String, previousFingerprint: String, observedFingerprint: String) -> Unit)? = null,
+    @Volatile var approvalHandler: (suspend (ServerCertificateApproval) -> Boolean)? = null,
+    @Volatile var certificateChangeHandler: ((ServerCertificateChange) -> Unit)? = null
 ) {
-    private val approvalWindowDepth = AtomicInteger(0)
+    private val globalApprovalDepth = AtomicInteger(0)
+    private val addressLock = Any()
+    private val connectionApprovalDepth = HashMap<String, Int>()
 
     fun enterApprovalWindow() {
-        approvalWindowDepth.incrementAndGet()
+        globalApprovalDepth.incrementAndGet()
     }
 
     fun exitApprovalWindow() {
-        approvalWindowDepth.updateAndGet { current -> if (current > 0) current - 1 else 0 }
+        globalApprovalDepth.updateAndGet { current -> if (current > 0) current - 1 else 0 }
     }
 
     val isInsideApprovalWindow: Boolean
-        get() = approvalWindowDepth.get() > 0
+        get() = globalApprovalDepth.get() > 0
+
+    fun isInsideApprovalWindowFor(address: String): Boolean {
+        val normalized = address.trim().lowercase()
+        return synchronized(addressLock) {
+            (connectionApprovalDepth[normalized] ?: 0) > 0
+        } || globalApprovalDepth.get() > 0
+    }
 
     fun <T> withApprovalWindow(block: () -> T): T {
         enterApprovalWindow()
@@ -139,6 +179,50 @@ class ServerTrustPolicy(
             return block()
         } finally {
             exitApprovalWindow()
+        }
+    }
+
+    suspend fun <T> withConnectionApproval(uri: URI, operation: suspend () -> T): T {
+        val address = addressKey(uri)
+        synchronized(addressLock) {
+            connectionApprovalDepth[address] = (connectionApprovalDepth[address] ?: 0) + 1
+        }
+        try {
+            return operation()
+        } finally {
+            synchronized(addressLock) {
+                val remaining = (connectionApprovalDepth[address] ?: 1) - 1
+                if (remaining <= 0) {
+                    connectionApprovalDepth.remove(address)
+                } else {
+                    connectionApprovalDepth[address] = remaining
+                }
+            }
+        }
+    }
+
+    suspend fun <T> withConnectionApproval(urlString: String, operation: suspend () -> T): T =
+        withConnectionApproval(URI(urlString), operation)
+
+    fun reportUntrustedCertificate(
+        address: String,
+        currentFingerprint: String,
+        previousFingerprint: String?
+    ): Boolean {
+        val normalizedAddress = address.trim().lowercase()
+        val normalizedCurrent = currentFingerprint.uppercase()
+        if (previousFingerprint != null) {
+            val normalizedPrev = previousFingerprint.uppercase()
+            val change = ServerCertificateChange(
+                address = normalizedAddress,
+                previousFingerprint = normalizedPrev,
+                currentFingerprint = normalizedCurrent
+            )
+            certificateChangeHandler?.invoke(change)
+            onCertificateChanged?.invoke(normalizedAddress, normalizedPrev, normalizedCurrent)
+        }
+        return synchronized(addressLock) {
+            (connectionApprovalDepth[normalizedAddress] ?: 0) > 0
         }
     }
 
@@ -156,6 +240,13 @@ class ServerTrustPolicy(
                 )
             } else {
                 onCertificateChanged?.invoke(normalizedHost, pinned, normalizedFp)
+                certificateChangeHandler?.invoke(
+                    ServerCertificateChange(
+                        address = normalizedHost,
+                        previousFingerprint = pinned,
+                        currentFingerprint = normalizedFp
+                    )
+                )
                 CertificateVerificationResult(
                     outcome = CertificateVerificationOutcome.CERTIFICATE_CHANGED,
                     host = normalizedHost,
@@ -171,7 +262,7 @@ class ServerTrustPolicy(
                 observedFingerprint = normalizedFp
             )
         }
-        if (!isInsideApprovalWindow) {
+        if (!isInsideApprovalWindowFor(normalizedHost)) {
             return CertificateVerificationResult(
                 outcome = CertificateVerificationOutcome.REJECTED_OUTSIDE_APPROVAL_WINDOW,
                 host = normalizedHost,
@@ -259,6 +350,20 @@ class ServerTrustPolicy(
     }
 
     companion object {
+        val shared = ServerTrustPolicy()
+
+        fun addressKey(uri: URI): String {
+            val port = if (uri.port > 0) {
+                uri.port
+            } else if (uri.scheme?.equals("http", ignoreCase = true) == true) {
+                80
+            } else {
+                443
+            }
+            val host = (uri.host ?: "").lowercase()
+            return "$host:$port"
+        }
+
         private fun loadDefaultTrustManager(): X509TrustManager? {
             return runCatching {
                 val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
