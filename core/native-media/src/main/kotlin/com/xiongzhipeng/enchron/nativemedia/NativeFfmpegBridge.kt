@@ -32,6 +32,9 @@ data class NativeStreamInfo(
     val projectionKind: String = "rectangular",
     val viewPackingKind: String = "mono"
 ) {
+    val streamCategory: PBFFmpegMediaStreamCategory
+        get() = PBFFmpegMediaStreamCategory.fromWireName(category)
+
     val isDefault: Boolean
         get() = (disposition and 1) != 0
 
@@ -199,8 +202,8 @@ class NativeFfmpegSession private constructor(
         val meta = LongArray(7)
         val rc = NativeFfmpegBridge.nativeReadVideoPacket(handle, directBuffer, meta)
         val status = when (rc) {
-            0 -> NativePacketStatus.SAMPLE
-            1 -> NativePacketStatus.EOF
+            PBFFmpegReadResult.PBFFmpegReadResultSample.rawValue -> NativePacketStatus.SAMPLE
+            PBFFmpegReadResult.PBFFmpegReadResultEnd.rawValue -> NativePacketStatus.EOF
             -2 -> NativePacketStatus.BUFFER_TOO_SMALL
             else -> NativePacketStatus.ERROR
         }
@@ -220,8 +223,8 @@ class NativeFfmpegSession private constructor(
         val meta = LongArray(6)
         val rc = NativeFfmpegBridge.nativeDecodeAudioFrame(handle, directBuffer, meta)
         val status = when (rc) {
-            0 -> NativePacketStatus.SAMPLE
-            1 -> NativePacketStatus.EOF
+            PBFFmpegReadResult.PBFFmpegReadResultSample.rawValue -> NativePacketStatus.SAMPLE
+            PBFFmpegReadResult.PBFFmpegReadResultEnd.rawValue -> NativePacketStatus.EOF
             else -> NativePacketStatus.ERROR
         }
         return NativeAudioFrameMeta(
@@ -239,9 +242,9 @@ class NativeFfmpegSession private constructor(
         val meta = LongArray(6)
         val rc = NativeFfmpegBridge.nativePollSubtitlePacket(handle, directBuffer, meta)
         val status = when (rc) {
-            0 -> NativePacketStatus.SAMPLE
-            1 -> NativePacketStatus.EOF
-            2 -> NativePacketStatus.EMPTY
+            PBFFmpegReadResult.PBFFmpegReadResultSample.rawValue -> NativePacketStatus.SAMPLE
+            PBFFmpegReadResult.PBFFmpegReadResultEnd.rawValue -> NativePacketStatus.EOF
+            PBFFmpegReadResult.PBFFmpegReadResultCancelled.rawValue -> NativePacketStatus.EMPTY
             -2 -> NativePacketStatus.BUFFER_TOO_SMALL
             else -> NativePacketStatus.ERROR
         }

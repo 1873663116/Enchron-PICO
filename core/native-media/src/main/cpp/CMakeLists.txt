@@ -53,6 +53,9 @@ target_include_directories(enchron_bluray_vendor PUBLIC
 target_compile_options(enchron_bluray_vendor PRIVATE -fPIC -O2 -Wno-everything)
 
 add_library(enchron_native SHARED
+    enchron_strbuf.c
+    enchron_ffmpeg_core.c
+    enchron_subtitle_core.c
     enchron_native_jni.c
     enchron_ffmpeg_jni.c
     enchron_subtitle_jni.c

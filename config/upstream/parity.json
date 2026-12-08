@@ -930,6 +930,11 @@
       "reason": "Generates owner control-plane dashboard at TestEvidence/upstream/dashboard.{md,json}."
     },
     {
+      "path": "scripts/console/upstream_extract_contract.py",
+      "category": "platform-local",
+      "reason": "Extracts Tier A/B/C native C source locks and PlaybackFFmpegBridge/BluRayDiscBridge header contracts."
+    },
+    {
       "path": "scripts/console/upstream_snapshot.py",
       "category": "platform-local",
       "reason": "Collects upstream commit lag, parity drift, native contract, and test oracle snapshot."
@@ -1283,6 +1288,11 @@
       "reason": "Checks config/test_service_identities.json registry and bans leaked credentials."
     },
     {
+      "path": "scripts/rules/verify_upstream_native.py",
+      "category": "platform-local",
+      "reason": "Enforces Tier A byte-identical locks, Tier B Kotlin enum contract alignment, and real host C test linking."
+    },
+    {
       "path": "scripts/rules/verify_upstream_parity.py",
       "category": "platform-local",
       "reason": "Enforces three-tier parity manifest closure and byte-identical SHA-256 locks."
@@ -1398,6 +1408,8 @@
   ],
   "companionManifests": [
     "config/upstream/ledger.json",
+    "config/upstream/native-contract.json",
+    "config/upstream/native-sources.json",
     "config/upstream/ratchet.json"
   ]
 }

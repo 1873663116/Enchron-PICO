@@ -112,6 +112,19 @@
       "expectedReason": "sha256-mismatch"
     },
     {
+      "guard": "upstream-native",
+      "script": "scripts/rules/verify_upstream_native.py",
+      "mutations": [
+        {
+          "kind": "replace",
+          "path": "core/native-media/src/main/kotlin/com/xiongzhipeng/enchron/nativemedia/NativeMediaContract.kt",
+          "old": "PBFFmpegReadResultError(-1)",
+          "new": "PBFFmpegReadResultError(-99)"
+        }
+      ],
+      "expectedReason": "contract-enum-mismatch"
+    },
+    {
       "guard": "regression-core-layering",
       "script": "scripts/rules/verify_regression_core_layering.py",
       "mutations": [

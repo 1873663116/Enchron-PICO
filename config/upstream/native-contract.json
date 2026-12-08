@@ -1,0 +1,341 @@
+{
+  "schema": "enchron-pico.upstream-native-contract@1",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "headers": [
+    {
+      "upstreamPath": "Packages/PlaybackCore/Sources/PlaybackFFmpegBridge/include/PlaybackFFmpegBridge.h",
+      "sha256": "6b9b411cf0e568653525a896575083154c19dc3f671d6c892c34081adff367f8"
+    },
+    {
+      "upstreamPath": "Packages/PlaybackCore/Sources/BluRayDiscBridge/include/BluRayDiscBridge.h",
+      "sha256": "0c08250e35e177ad611f489d0a6b2cd867d62bb6a1097176d4e86e2f71b27cf2"
+    }
+  ],
+  "kotlinContractPath": "core/native-media/src/main/kotlin/com/xiongzhipeng/enchron/nativemedia/NativeMediaContract.kt",
+  "enums": [
+    {
+      "name": "PBFFmpegMode",
+      "values": [
+        {
+          "name": "PBFFmpegModeCompressed",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "PBFFmpegReadResult",
+      "values": [
+        {
+          "name": "PBFFmpegReadResultSample",
+          "value": 0
+        },
+        {
+          "name": "PBFFmpegReadResultEnd",
+          "value": 1
+        },
+        {
+          "name": "PBFFmpegReadResultCancelled",
+          "value": 2
+        },
+        {
+          "name": "PBFFmpegReadResultError",
+          "value": -1
+        }
+      ]
+    },
+    {
+      "name": "PBFFmpegActiveFailureCause",
+      "values": [
+        {
+          "name": "PBFFmpegActiveFailureCauseNone",
+          "value": 0
+        },
+        {
+          "name": "PBFFmpegActiveFailureCauseConnectionInterrupted",
+          "value": 1
+        },
+        {
+          "name": "PBFFmpegActiveFailureCauseSourceFileMissing",
+          "value": 2
+        },
+        {
+          "name": "PBFFmpegActiveFailureCauseSourceAccessDenied",
+          "value": 3
+        },
+        {
+          "name": "PBFFmpegActiveFailureCauseMediaDataCorrupt",
+          "value": 4
+        }
+      ]
+    },
+    {
+      "name": "PBFFmpegMediaStreamCategory",
+      "values": [
+        {
+          "name": "PBFFmpegMediaStreamCategoryOther",
+          "value": 0
+        },
+        {
+          "name": "PBFFmpegMediaStreamCategoryVideo",
+          "value": 1
+        },
+        {
+          "name": "PBFFmpegMediaStreamCategoryAudio",
+          "value": 2
+        },
+        {
+          "name": "PBFFmpegMediaStreamCategorySubtitle",
+          "value": 3
+        }
+      ]
+    },
+    {
+      "name": "PBFFmpegAudioCookieSource",
+      "values": [
+        {
+          "name": "PBFFmpegAudioCookieSourceUnavailable",
+          "value": 0
+        },
+        {
+          "name": "PBFFmpegAudioCookieSourceExtradata",
+          "value": 1
+        },
+        {
+          "name": "PBFFmpegAudioCookieSourceSynthesized",
+          "value": 2
+        },
+        {
+          "name": "PBFFmpegAudioCookieSourceFilterOutput",
+          "value": 3
+        }
+      ]
+    },
+    {
+      "name": "PBFFmpegDemuxBufferMode",
+      "values": [
+        {
+          "name": "PBFFmpegDemuxBufferModeNone",
+          "value": 0
+        },
+        {
+          "name": "PBFFmpegDemuxBufferModeAutomatic",
+          "value": 1
+        },
+        {
+          "name": "PBFFmpegDemuxBufferModeBytes",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "name": "PBSubtitleFrameResult",
+      "values": [
+        {
+          "name": "PBSubtitleFrameResultFrame",
+          "value": 0
+        },
+        {
+          "name": "PBSubtitleFrameResultEmpty",
+          "value": 1
+        },
+        {
+          "name": "PBSubtitleFrameResultUnchanged",
+          "value": 2
+        },
+        {
+          "name": "PBSubtitleFrameResultError",
+          "value": -1
+        }
+      ]
+    },
+    {
+      "name": "PBSubtitleFrameKind",
+      "values": [
+        {
+          "name": "PBSubtitleFrameKindLibass",
+          "value": 0
+        },
+        {
+          "name": "PBSubtitleFrameKindBitmap",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "name": "PBBlurayAccessKind",
+      "values": [
+        {
+          "name": "PBBlurayAccessImage",
+          "value": 1
+        },
+        {
+          "name": "PBBlurayAccessFiles",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "name": "PBBlurayStreamKind",
+      "values": [
+        {
+          "name": "PBBlurayStreamVideo",
+          "value": 1
+        },
+        {
+          "name": "PBBlurayStreamAudio",
+          "value": 2
+        },
+        {
+          "name": "PBBlurayStreamSubtitle",
+          "value": 3
+        }
+      ]
+    }
+  ],
+  "structs": [
+    {
+      "name": "PBFFmpegMediaStreamInfo",
+      "fields": [
+        "int streamIndex",
+        "int streamID",
+        "PBFFmpegMediaStreamCategory category",
+        "int codecID",
+        "uint32_t codecTag",
+        "int disposition",
+        "int width",
+        "int height",
+        "double nominalFrameRate",
+        "int reorderDepth",
+        "double decodedBytesPerPixel",
+        "int sampleRate",
+        "int channelCount",
+        "int bitsPerRawSample"
+      ]
+    },
+    {
+      "name": "PBFFmpegAudioSampleMetadata",
+      "fields": [
+        "int64_t packetPTS",
+        "int64_t packetDTS",
+        "int64_t packetDuration",
+        "int timeBaseNumerator",
+        "int timeBaseDenominator",
+        "size_t payloadByteCount",
+        "PBFFmpegAudioCookieSource cookieSource",
+        "uint64_t trueHDDecoderInputPacketCount",
+        "uint64_t trueHDDecoderBatchCount",
+        "uint64_t trueHDAggregatedDecoderBatchCount",
+        "uint64_t trueHDOutputSampleBufferCount",
+        "uint32_t trueHDLastDecoderBatchInputPacketCount"
+      ]
+    },
+    {
+      "name": "PBFFmpegDemuxBufferConfiguration",
+      "fields": [
+        "PBFFmpegDemuxBufferMode mode",
+        "int64_t forwardByteLimit",
+        "int64_t backwardByteLimit",
+        "double targetDurationSeconds"
+      ]
+    },
+    {
+      "name": "PBSubtitleFrameInfo",
+      "fields": [
+        "PBSubtitleFrameKind kind",
+        "int canvasWidth",
+        "int canvasHeight",
+        "int contentX",
+        "int contentY",
+        "int contentWidth",
+        "int contentHeight",
+        "int bytesPerRow",
+        "uint64_t changeIdentifier",
+        "double startSeconds",
+        "double endSeconds"
+      ]
+    },
+    {
+      "name": "PBSubtitleFrameRendererState",
+      "fields": [
+        "int queueHasPackets",
+        "int queueSubscribers",
+        "uint64_t ingestedPacketCount",
+        "uint64_t ingestPollCount",
+        "uint64_t droppedPacketCount",
+        "uint64_t heldPacketCount",
+        "uint64_t decodedPacketCount",
+        "uint64_t displaySetCount",
+        "uint64_t decodeCursor",
+        "double firstPacketSeconds",
+        "double lastPacketSeconds",
+        "double lastConsumedStartSeconds",
+        "double coveredStartSeconds",
+        "double coveredEndSeconds",
+        "int lastPacketSize",
+        "int lastPacketHasPresentationTime",
+        "int lastPacketSegmentType",
+        "int lastPacketSegmentLength",
+        "int lastDecodeResult",
+        "int lastDecodeProduced",
+        "unsigned int lastSubtitleRectCount",
+        "unsigned int lastSubtitleFormat",
+        "unsigned int lastSubtitleStartDisplayTime",
+        "unsigned int lastSubtitleEndDisplayTime"
+      ]
+    },
+    {
+      "name": "PBBlurayIOCallbacks",
+      "fields": [
+        "void *context",
+        "int64_t (*imageReadAt)(void *context, int64_t offset, uint8_t *buffer, int64_t count)",
+        "void *(*fileOpen)(void *context, const char *relativePath, int64_t *size)",
+        "int64_t (*fileReadAt)(void *context, void *file, int64_t offset, uint8_t *buffer, int64_t count)",
+        "void (*fileClose)(void *context, void *file)",
+        "void *(*directoryOpen)(void *context, const char *relativePath)",
+        "int (*directoryNext)(void *context, void *directory, char *name, size_t capacity)",
+        "void (*directoryClose)(void *context, void *directory)",
+        "bool (*isCancelled)(void *context)",
+        "void (*setInterrupted)(void *context, bool interrupted)",
+        "void (*contextClose)(void *context)"
+      ]
+    },
+    {
+      "name": "PBBlurayStreamInfo",
+      "fields": [
+        "uint16_t pid",
+        "uint8_t codingType",
+        "uint8_t kind",
+        "uint8_t format",
+        "uint8_t rate",
+        "char language[4]"
+      ]
+    },
+    {
+      "name": "PBBlurayTitleInfo",
+      "fields": [
+        "uint32_t playlistID",
+        "uint64_t duration90k",
+        "uint32_t clipCount",
+        "uint32_t chapterCount",
+        "bool isMain",
+        "char optionalName[256]"
+      ]
+    },
+    {
+      "name": "PBBlurayClipInfo",
+      "fields": [
+        "char clipID[6]",
+        "uint64_t startTime90k",
+        "uint64_t inTime90k",
+        "uint64_t outTime90k",
+        "uint64_t byteStart",
+        "uint64_t byteEnd",
+        "uint32_t packetCount",
+        "uint32_t streamCount",
+        "uint8_t stillMode",
+        "uint16_t stillTime",
+        "bool hasInteractiveGraphics"
+      ]
+    }
+  ]
+}

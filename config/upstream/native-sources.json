@@ -1,0 +1,57 @@
+{
+  "schema": "enchron-pico.upstream-native-sources@1",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "forbiddenStaleVendorFiles": [
+    "core/native-media/src/main/cpp/vendor/PlaybackFFmpegBridge.c",
+    "core/native-media/src/main/cpp/vendor/SubtitleFrameRenderer.c",
+    "core/native-media/src/main/cpp/vendor/PlaybackFFmpegBridge.h"
+  ],
+  "requiredHostTestUnits": [
+    "vendor/BluRayDiscBridge.c",
+    "enchron_ffmpeg_core.c",
+    "enchron_subtitle_core.c",
+    "enchron_strbuf.c"
+  ],
+  "tierA": [
+    {
+      "localPath": "core/native-media/src/main/cpp/vendor/BluRayDiscBridge.c",
+      "upstreamPath": "Packages/PlaybackCore/Sources/BluRayDiscBridge/BluRayDiscBridge.c",
+      "sha256": "bfe0f584e3b6d469b6c7f6a9c200d1cb9d28539dfa124c6a512436ce67006627"
+    },
+    {
+      "localPath": "core/native-media/src/main/cpp/vendor/BluRayDiscBridge.h",
+      "upstreamPath": "Packages/PlaybackCore/Sources/BluRayDiscBridge/include/BluRayDiscBridge.h",
+      "sha256": "0c08250e35e177ad611f489d0a6b2cd867d62bb6a1097176d4e86e2f71b27cf2"
+    }
+  ],
+  "tierB": [
+    {
+      "upstreamPath": "Packages/PlaybackCore/Sources/PlaybackFFmpegBridge/PlaybackFFmpegBridge.c",
+      "upstreamSha256": "8c2676ae5283958c3fd48a39a840a9675b18e87c55f540f830f973253bd7b37b",
+      "localPaths": [
+        "core/native-media/src/main/cpp/enchron_ffmpeg_core.c",
+        "core/native-media/src/main/cpp/enchron_ffmpeg_core.h",
+        "core/native-media/src/main/cpp/enchron_ffmpeg_jni.c"
+      ],
+      "contractAnchor": "config/upstream/native-contract.json"
+    },
+    {
+      "upstreamPath": "Packages/PlaybackCore/Sources/PlaybackFFmpegBridge/SubtitleFrameRenderer.c",
+      "upstreamSha256": "150b3c8516b1cfb47eb3dc3e67f1125cbb5c5f71cfb55f4f86da90a97876604d",
+      "localPaths": [
+        "core/native-media/src/main/cpp/enchron_subtitle_core.c",
+        "core/native-media/src/main/cpp/enchron_subtitle_core.h",
+        "core/native-media/src/main/cpp/enchron_subtitle_jni.c"
+      ],
+      "contractAnchor": "config/upstream/native-contract.json"
+    }
+  ],
+  "tierC": [
+    {
+      "name": "moonlight-common-c",
+      "localDir": "core/native-media/src/main/cpp/vendor/moonlight-common-c",
+      "fileCount": 110,
+      "treeSha256": "25da614f43280ed4c986187e347d229de9d4962a134e04dacd9666ce9a0bf3d3"
+    }
+  ]
+}
