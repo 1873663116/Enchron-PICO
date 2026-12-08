@@ -535,4 +535,15 @@
     <string name="pico_scan">掃描</string>
     <string name="pico_stop">停止</string>
     <string name="pico_seek_delta_seconds">%+d 秒</string>
+    <string name="pico_toggle_sidebar">切換側邊欄</string>
+    <string name="pico_sort_name">名稱</string>
+    <string name="pico_sort_date_modified">修改日期</string>
+    <string name="pico_sort_recently_added">最近加入</string>
+    <string name="pico_sort_alphabetical">按字母排序</string>
+    <string name="pico_projection_flat">平面</string>
+    <string name="pico_packing_mono">單眼</string>
+    <string name="pico_packing_sbs">左右 3D</string>
+    <string name="pico_packing_tb">上下 3D</string>
+    <string name="pico_media_info_unavailable">媒體資訊不可用</string>
+    <string name="pico_invalid_address">位址或連接埠無效</string>
 </resources>

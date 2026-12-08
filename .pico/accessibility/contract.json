@@ -7,8 +7,8 @@
       "kind": "attachment",
       "source": {
         "file": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackScreens.kt",
-        "line": 455,
-        "endLine": 471,
+        "line": 568,
+        "endLine": 680,
         "symbol": "ImmersiveCinemaStage"
       },
       "semanticId": "enchron_immersive_controls_panel",

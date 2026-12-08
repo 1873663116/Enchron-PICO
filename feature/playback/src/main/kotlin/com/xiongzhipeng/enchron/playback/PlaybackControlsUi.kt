@@ -1712,6 +1712,7 @@ private fun PictureFormatPopupContent(
     }
 }
 
+@Composable
 private fun formatSpatialSummary(format: VideoPictureFormat): String {
     val proj = if (format.projectionKind == VideoProjectionKind.CUSTOM_ANGLE) {
         "${format.horizontalFieldOfViewDegrees}°"
@@ -1721,9 +1722,10 @@ private fun formatSpatialSummary(format: VideoPictureFormat): String {
     return "$proj · ${packingLabel(format.viewPackingKind)}"
 }
 
+@Composable
 private fun formatTechnicalSummary(state: PlaybackUiState): String {
     val meta = state.pipeline.metadata
-    if (meta.width <= 0 || meta.height <= 0) return "Media information unavailable"
+    if (meta.width <= 0 || meta.height <= 0) return stringResource(com.xiongzhipeng.enchron.designsystem.R.string.pico_media_info_unavailable)
     val range = when {
         state.pipeline.pictureFormat.dolbyVisionProfile >= 0 -> "Dolby Vision"
         state.pipeline.pictureFormat.isHdr -> "HDR"
@@ -1739,16 +1741,22 @@ private fun formatRateLabel(rate: Float): String {
     return if (abs(rate - rounded) < 0.01f) "${rounded}×" else "${rate}×"
 }
 
+@Composable
 private fun environmentLabel(env: CinemaEnvironmentId): String {
     return when (env) {
-        CinemaEnvironmentId.QUIET_ROOM -> "Quiet Room"
-        CinemaEnvironmentId.OCEAN -> "Ocean"
-        CinemaEnvironmentId.TIDAL -> "Tidal"
+        CinemaEnvironmentId.QUIET_ROOM -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_quiet_c0ebb7)
+        CinemaEnvironmentId.OCEAN -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_ocean_fed126)
+        CinemaEnvironmentId.TIDAL -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_tidal_f8251b)
     }
 }
 
+@Composable
 private fun appearanceLabel(appearance: EnvironmentAppearance): String {
-    return if (appearance == EnvironmentAppearance.DARK) "Dark Mode" else "Light Mode"
+    return if (appearance == EnvironmentAppearance.DARK) {
+        stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_dark_mode_df8c7c)
+    } else {
+        stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_light_mode_4d72e7)
+    }
 }
 
 @DrawableRes
@@ -1771,19 +1779,21 @@ private fun dockEnvironmentThumbnail(
     }
 }
 
+@Composable
 private fun projectionLabel(proj: VideoProjectionKind): String {
     return when (proj) {
-        VideoProjectionKind.RECTANGULAR -> "Flat"
+        VideoProjectionKind.RECTANGULAR -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.pico_projection_flat)
         VideoProjectionKind.VR180 -> "180°"
         VideoProjectionKind.EQUIRECTANGULAR360 -> "360°"
-        VideoProjectionKind.CUSTOM_ANGLE -> "Custom Angle"
+        VideoProjectionKind.CUSTOM_ANGLE -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_custom_angle_81a118)
     }
 }
 
+@Composable
 private fun packingLabel(pack: VideoViewPackingKind): String {
     return when (pack) {
-        VideoViewPackingKind.MONO -> "Mono"
-        VideoViewPackingKind.SIDE_BY_SIDE -> "Side-by-Side"
-        VideoViewPackingKind.TOP_AND_BOTTOM -> "Top-Bottom"
+        VideoViewPackingKind.MONO -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.pico_packing_mono)
+        VideoViewPackingKind.SIDE_BY_SIDE -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.pico_packing_sbs)
+        VideoViewPackingKind.TOP_AND_BOTTOM -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.pico_packing_tb)
     }
 }

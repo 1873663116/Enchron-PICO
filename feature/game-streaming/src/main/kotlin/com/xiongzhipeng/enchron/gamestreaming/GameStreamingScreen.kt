@@ -538,11 +538,17 @@ private fun AddMoonlightHostSheet(
                 if (manualMode) {
                     Button(
                         enabled = !isProbing && address.isNotBlank(),
+                        modifier = Modifier.semantics { testTag = "MoonlightAddHostConnectButton" },
                         onClick = {
-                            isProbing = true
                             errorText = null
                             val cleanAddr = address.trim()
-                            val port = portText.trim().toIntOrNull() ?: 47989
+                            val portRaw = portText.trim()
+                            val port = if (portRaw.isEmpty()) 47989 else portRaw.toIntOrNull()
+                            if (port == null || port !in 1..65535) {
+                                errorText = "$connectFailedMsg ($cleanAddr:$portRaw)"
+                                return@Button
+                            }
+                            isProbing = true
                             scope.launch {
                                 val host = withContext(Dispatchers.IO) {
                                     coordinator.addOrProbeHost(cleanAddr, port)
@@ -580,7 +586,9 @@ private fun AddMoonlightHostSheet(
                         manualMode = true
                     }
                 },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { testTag = "MoonlightAddHostModeSegment" }
             )
 
             if (manualMode) {
@@ -588,19 +596,24 @@ private fun AddMoonlightHostSheet(
                     value = address,
                     onValueChange = { address = it },
                     placeholder = { Text(text = stringResource(R.string.pico_host_ip_or_domain)) },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { testTag = "MoonlightHostAddressField" }
                 )
                 TextField(
                     value = portText,
                     onValueChange = { portText = it },
                     placeholder = { Text(text = stringResource(R.string.pico_http_port_placeholder)) },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { testTag = "MoonlightHostPortField" }
                 )
                 if (!errorText.isNullOrBlank()) {
                     Text(
                         text = errorText.orEmpty(),
                         style = PicoTheme.typography.bodySmall,
-                        color = EnchronVibrant.destructiveColor
+                        color = EnchronVibrant.destructiveColor,
+                        modifier = Modifier.semantics { testTag = "MoonlightAddHostError" }
                     )
                 }
             } else {

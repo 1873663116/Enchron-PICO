@@ -59,6 +59,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -126,12 +129,15 @@ fun EnchronCircleIconButton(
             .border(DesignTokens.Stroke.subtle, borderColor, CircleShape)
             .let { base ->
                 if (enabled) {
-                    base.enchronGazeHighlight().clickable(onClick = onClick)
+                    base.enchronGazeHighlight().clickable(role = Role.Button, onClick = onClick)
                 } else {
                     base
                 }
             }
-            .let { base -> if (tag != null) base.semantics { testTag = tag } else base },
+            .semantics {
+                role = Role.Button
+                if (tag != null) testTag = tag
+            },
         contentAlignment = Alignment.Center
     ) {
         EnchronIconView(
@@ -166,8 +172,11 @@ fun EnchronTwinNavCapsule(
                 .size(DesignTokens.Interactive.regular)
                 .alpha(if (canGoBack) 1f else DesignTokens.Interactive.viewModeInactiveOpacity)
                 .clip(CircleShape)
-                .let { base -> if (canGoBack) base.enchronGazeHighlight().clickable(onClick = onBack) else base }
-                .semantics { testTag = "FilesBackButton" },
+                .let { base -> if (canGoBack) base.enchronGazeHighlight().clickable(role = Role.Button, onClick = onBack) else base }
+                .semantics {
+                    role = Role.Button
+                    testTag = "FilesBackButton"
+                },
             contentAlignment = Alignment.Center
         ) {
             EnchronIconView(
@@ -182,8 +191,11 @@ fun EnchronTwinNavCapsule(
                 .size(DesignTokens.Interactive.regular)
                 .alpha(if (canGoForward) 1f else DesignTokens.Interactive.viewModeInactiveOpacity)
                 .clip(CircleShape)
-                .let { base -> if (canGoForward) base.enchronGazeHighlight().clickable(onClick = onForward) else base }
-                .semantics { testTag = "FilesForwardButton" },
+                .let { base -> if (canGoForward) base.enchronGazeHighlight().clickable(role = Role.Button, onClick = onForward) else base }
+                .semantics {
+                    role = Role.Button
+                    testTag = "FilesForwardButton"
+                },
             contentAlignment = Alignment.Center
         ) {
             EnchronIconView(
@@ -308,7 +320,7 @@ fun EnchronExpandableSearchField(
                         .size(DesignTokens.Interactive.mini)
                         .clip(CircleShape)
                         .enchronGazeHighlight()
-                        .clickable {
+                        .clickable(role = Role.Button) {
                             onValueChange("")
                         },
                     contentAlignment = Alignment.Center
@@ -327,7 +339,7 @@ fun EnchronExpandableSearchField(
                 .size(DesignTokens.Interactive.searchCollapsedSize)
                 .clip(CircleShape)
                 .enchronGazeHighlight()
-                .clickable {
+                .clickable(role = Role.Button) {
                     if (isExpanded && value.isEmpty()) {
                         closeSearch()
                     } else if (!isExpanded) {
@@ -444,7 +456,11 @@ fun <T> EnchronSegmentedCapsule(
                         .fillMaxHeight()
                         .clip(CircleShape)
                         .enchronGazeHighlight()
-                        .clickable { onSelect(index) },
+                        .clickable(role = Role.Tab) { onSelect(index) }
+                        .semantics {
+                            role = Role.Tab
+                            selected = isSelected
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     androidx.compose.runtime.CompositionLocalProvider(

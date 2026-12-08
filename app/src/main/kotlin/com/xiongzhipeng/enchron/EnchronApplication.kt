@@ -641,9 +641,10 @@ private fun EnvironmentsGalleryScreen(
                 .semantics { testTag = "EnvironmentsCompactScreen" },
             contentAlignment = Alignment.BottomCenter
         ) {
+            val isEnvironmentOpen = graph.containerCoordinator.activeContainer.collectAsState().value == "immersive_stage"
             EnchronEnvironmentMiniControls(
                 isDarkAppearance = isDark,
-                isEnvironmentOpen = graph.containerCoordinator.activeContainer.collectAsState().value == "immersive_stage",
+                isEnvironmentOpen = isEnvironmentOpen,
                 onToggleAppearance = {
                     val next = if (isDark) EnvironmentAppearance.LIGHT else EnvironmentAppearance.DARK
                     graph.updatePreferences { it.copy(tidalAppearance = next) }
@@ -651,10 +652,19 @@ private fun EnvironmentsGalleryScreen(
                 },
                 onRestore = { onSetCompact(false) },
                 onToggleEnvironment = {
-                    graph.playbackRuntime.setEnvironment(centeredEnv)
-                    graph.playbackRuntime.setAppearance(preferences.tidalAppearance)
-                    val target = graph.playbackRuntime.enterImmersive(centeredEnv)
-                    graph.containerCoordinator.openImmersiveStage(target)
+                    if (isEnvironmentOpen) {
+                        graph.playbackRuntime.exitImmersive()
+                        if (graph.playbackRuntime.uiState.value.isActive) {
+                            graph.containerCoordinator.exitImmersiveStageToPlayerWindow()
+                        } else {
+                            graph.containerCoordinator.closeImmersiveStageToBrowse()
+                        }
+                    } else {
+                        graph.playbackRuntime.setEnvironment(centeredEnv)
+                        graph.playbackRuntime.setAppearance(preferences.tidalAppearance)
+                        val target = graph.playbackRuntime.enterImmersive(centeredEnv)
+                        graph.containerCoordinator.openImmersiveStage(target)
+                    }
                 }
             )
         }

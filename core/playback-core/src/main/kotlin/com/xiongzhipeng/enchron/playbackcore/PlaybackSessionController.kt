@@ -279,7 +279,7 @@ class PlaybackSessionController(
     }
 
     fun setPlaybackRate(rate: Float) {
-        val clamped = rate.coerceIn(0.25f, 4.0f)
+        val clamped = rate.coerceIn(0.25f, 5.0f)
         audioOutput.setPlaybackRate(clamped)
         updateSnapshot { it.copy(playbackRate = clamped) }
     }
@@ -351,8 +351,39 @@ class PlaybackSessionController(
         }
         val minPtsUs = minPtsUsOverride ?: audioOutput.currentClockUs()
         subtitleStreamToken = session.takeOverSubtitleStream(streamIndex, minPtsUs = minPtsUs)
-        updateSnapshot { it.copy(selectedSubtitleStreamIndex = streamIndex, subtitleOutcome = outcome) }
-        return outcome
+        var drainBuf = ByteBuffer.allocateDirect(512 * 1024)
+        var drained = 0
+        while (drained < 32) {
+            val pkt = session.pollSubtitlePacket(drainBuf)
+            if (pkt.status == NativePacketStatus.BUFFER_TOO_SMALL && pkt.size > 0) {
+                drainBuf = ByteBuffer.allocateDirect(pkt.size + 65536)
+                continue
+            }
+            if (pkt.status == NativePacketStatus.SAMPLE && pkt.size > 0) {
+                val copy = ByteArray(pkt.size)
+                val dup = drainBuf.duplicate()
+                dup.position(0)
+                dup.get(copy)
+                subtitleScheduler.ingestPacket(copy, pkt.ptsUs, pkt.durationUs)
+                drained++
+            } else {
+                break
+            }
+        }
+        val clockMs = audioOutput.currentClockUs() / 1000L
+        val evaluated = subtitleScheduler.evaluateAt(clockMs)
+        if (evaluated != _subtitleFrame.value) {
+            _subtitleFrame.value = evaluated
+        }
+        val finalOutcome = subtitleScheduler.outcome()
+        updateSnapshot {
+            it.copy(
+                selectedSubtitleStreamIndex = streamIndex,
+                subtitleOutcome = finalOutcome,
+                activeSubtitleChangeId = evaluated?.changeId ?: it.activeSubtitleChangeId
+            )
+        }
+        return finalOutcome
     }
 
     fun addExternalSubtitle(name: String, format: String, bytes: ByteArray): SubtitleTrackOutcome {

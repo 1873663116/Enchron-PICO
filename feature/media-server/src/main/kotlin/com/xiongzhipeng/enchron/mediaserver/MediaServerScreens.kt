@@ -330,7 +330,8 @@ fun MediaServerScreen(
                         leadingActions = {
                             EnchronCircleIconButton(
                                 icon = if (sidebarVisible) EnchronIcons.SidebarVisible else EnchronIcons.SidebarHidden,
-                                contentDescription = stringResource(R.string.str_more_d47d7c),
+                                contentDescription = stringResource(R.string.pico_toggle_sidebar),
+                                tag = "MediaServerSidebarToggleButton",
                                 onClick = { sidebarVisible = !sidebarVisible }
                             )
                         },
@@ -349,10 +350,15 @@ fun MediaServerScreen(
                             ) {
                                 if (searchQuery.isBlank() && state.selectedLibraryId != null) {
                                     EnchronTextSegmentedCapsule(
-                                        labels = listOf("Recently Added", "Alphabetical"),
+                                        labels = listOf(
+                                            stringResource(R.string.pico_sort_recently_added),
+                                            stringResource(R.string.pico_sort_alphabetical)
+                                        ),
                                         selectedIndex = if (state.sortAlphabetical) 1 else 0,
                                         onSelect = { controller.setSortAlphabetical(it == 1) },
-                                        modifier = Modifier.width(DesignTokens.Interactive.mediaServerSortSegmentWidth)
+                                        modifier = Modifier
+                                            .width(DesignTokens.Interactive.mediaServerSortSegmentWidth)
+                                            .semantics { testTag = "MediaServerSortSegment" }
                                     )
                                 }
                                 EnchronExpandableSearchField(
@@ -377,7 +383,8 @@ fun MediaServerScreen(
                             EnchronStatusBanner(
                                 title = stringResource(R.string.pico_server_error),
                                 detail = state.errorMessage.orEmpty(),
-                                isError = true
+                                isError = true,
+                                tag = "MediaServerErrorBanner"
                             )
                         }
 
@@ -618,7 +625,7 @@ private fun InlineMediaServerSignInCard(
                             if (kind == MediaServerKind.PLEX) {
                                 Triple(baseCfg, plexToken.trim(), "")
                             } else {
-                                val auth = MediaBrowserClient(baseCfg).authenticateByName(username.trim(), password)
+                                val auth = controller.authenticateServer(baseCfg, username.trim(), password)
                                 Triple(baseCfg.copy(userId = auth.userId), auth.accessToken, auth.userId)
                             }
                         }

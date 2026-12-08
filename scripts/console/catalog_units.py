@@ -109,9 +109,9 @@ def _write_canary_units(units_dir: Path, features_dir: Path) -> list[str]:
                 "cases": [{"key": "vr180", "start": 1}],
                 "actions": [
                     {"verb": "device.session.ensure", "args": {"lane": "simulator"}},
-                    {"verb": "device.stage-media", "args": {"source": "testmedia:Samples/Spatial/Stereo180/180_3D.mp4", "target": "/data/local/tmp/enchron_e2e/180_3D.mp4"}},
+                    {"verb": "device.stage-media", "args": {"source": "testmedia:Samples/Spatial/Stereo180/Apple-Streaming-Examples/APMP-180-example.mp4", "target": "/data/local/tmp/enchron_e2e/APMP-180-example.mp4"}},
                     {"verb": "device.home", "args": {"clean": True}},
-                    {"verb": "device.app-command", "args": {"verb": "playLocal", "arguments": {"path": "/data/local/tmp/enchron_e2e/180_3D.mp4"}}},
+                    {"verb": "device.app-command", "args": {"verb": "playLocal", "arguments": {"path": "/data/local/tmp/enchron_e2e/APMP-180-example.mp4"}}},
                     {"verb": "device.await", "args": {"probe": "playbackProbe", "field": "playback.decodedVideoFrames", "mode": "settle", "timeoutMs": 2500}},
                     {"verb": "device.capture-frames", "args": {"count": 1, "intervalMs": 300}},
                     {
@@ -196,9 +196,9 @@ def _write_canary_units(units_dir: Path, features_dir: Path) -> list[str]:
                 "cases": [{"key": "pano360", "start": 1}],
                 "actions": [
                     {"verb": "device.session.ensure", "args": {"lane": "simulator"}},
-                    {"verb": "device.stage-media", "args": {"source": "testmedia:Samples/Spatial/Panorama/360.mp4", "target": "/data/local/tmp/enchron_e2e/360.mp4"}},
+                    {"verb": "device.stage-media", "args": {"source": "testmedia:Samples/Spatial/Panorama/Apple-Streaming-Examples/APMP-360-example.mp4", "target": "/data/local/tmp/enchron_e2e/APMP-360-example.mp4"}},
                     {"verb": "device.home", "args": {"clean": True}},
-                    {"verb": "device.app-command", "args": {"verb": "playLocal", "arguments": {"path": "/data/local/tmp/enchron_e2e/360.mp4"}}},
+                    {"verb": "device.app-command", "args": {"verb": "playLocal", "arguments": {"path": "/data/local/tmp/enchron_e2e/APMP-360-example.mp4"}}},
                     {"verb": "device.await", "args": {"probe": "playbackProbe", "field": "playback.decodedVideoFrames", "mode": "settle", "timeoutMs": 2500}},
                     {"verb": "device.capture-frames", "args": {"count": 1, "intervalMs": 300}},
                     {

@@ -15,10 +15,12 @@ import com.xiongzhipeng.enchron.playbackcore.MediaCodecVideoDecoder
 import com.xiongzhipeng.enchron.playbackcore.SurfaceOwnerKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -47,6 +49,8 @@ class MoonlightStreamCoordinator(
     val settingsStore = StreamSettingsStore(storageDir?.let { File(it, "moonlight_settings.json") })
     private val httpClient = SunshineHttpClient()
     private val random = SecureRandom()
+    @Volatile
+    private var launchJob: Job? = null
 
     private val _state = MutableStateFlow(
         GameStreamingUiState(
@@ -229,7 +233,8 @@ class MoonlightStreamCoordinator(
             presentation = presentation
         )
 
-        scope.launch {
+        launchJob?.cancel()
+        launchJob = scope.launch {
             runCatching {
                 val id = ensureClientIdentity()
                 val riAesKey = ByteArray(16).also { random.nextBytes(it) }
@@ -241,6 +246,9 @@ class MoonlightStreamCoordinator(
                 riAesIv[3] = (riAesKeyId and 0xFF).toByte()
 
                 val launchRes = httpClient.launchOrResume(host, id, app.id, settings, riAesKey, riAesKeyId, resume)
+                if (!isActive || _state.value.session.state != MoonlightSessionState.CONNECTING) {
+                    return@launch
+                }
                 if (!launchRes.ok) {
                     throw IllegalStateException("Launch failed: ${launchRes.errorMessage}")
                 }
@@ -258,6 +266,9 @@ class MoonlightStreamCoordinator(
                 videoFrameCounter.set(0L)
                 audioFrameCounter.set(0L)
 
+                if (!isActive || _state.value.session.state != MoonlightSessionState.CONNECTING) {
+                    return@launch
+                }
                 val rc = NativeMoonlightClient.startConnection(
                     address = host.address,
                     appVersion = host.appVersion,
@@ -280,10 +291,13 @@ class MoonlightStreamCoordinator(
                     throw IllegalStateException("LiStartConnection returned $rc")
                 }
             }.onFailure { err ->
+                if (err is kotlinx.coroutines.CancellationException) return@onFailure
+                val msg = err.message ?: err.javaClass.simpleName
                 _state.value = _state.value.copy(
+                    statusMessage = msg,
                     session = _state.value.session.copy(
                         state = MoonlightSessionState.FAILED,
-                        lastError = err.message ?: err.javaClass.simpleName
+                        lastError = msg
                     )
                 )
             }
@@ -291,6 +305,8 @@ class MoonlightStreamCoordinator(
     }
 
     fun disconnectStream(quitHostApp: Boolean) {
+        launchJob?.cancel()
+        launchJob = null
         val hostId = _state.value.session.activeHostId
         runCatching { NativeMoonlightClient.stopConnection() }
         activeDecoder?.close()
@@ -334,12 +350,17 @@ class MoonlightStreamCoordinator(
                 _state.value = _state.value.copy(isDiscovering = false)
             }
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+                nsdListener = null
                 _state.value = _state.value.copy(isDiscovering = false)
             }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
         }
         nsdListener = listener
         runCatching { nsd.discoverServices("_nvstream._tcp.", NsdManager.PROTOCOL_DNS_SD, listener) }
+            .onFailure {
+                nsdListener = null
+                _state.value = _state.value.copy(isDiscovering = false)
+            }
     }
 
     fun stopDiscovery() {

@@ -535,4 +535,15 @@
     <string name="pico_scan">スキャン</string>
     <string name="pico_stop">停止</string>
     <string name="pico_seek_delta_seconds">%+d秒</string>
+    <string name="pico_toggle_sidebar">サイドバーを切り替え</string>
+    <string name="pico_sort_name">名前</string>
+    <string name="pico_sort_date_modified">更新日</string>
+    <string name="pico_sort_recently_added">最近追加</string>
+    <string name="pico_sort_alphabetical">アルファベット順</string>
+    <string name="pico_projection_flat">フラット</string>
+    <string name="pico_packing_mono">モノ</string>
+    <string name="pico_packing_sbs">サイドバイサイド</string>
+    <string name="pico_packing_tb">トップアンドボトム</string>
+    <string name="pico_media_info_unavailable">メディア情報を取得できません</string>
+    <string name="pico_invalid_address">アドレスまたはポートが無効です</string>
 </resources>

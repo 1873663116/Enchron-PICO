@@ -535,4 +535,15 @@
     <string name="pico_scan">Rechercher</string>
     <string name="pico_stop">Arrêter</string>
     <string name="pico_seek_delta_seconds">%+ds</string>
+    <string name="pico_toggle_sidebar">Afficher ou masquer la barre latérale</string>
+    <string name="pico_sort_name">Nom</string>
+    <string name="pico_sort_date_modified">Date de modification</string>
+    <string name="pico_sort_recently_added">Ajoutés récemment</string>
+    <string name="pico_sort_alphabetical">Alphabétique</string>
+    <string name="pico_projection_flat">Plat</string>
+    <string name="pico_packing_mono">Mono</string>
+    <string name="pico_packing_sbs">Côte à côte</string>
+    <string name="pico_packing_tb">Haut-Bas</string>
+    <string name="pico_media_info_unavailable">Informations multimédias indisponibles</string>
+    <string name="pico_invalid_address">Adresse ou port invalide</string>
 </resources>

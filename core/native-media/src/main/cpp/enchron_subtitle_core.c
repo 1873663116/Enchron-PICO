@@ -216,7 +216,6 @@ static void ass_invalidate_cache(EnchronAssRenderer *r) {
     r->valid_interval_ready = 0;
     r->valid_interval_start_ms = 0;
     r->valid_interval_end_ms = 0;
-    r->last_rgba_dst = NULL;
 }
 
 static bool ass_event_has_time_animation(const ASS_Event *ev) {

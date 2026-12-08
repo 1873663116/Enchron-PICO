@@ -1433,9 +1433,8 @@ class WebDavDataSourceAdapter(
     private fun resolveClient(targetUrl: String = normalizedBaseUrl): OkHttpClient {
         if (customClient != null) return customClient
         val uri = URI(targetUrl)
-        val decision = cleartextPolicy.decision(uri.scheme.orEmpty(), uri.host.orEmpty())
-        if (decision is CleartextDecision.AskBeforeSending) {
-            throw IOException("Cleartext exposure requires user confirmation for ${decision.host}")
+        if (!cleartextPolicy.authorizeBlocking(uri)) {
+            throw IOException("Cleartext exposure requires user confirmation for ${uri.host.orEmpty()}")
         }
         return trustPolicy.buildOkHttpClient(uri.host.orEmpty())
     }

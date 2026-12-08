@@ -489,13 +489,24 @@ class FilesBrowsingController(
         pathOverride: String? = null
     ): List<MediaFileEntry> {
         loadJob?.cancel()
-        saveSourceConfig(config, password)
+        val previouslyExisted = _state.value.sources.any { it.id == config.id }
+        val previousCredential = if (previouslyExisted) credentialStore.get(config.id) else null
+        if (!password.isNullOrEmpty() || config.username.isNotEmpty()) {
+            credentialStore.put(
+                StoredCredential(
+                    sourceId = config.id,
+                    username = config.username,
+                    password = password.orEmpty()
+                )
+            )
+        }
         val targetPath = pathOverride ?: rootLocationPath(config)
         val displayPath = if (config.kind == FileSourceKind.WEBDAV && targetPath.isEmpty()) config.rootPath else targetPath
         val root = BrowseLocation(sourceId = config.id, path = displayPath, title = config.displayName)
         return runCatching {
             fetchEntriesSync(config, targetPath)
         }.onSuccess { raw ->
+            saveSourceConfig(config, password)
             val cacheKey = "${config.id}::$displayPath"
             synchronized(locationCache) { locationCache[cacheKey] = raw }
             val sorted = MediaFileEntrySorter.sort(raw, _state.value.sortKey, _state.value.sortAscending)
@@ -509,11 +520,12 @@ class FilesBrowsingController(
                 currentLevelHasSettled = true
             )
         }.onFailure { err ->
+            if (!previouslyExisted) {
+                credentialStore.remove(config.id)
+            } else if (previousCredential != null) {
+                credentialStore.put(previousCredential)
+            }
             _state.value = _state.value.copy(
-                selectedSourceId = config.id,
-                navigationStack = listOf(root),
-                forwardStack = emptyList(),
-                entries = emptyList(),
                 isLoading = false,
                 errorMessage = err.message ?: err.javaClass.simpleName,
                 currentLevelHasSettled = true

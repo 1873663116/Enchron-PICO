@@ -201,6 +201,7 @@ fun FilesBrowserScreen(
                                 EnchronCircleIconButton(
                                     icon = EnchronIcons.More,
                                     contentDescription = stringResource(R.string.str_more_source_actions_f3b507),
+                                    tag = "SidebarMoreActionsButton",
                                     onClick = { showSidebarMenu = true }
                                 )
                                 if (showSidebarMenu) {
@@ -398,7 +399,8 @@ fun FilesBrowserScreen(
                         ) {
                             EnchronCircleIconButton(
                                 icon = if (sidebarVisible) EnchronIcons.SidebarVisible else EnchronIcons.SidebarHidden,
-                                contentDescription = "Toggle Sidebar",
+                                contentDescription = stringResource(R.string.pico_toggle_sidebar),
+                                tag = "FilesSidebarToggleButton",
                                 onClick = { sidebarVisible = !sidebarVisible }
                             )
                             EnchronTwinNavCapsule(
@@ -819,11 +821,16 @@ fun FilesBrowserScreen(
     }
 
     libraryRenameTarget?.let { target ->
+        var renameAttemptFailed by remember(target.id) { mutableStateOf(false) }
         RenameLibraryFolderDialog(
             initialName = target.name,
-            errorMessage = libraryState.errorMessage,
+            errorMessage = if (renameAttemptFailed) libraryState.errorMessage else null,
             onDismiss = { libraryRenameTarget = null },
-            onRename = { name -> libraryController.renameFolder(target.id, name) }
+            onRename = { name ->
+                val ok = libraryController.renameFolder(target.id, name)
+                renameAttemptFailed = !ok
+                ok
+            }
         )
     }
 
@@ -880,6 +887,8 @@ private fun AddSmbSourceSheet(
     var connectAsGuest by remember { mutableStateOf(false) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var addressError by remember { mutableStateOf<String?>(null) }
+    val invalidAddressMessage = stringResource(R.string.pico_invalid_address)
 
     Sheet(
         onDismissRequest = onDismiss,
@@ -890,20 +899,32 @@ private fun AddSmbSourceSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
             ) {
-                Button(onClick = onDismiss, colors = EnchronButtonStyles.neutral()) {
+                Button(
+                    onClick = onDismiss,
+                    colors = EnchronButtonStyles.neutral(),
+                    modifier = Modifier.semantics { testTag = "SmbCancelButton" }
+                ) {
                     Text(text = stringResource(R.string.str_cancel_19766e))
                 }
                 Button(
                     enabled = address.trim().isNotEmpty(),
+                    modifier = Modifier.semantics { testTag = "SmbConnectButton" },
                     onClick = {
+                        addressError = null
                         val raw = address.trim().removePrefix("smb://").removePrefix("//")
-                        val hostPart = raw.substringBefore('/').substringBefore(':')
-                        val portPart = raw.substringBefore('/').substringAfter(':', "").toIntOrNull() ?: 445
+                        val authority = raw.substringBefore('/')
+                        val parsedHostAndPort = parseHostAndPort(authority, defaultPort = 445)
+                        if (parsedHostAndPort == null) {
+                            addressError = invalidAddressMessage
+                            return@Button
+                        }
+                        val (hostPart, portPart) = parsedHostAndPort
                         val afterHost = raw.substringAfter('/', "")
                         val sharePart = afterHost.substringBefore('/').ifBlank { "Media" }
                         val rootPart = afterHost.substringAfter('/', "")
                         val label = displayName.trim().ifBlank { "$hostPart/$sharePart" }
-                        val id = "smb_${hostPart}_${sharePart}".replace(Regex("[^A-Za-z0-9_-]"), "_")
+                        val pathSuffix = if (rootPart.isNotBlank()) "_${rootPart.hashCode().toUInt()}" else ""
+                        val id = "smb_${hostPart}_${portPart}_${sharePart}$pathSuffix".replace(Regex("[^A-Za-z0-9_-]"), "_")
                         onAdd(
                             FileSourceConfig(
                                 id = id,
@@ -933,14 +954,29 @@ private fun AddSmbSourceSheet(
                 value = displayName,
                 onValueChange = { displayName = it },
                 placeholder = { Text(text = stringResource(R.string.pico_display_name_optional)) },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { testTag = "SmbDisplayNameField" }
             )
             TextField(
                 value = address,
-                onValueChange = { address = it },
+                onValueChange = {
+                    address = it
+                    addressError = null
+                },
                 placeholder = { Text(text = stringResource(R.string.pico_smb_address_placeholder)) },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { testTag = "SmbAddressField" }
             )
+            if (addressError != null) {
+                Text(
+                    text = addressError.orEmpty(),
+                    style = PicoTheme.typography.bodySmall,
+                    color = EnchronVibrant.destructiveColor,
+                    modifier = Modifier.semantics { testTag = "SmbAddressError" }
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -955,7 +991,8 @@ private fun AddSmbSourceSheet(
                 )
                 Switch(
                     checked = connectAsGuest,
-                    onCheckedChange = { connectAsGuest = it }
+                    onCheckedChange = { connectAsGuest = it },
+                    modifier = Modifier.semantics { testTag = "SmbGuestSwitch" }
                 )
             }
             if (!connectAsGuest) {
@@ -963,14 +1000,18 @@ private fun AddSmbSourceSheet(
                     value = username,
                     onValueChange = { username = it },
                     placeholder = { Text(text = stringResource(R.string.str_username_e3b89e)) },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { testTag = "SmbUsernameField" }
                 )
                 TextField(
                     value = password,
                     onValueChange = { password = it },
                     placeholder = { Text(text = stringResource(R.string.str_password_e7cf3e)) },
                     visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { testTag = "SmbPasswordField" }
                 )
             }
         }
@@ -986,6 +1027,8 @@ private fun AddWebDavSourceSheet(
     var baseUrl by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var addressError by remember { mutableStateOf<String?>(null) }
+    val invalidAddressMessage = stringResource(R.string.pico_invalid_address)
 
     Sheet(
         onDismissRequest = onDismiss,
@@ -996,36 +1039,46 @@ private fun AddWebDavSourceSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
             ) {
-                Button(onClick = onDismiss, colors = EnchronButtonStyles.neutral()) {
+                Button(
+                    onClick = onDismiss,
+                    colors = EnchronButtonStyles.neutral(),
+                    modifier = Modifier.semantics { testTag = "WebDavCancelButton" }
+                ) {
                     Text(text = stringResource(R.string.str_cancel_19766e))
                 }
                 Button(
                     enabled = baseUrl.trim().isNotEmpty(),
+                    modifier = Modifier.semantics { testTag = "WebDavConnectButton" },
                     onClick = {
+                        addressError = null
                         val trimmed = baseUrl.trim()
                         val normalized = if (trimmed.contains("://")) trimmed else "https://$trimmed"
                         val parsed = runCatching { URI(normalized) }.getOrNull()
                         val scheme = parsed?.scheme?.ifBlank { "https" } ?: "https"
                         val host = parsed?.host.orEmpty()
-                        val port = parsed?.port?.takeIf { it > 0 } ?: if (scheme == "https") 443 else 80
+                        val rawPort = parsed?.port ?: -1
+                        val port = if (rawPort > 0) rawPort else if (scheme == "https") 443 else 80
                         val rootPath = parsed?.path?.ifBlank { "/" } ?: "/"
-                        if (host.isNotBlank()) {
-                            val label = displayName.trim().ifBlank { host }
-                            val id = "webdav_${host}_${port}".replace(Regex("[^A-Za-z0-9_-]"), "_")
-                            onAdd(
-                                FileSourceConfig(
-                                    id = id,
-                                    kind = FileSourceKind.WEBDAV,
-                                    displayName = label,
-                                    scheme = scheme,
-                                    host = host,
-                                    port = port,
-                                    rootPath = rootPath,
-                                    username = username.trim()
-                                ),
-                                password.takeIf { it.isNotEmpty() }
-                            )
+                        if (host.isBlank() || port !in 1..65535) {
+                            addressError = invalidAddressMessage
+                            return@Button
                         }
+                        val label = displayName.trim().ifBlank { host }
+                        val pathSuffix = if (rootPath != "/") "_${rootPath.hashCode().toUInt()}" else ""
+                        val id = "webdav_${host}_${port}$pathSuffix".replace(Regex("[^A-Za-z0-9_-]"), "_")
+                        onAdd(
+                            FileSourceConfig(
+                                id = id,
+                                kind = FileSourceKind.WEBDAV,
+                                displayName = label,
+                                scheme = scheme,
+                                host = host,
+                                port = port,
+                                rootPath = rootPath,
+                                username = username.trim()
+                            ),
+                            password.takeIf { it.isNotEmpty() }
+                        )
                     }
                 ) {
                     Text(text = stringResource(R.string.str_connect_1a2303))
@@ -1041,29 +1094,72 @@ private fun AddWebDavSourceSheet(
                 value = displayName,
                 onValueChange = { displayName = it },
                 placeholder = { Text(text = stringResource(R.string.pico_display_name_optional)) },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { testTag = "WebDavDisplayNameField" }
             )
             TextField(
                 value = baseUrl,
-                onValueChange = { baseUrl = it },
+                onValueChange = {
+                    baseUrl = it
+                    addressError = null
+                },
                 placeholder = { Text(text = stringResource(R.string.pico_webdav_address_placeholder)) },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { testTag = "WebDavUrlField" }
             )
+            if (addressError != null) {
+                Text(
+                    text = addressError.orEmpty(),
+                    style = PicoTheme.typography.bodySmall,
+                    color = EnchronVibrant.destructiveColor,
+                    modifier = Modifier.semantics { testTag = "WebDavAddressError" }
+                )
+            }
             TextField(
                 value = username,
                 onValueChange = { username = it },
                 placeholder = { Text(text = stringResource(R.string.str_username_e3b89e)) },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { testTag = "WebDavUsernameField" }
             )
             TextField(
                 value = password,
                 onValueChange = { password = it },
                 placeholder = { Text(text = stringResource(R.string.str_password_e7cf3e)) },
                 visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { testTag = "WebDavPasswordField" }
             )
         }
     }
+}
+
+private fun parseHostAndPort(authority: String, defaultPort: Int): Pair<String, Int>? {
+    val trimmed = authority.trim()
+    if (trimmed.isEmpty()) return null
+    if (trimmed.startsWith("[")) {
+        val close = trimmed.indexOf(']')
+        if (close <= 1) return null
+        val host = trimmed.substring(1, close)
+        val remainder = trimmed.substring(close + 1)
+        val port = when {
+            remainder.isEmpty() -> defaultPort
+            remainder.startsWith(":") -> remainder.substring(1).toIntOrNull() ?: return null
+            else -> return null
+        }
+        return if (port in 1..65535) host to port else null
+    }
+    val colonIdx = trimmed.indexOf(':')
+    if (colonIdx < 0) return trimmed to defaultPort
+    if (trimmed.indexOf(':', colonIdx + 1) >= 0) return null
+    val host = trimmed.substring(0, colonIdx).trim()
+    val port = trimmed.substring(colonIdx + 1).trim().toIntOrNull() ?: return null
+    if (host.isEmpty() || port !in 1..65535) return null
+    return host to port
 }
 
 private fun iconForSourceKind(kind: FileSourceKind): EnchronIcon {
@@ -1074,11 +1170,12 @@ private fun iconForSourceKind(kind: FileSourceKind): EnchronIcon {
     }
 }
 
+@Composable
 private fun sortKeyLabel(key: FileSortKey): String {
     return when (key) {
-        FileSortKey.NAME -> "Name"
-        FileSortKey.DATE_MODIFIED -> "Date Modified"
-        FileSortKey.SIZE -> "Size"
+        FileSortKey.NAME -> stringResource(R.string.pico_sort_name)
+        FileSortKey.DATE_MODIFIED -> stringResource(R.string.pico_sort_date_modified)
+        FileSortKey.SIZE -> stringResource(R.string.str_size_1af851)
     }
 }
 

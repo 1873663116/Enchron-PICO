@@ -16,6 +16,7 @@ import javax.net.ssl.X509TrustManager
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 interface MediaByteSource : AutoCloseable {
@@ -232,6 +233,17 @@ class CleartextExposurePolicy(
     suspend fun authorize(urlString: String): Boolean {
         val uri = runCatching { URI(urlString) }.getOrNull() ?: return true
         return authorize(uri)
+    }
+
+    fun authorizeBlocking(uri: URI): Boolean {
+        val current = decision(uri)
+        if (current !is CleartextDecision.AskBeforeSending) return true
+        val handler = approvalHandler ?: return false
+        val approved = runBlocking { handler(current.host) }
+        if (approved) {
+            acknowledge(current.host)
+        }
+        return approved
     }
 
     fun acknowledge(host: String) {

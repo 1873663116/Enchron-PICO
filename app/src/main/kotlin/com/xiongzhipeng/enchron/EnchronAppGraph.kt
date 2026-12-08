@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.io.File
 
 enum class EnchronPrimaryTab {
@@ -123,6 +124,14 @@ class EnchronContainerCoordinator(
             runCatching { closeStage() }
         }
     }
+
+    fun closeImmersiveStageToBrowse() {
+        runTransition("browse_window") {
+            runCatching { appContext.restoreWindowContainer(EnchronApplication.BROWSE_WINDOW_ID) }
+            delay(100L)
+            runCatching { closeStage() }
+        }
+    }
 }
 
 class EnchronAppGraph(
@@ -139,7 +148,11 @@ class EnchronAppGraph(
     val connectionSecurityPrompt: ConnectionSecurityPrompt = ConnectionSecurityPrompt(modalPresentationCoordinator)
     val credentialStore: EncryptedCredentialStore = EncryptedCredentialStore(File(storageDir, "credentials.enc"))
     val pinStore: CertificatePinStore = CertificatePinStore(File(storageDir, "certificate_pins.json"))
-    val cleartextPolicy: CleartextExposurePolicy = CleartextExposurePolicy()
+    val cleartextPolicy: CleartextExposurePolicy = CleartextExposurePolicy(
+        approvalHandler = { host ->
+            connectionSecurityPrompt.requestApproval(ConnectionSecurityQuestion.CleartextCredentials(host))
+        }
+    )
     val playbackRuntime: PlaybackRuntime = PlaybackRuntime(context = appContext, storageDir = storageDir)
     val storageManager: AppStorageManager = AppStorageManager(
         artworkStore = artworkStore,
@@ -163,6 +176,21 @@ class EnchronAppGraph(
         )
     val trustPolicy: ServerTrustPolicy = ServerTrustPolicy(
         pinStore = pinStore,
+        onApprovalRequested = { host, fp ->
+            runBlocking {
+                connectionSecurityPrompt.requestApproval(
+                    ConnectionSecurityQuestion.UnverifiedCertificate(
+                        ServerCertificateApproval.FirstContact(
+                            ServerCertificateInfo(
+                                address = host,
+                                certificateName = host,
+                                sha256Fingerprint = fp
+                            )
+                        )
+                    )
+                )
+            }
+        },
         onCertificateChanged = { host, prev, obs ->
             certificateChangePlaybackBoundary.receive(
                 ServerCertificateChange(

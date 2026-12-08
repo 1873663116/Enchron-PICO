@@ -35,7 +35,7 @@ class AudioMasterClock {
 
     @Synchronized
     fun setPlaybackRate(rate: Float) {
-        val clamped = rate.coerceIn(0.25f, 4.0f)
+        val clamped = rate.coerceIn(0.25f, 5.0f)
         val now = currentPositionUs()
         baseMediaUs = now
         baseMonoNs = System.nanoTime()
@@ -249,11 +249,11 @@ class AudioTrackClockOutput : AutoCloseable {
 
     fun setPlaybackRate(newRate: Float) {
         synchronized(lock) {
-            rate = newRate.coerceIn(0.25f, 4.0f)
+            rate = newRate.coerceIn(0.25f, 5.0f)
             clock.setPlaybackRate(rate)
             audioTrack?.let { track ->
                 runCatching {
-                    val params = PlaybackParams().setSpeed(rate)
+                    val params = PlaybackParams().setSpeed(rate.coerceIn(0.25f, 4.0f))
                     track.playbackParams = params
                 }
             }

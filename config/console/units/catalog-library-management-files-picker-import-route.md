@@ -49,57 +49,9 @@
       }
     },
     {
-      "verb": "device.app-command",
+      "verb": "device.command",
       "args": {
-        "verb": "snapshot",
-        "arguments": {
-          "operation": "operation:input.device-hub-prepare@1"
-        }
-      }
-    },
-    {
-      "verb": "device.app-command",
-      "args": {
-        "verb": "snapshot",
-        "arguments": {
-          "operation": "operation:input.device-hub-pinch@2"
-        }
-      }
-    },
-    {
-      "verb": "device.app-command",
-      "args": {
-        "verb": "snapshot",
-        "arguments": {
-          "operation": "operation:input.device-hub-pinch@2"
-        }
-      }
-    },
-    {
-      "verb": "device.app-command",
-      "args": {
-        "verb": "snapshot",
-        "arguments": {
-          "operation": "operation:input.device-hub-pinch@2"
-        }
-      }
-    },
-    {
-      "verb": "device.app-command",
-      "args": {
-        "verb": "snapshot",
-        "arguments": {
-          "operation": "operation:input.device-hub-pinch@2"
-        }
-      }
-    },
-    {
-      "verb": "device.app-command",
-      "args": {
-        "verb": "snapshot",
-        "arguments": {
-          "operation": "operation:input.device-hub-pinch@2"
-        }
+        "action": "tap"
       }
     },
     {
@@ -119,6 +71,6 @@
 }
 ---
 
-# Files 选择器与 iCloud Drive 导航导入
+# 系统目录选择器导入本地目录
 
 Source scenario: `scenario:library-management:files-picker-import-route`

@@ -1,6 +1,8 @@
 package com.xiongzhipeng.enchron
 
 import com.xiongzhipeng.enchron.designsystem.ArtworkStore
+import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
+import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
 import com.xiongzhipeng.enchron.playback.ViewingStateStore
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -226,6 +228,13 @@ class EnchronPreferencesStore(
         val holdSpeed = parseHoldSpeed(kv.get(HOLD_SPEED_KEY)).toFloat()
         val autoHide = strictInt(kv.get(CONTROLS_AUTO_HIDE_KEY)) ?: 8
         val devMode = if (isDebugBuild) strictBooleanOrFalse(kv.get(DEVELOPER_MODE_KEY)) else false
+        val devDetailedMetrics = if (isDebugBuild) strictBooleanOrFalse(kv.get(DEVELOPER_DETAILED_METRICS_KEY)) else false
+        val defaultEnv = runCatching {
+            CinemaEnvironmentId.valueOf((kv.get(DEFAULT_ENVIRONMENT_KEY) as? String).orEmpty())
+        }.getOrDefault(CinemaEnvironmentId.OCEAN)
+        val tidalAppearance = runCatching {
+            EnvironmentAppearance.valueOf((kv.get(TIDAL_APPEARANCE_KEY) as? String).orEmpty())
+        }.getOrDefault(EnvironmentAppearance.LIGHT)
         val dimming = strictBooleanOrTrue(kv.get(SURROUNDINGS_DIMMING_KEY))
         val storedTabs = kv.get(MEDIA_LIBRARY_TABS_KEY) as? Map<*, *>
         val embyTab = strictBooleanOrTrue(storedTabs?.get("emby"))
@@ -244,7 +253,10 @@ class EnchronPreferencesStore(
             lowerAmbientBrightness = dimming,
             playbackShortcutsEnabled = shortcutsEnabled,
             holdPlaybackSpeed = holdSpeed,
-            developerOverlayEnabled = devMode
+            developerOverlayEnabled = devMode,
+            developerDetailedMetrics = devDetailedMetrics,
+            defaultEnvironment = defaultEnv,
+            tidalAppearance = tidalAppearance
         )
     }
 
@@ -265,9 +277,13 @@ class EnchronPreferencesStore(
         kv.set(CONTROLS_AUTO_HIDE_KEY, preferences.autoHideSeconds)
         if (isDebugBuild) {
             kv.set(DEVELOPER_MODE_KEY, preferences.developerOverlayEnabled)
+            kv.set(DEVELOPER_DETAILED_METRICS_KEY, preferences.developerDetailedMetrics)
         } else {
             kv.remove(DEVELOPER_MODE_KEY)
+            kv.remove(DEVELOPER_DETAILED_METRICS_KEY)
         }
+        kv.set(DEFAULT_ENVIRONMENT_KEY, preferences.defaultEnvironment.name)
+        kv.set(TIDAL_APPEARANCE_KEY, preferences.tidalAppearance.name)
         kv.set(SURROUNDINGS_DIMMING_KEY, preferences.lowerAmbientBrightness)
         kv.set(
             MEDIA_LIBRARY_TABS_KEY,
@@ -313,6 +329,9 @@ class EnchronPreferencesStore(
         const val HOLD_SPEED_KEY: String = "enchron.preferences.holdPlaybackSpeed"
         const val CONTROLS_AUTO_HIDE_KEY: String = "enchron.preferences.controlsAutoHideSeconds"
         const val DEVELOPER_MODE_KEY: String = "enchron.preferences.developerMode"
+        const val DEVELOPER_DETAILED_METRICS_KEY: String = "enchron.preferences.developerDetailedMetrics"
+        const val DEFAULT_ENVIRONMENT_KEY: String = "enchron.preferences.defaultEnvironment"
+        const val TIDAL_APPEARANCE_KEY: String = "enchron.preferences.tidalAppearance"
         const val SURROUNDINGS_DIMMING_KEY: String = "enchron.preferences.surroundingsDimming"
         const val MEDIA_LIBRARY_TABS_KEY: String = "enchron.preferences.mediaLibraryTabs"
         const val MOONLIGHT_ENABLED_KEY: String = "enchron.preferences.moonlightEnabled"

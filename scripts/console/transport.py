@@ -864,7 +864,7 @@ def handle_verb(
                         return ok_response({"source": str(src), "remotePath": remote_path, "cached": True})
                 remote_parent = os.path.dirname(remote_path) or STAGED_MEDIA_ROOT
                 _run(["adb", "-s", serial, "shell", "mkdir", "-p", remote_parent], timeout_seconds=15.0, env=env)
-                proc = _run(["adb", "-s", serial, "push", str(src), remote_path], timeout_seconds=timeout_seconds, env=env)
+                proc = _run(["adb", "-s", serial, "push", str(src), remote_path], timeout_seconds=max(timeout_seconds, 180.0), env=env)
                 if proc.returncode != 0:
                     return attach_failure("runner-crashed", f"adb push failed: {proc.stderr.strip() or proc.stdout.strip()}")
                 if src.is_file():

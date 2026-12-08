@@ -535,4 +535,15 @@
     <string name="pico_scan">스캔</string>
     <string name="pico_stop">중지</string>
     <string name="pico_seek_delta_seconds">%+d초</string>
+    <string name="pico_toggle_sidebar">사이드바 전환</string>
+    <string name="pico_sort_name">이름</string>
+    <string name="pico_sort_date_modified">수정일</string>
+    <string name="pico_sort_recently_added">최근 추가됨</string>
+    <string name="pico_sort_alphabetical">가나다순</string>
+    <string name="pico_projection_flat">평면</string>
+    <string name="pico_packing_mono">모노</string>
+    <string name="pico_packing_sbs">좌우 3D</string>
+    <string name="pico_packing_tb">상하 3D</string>
+    <string name="pico_media_info_unavailable">미디어 정보를 사용할 수 없음</string>
+    <string name="pico_invalid_address">주소 또는 포트가 올바르지 않습니다</string>
 </resources>

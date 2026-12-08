@@ -190,6 +190,10 @@ class MediaServerController(
         }
     }
 
+    fun authenticateServer(config: MediaServerConfig, username: String, password: String): MediaServerAuthSession {
+        return MediaBrowserClient(config, null, trustPolicy, cleartextPolicy).authenticateByName(username, password)
+    }
+
     fun removeServer(serverId: String) {
         credentialStore.remove(serverId)
         val updated = _state.value.servers.filterNot { it.id == serverId }
@@ -197,9 +201,11 @@ class MediaServerController(
             servers = updated,
             selectedServerId = if (_state.value.selectedServerId == serverId) updated.firstOrNull()?.id else _state.value.selectedServerId,
             libraries = emptyList(),
+            homeShelves = emptyList(),
             items = emptyList(),
             continueWatching = emptyList(),
-            selectedItemDetail = null
+            selectedItemDetail = null,
+            detailBundle = null
         )
         persistServers(updated)
     }

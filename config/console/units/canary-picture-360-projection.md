@@ -24,8 +24,8 @@
     {
       "verb": "device.stage-media",
       "args": {
-        "source": "testmedia:Samples/Spatial/Panorama/360.mp4",
-        "target": "/data/local/tmp/enchron_e2e/360.mp4"
+        "source": "testmedia:Samples/Spatial/Panorama/Apple-Streaming-Examples/APMP-360-example.mp4",
+        "target": "/data/local/tmp/enchron_e2e/APMP-360-example.mp4"
       }
     },
     {
@@ -39,7 +39,7 @@
       "args": {
         "verb": "playLocal",
         "arguments": {
-          "path": "/data/local/tmp/enchron_e2e/360.mp4"
+          "path": "/data/local/tmp/enchron_e2e/APMP-360-example.mp4"
         }
       }
     },

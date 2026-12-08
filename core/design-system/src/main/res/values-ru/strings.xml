@@ -541,4 +541,15 @@
     <string name="pico_scan">Сканировать</string>
     <string name="pico_stop">Стоп</string>
     <string name="pico_seek_delta_seconds">%+d с</string>
+    <string name="pico_toggle_sidebar">Переключить боковую панель</string>
+    <string name="pico_sort_name">Имя</string>
+    <string name="pico_sort_date_modified">Дата изменения</string>
+    <string name="pico_sort_recently_added">Недавно добавленные</string>
+    <string name="pico_sort_alphabetical">По алфавиту</string>
+    <string name="pico_projection_flat">Плоский</string>
+    <string name="pico_packing_mono">Моно</string>
+    <string name="pico_packing_sbs">Горизонтальная стереопара</string>
+    <string name="pico_packing_tb">Вертикальная стереопара</string>
+    <string name="pico_media_info_unavailable">Сведения о медиа недоступны</string>
+    <string name="pico_invalid_address">Неверный адрес или порт</string>
 </resources>
