@@ -1,0 +1,195 @@
+{
+  "schema": "enchron-pico.upstream-box-map@1",
+  "boxes": [
+    {
+      "id": "media-source",
+      "wave": "A",
+      "rank": 1,
+      "dependsOn": [],
+      "upstreamPrefixes": [
+        "Modules/MediaSource/",
+        "Tests/MediaSourceTests/",
+        "Tests/MediaByteStreamConformance/"
+      ],
+      "writes": [
+        "core/media-source/**",
+        "config/upstream/test-oracle/media-source.json",
+        "config/upstream/test-oracle/media-byte-stream.json"
+      ],
+      "testCommands": [
+        "./gradlew :core:media-source:test"
+      ]
+    },
+    {
+      "id": "media-server",
+      "wave": "A",
+      "rank": 1,
+      "dependsOn": [],
+      "upstreamPrefixes": [
+        "Modules/MediaServer/",
+        "Tests/EmbyPackageTests/"
+      ],
+      "writes": [
+        "feature/media-server/**",
+        "config/upstream/test-oracle/emby.json"
+      ],
+      "testCommands": [
+        "./gradlew :feature:media-server:testDebugUnitTest"
+      ]
+    },
+    {
+      "id": "media-library",
+      "wave": "A",
+      "rank": 1,
+      "dependsOn": [],
+      "upstreamPrefixes": [
+        "Modules/MediaLibrary/",
+        "Tests/MediaLibraryPackageTests/"
+      ],
+      "writes": [
+        "feature/media-library/**",
+        "config/upstream/test-oracle/media-library.json"
+      ],
+      "testCommands": [
+        "./gradlew :feature:media-library:testDebugUnitTest"
+      ]
+    },
+    {
+      "id": "design-system",
+      "wave": "A",
+      "rank": 1,
+      "dependsOn": [],
+      "upstreamPrefixes": [
+        "Modules/DesignSystem/",
+        "Apps/Enchron/Resources/Localizable.xcstrings"
+      ],
+      "writes": [
+        "core/design-system/**"
+      ],
+      "testCommands": [
+        "python3 scripts/rules/verify_localization_coverage.py",
+        "./gradlew :core:design-system:testDebugUnitTest"
+      ]
+    },
+    {
+      "id": "native-media",
+      "wave": "B",
+      "rank": 2,
+      "dependsOn": [
+        "media-source"
+      ],
+      "upstreamPrefixes": [
+        "Packages/PlaybackCore/Sources/BluRayDiscBridge/",
+        "Packages/PlaybackCore/Sources/PlaybackFFmpegBridge/",
+        "Packages/PlaybackCore/Tests/BluRayDiscTests/"
+      ],
+      "writes": [
+        "core/native-media/**",
+        "config/upstream/native-sources.json",
+        "config/upstream/native-contract.json",
+        "config/upstream/test-oracle/bluray.json"
+      ],
+      "testCommands": [
+        "bash core/native-media/host-tests/run_host_tests.sh",
+        "python3 scripts/rules/verify_upstream_native.py --contract"
+      ]
+    },
+    {
+      "id": "playback-core",
+      "wave": "B",
+      "rank": 3,
+      "dependsOn": [
+        "native-media",
+        "media-source"
+      ],
+      "upstreamPrefixes": [
+        "Packages/PlaybackCore/"
+      ],
+      "writes": [
+        "core/playback-core/**",
+        "config/upstream/test-oracle/playback-core.json"
+      ],
+      "testCommands": [
+        "./gradlew :core:playback-core:testDebugUnitTest"
+      ]
+    },
+    {
+      "id": "playback-feature",
+      "wave": "C",
+      "rank": 4,
+      "dependsOn": [
+        "playback-core",
+        "media-server",
+        "media-library"
+      ],
+      "upstreamPrefixes": [
+        "Modules/Playback/",
+        "Packages/EnvironmentSceneContract/",
+        "Packages/QuietRoomEnvironment/",
+        "Packages/TidalEnvironment/",
+        "Tests/PlaybackFeaturePackageTests/",
+        "Tests/PlaybackPresentationTests/"
+      ],
+      "writes": [
+        "feature/playback/**",
+        "scene/quiet-room/**",
+        "scene/tidal/**",
+        "core/environment-contract/**",
+        "config/upstream/test-oracle/playback-feature.json",
+        "config/upstream/test-oracle/playback-presentation.json"
+      ],
+      "testCommands": [
+        "./gradlew :core:environment-contract:test :feature:playback:testDebugUnitTest :scene:quiet-room:testDebugUnitTest :scene:tidal:testDebugUnitTest"
+      ]
+    },
+    {
+      "id": "app-and-streaming",
+      "wave": "C",
+      "rank": 4,
+      "dependsOn": [
+        "playback-feature",
+        "design-system"
+      ],
+      "upstreamPrefixes": [
+        "Apps/Enchron/",
+        "Modules/GameStreaming/",
+        "Packages/MoonlightClient/",
+        "Tests/EnchronAppLogicTests/",
+        "Tests/EnchronApp/",
+        "Tests/EnchronAppUI/"
+      ],
+      "writes": [
+        "app/**",
+        "feature/game-streaming/**",
+        "config/upstream/test-oracle/app-logic.json",
+        "config/upstream/test-oracle/app.json",
+        "config/upstream/test-oracle/app-ui.json",
+        "config/upstream/surfaces.json"
+      ],
+      "testCommands": [
+        "./gradlew :app:testDebugUnitTest :feature:game-streaming:testDebugUnitTest"
+      ]
+    },
+    {
+      "id": "governance-and-regression",
+      "wave": "D",
+      "rank": 5,
+      "dependsOn": [],
+      "upstreamPrefixes": [
+        "Regression/",
+        "Scripts/",
+        "AGENTS.md"
+      ],
+      "writes": [
+        "regression/**",
+        "scripts/regression/**",
+        "scripts/verification/**",
+        "scripts/rules/**",
+        "scripts/console/**"
+      ],
+      "testCommands": [
+        "python3 scripts/pico_console.py tier static"
+      ]
+    }
+  ]
+}
