@@ -52,7 +52,10 @@ enum class VideoProjectionKind {
                 normalized == "360" ||
                     normalized.contains("equirectangular360") ||
                     normalized.contains("equirectangular") -> EQUIRECTANGULAR360
-                normalized == "customangle" || normalized == "custom" -> CUSTOM_ANGLE
+                normalized == "customangle" ||
+                    normalized == "custom" ||
+                    normalized.contains("customequirectangular") -> CUSTOM_ANGLE
+                normalized == "rectilinear" || normalized == "rectangular" -> RECTANGULAR
                 else -> RECTANGULAR
             }
         }
@@ -94,10 +97,12 @@ data class VideoPictureFormat(
     val colorPrimaries: String = "unknown",
     val colorTransfer: String = "unknown",
     val colorMatrix: String = "unknown",
-    val colorRange: String = "unknown"
+    val colorRange: String = "unknown",
+    val dolbyVisionCrossCompatibilityId: Int = 0,
+    val dolbyVisionHasEnhancementLayer: Boolean = false
 ) {
     val isHdr: Boolean
-        get() = dolbyVisionProfile >= 0 ||
+        get() = dolbyVisionProfile > 0 ||
             colorTransfer.equals("smpte2084", ignoreCase = true) ||
             colorTransfer.equals("arib-std-b67", ignoreCase = true)
 
@@ -144,7 +149,9 @@ data class VideoPictureFormat(
             colorPrimaries: String = "unknown",
             colorTransfer: String = "unknown",
             colorMatrix: String = "unknown",
-            colorRange: String = "unknown"
+            colorRange: String = "unknown",
+            dolbyVisionCrossCompatibilityId: Int = 0,
+            dolbyVisionHasEnhancementLayer: Boolean = false
         ): VideoPictureFormat {
             val projection = VideoProjectionKind.fromProbe(probeProjection ?: "rectangular")
             val packing = VideoViewPackingKind.fromProbe(probeViewPacking ?: "mono")
@@ -157,7 +164,9 @@ data class VideoPictureFormat(
                 colorPrimaries = colorPrimaries,
                 colorTransfer = colorTransfer,
                 colorMatrix = colorMatrix,
-                colorRange = colorRange
+                colorRange = colorRange,
+                dolbyVisionCrossCompatibilityId = dolbyVisionCrossCompatibilityId,
+                dolbyVisionHasEnhancementLayer = dolbyVisionHasEnhancementLayer
             )
         }
     }

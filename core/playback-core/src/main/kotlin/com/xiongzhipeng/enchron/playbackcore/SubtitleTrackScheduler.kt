@@ -25,15 +25,21 @@ class SubtitleOutcomeStateMachine {
     }
 
     @Synchronized
-    fun onFrameEvaluated(producedPixels: Boolean, nowWallMs: Long): SubtitleTrackOutcome {
+    fun onFrameEvaluated(
+        producedPixels: Boolean,
+        nowWallMs: Long,
+        holdsUndecodablePackets: Boolean = false
+    ): SubtitleTrackOutcome {
         lastEvaluationWallMs = nowWallMs
         if (selectedTrackId == null || outcome == SubtitleTrackOutcome.UNSUPPORTED || outcome == SubtitleTrackOutcome.RETIRED) {
             return outcome
         }
-        outcome = if (producedPixels) {
-            SubtitleTrackOutcome.PRODUCING
-        } else {
-            SubtitleTrackOutcome.PRODUCED_NOTHING
+        if (producedPixels) {
+            outcome = SubtitleTrackOutcome.PRODUCING
+        } else if (outcome != SubtitleTrackOutcome.PRODUCING &&
+            (holdsUndecodablePackets || outcome == SubtitleTrackOutcome.SELECTED)
+        ) {
+            outcome = SubtitleTrackOutcome.PRODUCED_NOTHING
         }
         return outcome
     }
@@ -196,6 +202,11 @@ class SubtitleTrackScheduler(
                 stateMachine.onFrameEvaluated(false, nowWallMs)
                 lastEvaluatedFrame = null
                 return null
+            }
+            val cached = lastEvaluatedFrame
+            if (!meta.changed && cached != null) {
+                stateMachine.onFrameEvaluated(true, nowWallMs)
+                return cached
             }
             val bytes = ByteArray(canvasWidth * canvasHeight * 4)
             val dup = rgbaBuffer.duplicate()

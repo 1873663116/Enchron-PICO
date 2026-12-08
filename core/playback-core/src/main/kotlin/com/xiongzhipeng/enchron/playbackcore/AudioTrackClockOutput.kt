@@ -77,6 +77,7 @@ class AudioTrackClockOutput : AutoCloseable {
     private var volume: Float = 1.0f
     private var rate: Float = 1.0f
     private val audioTimestamp = AudioTimestamp()
+    private var scratchFloatBuffer: FloatArray = FloatArray(0)
 
     fun configure(
         outputSampleRate: Int,
@@ -177,11 +178,15 @@ class AudioTrackClockOutput : AutoCloseable {
             channels = channelCount
         }
         val floatCount = byteCount / 4
-        val floatArr = FloatArray(floatCount)
+        val floatArr = if (scratchFloatBuffer.size >= floatCount) {
+            scratchFloatBuffer
+        } else {
+            FloatArray(floatCount).also { scratchFloatBuffer = it }
+        }
         val dup = directBuffer.duplicate().order(ByteOrder.nativeOrder())
         dup.position(0)
         dup.limit(byteCount)
-        dup.asFloatBuffer().get(floatArr)
+        dup.asFloatBuffer().get(floatArr, 0, floatCount)
         val written = runCatching { track.write(floatArr, 0, floatCount, AudioTrack.WRITE_BLOCKING) }.getOrDefault(0)
         if (written > 0 && channels > 0) {
             pcmObserver?.onPcmWritten(floatArr, written, sampleRate, channels)
