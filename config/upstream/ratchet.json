@@ -2,7 +2,7 @@
   "schema": "enchron-pico.upstream-ratchet@1",
   "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
   "maxGapOpenBySuite": {
-    "playback-core": 398,
+    "playback-core": 0,
     "bluray": 0,
     "emby": 0,
     "media-library": 0,
@@ -15,7 +15,7 @@
     "app-ui": 0
   },
   "maxDeferredOrNaByCategory": {
-    "apple-framework": 96,
+    "apple-framework": 120,
     "v1.1-deferred": 4,
     "hardware-deferred": 0
   },

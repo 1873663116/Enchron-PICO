@@ -240,7 +240,12 @@ class PlaybackSessionController(
 
     fun seek(targetUs: Long): Boolean {
         val session = ffmpegSession ?: return false
-        val clamped = targetUs.coerceIn(0L, _snapshot.value.durationUs.coerceAtLeast(targetUs))
+        val durationUs = _snapshot.value.durationUs
+        val clamped = if (durationUs > 0L) {
+            targetUs.coerceIn(0L, durationUs)
+        } else {
+            targetUs.coerceAtLeast(0L)
+        }
         val nextEpoch = epochCounter.incrementAndGet()
         updateSnapshot { it.copy(status = PlaybackPipelineStatus.FLUSHING, epoch = nextEpoch) }
         val ok = session.seek(clamped, nextEpoch)
@@ -443,7 +448,9 @@ class PlaybackSessionController(
             colorPrimaries = vStream?.colorPrimaries ?: "unknown",
             colorTransfer = vStream?.colorTransfer ?: "unknown",
             colorMatrix = vStream?.colorMatrix ?: "unknown",
-            colorRange = vStream?.colorRange ?: "unknown"
+            colorRange = vStream?.colorRange ?: "unknown",
+            dolbyVisionCrossCompatibilityId = probe.dolbyVisionCrossCompatibilityId,
+            dolbyVisionHasEnhancementLayer = probe.dolbyVisionHasEnhancementLayer
         )
         val audioTracks = probe.audioStreams.map {
             PlaybackTrackDescriptor(

@@ -1,0 +1,519 @@
+{
+  "schema": "enchron-pico.golden-vectors@1",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "suite": "playback-core",
+  "dolbyVisionProfiles": [
+    {
+      "name": "absent_zero",
+      "profile": 0,
+      "compatId": 0,
+      "hasEnhancementLayer": false,
+      "expectedKind": "NONE",
+      "expectedIsHdr": false,
+      "expectedFallback": "NONE",
+      "expectedCanFallback": false,
+      "expectedRequiresSplit": false
+    },
+    {
+      "name": "absent_negative",
+      "profile": -1,
+      "compatId": 0,
+      "hasEnhancementLayer": false,
+      "expectedKind": "NONE",
+      "expectedIsHdr": false,
+      "expectedFallback": "NONE",
+      "expectedCanFallback": false,
+      "expectedRequiresSplit": false
+    },
+    {
+      "name": "profile_5_iptpq",
+      "profile": 5,
+      "compatId": 0,
+      "hasEnhancementLayer": false,
+      "expectedKind": "PROFILE_5",
+      "expectedIsHdr": true,
+      "expectedFallback": "NONE",
+      "expectedCanFallback": false,
+      "expectedRequiresSplit": false
+    },
+    {
+      "name": "profile_7_fel",
+      "profile": 7,
+      "compatId": 6,
+      "hasEnhancementLayer": true,
+      "expectedKind": "PROFILE_7",
+      "expectedIsHdr": true,
+      "expectedFallback": "BT2020_PQ",
+      "expectedCanFallback": true,
+      "expectedRequiresSplit": true
+    },
+    {
+      "name": "profile_8_1_hdr10",
+      "profile": 8,
+      "compatId": 1,
+      "hasEnhancementLayer": false,
+      "expectedKind": "PROFILE_8_1",
+      "expectedIsHdr": true,
+      "expectedFallback": "BT2020_PQ",
+      "expectedCanFallback": true,
+      "expectedRequiresSplit": false
+    },
+    {
+      "name": "profile_8_2_sdr",
+      "profile": 8,
+      "compatId": 2,
+      "hasEnhancementLayer": false,
+      "expectedKind": "PROFILE_8_2",
+      "expectedIsHdr": true,
+      "expectedFallback": "BT709_SDR",
+      "expectedCanFallback": true,
+      "expectedRequiresSplit": false
+    },
+    {
+      "name": "profile_8_4_hlg",
+      "profile": 8,
+      "compatId": 4,
+      "hasEnhancementLayer": false,
+      "expectedKind": "PROFILE_8_4",
+      "expectedIsHdr": true,
+      "expectedFallback": "BT2020_HLG",
+      "expectedCanFallback": true,
+      "expectedRequiresSplit": false
+    },
+    {
+      "name": "profile_10_av1_pq",
+      "profile": 10,
+      "compatId": 1,
+      "hasEnhancementLayer": false,
+      "expectedKind": "PROFILE_10_1",
+      "expectedIsHdr": true,
+      "expectedFallback": "BT2020_PQ",
+      "expectedCanFallback": true,
+      "expectedRequiresSplit": false
+    },
+    {
+      "name": "profile_10_av1_hlg",
+      "profile": 10,
+      "compatId": 4,
+      "hasEnhancementLayer": false,
+      "expectedKind": "PROFILE_10_4",
+      "expectedIsHdr": true,
+      "expectedFallback": "BT2020_HLG",
+      "expectedCanFallback": true,
+      "expectedRequiresSplit": false
+    },
+    {
+      "name": "profile_10_av1_native",
+      "profile": 10,
+      "compatId": 0,
+      "hasEnhancementLayer": false,
+      "expectedKind": "PROFILE_10_0",
+      "expectedIsHdr": true,
+      "expectedFallback": "NONE",
+      "expectedCanFallback": false,
+      "expectedRequiresSplit": false
+    },
+    {
+      "name": "profile_20_mvhevc",
+      "profile": 20,
+      "compatId": 0,
+      "hasEnhancementLayer": false,
+      "expectedKind": "PROFILE_20",
+      "expectedIsHdr": true,
+      "expectedFallback": "NONE",
+      "expectedCanFallback": false,
+      "expectedRequiresSplit": false
+    }
+  ],
+  "doviBoxParsing": [
+    {
+      "name": "p8_1_dvcc",
+      "bytesHex": "0100100210000000",
+      "expectedCompatId": 1
+    },
+    {
+      "name": "p8_4_dvcc",
+      "bytesHex": "0100100240000000",
+      "expectedCompatId": 4
+    },
+    {
+      "name": "p7_6_dvcc",
+      "bytesHex": "01000e0260000000",
+      "expectedCompatId": 6
+    },
+    {
+      "name": "p5_0_dvcc",
+      "bytesHex": "01000a0000000000",
+      "expectedCompatId": 0
+    },
+    {
+      "name": "short_box",
+      "bytesHex": "01001002",
+      "expectedCompatId": null
+    }
+  ],
+  "hdrColorInterpretation": [
+    {
+      "name": "sdr_bt709",
+      "transfer": "bt709",
+      "doviProfile": 0,
+      "expectedIsHdr": false,
+      "expectedDynamicRange": "STANDARD_DYNAMIC_RANGE"
+    },
+    {
+      "name": "hdr10_smpte2084",
+      "transfer": "smpte2084",
+      "doviProfile": 0,
+      "expectedIsHdr": true,
+      "expectedDynamicRange": "HIGH_DYNAMIC_RANGE"
+    },
+    {
+      "name": "hlg_arib",
+      "transfer": "arib-std-b67",
+      "doviProfile": 0,
+      "expectedIsHdr": true,
+      "expectedDynamicRange": "HIGH_DYNAMIC_RANGE"
+    },
+    {
+      "name": "dovi_p8_1_sdr_transfer_tag",
+      "transfer": "bt709",
+      "doviProfile": 8,
+      "expectedIsHdr": true,
+      "expectedDynamicRange": "DOLBY_VISION"
+    }
+  ],
+  "leadBudget": [
+    {
+      "name": "local_nominal_floor",
+      "frameRate": 24.0,
+      "isRemote": false,
+      "expectedFloor": 4,
+      "expectedCeiling": 32,
+      "expectedTargetStart": 4,
+      "expectedTargetRamped": 32
+    },
+    {
+      "name": "local_60fps_floor",
+      "frameRate": 60.0,
+      "isRemote": false,
+      "expectedFloor": 8,
+      "expectedCeiling": 32,
+      "expectedTargetStart": 8,
+      "expectedTargetRamped": 32
+    },
+    {
+      "name": "remote_24fps",
+      "frameRate": 24.0,
+      "isRemote": true,
+      "expectedFloor": 4,
+      "expectedCeiling": 48,
+      "expectedTargetStart": 4,
+      "expectedTargetRamped": 48
+    },
+    {
+      "name": "remote_60fps_warning_pressure",
+      "frameRate": 60.0,
+      "isRemote": true,
+      "pressure": "WARNING",
+      "expectedFloor": 8,
+      "expectedCeiling": 24,
+      "expectedTargetStart": 8,
+      "expectedTargetRamped": 24
+    },
+    {
+      "name": "remote_60fps_critical_pressure",
+      "frameRate": 60.0,
+      "isRemote": true,
+      "pressure": "CRITICAL",
+      "expectedFloor": 8,
+      "expectedCeiling": 16,
+      "expectedTargetStart": 8,
+      "expectedTargetRamped": 16
+    }
+  ],
+  "framesInFlightMinHeap": {
+    "insertEndTimes": [
+      5.0,
+      2.0,
+      4.0,
+      1.5,
+      3.5,
+      2.0,
+      6.0,
+      0.5
+    ],
+    "queries": [
+      {
+        "nowSeconds": 0.4,
+        "expectedCount": 8
+      },
+      {
+        "nowSeconds": 0.5,
+        "expectedCount": 7
+      },
+      {
+        "nowSeconds": 2.0,
+        "expectedCount": 4
+      },
+      {
+        "nowSeconds": 4.0,
+        "expectedCount": 2
+      },
+      {
+        "nowSeconds": 6.0,
+        "expectedCount": 0
+      }
+    ]
+  },
+  "seekPolicy": {
+    "afterSeekMatrix": [
+      {
+        "wasPlaying": true,
+        "mode": "PRESERVE_PLAYING_STATE",
+        "expectedShouldPlay": true
+      },
+      {
+        "wasPlaying": false,
+        "mode": "PRESERVE_PLAYING_STATE",
+        "expectedShouldPlay": false
+      },
+      {
+        "wasPlaying": true,
+        "mode": "ALWAYS_PLAY",
+        "expectedShouldPlay": true
+      },
+      {
+        "wasPlaying": false,
+        "mode": "ALWAYS_PLAY",
+        "expectedShouldPlay": true
+      }
+    ],
+    "deliveryLagLead": {
+      "seekAudioLeadSeconds": 0.2,
+      "deliveryLagTriggerSeconds": 0.5,
+      "deliveryLagLeadSeconds": 1.0,
+      "endOfMediaToleranceSeconds": 1.0
+    },
+    "clampingCases": [
+      {
+        "targetUs": -5000,
+        "durationUs": 60000000,
+        "expectedUs": 0
+      },
+      {
+        "targetUs": 30000000,
+        "durationUs": 60000000,
+        "expectedUs": 30000000
+      },
+      {
+        "targetUs": 90000000,
+        "durationUs": 60000000,
+        "expectedUs": 60000000
+      },
+      {
+        "targetUs": 15000000,
+        "durationUs": 0,
+        "expectedUs": 15000000
+      }
+    ]
+  },
+  "failureMapping": [
+    {
+      "source": "ffmpeg",
+      "rawKind": "INVALID_INPUT",
+      "expectedCategory": "INVALID_INPUT"
+    },
+    {
+      "source": "ffmpeg",
+      "rawKind": "OPEN_FAILED",
+      "expectedCategory": "OPEN_FAILED"
+    },
+    {
+      "source": "ffmpeg",
+      "rawKind": "UNSUPPORTED_MEDIA",
+      "expectedCategory": "UNSUPPORTED_MEDIA"
+    },
+    {
+      "source": "ffmpeg",
+      "rawKind": "STREAM_READ_FAILED",
+      "expectedCategory": "STREAM_READ_FAILED"
+    },
+    {
+      "source": "ffmpeg",
+      "rawKind": "INTERNAL_ERROR",
+      "expectedCategory": "INTERNAL_ERROR"
+    },
+    {
+      "source": "renderer",
+      "rawKind": "AUDIO",
+      "expectedCategory": "AUDIO_RENDERER_FAILED"
+    },
+    {
+      "source": "renderer",
+      "rawKind": "VIDEO",
+      "expectedCategory": "VIDEO_RENDERER_FAILED"
+    },
+    {
+      "source": "renderer",
+      "rawKind": "DISPLAY_LAYER",
+      "expectedCategory": "DISPLAY_LAYER_FAILED"
+    }
+  ],
+  "retiredCodecs": [
+    {
+      "codec": "vp9",
+      "pixelFormat": null,
+      "expectedRetired": true
+    },
+    {
+      "codec": "mpeg4",
+      "pixelFormat": null,
+      "expectedRetired": true
+    },
+    {
+      "codec": "h264",
+      "pixelFormat": "yuv420p10le",
+      "expectedRetired": true
+    },
+    {
+      "codec": "h264",
+      "pixelFormat": "yuv420p",
+      "expectedRetired": false
+    },
+    {
+      "codec": "hevc",
+      "pixelFormat": "yuv420p10le",
+      "expectedRetired": false
+    }
+  ],
+  "audioSpectrumDftReference": [
+    {
+      "name": "composite_512_fast_path",
+      "sampleCount": 512,
+      "sampleRateHz": 48000,
+      "tolerance": 0.0001,
+      "expectedBands": [
+        0.0651188,
+        0.0920075,
+        0.2844906,
+        0.7897215,
+        1.0,
+        0.8200762,
+        0.0866938,
+        0.0173265,
+        0.0059238,
+        0.0015506,
+        0.0049141,
+        0.0146559,
+        0.0613939,
+        0.0005178,
+        0.0002408,
+        3.92e-05,
+        1.17e-05,
+        8.28e-05,
+        0.0117395,
+        0.0001456,
+        8.8e-06,
+        3e-07,
+        2e-07,
+        1e-07
+      ]
+    },
+    {
+      "name": "composite_256_goertzel_path",
+      "sampleCount": 256,
+      "sampleRateHz": 48000,
+      "tolerance": 0.0001,
+      "expectedBands": [
+        1.0,
+        1.0,
+        0.976952,
+        0.7536967,
+        0.2575691,
+        0.0949517,
+        0.0332084,
+        0.0123685,
+        0.0601821,
+        0.6505311,
+        0.6095595,
+        0.0174111,
+        0.0012179,
+        0.0003709,
+        9.16e-05,
+        3.72e-05,
+        0.0001795,
+        0.0303122,
+        0.0005558,
+        0.0001197,
+        1.63e-05,
+        6.4e-06,
+        3.3e-06,
+        1.8e-06
+      ]
+    },
+    {
+      "name": "composite_64_goertzel_path",
+      "sampleCount": 64,
+      "sampleRateHz": 48000,
+      "tolerance": 0.0001,
+      "expectedBands": [
+        0.874397,
+        0.8591664,
+        0.8471398,
+        0.823559,
+        0.7655006,
+        0.6432709,
+        0.4236691,
+        0.1088784,
+        0.0679254,
+        0.0081489,
+        0.015618,
+        0.0070834,
+        0.0306825,
+        0.1630666,
+        0.634375,
+        0.58053,
+        0.0204959,
+        0.0115267,
+        0.0034586,
+        0.0012383,
+        0.0007592,
+        0.0001175,
+        0.0002079,
+        9.49e-05
+      ]
+    },
+    {
+      "name": "silence_512",
+      "sampleCount": 512,
+      "sampleRateHz": 48000,
+      "tolerance": 1e-06,
+      "expectedBands": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ]
+}
