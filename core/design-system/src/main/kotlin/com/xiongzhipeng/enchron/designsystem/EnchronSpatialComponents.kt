@@ -74,6 +74,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -665,7 +666,8 @@ fun EnchronSettingSwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = EnchronButtonStyles.switchColors()
+            colors = EnchronButtonStyles.switchColors(),
+            modifier = Modifier.semantics { contentDescription = title }
         )
     }
 }

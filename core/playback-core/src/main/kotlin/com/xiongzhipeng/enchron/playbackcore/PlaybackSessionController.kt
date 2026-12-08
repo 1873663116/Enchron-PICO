@@ -673,10 +673,10 @@ class PlaybackSessionController(
                         while (paceLoops < 80 && isActive && ffmpegSession === session && !pausedFlag.get()) {
                             drainAllReadyVideoFrames()
                             val leadUs = meta.ptsUs - audioOutput.currentClockUs()
-                            if (leadUs <= 50_000L) {
+                            if (leadUs <= 200_000L) {
                                 break
                             }
-                            delay(((leadUs - 35_000L) / 1000L).coerceIn(4L, 20L))
+                            delay(((leadUs - 160_000L) / 1000L).coerceIn(2L, 12L))
                             paceLoops++
                         }
                     }

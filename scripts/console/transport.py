@@ -7,7 +7,9 @@ import fcntl
 import http.client
 import json
 import os
+import random
 import shlex
+import shutil
 import socket
 import subprocess
 import sys
@@ -36,6 +38,82 @@ _CACHED_SERIAL: tuple[str, float] | None = None
 _FORWARDED_SERIALS: set[str] = set()
 _STAGED_MEDIA_CACHE: dict[tuple[str, str], tuple[int, int]] = {}
 _SERIAL_CACHE_TTL_SEC = 10.0
+_MOCK_POOL: Any = None
+_MOCK_POOL_MEDIA_DIR: Path | None = None
+
+
+def _detect_app_locale(serial: str, env: dict[str, str]) -> str:
+    p_app = _run(
+        ["adb", "-s", serial, "shell", "cmd", "locale", "get-app-locales", DEBUG_PACKAGE],
+        timeout_seconds=10.0,
+        env=env,
+    )
+    out = p_app.stdout.strip() if p_app.returncode == 0 else ""
+    if "[" in out and "]" in out:
+        inside = out[out.find("[") + 1 : out.find("]")].strip()
+        if inside and inside.lower() != "empty":
+            first = inside.split(",")[0].strip()
+            if first:
+                return first
+    p_sys = _run(
+        ["adb", "-s", serial, "shell", "getprop", "persist.sys.locale"],
+        timeout_seconds=10.0,
+        env=env,
+    )
+    sys_loc = p_sys.stdout.strip() if p_sys.returncode == 0 else ""
+    if not sys_loc:
+        p_sys2 = _run(
+            ["adb", "-s", serial, "shell", "getprop", "ro.product.locale"],
+            timeout_seconds=10.0,
+            env=env,
+        )
+        sys_loc = p_sys2.stdout.strip() if p_sys2.returncode == 0 else ""
+    if sys_loc:
+        norm = sys_loc.replace("_", "-")
+        if norm.lower().startswith("zh-cn") or norm.lower().startswith("zh-hans"):
+            return "zh-CN"
+        if norm.lower().startswith("zh-tw") or norm.lower().startswith("zh-hant") or norm.lower().startswith("zh-hk"):
+            return "zh-TW"
+        return norm.split("-")[0]
+    return "en"
+
+
+def _wait_interact_ready(serial: str, env: dict[str, str], deadline_seconds: float = 8.0) -> None:
+    deadline = time.monotonic() + deadline_seconds
+    while time.monotonic() < deadline:
+        q = _interact_query(serial, env, timeout_seconds=5.0)
+        if q.get("success"):
+            controls = q["payload"].get("controls") or q["payload"].get("data", {}).get("controls") or []
+            if controls:
+                return
+        time.sleep(0.5)
+
+
+def _get_mock_pool(media_source: str | None, env: dict[str, str]) -> Any:
+    global _MOCK_POOL, _MOCK_POOL_MEDIA_DIR
+    if _MOCK_POOL is not None:
+        return _MOCK_POOL
+    if str(REPOSITORY_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPOSITORY_ROOT))
+    from scripts.console.service_pool import HostMockServicePool
+
+    media_dir = Path(tempfile.mkdtemp(prefix="enchron-mock-media-"))
+    if media_source:
+        src = _resolve_media_source(media_source, env)
+        if src.is_file():
+            shutil.copy2(src, media_dir / src.name)
+    else:
+        default_src = _resolve_media_source(
+            "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4",
+            env,
+        )
+        if default_src.is_file():
+            shutil.copy2(default_src, media_dir / "sample.mp4")
+        else:
+            (media_dir / "sample.mp4").write_bytes(b"\x00" * 4096)
+    _MOCK_POOL_MEDIA_DIR = media_dir
+    _MOCK_POOL = HostMockServicePool(media_dir)
+    return _MOCK_POOL
 
 
 def _adb_wire_query(payload: str, timeout: float = 3.0) -> str | None:
@@ -503,11 +581,14 @@ def handle_verb(
                     try:
                         ping = _probe_http_with_retry(serial, env, "ping", timeout_seconds=3.0)
                         if ping.get("commandResult", {}).get("ok") is True:
+                            _wait_interact_ready(serial, env, deadline_seconds=5.0)
+                            detected_locale = _detect_app_locale(serial, env)
                             return ok_response(
                                 {
                                     "serial": serial,
                                     "package": DEBUG_PACKAGE,
                                     "fastPath": True,
+                                    "locale": detected_locale,
                                     "binding": binding_info,
                                     "probe": ping,
                                 }
@@ -524,8 +605,11 @@ def handle_verb(
                     if launch.returncode != 0:
                         return attach_failure("app-not-running", f"app launch failed: {launch.stderr.strip() or launch.stdout.strip()}")
                 ready_resp = _wait_ready(serial, env, deadline_seconds=min(timeout_seconds, 60.0), verify_interact=verify_interact)
-                if ready_resp.get("success") and binding_info:
-                    ready_resp["payload"]["binding"] = binding_info
+                if ready_resp.get("success"):
+                    _wait_interact_ready(serial, env, deadline_seconds=8.0)
+                    ready_resp["payload"]["locale"] = _detect_app_locale(serial, env)
+                    if binding_info:
+                        ready_resp["payload"]["binding"] = binding_info
                 return ready_resp
 
             if verb in ("halt-session", "halt", "terminate", "stop"):
@@ -608,12 +692,40 @@ def handle_verb(
                     cmd.extend(["--role", str(arguments["role"])])
                 proc = _run(cmd, timeout_seconds=timeout_seconds, env=env)
                 parsed = _parse_json_stdout(proc.stdout)
-                if proc.returncode != 0 or parsed is None:
-                    return attach_failure(
-                        "assertion-mismatch",
-                        f"interact act failed (rc={proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()[:300]}",
-                    )
-                return ok_response(parsed)
+                if proc.returncode == 0 and parsed is not None and parsed.get("tool_status") != "FAILED":
+                    return ok_response(parsed)
+                q = _interact_query(serial, env, timeout_seconds=15.0)
+                if q.get("success"):
+                    controls = q["payload"].get("controls") or q["payload"].get("data", {}).get("controls") or []
+                    needle = str(arguments.get("label") or arguments.get("text") or arguments.get("identifier") or arguments.get("semanticId") or "")
+                    wanted_role = str(arguments.get("role") or "").lower()
+                    matched_node = None
+                    for pass_role in (True, False):
+                        for item in controls:
+                            name = str(item.get("name") or "")
+                            rid = str(item.get("resourceId") or "")
+                            sid = str(item.get("semanticId") or "")
+                            irole = str(item.get("role") or "").lower()
+                            if pass_role and wanted_role and irole and wanted_role not in irole:
+                                continue
+                            if needle and (name == needle or name.lower() == needle.lower() or sid == needle or rid.endswith(needle)):
+                                matched_node = item.get("node") or item.get("id")
+                                break
+                        if matched_node:
+                            break
+                    if matched_node:
+                        p2 = _run(
+                            ["pico-cli", "interact", "perform", "-d", serial, "--package", DEBUG_PACKAGE, "--node", str(matched_node), "--action-id", "16", "--format", "json"],
+                            timeout_seconds=timeout_seconds,
+                            env=env,
+                        )
+                        parsed2 = _parse_json_stdout(p2.stdout)
+                        if p2.returncode == 0 and parsed2 is not None and parsed2.get("tool_status") != "FAILED":
+                            return ok_response(parsed2)
+                return attach_failure(
+                    "assertion-mismatch",
+                    f"interact act failed (rc={proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()[:300]}",
+                )
 
             if verb == "interact-batch":
                 actions_list = arguments.get("actions")
@@ -648,9 +760,18 @@ def handle_verb(
                 cam_action = str(arguments.get("action") or "get")
                 cmd = ["pico-cli", "camera", cam_action, "-d", serial, "--format", "json"]
                 if cam_action == "move":
-                    for flag, key in (("--yaw", "yaw"), ("--pitch", "pitch"), ("--roll", "roll"), ("--x", "x"), ("--y", "y"), ("--z", "z"), ("--dx", "dx"), ("--dy", "dy"), ("--dz", "dz")):
+                    flag_map = (
+                        ("--horizontal", "yaw"),
+                        ("--vertical", "pitch"),
+                        ("--radius", "radius"),
+                    )
+                    has_angle = False
+                    for flag, key in flag_map:
                         if arguments.get(key) is not None:
                             cmd.extend([flag, str(arguments[key])])
+                            has_angle = True
+                    if has_angle:
+                        cmd.append("--relative")
                 proc = _run(cmd, timeout_seconds=timeout_seconds, env=env)
                 parsed = _parse_json_stdout(proc.stdout) or {"raw": proc.stdout.strip()}
                 if proc.returncode != 0:
@@ -697,6 +818,34 @@ def handle_verb(
                                 prev_vsync = vsync_ns
                             except ValueError:
                                 continue
+                perf_source = "gfxinfo"
+                live_summary: dict[str, Any] | None = None
+                if not intervals_ms:
+                    seconds = max(2, int(arguments.get("seconds", 2)))
+                    with tempfile.TemporaryDirectory(prefix="pico-live-") as td:
+                        report_path = Path(td) / "live.json"
+                        live_proc = _run(
+                            [
+                                "pico-cli", "perf", "live", "run",
+                                "--package", DEBUG_PACKAGE,
+                                "--device", serial,
+                                "-t", str(seconds),
+                                "--save",
+                                "-o", str(report_path),
+                            ],
+                            timeout_seconds=max(timeout_seconds, seconds + 25.0),
+                            env=env,
+                        )
+                        if live_proc.returncode == 0 and report_path.is_file():
+                            live_doc = json.loads(report_path.read_text(encoding="utf-8"))
+                            perf_source = "pico-perf-live"
+                            live_summary = live_doc.get("summary")
+                            for sample in live_doc.get("rawData") or []:
+                                if not isinstance(sample, dict):
+                                    continue
+                                fps_val = sample.get("appFps") or sample.get("sysFps")
+                                if isinstance(fps_val, (int, float)) and fps_val > 0:
+                                    intervals_ms.append(round(1000.0 / float(fps_val), 3))
                 mem_proc = _run(
                     ["adb", "-s", serial, "shell", "dumpsys", "meminfo", DEBUG_PACKAGE],
                     timeout_seconds=15.0,
@@ -715,10 +864,11 @@ def handle_verb(
                                 break
                 return ok_response(
                     {
-                        "source": "gfxinfo",
+                        "source": perf_source,
                         "frameIntervalsMs": intervals_ms,
                         "sampleCount": len(intervals_ms),
                         "totalPssMb": rss_mb,
+                        "liveSummary": live_summary,
                     }
                 )
 
@@ -732,21 +882,179 @@ def handle_verb(
                 locale_tag = str(arguments.get("locale") or "en")
                 locale_prop = locale_tag.replace("_", "-")
                 _run(
-                    ["adb", "-s", serial, "shell", "settings", "put", "system", "system_locales", locale_prop],
-                    timeout_seconds=15.0,
-                    env=env,
-                )
-                _run(
-                    ["adb", "-s", serial, "shell", "setprop", "persist.sys.locale", locale_prop],
-                    timeout_seconds=15.0,
-                    env=env,
-                )
-                _run(
                     ["adb", "-s", serial, "shell", "cmd", "locale", "set-app-locales", DEBUG_PACKAGE, "--locales", locale_prop],
                     timeout_seconds=15.0,
                     env=env,
                 )
+                if arguments.get("relaunch", True):
+                    _run(["pico-cli", "app", "stop", DEBUG_PACKAGE, "-d", serial], timeout_seconds=15.0, env=env)
+                    time.sleep(0.3)
+                    launch = _run(["pico-cli", "app", "launch", DEBUG_PACKAGE, "-d", serial], timeout_seconds=30.0, env=env)
+                    if launch.returncode != 0:
+                        return attach_failure("app-not-running", f"app relaunch for locale {locale_tag} failed")
+                    _wait_ready(serial, env, deadline_seconds=30.0)
                 return ok_response({"locale": locale_tag, "applied": True})
+
+            if verb == "mock-service":
+                provider = str(arguments.get("provider") or "webdav").lower()
+                action = str(arguments.get("action") or "start").lower()
+                recipe = str(arguments.get("recipe") or "healthy")
+                delay_ms = int(arguments.get("delayMs") or 0)
+                paired = bool(arguments.get("paired", False))
+                pool = _get_mock_pool(arguments.get("mediaSource"), env)
+                if action == "stop":
+                    if provider == "all":
+                        pool.stop_all()
+                        return ok_response({"provider": "all", "stopped": True})
+                    svc = pool.get(provider)
+                    if svc is not None:
+                        _run(["adb", "-s", serial, "reverse", "--remove", f"tcp:{svc.port}"], timeout_seconds=10.0, env=env)
+                        svc.stop()
+                    return ok_response({"provider": provider, "stopped": True})
+                if action == "start":
+                    svc = pool.start(provider, recipe=recipe, paired=paired)
+                    rev = _run(
+                        ["adb", "-s", serial, "reverse", f"tcp:{svc.port}", f"tcp:{svc.port}"],
+                        timeout_seconds=15.0,
+                        env=env,
+                    )
+                    if rev.returncode != 0:
+                        return attach_failure("runner-crashed", f"adb reverse tcp:{svc.port} failed: {rev.stderr.strip()}")
+                    scheme = "smb" if provider == "smb" else "http"
+                    url = f"{scheme}://127.0.0.1:{svc.port}"
+                    return ok_response(
+                        {
+                            "provider": provider,
+                            "host": "127.0.0.1",
+                            "port": svc.port,
+                            "url": url,
+                            "recipe": recipe,
+                            "credentials": svc.credentials,
+                        }
+                    )
+                svc = pool.get(provider)
+                if svc is None:
+                    return attach_failure("contract-mismatch", f"mock-service {provider} is not running")
+                if action == "fault":
+                    if provider == "moonlight" and "paired" in arguments:
+                        svc.state.set_recipe(recipe, delay_ms=delay_ms, paired=bool(arguments["paired"]))
+                        snap = svc.state.snapshot()
+                    else:
+                        snap = svc.set_recipe(recipe, delay_ms=delay_ms)
+                    return ok_response({"provider": provider, "port": svc.port, "state": snap})
+                return ok_response({"provider": provider, "port": svc.port, "state": svc.state.snapshot()})
+
+            if verb == "chaos":
+                steps = max(1, int(arguments.get("steps") or 50))
+                seed = int(arguments.get("seed") or 20261208)
+                interval_ms = max(50, int(arguments.get("intervalMs") or 180))
+                rng = random.Random(seed)
+                trace: list[dict[str, Any]] = []
+                distinct_controls: set[str] = set()
+                _run(["adb", "-s", serial, "logcat", "-c"], timeout_seconds=10.0, env=env)
+                tab_groups = [
+                    ("Files", "文件", "Dateien", "Fichiers", "ファイル", "파일", "Файлы"),
+                    ("Emby",),
+                    ("Plex",),
+                    ("Jellyfin",),
+                    ("Settings", "设置", "設定", "Einstellungen", "Paramètres", "설정", "Настройки"),
+                    ("Environments", "环境", "環境", "Umgebungen", "Environnements", "환경", "Окружения"),
+                ]
+                excluded_names = {
+                    "close", "force stop", "uninstall", "back", "关闭", "返回",
+                    "add folder", "import", "import files", "add files",
+                    "添加文件夹", "导入", "导入文件", "添加文件", "打开环境", "open environment",
+                }
+                for step_idx in range(steps):
+                    q = _interact_query(serial, env, timeout_seconds=15.0)
+                    if not q.get("success"):
+                        pid_check = _run(["adb", "-s", serial, "shell", "pidof", DEBUG_PACKAGE], timeout_seconds=10.0, env=env)
+                        if pid_check.returncode != 0 or not pid_check.stdout.strip():
+                            return attach_failure(
+                                "runner-crashed",
+                                f"chaos step {step_idx + 1}/{steps}: app process died",
+                                extra_payload={"trace": trace, "seed": seed, "failedStep": step_idx + 1},
+                            )
+                        _run(["adb", "-s", serial, "shell", "input", "keyevent", "4"], timeout_seconds=10.0, env=env)
+                        time.sleep(0.4)
+                        q = _interact_query(serial, env, timeout_seconds=15.0)
+                        if not q.get("success"):
+                            _run(["pico-cli", "app", "launch", DEBUG_PACKAGE, "-d", serial], timeout_seconds=20.0, env=env)
+                            _wait_interact_ready(serial, env, deadline_seconds=6.0)
+                            q = _interact_query(serial, env, timeout_seconds=15.0)
+                        if not q.get("success"):
+                            return attach_failure(
+                                "runner-crashed",
+                                f"chaos step {step_idx + 1}/{steps}: interact query failed after recovery",
+                                extra_payload={"trace": trace, "seed": seed, "failedStep": step_idx + 1},
+                            )
+                    controls = q["payload"].get("controls") or q["payload"].get("data", {}).get("controls") or []
+                    clickable = [
+                        c for c in controls
+                        if isinstance(c, dict)
+                        and c.get("node")
+                        and any(a.get("key") == "click" or a.get("id") == 16 for a in (c.get("actions") or []))
+                        and str(c.get("name") or "").strip().lower() not in excluded_names
+                    ]
+                    if not clickable:
+                        return attach_failure(
+                            "assertion-mismatch",
+                            f"chaos step {step_idx + 1}/{steps}: zero clickable controls visible",
+                            extra_payload={"trace": trace, "seed": seed, "failedStep": step_idx + 1},
+                        )
+                    if step_idx % 8 == 0:
+                        wanted_names = tab_groups[(step_idx // 8) % len(tab_groups)]
+                        chosen = next((c for c in clickable if str(c.get("name") or "") in wanted_names), None) or rng.choice(clickable)
+                    else:
+                        chosen = rng.choice(clickable)
+                    node_id = str(chosen["node"])
+                    name = str(chosen.get("name") or node_id)
+                    role = str(chosen.get("role") or "")
+                    p_act = _run(
+                        ["pico-cli", "interact", "perform", "-d", serial, "--package", DEBUG_PACKAGE, "--node", node_id, "--action-id", "16", "--format", "json"],
+                        timeout_seconds=15.0,
+                        env=env,
+                    )
+                    distinct_controls.add(name)
+                    trace.append(
+                        {
+                            "step": step_idx + 1,
+                            "node": node_id,
+                            "name": name,
+                            "role": role,
+                            "rc": p_act.returncode,
+                            "visibleControls": len(clickable),
+                        }
+                    )
+                    time.sleep(interval_ms / 1000.0)
+                    if (step_idx + 1) % 10 == 0 or step_idx + 1 == steps:
+                        pid_proc = _run(["adb", "-s", serial, "shell", "pidof", DEBUG_PACKAGE], timeout_seconds=10.0, env=env)
+                        if pid_proc.returncode != 0 or not pid_proc.stdout.strip():
+                            return attach_failure(
+                                "runner-crashed",
+                                f"chaos step {step_idx + 1}/{steps}: app process died",
+                                extra_payload={"trace": trace, "seed": seed, "failedStep": step_idx + 1},
+                            )
+                log_proc = _run(["adb", "-s", serial, "logcat", "-d", "-s", "AndroidRuntime:E", "DEBUG:F"], timeout_seconds=15.0, env=env)
+                fatal_lines = [
+                    ln for ln in log_proc.stdout.splitlines()
+                    if "FATAL EXCEPTION" in ln or "SIGSEGV" in ln or "ANR in" in ln
+                ]
+                if fatal_lines:
+                    return attach_failure(
+                        "runner-crashed",
+                        f"chaos detected fatal crash in logcat: {fatal_lines[0][:200]}",
+                        extra_payload={"trace": trace, "seed": seed, "fatalLines": fatal_lines[:10]},
+                    )
+                return ok_response(
+                    {
+                        "seed": seed,
+                        "stepsExecuted": len(trace),
+                        "distinctControlsCount": len(distinct_controls),
+                        "distinctControls": sorted(distinct_controls),
+                        "trace": trace,
+                    }
+                )
 
             if verb in ("typeText", "replaceText"):
                 node_id = arguments.get("node")
@@ -762,14 +1070,25 @@ def handle_verb(
                         or q["payload"].get("data", {}).get("nodes")
                         or []
                     )
-                    for item in nodes:
-                        if target_id and (
-                            item.get("semanticId") == target_id
-                            or item.get("name") == target_id
-                            or item.get("resourceId", "").endswith(str(target_id))
-                        ):
-                            node_id = item.get("node") or item.get("id")
-                            break
+                    if arguments.get("index") is not None:
+                        edit_nodes = [
+                            item for item in nodes
+                            if "edit" in str(item.get("role") or "").lower()
+                            or any(a.get("id") == 2097152 or a.get("key") == "set_text" for a in (item.get("actions") or []))
+                        ]
+                        idx = int(arguments["index"])
+                        if 0 <= idx < len(edit_nodes):
+                            node_id = edit_nodes[idx].get("node") or edit_nodes[idx].get("id")
+                    if not node_id:
+                        for item in nodes:
+                            if target_id and (
+                                item.get("semanticId") == target_id
+                                or item.get("name") == target_id
+                                or str(item.get("name") or "").lower() == str(target_id).lower()
+                                or item.get("resourceId", "").endswith(str(target_id))
+                            ):
+                                node_id = item.get("node") or item.get("id")
+                                break
                 if not node_id:
                     return attach_failure("assertion-mismatch", f"{verb} could not resolve target node")
                 text_val = str(arguments.get("text", ""))

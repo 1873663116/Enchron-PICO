@@ -1378,6 +1378,11 @@
       "reason": "In-process lifecycle manager for host-side mock services bound over adb reverse."
     },
     {
+      "path": "scripts/console/journey_units.py",
+      "category": "platform-local",
+      "reason": "Pure-UI 6-domain E2E user journeys, 8-locale sweep, and 50-step bounded chaos unit generator."
+    },
+    {
       "path": "scripts/console/tests/test_mock_services.py",
       "category": "platform-local",
       "reason": "Unit tests for host-side Emby/Jellyfin/Plex/Moonlight/SMB mock services."

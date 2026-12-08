@@ -136,6 +136,9 @@ class MediaCodecVideoDecoder(
     private var skippedNonKeyframeCount: Int = 0
     private var queuedPacketCount: Long = 0L
     private var consecutiveDrops: Int = 0
+    private var pendingOutputIdx: Int = -1
+    private var pendingOutputPtsUs: Long = Long.MIN_VALUE
+    private var pendingOutputEpoch: Long = 0L
     private val currentEpoch = AtomicLong(1L)
     private val ptsToEpoch = ConcurrentHashMap<Long, Long>()
 
@@ -272,6 +275,9 @@ class MediaCodecVideoDecoder(
         synchronized(lock) {
             currentEpoch.set(newEpoch)
             ptsToEpoch.clear()
+            pendingOutputIdx = -1
+            pendingOutputPtsUs = Long.MIN_VALUE
+            pendingOutputEpoch = 0L
             awaitingKeyframe = true
             runCatching { codec?.flush() }
         }
@@ -395,22 +401,46 @@ class MediaCodecVideoDecoder(
     ): Long? {
         synchronized(lock) {
             val activeCodec = codec ?: return null
-            val info = MediaCodec.BufferInfo()
-            var outIdx = MediaCodec.INFO_TRY_AGAIN_LATER
-            for (attempt in 0 until 3) {
-                outIdx = runCatching { activeCodec.dequeueOutputBuffer(info, 2_000L) }.getOrDefault(-99)
-                lastOutputCode = outIdx
-                if (outIdx != MediaCodec.INFO_OUTPUT_FORMAT_CHANGED &&
-                    outIdx != MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED
-                ) {
-                    break
+            val outIdx: Int
+            val ptsUs: Long
+            val frameEpoch: Long
+            if (pendingOutputIdx >= 0) {
+                outIdx = pendingOutputIdx
+                ptsUs = pendingOutputPtsUs
+                frameEpoch = pendingOutputEpoch
+                val deltaUs = ptsUs - audioClockUs
+                if (!lowLatencyImmediate && !isPaused && decodedFrameCount > 0L && frameEpoch >= currentEpoch.get() && deltaUs > 15_000L && deltaUs < 500_000L) {
+                    return null
+                }
+                pendingOutputIdx = -1
+                pendingOutputPtsUs = Long.MIN_VALUE
+                pendingOutputEpoch = 0L
+            } else {
+                val info = MediaCodec.BufferInfo()
+                var dequeued = MediaCodec.INFO_TRY_AGAIN_LATER
+                for (attempt in 0 until 3) {
+                    dequeued = runCatching { activeCodec.dequeueOutputBuffer(info, 2_000L) }.getOrDefault(-99)
+                    lastOutputCode = dequeued
+                    if (dequeued != MediaCodec.INFO_OUTPUT_FORMAT_CHANGED &&
+                        dequeued != MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED
+                    ) {
+                        break
+                    }
+                }
+                if (dequeued < 0) {
+                    return null
+                }
+                outIdx = dequeued
+                ptsUs = info.presentationTimeUs
+                frameEpoch = ptsToEpoch.remove(ptsUs) ?: currentEpoch.get()
+                val deltaUs = ptsUs - audioClockUs
+                if (!lowLatencyImmediate && !isPaused && decodedFrameCount > 0L && frameEpoch >= currentEpoch.get() && deltaUs > 15_000L && deltaUs < 500_000L) {
+                    pendingOutputIdx = outIdx
+                    pendingOutputPtsUs = ptsUs
+                    pendingOutputEpoch = frameEpoch
+                    return null
                 }
             }
-            if (outIdx < 0) {
-                return null
-            }
-            val ptsUs = info.presentationTimeUs
-            val frameEpoch = ptsToEpoch.remove(ptsUs) ?: currentEpoch.get()
             val canRender = ownershipMachine.currentState().canSubmitDecodedFrame && activeSurface != null
             if (frameEpoch < currentEpoch.get() || !canRender) {
                 runCatching { activeCodec.releaseOutputBuffer(outIdx, false) }
@@ -542,6 +572,9 @@ class MediaCodecVideoDecoder(
     }
 
     private fun releaseCodecLocked() {
+        pendingOutputIdx = -1
+        pendingOutputPtsUs = Long.MIN_VALUE
+        pendingOutputEpoch = 0L
         val old = codec
         codec = null
         if (old != null) {

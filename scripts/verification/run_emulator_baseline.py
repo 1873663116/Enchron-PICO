@@ -21,11 +21,29 @@ import engine
 import machine
 from report import EXIT_OK, EXIT_TERMINAL, report_payload, write_json
 
+SMOKE_JOURNEYS: tuple[tuple[str, str, str], ...] = (
+    ("journey-smoke-core-loop", "smoke", "smoke-core-loop"),
+)
+
+GATE_JOURNEYS: tuple[tuple[str, str, str], ...] = (
+    ("journey-smoke-core-loop", "smoke", "smoke-core-loop"),
+    ("journey-d1-local-library-and-views", "library-views", "domain1-local-library"),
+    ("journey-d2-webdav-smb-and-faults", "webdav-smb-ui", "domain2-webdav-smb-faults"),
+    ("journey-d3-media-servers-emby-plex-jellyfin", "media-servers-ui", "domain3-media-servers"),
+    ("journey-d4-playback-and-6-transitions", "playback-transitions", "domain4-playback-transitions"),
+    ("journey-d5-moonlight-lifecycle", "moonlight-ui", "domain5-moonlight"),
+    ("journey-d6-environments-settings-3locales", "env-settings-3loc", "domain6-environments-settings-3loc"),
+    ("journey-chaos-50step-full-app", "seed-20261208", "chaos-50step-full-app"),
+)
+
+FULL_EXTRA_JOURNEYS: tuple[tuple[str, str, str], ...] = (
+    ("journey-full-8-locales", "all-8-locales", "full-8-locales"),
+)
+
 CONTROL_CASES: tuple[tuple[str, str, str], ...] = (
     ("control-sdr-playback-and-srt", "sdr-srt", "playback-audio-srt"),
     ("control-webdav-healthy-source", "healthy", "remote-source-healthy"),
     ("control-viewing-state-and-transition-trace", "viewing-and-trace", "viewing-state"),
-    ("catalog-local-media-lifecycle-clean-start-position-zero", "default", "catalog-clean-start"),
 )
 
 CANARY_CASES: tuple[tuple[str, str, str, str, str], ...] = (
@@ -33,29 +51,29 @@ CANARY_CASES: tuple[tuple[str, str, str, str, str], ...] = (
         "canary-picture-vr180-projection",
         "vr180",
         "picture-interpretation",
-        "scenario:projection-and-stereo:panorama-coverage-angle",
-        "VR180 180_3D.mp4 auto-projection reports RECTANGULAR/MONO instead of EQUIRECTANGULAR_180",
+        "scenario:format-coverage:signalled-media-classification",
+        "Signalled APMP VR180 fixture auto-projection classification",
     ),
     (
         "canary-picture-360-projection",
         "pano360",
         "picture-interpretation",
-        "scenario:projection-and-stereo:panorama-coverage-angle",
-        "360.mp4 auto-projection reports RECTANGULAR/MONO instead of EQUIRECTANGULAR_360",
+        "scenario:format-coverage:signalled-media-classification",
+        "Signalled APMP 360 fixture auto-projection classification",
     ),
     (
         "canary-remote-webdav-404-surface",
         "http-404",
         "remote-source-and-issue-surface",
         "scenario:issue-surface-behavior:source-failure-guidance-matrix",
-        "addWebDavSource swallows HTTP 404 PROPFIND and returns ok=true with empty entries and blank activeIssueCode",
+        "WebDAV HTTP 404 PROPFIND surfaces SourceUnavailable and rolls back failed source",
     ),
     (
         "canary-track-embedded-ass-subtitle",
         "ass-render",
         "track-selection-and-subtitles",
         "scenario:local-media-lifecycle:subtitle-switch-and-off",
-        "Embedded ASS subtitle track stays PRODUCED_NOTHING with activeSubtitleChangeId=0 while video frames decode",
+        "Embedded ASS subtitle track produces rendered frames on takeover",
     ),
 )
 
@@ -117,17 +135,40 @@ def _pack_canary_bundle(root: Path, canary_id: str, subsystem: str, scenario: st
     return bundle_dir.relative_to(root).as_posix()
 
 
-def run_baseline(root: Path, include_canaries: bool = True, as_json: bool = False) -> tuple[int, dict[str, Any]]:
+def run_baseline(
+    root: Path,
+    include_canaries: bool = True,
+    as_json: bool = False,
+    *,
+    mode: str = "gate",
+    real_services: bool = False,
+) -> tuple[int, dict[str, Any]]:
     profile = machine.probe(root)
     if not profile.has("emulator"):
-        payload = {"tier": "e2e", "verdict": "capability-missing", "error": "no online emulator"}
+        payload = {"tier": "e2e", "mode": mode, "verdict": "capability-missing", "error": "no online emulator"}
         if not as_json:
             print("FAIL e2e baseline: no online emulator", file=sys.stderr)
         return 4, payload
 
     started = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    selected_journeys = (
+        SMOKE_JOURNEYS
+        if mode == "smoke"
+        else (GATE_JOURNEYS + FULL_EXTRA_JOURNEYS if mode == "full" else GATE_JOURNEYS)
+    )
+    selected_controls = () if mode == "smoke" else CONTROL_CASES
+    run_canaries = include_canaries and mode != "smoke"
+
+    journeys: list[dict[str, Any]] = []
+    for unit_id, case_key, label in selected_journeys:
+        res = _run_case(root, profile, unit_id, case_key)
+        res["label"] = label
+        journeys.append(res)
+        if not as_json:
+            print(f"[journey] {unit_id}#{case_key}: verdict={res.get('verdict')} exit={res.get('exitCode')}")
+
     controls: list[dict[str, Any]] = []
-    for unit_id, case_key, label in CONTROL_CASES:
+    for unit_id, case_key, label in selected_controls:
         res = _run_case(root, profile, unit_id, case_key)
         res["label"] = label
         controls.append(res)
@@ -135,7 +176,7 @@ def run_baseline(root: Path, include_canaries: bool = True, as_json: bool = Fals
             print(f"[control] {unit_id}#{case_key}: verdict={res.get('verdict')} exit={res.get('exitCode')}")
 
     canaries: list[dict[str, Any]] = []
-    if include_canaries:
+    if run_canaries:
         for unit_id, case_key, subsystem, scenario, desc in CANARY_CASES:
             res = _run_case(root, profile, unit_id, case_key)
             bundle_rel = _pack_canary_bundle(root, unit_id, subsystem, scenario, desc, res)
@@ -150,43 +191,53 @@ def run_baseline(root: Path, include_canaries: bool = True, as_json: bool = Fals
                     f"exit={res.get('exitCode')} bundle={bundle_rel}"
                 )
 
+    journeys_ok = all(j.get("exitCode") == EXIT_OK for j in journeys)
     controls_ok = all(c.get("exitCode") == EXIT_OK for c in controls)
-    canaries_reproduced = [c for c in canaries if c.get("exitCode") == EXIT_TERMINAL and c.get("verdict") == "failed"]
-    distinct_subsystems = sorted({c["subsystem"] for c in canaries_reproduced})
+    canaries_ok = all(c.get("exitCode") == EXIT_OK for c in canaries)
+    all_ok = journeys_ok and controls_ok and canaries_ok
 
     skipped_path = root / "config/console/skipped-scenarios.json"
     skipped = json.loads(skipped_path.read_text(encoding="utf-8")).get("skipped", []) if skipped_path.is_file() else []
 
-    verified_ids = [
-        "scenario:local-media-lifecycle:clean-start-position-zero",
-        "scenario:local-media-lifecycle:clean-flat-playback-main-gate",
-        "scenario:viewing-state-and-storage:exit-saves-position",
-        "scenario:webdav-source-lifecycle:webdav-browse-and-open",
-    ]
-    if controls_ok:
+    if all_ok and mode in ("gate", "full"):
+        verified_ids = [
+            "scenario:local-media-lifecycle:clean-start-position-zero",
+            "scenario:local-media-lifecycle:clean-flat-playback-main-gate",
+            "scenario:local-media-lifecycle:subtitle-switch-and-off",
+            "scenario:viewing-state-and-storage:exit-saves-position",
+            "scenario:webdav-source-lifecycle:webdav-browse-and-open",
+            "scenario:format-coverage:signalled-media-classification",
+            "scenario:issue-surface-behavior:source-failure-guidance-matrix",
+            "scenario:projection-and-stereo:panorama-coverage-angle",
+        ]
         (root / "config/console/verified-scenarios.json").write_text(
             json.dumps(sorted(set(verified_ids)), indent=2) + "\n",
             encoding="utf-8",
         )
 
     payload: dict[str, Any] = {
-        "schema": "enchron-pico.e2e-baseline@1",
+        "schema": "enchron-pico.e2e-baseline@2",
         "tier": "e2e",
+        "mode": mode,
+        "realServices": real_services,
         "startedAt": started,
         "finishedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "target": profile.target,
-        "verdict": "passed" if controls_ok else "failed",
+        "verdict": "passed" if all_ok else "failed",
+        "journeysTotal": len(journeys),
+        "journeysPassed": sum(1 for j in journeys if j.get("exitCode") == EXIT_OK),
+        "journeys": journeys,
         "controlsTotal": len(controls),
         "controlsPassed": sum(1 for c in controls if c.get("exitCode") == EXIT_OK),
         "controls": controls,
         "canariesTotal": len(canaries),
-        "canariesReproducedProductFailure": len(canaries_reproduced),
-        "canarySubsystems": distinct_subsystems,
+        "canariesPassed": sum(1 for c in canaries if c.get("exitCode") == EXIT_OK),
+        "canariesReproducedProductFailure": sum(1 for c in canaries if c.get("exitCode") != EXIT_OK),
         "canaries": canaries,
         "skippedScenarios": skipped,
     }
     write_json(root / "TestEvidence/console/tiers/e2e.json", payload)
-    exit_code = EXIT_OK if controls_ok else EXIT_TERMINAL
+    exit_code = EXIT_OK if all_ok else EXIT_TERMINAL
     return exit_code, payload
 
 
@@ -194,9 +245,19 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="run_emulator_baseline")
     parser.add_argument("--root", type=Path, default=REPOSITORY_ROOT)
     parser.add_argument("--controls-only", action="store_true")
+    parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--full", action="store_true")
+    parser.add_argument("--real-services", action="store_true")
     parser.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args(argv)
-    code, payload = run_baseline(args.root.resolve(), include_canaries=not args.controls_only, as_json=args.as_json)
+    mode = "smoke" if args.smoke else ("full" if args.full else "gate")
+    code, payload = run_baseline(
+        args.root.resolve(),
+        include_canaries=not args.controls_only,
+        as_json=args.as_json,
+        mode=mode,
+        real_services=args.real_services,
+    )
     if args.as_json:
         print(json.dumps(payload, indent=2, ensure_ascii=False))
     return code

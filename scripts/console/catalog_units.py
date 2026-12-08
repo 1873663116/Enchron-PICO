@@ -450,6 +450,12 @@ def generate_catalog_units(repo_root: Path) -> dict[str, Any]:
         )
         feature_count += 1
 
+    from scripts.console.journey_units import write_journey_units
+
+    journey_ids = write_journey_units(units_dir, features_dir)
+    unit_ids.extend(journey_ids)
+    feature_count += 1
+
     (repo_root / "config/console/cold-start-cases.json").write_text(
         json.dumps(
             {

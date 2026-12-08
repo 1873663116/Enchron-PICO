@@ -380,7 +380,14 @@ def main(argv: list[str] | None = None) -> int:
                 sys.path.insert(0, str(root / "scripts/verification"))
             import run_emulator_baseline
 
-            code, payload = run_emulator_baseline.run_baseline(root, include_canaries=args.full, as_json=args.as_json)
+            mode = "smoke" if getattr(args, "smoke", False) else ("full" if args.full else "gate")
+            code, payload = run_emulator_baseline.run_baseline(
+                root,
+                include_canaries=(mode != "smoke"),
+                as_json=args.as_json,
+                mode=mode,
+                real_services=bool(getattr(args, "real_services", False)),
+            )
             if args.as_json:
                 print(json.dumps(payload, indent=2, ensure_ascii=False))
             return code

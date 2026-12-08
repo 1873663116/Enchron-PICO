@@ -17,8 +17,29 @@
     "floorSeconds": 120,
     "seconds": 300
   },
+  "camera": {
+    "seconds": 30
+  },
+  "chaos": {
+    "seconds": 240
+  },
   "clean-open": {
     "seconds": 60
+  },
+  "interact-batch": {
+    "seconds": 60
+  },
+  "mock-service": {
+    "seconds": 30
+  },
+  "perf-trace": {
+    "seconds": 90
+  },
+  "runtime-audit": {
+    "seconds": 60
+  },
+  "set-locale": {
+    "seconds": 45
   },
   "device-hub": {
     "seconds": 120
@@ -47,6 +68,7 @@
     "seconds": 30
   },
   "ensure-session": {
+    "floorSeconds": 60,
     "seconds": 300
   },
   "expected-issue": {

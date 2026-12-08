@@ -103,6 +103,10 @@ def _transport_verb_and_args(step: Step, args: dict[str, Any]) -> tuple[str, dic
         return "runtime-audit", {}
     if step.verb == "device.set-locale":
         return "set-locale", args
+    if step.verb == "device.mock-service":
+        return "mock-service", args
+    if step.verb == "device.chaos":
+        return "chaos", args
     return "app-command", {"verb": "snapshot", "arguments": args}
 
 
@@ -283,7 +287,7 @@ def execute_plan(
                     ok = False
                     detail = f"expected {step.expect.path} == {step.expect.equals!r}, got {actual!r}"
             if step.capture and ok:
-                for var_name, dotted in step.capture.items():
+                for dotted, var_name in step.capture.items():
                     captured[var_name] = _lookup_path(step_payload, dotted)
             elapsed_ms = int((datetime.datetime.now(datetime.timezone.utc) - step_start).total_seconds() * 1000)
             supervisor.after(step.verb, 600_000, elapsed_ms, step_payload)
@@ -329,6 +333,8 @@ def execute_plan(
                     rss_history_mb.append(float(step_payload["totalPssMb"]))
             elif step.verb == "device.set-locale" and ok:
                 active_locale = str(step_payload.get("locale") or active_locale)
+            elif step.verb == "device.session.ensure" and ok and step_payload.get("locale"):
+                active_locale = str(step_payload["locale"])
         if not ok and not (guardrail_aborted or engine_fault):
             oracles.write_failure_bundle(
                 evidence_dir / "failure-bundle",
