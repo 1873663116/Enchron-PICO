@@ -1,0 +1,5361 @@
+{
+  "schema": "enchron-pico.golden-vectors@1",
+  "suite": "media-library",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "folderNaming": [
+    {
+      "input": " \n ",
+      "existingSiblings": [],
+      "expectedError": "EMPTY_NAME"
+    },
+    {
+      "input": "  Series  ",
+      "existingSiblings": [],
+      "expectedNormalized": "Series"
+    },
+    {
+      "input": "series",
+      "existingSiblings": [
+        "Series"
+      ],
+      "expectedError": "DUPLICATE_NAME"
+    },
+    {
+      "input": " SERIES ",
+      "existingSiblings": [
+        "Series"
+      ],
+      "expectedError": "DUPLICATE_NAME"
+    },
+    {
+      "input": "Favorites",
+      "existingSiblings": [
+        "Archive"
+      ],
+      "expectedNormalized": "Favorites"
+    }
+  ],
+  "sorting": {
+    "files": [
+      {
+        "name": "Gamma.mp4",
+        "sizeBytes": 30,
+        "modifiedEpochSec": 20
+      },
+      {
+        "name": "beta.mp4",
+        "sizeBytes": 10,
+        "modifiedEpochSec": 30
+      },
+      {
+        "name": "Alpha.mp4",
+        "sizeBytes": 20,
+        "modifiedEpochSec": 10
+      }
+    ],
+    "expectedFileOrders": {
+      "nameAsc": [
+        "Alpha.mp4",
+        "beta.mp4",
+        "Gamma.mp4"
+      ],
+      "dateDesc": [
+        "beta.mp4",
+        "Gamma.mp4",
+        "Alpha.mp4"
+      ],
+      "sizeAsc": [
+        "beta.mp4",
+        "Alpha.mp4",
+        "Gamma.mp4"
+      ]
+    },
+    "folders": [
+      {
+        "name": "Zeta",
+        "modifiedEpochSec": 100
+      },
+      {
+        "name": "alpha",
+        "modifiedEpochSec": 300
+      },
+      {
+        "name": "Mid",
+        "modifiedEpochSec": null
+      }
+    ],
+    "expectedFolderOrders": {
+      "sizeAsc": [
+        "alpha",
+        "Mid",
+        "Zeta"
+      ],
+      "sizeDesc": [
+        "Zeta",
+        "Mid",
+        "alpha"
+      ],
+      "dateAsc": [
+        "Zeta",
+        "alpha",
+        "Mid"
+      ],
+      "dateDesc": [
+        "alpha",
+        "Zeta",
+        "Mid"
+      ]
+    },
+    "tiedFoldersDateOrder": [
+      "alpha",
+      "Mid",
+      "Zeta"
+    ]
+  },
+  "pathNormalization": {
+    "smbShareRelative": [
+      {
+        "path": "/Media/Movies/Feature.mkv",
+        "rootPath": "/Media/Movies",
+        "expected": "/Movies/Feature.mkv"
+      },
+      {
+        "path": "/Media",
+        "rootPath": "/Media",
+        "expected": "/"
+      },
+      {
+        "path": "Other/Feature.mkv/",
+        "rootPath": "/Media",
+        "expected": "/Other/Feature.mkv"
+      }
+    ],
+    "smbChildPath": [
+      {
+        "name": "Season 1",
+        "parentPath": "/Media/",
+        "expected": "/Media/Season 1"
+      },
+      {
+        "name": "Media",
+        "parentPath": "/",
+        "expected": "/Media"
+      }
+    ],
+    "smbShareAndRelative": [
+      {
+        "path": "/Media/Movies/Feature.mkv",
+        "expectedShare": "Media",
+        "expectedRelative": "/Movies/Feature.mkv"
+      },
+      {
+        "path": "/Media",
+        "expectedShare": "Media",
+        "expectedRelative": "/"
+      }
+    ],
+    "remoteIdentities": {
+      "smbAddress": "192.0.2.20",
+      "smbUsername": "viewer",
+      "expectedSmbCredentialSourceId": "smb:192.0.2.20:0:viewer",
+      "expectedSmbMediaIdentitySourceKey": "smb:smb:192.0.2.20:445:viewer",
+      "webDavAddress": "https://media.example.test/library",
+      "webDavUsername": "tenant-one",
+      "expectedWebDavMediaIdentitySourceKey": "webDAV:https:media.example.test:443:tenant-one"
+    }
+  },
+  "webDavTrailingSlash": [
+    {
+      "input": "https://media.example.test/dav/library",
+      "expected": "https://media.example.test/dav/library/"
+    },
+    {
+      "input": "https://media.example.test/dav/library/",
+      "expected": "https://media.example.test/dav/library/"
+    },
+    {
+      "input": "https://media.example.test",
+      "expected": "https://media.example.test/"
+    }
+  ],
+  "smbShareFiltering": [
+    {
+      "input": [
+        "Media",
+        "IPC$",
+        "ADMIN$",
+        "Archive",
+        "C$",
+        "Movies"
+      ],
+      "expected": [
+        "Archive",
+        "Media",
+        "Movies"
+      ]
+    }
+  ],
+  "bluRayDetection": {
+    "isoNames": [
+      {
+        "name": "Sintel-Bluray.iso",
+        "expected": true
+      },
+      {
+        "name": "FEATURE.ISO",
+        "expected": true
+      },
+      {
+        "name": "movie.mkv",
+        "expected": false
+      }
+    ],
+    "childListings": [
+      {
+        "children": [
+          "BDMV",
+          "CERTIFICATE"
+        ],
+        "expected": true
+      },
+      {
+        "children": [
+          "bdmv"
+        ],
+        "expected": true
+      },
+      {
+        "children": [
+          "VIDEO_TS"
+        ],
+        "expected": false
+      }
+    ]
+  },
+  "externalSubtitleAssociation": {
+    "mediaName": "Movie.mkv",
+    "candidates": [
+      "Movie.srt",
+      "Movie.zh-CN.ass",
+      "Movie.forced.VTT",
+      "Movie2.srt",
+      "Movie notes.ssa",
+      "Other.Movie.srt"
+    ],
+    "expected": [
+      "Movie.forced.VTT",
+      "Movie.srt",
+      "Movie.zh-CN.ass"
+    ]
+  },
+  "searchVisibility": [
+    {
+      "kind": "reference",
+      "name": "The Matrix.mkv",
+      "query": " matrix ",
+      "expected": true
+    },
+    {
+      "kind": "reference",
+      "name": "The Matrix.mkv",
+      "query": "MATRIX",
+      "expected": true
+    },
+    {
+      "kind": "reference",
+      "name": "The Matrix.mkv",
+      "query": "mkv",
+      "expected": false
+    },
+    {
+      "kind": "folder",
+      "name": "Season 01.mkv",
+      "query": "01.MKV",
+      "expected": true
+    },
+    {
+      "kind": "folder",
+      "name": "Season 01.mkv",
+      "query": "season 02",
+      "expected": false
+    }
+  ],
+  "bluRayAuthoredCorpus": {
+    "HDMV-2d": {
+      "titles": [
+        {
+          "playlistId": {
+            "rawValue": 0
+          },
+          "ordinal": 0,
+          "optionalName": null,
+          "durationSeconds": 0.04171111111111111,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00000",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 600.0417111111111,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 2,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 2,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 1
+          },
+          "ordinal": 1,
+          "optionalName": null,
+          "durationSeconds": 29.654622222222223,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00002",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 629.6546222222222,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 2,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 2
+          },
+          "ordinal": 2,
+          "optionalName": null,
+          "durationSeconds": 3603.6,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00004",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 4203.6,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 3
+          },
+          "ordinal": 3,
+          "optionalName": null,
+          "durationSeconds": 2702.7,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00006",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3302.7,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 4
+          },
+          "ordinal": 4,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00008",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 5
+          },
+          "ordinal": 5,
+          "optionalName": null,
+          "durationSeconds": 30.03,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00010",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 630.03,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 2,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 4
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 6
+          },
+          "ordinal": 6,
+          "optionalName": null,
+          "durationSeconds": 2702.7,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00012",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3302.7,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 7
+          },
+          "ordinal": 7,
+          "optionalName": null,
+          "durationSeconds": 1501.5,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00014",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2101.5,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 8
+          },
+          "ordinal": 8,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00016",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 9
+          },
+          "ordinal": 9,
+          "optionalName": null,
+          "durationSeconds": 30.53048888888889,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00018",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 630.5304888888888,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 2,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 4
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 10
+          },
+          "ordinal": 10,
+          "optionalName": null,
+          "durationSeconds": 2702.7,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00020",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3302.7,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 11
+          },
+          "ordinal": 11,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00022",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 12
+          },
+          "ordinal": 12,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00024",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 13
+          },
+          "ordinal": 13,
+          "optionalName": null,
+          "durationSeconds": 59.99326666666666,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00026",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 659.9932666666666,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 2,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 4
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 14
+          },
+          "ordinal": 14,
+          "optionalName": null,
+          "durationSeconds": 2702.7,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00028",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3302.7,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 15
+          },
+          "ordinal": 15,
+          "optionalName": null,
+          "durationSeconds": 3303.3,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00030",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3903.3,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 16
+          },
+          "ordinal": 16,
+          "optionalName": null,
+          "durationSeconds": 1501.5,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00032",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2101.5,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 17
+          },
+          "ordinal": 17,
+          "optionalName": null,
+          "durationSeconds": 0.04171111111111111,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00034",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 600.0417111111111,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 2,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 2,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 18
+          },
+          "ordinal": 18,
+          "optionalName": null,
+          "durationSeconds": 30.480444444444444,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00036",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 630.4804444444444,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 2,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 5
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 19
+          },
+          "ordinal": 19,
+          "optionalName": null,
+          "durationSeconds": 2702.7,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00038",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3302.7,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 20
+          },
+          "ordinal": 20,
+          "optionalName": null,
+          "durationSeconds": 3603.6,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00040",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 4203.6,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 21
+          },
+          "ordinal": 21,
+          "optionalName": null,
+          "durationSeconds": 1501.5,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00042",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2101.5,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 22
+          },
+          "ordinal": 22,
+          "optionalName": null,
+          "durationSeconds": 0.04171111111111111,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00044",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 600.0417111111111,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 2,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 2,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 23
+          },
+          "ordinal": 23,
+          "optionalName": null,
+          "durationSeconds": 30.03,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00046",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 630.03,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 2,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 4
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 24
+          },
+          "ordinal": 24,
+          "optionalName": null,
+          "durationSeconds": 3903.9,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00048",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 4503.9,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 25
+          },
+          "ordinal": 25,
+          "optionalName": null,
+          "durationSeconds": 6606.6,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00050",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 7206.6,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 26
+          },
+          "ordinal": 26,
+          "optionalName": null,
+          "durationSeconds": 9009.0,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00052",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 9609.0,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 27
+          },
+          "ordinal": 27,
+          "optionalName": null,
+          "durationSeconds": 7207.2,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00054",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 7807.2,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 28
+          },
+          "ordinal": 28,
+          "optionalName": null,
+          "durationSeconds": 3003.0,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00056",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3603.0,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 29
+          },
+          "ordinal": 29,
+          "optionalName": null,
+          "durationSeconds": 0.04171111111111111,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00058",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 600.0417111111111,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 2,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 2,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 30
+          },
+          "ordinal": 30,
+          "optionalName": null,
+          "durationSeconds": 2702.7,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00060",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3302.7,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 31
+          },
+          "ordinal": 31,
+          "optionalName": null,
+          "durationSeconds": 3303.3,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00062",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3903.3,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 32
+          },
+          "ordinal": 32,
+          "optionalName": null,
+          "durationSeconds": 0.04171111111111111,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00064",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 600.0417111111111,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 2,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 2,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 33
+          },
+          "ordinal": 33,
+          "optionalName": null,
+          "durationSeconds": 2702.7,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00066",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3302.7,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 34
+          },
+          "ordinal": 34,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00068",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 35
+          },
+          "ordinal": 35,
+          "optionalName": null,
+          "durationSeconds": 0.04171111111111111,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00070",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 600.0417111111111,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 2,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 2,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 36
+          },
+          "ordinal": 36,
+          "optionalName": null,
+          "durationSeconds": 3303.3,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00072",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3903.3,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 37
+          },
+          "ordinal": 37,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00074",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 38
+          },
+          "ordinal": 38,
+          "optionalName": null,
+          "durationSeconds": 1501.5,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00076",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2101.5,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 39
+          },
+          "ordinal": 39,
+          "optionalName": null,
+          "durationSeconds": 1501.5,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00078",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2101.5,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 40
+          },
+          "ordinal": 40,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00080",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 41
+          },
+          "ordinal": 41,
+          "optionalName": null,
+          "durationSeconds": 1840.8807111111112,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00082",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2440.880711111111,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 5
+                },
+                {
+                  "pid": 4352,
+                  "codingType": 129,
+                  "kind": "AUDIO",
+                  "language": "eng",
+                  "format": 0
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 42
+          },
+          "ordinal": 42,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00084",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 43
+          },
+          "ordinal": 43,
+          "optionalName": null,
+          "durationSeconds": 1500.0402222222222,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00086",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 900.0080444444444,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00087",
+              "startTimeSeconds": 300.00804444444447,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 900.0080444444444,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00088",
+              "startTimeSeconds": 600.0160888888889,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 900.0080444444444,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00089",
+              "startTimeSeconds": 900.0241333333333,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 900.0080444444444,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00090",
+              "startTimeSeconds": 1200.0321777777779,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 900.0080444444444,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 44
+          },
+          "ordinal": 44,
+          "optionalName": null,
+          "durationSeconds": 3903.9,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00092",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 4503.9,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 45
+          },
+          "ordinal": 45,
+          "optionalName": null,
+          "durationSeconds": 300.3,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00094",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 900.3,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 46
+          },
+          "ordinal": 46,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00096",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 47
+          },
+          "ordinal": 47,
+          "optionalName": null,
+          "durationSeconds": 7507.5,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00098",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 8107.5,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 48
+          },
+          "ordinal": 48,
+          "optionalName": null,
+          "durationSeconds": 300.3,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00100",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 900.3,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 49
+          },
+          "ordinal": 49,
+          "optionalName": null,
+          "durationSeconds": 3303.3,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00102",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3903.3,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 50
+          },
+          "ordinal": 50,
+          "optionalName": null,
+          "durationSeconds": 6606.6,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00104",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 7206.6,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 51
+          },
+          "ordinal": 51,
+          "optionalName": null,
+          "durationSeconds": 300.3,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00106",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 900.3,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 52
+          },
+          "ordinal": 52,
+          "optionalName": null,
+          "durationSeconds": 1501.5,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00108",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2101.5,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 53
+          },
+          "ordinal": 53,
+          "optionalName": null,
+          "durationSeconds": 3003.0,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00110",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3603.0,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 54
+          },
+          "ordinal": 54,
+          "optionalName": null,
+          "durationSeconds": 300.3,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00112",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 900.3,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 55
+          },
+          "ordinal": 55,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00114",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 56
+          },
+          "ordinal": 56,
+          "optionalName": null,
+          "durationSeconds": 3303.3,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00116",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3903.3,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 57
+          },
+          "ordinal": 57,
+          "optionalName": null,
+          "durationSeconds": 300.3,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00118",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 900.3,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 58
+          },
+          "ordinal": 58,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00120",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 59
+          },
+          "ordinal": 59,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00122",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 60
+          },
+          "ordinal": 60,
+          "optionalName": null,
+          "durationSeconds": 300.3,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00124",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 900.3,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 61
+          },
+          "ordinal": 61,
+          "optionalName": null,
+          "durationSeconds": 0.04171111111111111,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00126",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 600.0417111111111,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 2,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 2,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 62
+          },
+          "ordinal": 62,
+          "optionalName": null,
+          "durationSeconds": 3003.0,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00128",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3603.0,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 63
+          },
+          "ordinal": 63,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00130",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 64
+          },
+          "ordinal": 64,
+          "optionalName": null,
+          "durationSeconds": 6906.9,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00132",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 7506.9,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 65
+          },
+          "ordinal": 65,
+          "optionalName": null,
+          "durationSeconds": 300.3,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00134",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 900.3,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 66
+          },
+          "ordinal": 66,
+          "optionalName": null,
+          "durationSeconds": 0.04171111111111111,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00136",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 600.0417111111111,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 2,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 2,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 67
+          },
+          "ordinal": 67,
+          "optionalName": null,
+          "durationSeconds": 3003.0,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00138",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3603.0,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 68
+          },
+          "ordinal": 68,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00140",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 69
+          },
+          "ordinal": 69,
+          "optionalName": null,
+          "durationSeconds": 3603.6,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00142",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 4203.6,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 70
+          },
+          "ordinal": 70,
+          "optionalName": null,
+          "durationSeconds": 300.3,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00144",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 900.3,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 71
+          },
+          "ordinal": 71,
+          "optionalName": null,
+          "durationSeconds": 0.04171111111111111,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00146",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 600.0417111111111,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 2,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 2,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 72
+          },
+          "ordinal": 72,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00148",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 73
+          },
+          "ordinal": 73,
+          "optionalName": null,
+          "durationSeconds": 1501.5,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00150",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2101.5,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 74
+          },
+          "ordinal": 74,
+          "optionalName": null,
+          "durationSeconds": 3903.9,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00152",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 4503.9,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 75
+          },
+          "ordinal": 75,
+          "optionalName": null,
+          "durationSeconds": 1801.8,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00154",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2401.8,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 76
+          },
+          "ordinal": 76,
+          "optionalName": null,
+          "durationSeconds": 300.3,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00156",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 900.3,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 77
+          },
+          "ordinal": 77,
+          "optionalName": null,
+          "durationSeconds": 1501.5,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00158",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2101.5,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 78
+          },
+          "ordinal": 78,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00160",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 79
+          },
+          "ordinal": 79,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00162",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 80
+          },
+          "ordinal": 80,
+          "optionalName": null,
+          "durationSeconds": 7507.5,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00164",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 8107.5,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 81
+          },
+          "ordinal": 81,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00166",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 82
+          },
+          "ordinal": 82,
+          "optionalName": null,
+          "durationSeconds": 1501.5,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00168",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2101.5,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 83
+          },
+          "ordinal": 83,
+          "optionalName": null,
+          "durationSeconds": 1201.2,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00170",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 1801.2,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 84
+          },
+          "ordinal": 84,
+          "optionalName": null,
+          "durationSeconds": 3003.0,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00172",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3603.0,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 85
+          },
+          "ordinal": 85,
+          "optionalName": null,
+          "durationSeconds": 3303.3,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00174",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3903.3,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 86
+          },
+          "ordinal": 86,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00176",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 87
+          },
+          "ordinal": 87,
+          "optionalName": null,
+          "durationSeconds": 2402.4,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00178",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3002.4,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 88
+          },
+          "ordinal": 88,
+          "optionalName": null,
+          "durationSeconds": 1201.2,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00180",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 1801.2,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 89
+          },
+          "ordinal": 89,
+          "optionalName": null,
+          "durationSeconds": 3003.0,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00182",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3603.0,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 90
+          },
+          "ordinal": 90,
+          "optionalName": null,
+          "durationSeconds": 3603.6,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00184",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 4203.6,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 91
+          },
+          "ordinal": 91,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00186",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 92
+          },
+          "ordinal": 92,
+          "optionalName": null,
+          "durationSeconds": 4804.8,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00188",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 5404.8,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 93
+          },
+          "ordinal": 93,
+          "optionalName": null,
+          "durationSeconds": 1801.8,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00190",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2401.8,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 94
+          },
+          "ordinal": 94,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00192",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 95
+          },
+          "ordinal": 95,
+          "optionalName": null,
+          "durationSeconds": 3903.9,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00194",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 4503.9,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 96
+          },
+          "ordinal": 96,
+          "optionalName": null,
+          "durationSeconds": 6906.9,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00196",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 7506.9,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 97
+          },
+          "ordinal": 97,
+          "optionalName": null,
+          "durationSeconds": 1501.5,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00198",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2101.5,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 98
+          },
+          "ordinal": 98,
+          "optionalName": null,
+          "durationSeconds": 0.04171111111111111,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00200",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 600.0417111111111,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 2,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 2,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 99
+          },
+          "ordinal": 99,
+          "optionalName": null,
+          "durationSeconds": 30.03,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00202",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00203",
+              "startTimeSeconds": 1.001,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00204",
+              "startTimeSeconds": 2.002,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00205",
+              "startTimeSeconds": 3.003,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00206",
+              "startTimeSeconds": 4.004,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00207",
+              "startTimeSeconds": 5.005,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00208",
+              "startTimeSeconds": 6.006,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00209",
+              "startTimeSeconds": 7.007,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00210",
+              "startTimeSeconds": 8.008,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00211",
+              "startTimeSeconds": 9.009,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00212",
+              "startTimeSeconds": 10.01,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00213",
+              "startTimeSeconds": 11.011,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00214",
+              "startTimeSeconds": 12.012,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00215",
+              "startTimeSeconds": 13.013,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00216",
+              "startTimeSeconds": 14.014,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00217",
+              "startTimeSeconds": 15.015,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00218",
+              "startTimeSeconds": 16.016,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00219",
+              "startTimeSeconds": 17.017,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00220",
+              "startTimeSeconds": 18.018,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00221",
+              "startTimeSeconds": 19.019,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00222",
+              "startTimeSeconds": 20.02,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00223",
+              "startTimeSeconds": 21.021,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00224",
+              "startTimeSeconds": 22.022,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00225",
+              "startTimeSeconds": 23.023,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00226",
+              "startTimeSeconds": 24.024,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00227",
+              "startTimeSeconds": 25.025,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00228",
+              "startTimeSeconds": 26.026,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00229",
+              "startTimeSeconds": 27.027,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00230",
+              "startTimeSeconds": 28.028,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            },
+            {
+              "clipId": "00231",
+              "startTimeSeconds": 29.029,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 601.001,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 100
+          },
+          "ordinal": 100,
+          "optionalName": null,
+          "durationSeconds": 1801.8,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00233",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2401.8,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 101
+          },
+          "ordinal": 101,
+          "optionalName": null,
+          "durationSeconds": 2102.1,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00235",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2702.1,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 102
+          },
+          "ordinal": 102,
+          "optionalName": null,
+          "durationSeconds": 7207.2,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00237",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 7807.2,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 103
+          },
+          "ordinal": 103,
+          "optionalName": null,
+          "durationSeconds": 3603.6,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00239",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 4203.6,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 104
+          },
+          "ordinal": 104,
+          "optionalName": null,
+          "durationSeconds": 1501.5,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00241",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2101.5,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 105
+          },
+          "ordinal": 105,
+          "optionalName": null,
+          "durationSeconds": 0.04171111111111111,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00243",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 600.0417111111111,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 2,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 2,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 106
+          },
+          "ordinal": 106,
+          "optionalName": null,
+          "durationSeconds": 3603.6,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00245",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 4203.6,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 107
+          },
+          "ordinal": 107,
+          "optionalName": null,
+          "durationSeconds": 2702.7,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00247",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 3302.7,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 108
+          },
+          "ordinal": 108,
+          "optionalName": null,
+          "durationSeconds": 1801.8,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00249",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 2401.8,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 109
+          },
+          "ordinal": 109,
+          "optionalName": null,
+          "durationSeconds": 9009.0,
+          "isMain": true,
+          "clips": [
+            {
+              "clipId": "00251",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 9609.0,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": true
+            }
+          ]
+        }
+      ],
+      "optionalName": null
+    },
+    "FEL_test_for_AVS": {
+      "titles": [
+        {
+          "playlistId": {
+            "rawValue": 0
+          },
+          "ordinal": 0,
+          "optionalName": null,
+          "durationSeconds": 119.91144444444444,
+          "isMain": true,
+          "clips": [
+            {
+              "clipId": "00000",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 4200.0,
+              "outTimeSeconds": 4319.911444444445,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 36,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 8
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": false
+            }
+          ]
+        }
+      ],
+      "optionalName": null
+    },
+    "Sintel-Bluray": {
+      "titles": [
+        {
+          "playlistId": {
+            "rawValue": 0
+          },
+          "ordinal": 0,
+          "optionalName": null,
+          "durationSeconds": 888.0,
+          "isMain": true,
+          "clips": [
+            {
+              "clipId": "00000",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 1488.0,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                },
+                {
+                  "pid": 4352,
+                  "codingType": 129,
+                  "kind": "AUDIO",
+                  "language": "eng",
+                  "format": 0
+                },
+                {
+                  "pid": 4608,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "er",
+                  "format": 0
+                },
+                {
+                  "pid": 4609,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ng",
+                  "format": 0
+                },
+                {
+                  "pid": 4610,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "pa",
+                  "format": 0
+                },
+                {
+                  "pid": 4611,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "re",
+                  "format": 0
+                },
+                {
+                  "pid": 4612,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ta",
+                  "format": 0
+                },
+                {
+                  "pid": 4613,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ut",
+                  "format": 0
+                },
+                {
+                  "pid": 4614,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ol",
+                  "format": 0
+                },
+                {
+                  "pid": 4615,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "or",
+                  "format": 0
+                },
+                {
+                  "pid": 4616,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "us",
+                  "format": 0
+                },
+                {
+                  "pid": 4617,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ie",
+                  "format": 0
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": false
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 1900
+          },
+          "ordinal": 1,
+          "optionalName": null,
+          "durationSeconds": 0.4587777777777778,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "01900",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 600.4587777777778,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": false
+            }
+          ]
+        }
+      ],
+      "optionalName": null
+    },
+    "Sintel-Editions": {
+      "titles": [
+        {
+          "playlistId": {
+            "rawValue": 0
+          },
+          "ordinal": 0,
+          "optionalName": null,
+          "durationSeconds": 60.0,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00000",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 620.0,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                },
+                {
+                  "pid": 4352,
+                  "codingType": 129,
+                  "kind": "AUDIO",
+                  "language": "eng",
+                  "format": 0
+                },
+                {
+                  "pid": 4608,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "er",
+                  "format": 0
+                },
+                {
+                  "pid": 4609,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ng",
+                  "format": 0
+                },
+                {
+                  "pid": 4610,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "pa",
+                  "format": 0
+                },
+                {
+                  "pid": 4611,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "re",
+                  "format": 0
+                },
+                {
+                  "pid": 4612,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ta",
+                  "format": 0
+                },
+                {
+                  "pid": 4613,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ut",
+                  "format": 0
+                },
+                {
+                  "pid": 4614,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ol",
+                  "format": 0
+                },
+                {
+                  "pid": 4615,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "or",
+                  "format": 0
+                },
+                {
+                  "pid": 4616,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "us",
+                  "format": 0
+                },
+                {
+                  "pid": 4617,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ie",
+                  "format": 0
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": false
+            },
+            {
+              "clipId": "00000",
+              "startTimeSeconds": 20.0,
+              "inTimeSeconds": 640.0,
+              "outTimeSeconds": 660.0,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                },
+                {
+                  "pid": 4352,
+                  "codingType": 129,
+                  "kind": "AUDIO",
+                  "language": "eng",
+                  "format": 0
+                },
+                {
+                  "pid": 4608,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "er",
+                  "format": 0
+                },
+                {
+                  "pid": 4609,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ng",
+                  "format": 0
+                },
+                {
+                  "pid": 4610,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "pa",
+                  "format": 0
+                },
+                {
+                  "pid": 4611,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "re",
+                  "format": 0
+                },
+                {
+                  "pid": 4612,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ta",
+                  "format": 0
+                },
+                {
+                  "pid": 4613,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ut",
+                  "format": 0
+                },
+                {
+                  "pid": 4614,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ol",
+                  "format": 0
+                },
+                {
+                  "pid": 4615,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "or",
+                  "format": 0
+                },
+                {
+                  "pid": 4616,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "us",
+                  "format": 0
+                },
+                {
+                  "pid": 4617,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ie",
+                  "format": 0
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": false
+            },
+            {
+              "clipId": "00000",
+              "startTimeSeconds": 40.0,
+              "inTimeSeconds": 680.0,
+              "outTimeSeconds": 700.0,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                },
+                {
+                  "pid": 4352,
+                  "codingType": 129,
+                  "kind": "AUDIO",
+                  "language": "eng",
+                  "format": 0
+                },
+                {
+                  "pid": 4608,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "er",
+                  "format": 0
+                },
+                {
+                  "pid": 4609,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ng",
+                  "format": 0
+                },
+                {
+                  "pid": 4610,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "pa",
+                  "format": 0
+                },
+                {
+                  "pid": 4611,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "re",
+                  "format": 0
+                },
+                {
+                  "pid": 4612,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ta",
+                  "format": 0
+                },
+                {
+                  "pid": 4613,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ut",
+                  "format": 0
+                },
+                {
+                  "pid": 4614,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ol",
+                  "format": 0
+                },
+                {
+                  "pid": 4615,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "or",
+                  "format": 0
+                },
+                {
+                  "pid": 4616,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "us",
+                  "format": 0
+                },
+                {
+                  "pid": 4617,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ie",
+                  "format": 0
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": false
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 1
+          },
+          "ordinal": 1,
+          "optionalName": null,
+          "durationSeconds": 75.0,
+          "isMain": true,
+          "clips": [
+            {
+              "clipId": "00000",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 600.0,
+              "outTimeSeconds": 620.0,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                },
+                {
+                  "pid": 4352,
+                  "codingType": 129,
+                  "kind": "AUDIO",
+                  "language": "eng",
+                  "format": 0
+                },
+                {
+                  "pid": 4608,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "er",
+                  "format": 0
+                },
+                {
+                  "pid": 4609,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ng",
+                  "format": 0
+                },
+                {
+                  "pid": 4610,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "pa",
+                  "format": 0
+                },
+                {
+                  "pid": 4611,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "re",
+                  "format": 0
+                },
+                {
+                  "pid": 4612,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ta",
+                  "format": 0
+                },
+                {
+                  "pid": 4613,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ut",
+                  "format": 0
+                },
+                {
+                  "pid": 4614,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ol",
+                  "format": 0
+                },
+                {
+                  "pid": 4615,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "or",
+                  "format": 0
+                },
+                {
+                  "pid": 4616,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "us",
+                  "format": 0
+                },
+                {
+                  "pid": 4617,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ie",
+                  "format": 0
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": false
+            },
+            {
+              "clipId": "00000",
+              "startTimeSeconds": 20.0,
+              "inTimeSeconds": 630.0,
+              "outTimeSeconds": 655.0,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                },
+                {
+                  "pid": 4352,
+                  "codingType": 129,
+                  "kind": "AUDIO",
+                  "language": "eng",
+                  "format": 0
+                },
+                {
+                  "pid": 4608,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "er",
+                  "format": 0
+                },
+                {
+                  "pid": 4609,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ng",
+                  "format": 0
+                },
+                {
+                  "pid": 4610,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "pa",
+                  "format": 0
+                },
+                {
+                  "pid": 4611,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "re",
+                  "format": 0
+                },
+                {
+                  "pid": 4612,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ta",
+                  "format": 0
+                },
+                {
+                  "pid": 4613,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ut",
+                  "format": 0
+                },
+                {
+                  "pid": 4614,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ol",
+                  "format": 0
+                },
+                {
+                  "pid": 4615,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "or",
+                  "format": 0
+                },
+                {
+                  "pid": 4616,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "us",
+                  "format": 0
+                },
+                {
+                  "pid": 4617,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ie",
+                  "format": 0
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": false
+            },
+            {
+              "clipId": "00000",
+              "startTimeSeconds": 45.0,
+              "inTimeSeconds": 680.0,
+              "outTimeSeconds": 700.0,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                },
+                {
+                  "pid": 4352,
+                  "codingType": 129,
+                  "kind": "AUDIO",
+                  "language": "eng",
+                  "format": 0
+                },
+                {
+                  "pid": 4608,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "er",
+                  "format": 0
+                },
+                {
+                  "pid": 4609,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ng",
+                  "format": 0
+                },
+                {
+                  "pid": 4610,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "pa",
+                  "format": 0
+                },
+                {
+                  "pid": 4611,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "re",
+                  "format": 0
+                },
+                {
+                  "pid": 4612,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ta",
+                  "format": 0
+                },
+                {
+                  "pid": 4613,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ut",
+                  "format": 0
+                },
+                {
+                  "pid": 4614,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ol",
+                  "format": 0
+                },
+                {
+                  "pid": 4615,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "or",
+                  "format": 0
+                },
+                {
+                  "pid": 4616,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "us",
+                  "format": 0
+                },
+                {
+                  "pid": 4617,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ie",
+                  "format": 0
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": false
+            },
+            {
+              "clipId": "00000",
+              "startTimeSeconds": 65.0,
+              "inTimeSeconds": 720.0,
+              "outTimeSeconds": 730.0,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                },
+                {
+                  "pid": 4352,
+                  "codingType": 129,
+                  "kind": "AUDIO",
+                  "language": "eng",
+                  "format": 0
+                },
+                {
+                  "pid": 4608,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "er",
+                  "format": 0
+                },
+                {
+                  "pid": 4609,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ng",
+                  "format": 0
+                },
+                {
+                  "pid": 4610,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "pa",
+                  "format": 0
+                },
+                {
+                  "pid": 4611,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "re",
+                  "format": 0
+                },
+                {
+                  "pid": 4612,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ta",
+                  "format": 0
+                },
+                {
+                  "pid": 4613,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ut",
+                  "format": 0
+                },
+                {
+                  "pid": 4614,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ol",
+                  "format": 0
+                },
+                {
+                  "pid": 4615,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "or",
+                  "format": 0
+                },
+                {
+                  "pid": 4616,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "us",
+                  "format": 0
+                },
+                {
+                  "pid": 4617,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ie",
+                  "format": 0
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": false
+            }
+          ]
+        },
+        {
+          "playlistId": {
+            "rawValue": 2
+          },
+          "ordinal": 2,
+          "optionalName": null,
+          "durationSeconds": 10.0,
+          "isMain": false,
+          "clips": [
+            {
+              "clipId": "00000",
+              "startTimeSeconds": 0.0,
+              "inTimeSeconds": 760.0,
+              "outTimeSeconds": 770.0,
+              "byteStart": 0,
+              "byteEnd": 0,
+              "packetCount": 0,
+              "streams": [
+                {
+                  "pid": 4113,
+                  "codingType": 27,
+                  "kind": "VIDEO",
+                  "language": null,
+                  "format": 6
+                },
+                {
+                  "pid": 4352,
+                  "codingType": 129,
+                  "kind": "AUDIO",
+                  "language": "eng",
+                  "format": 0
+                },
+                {
+                  "pid": 4608,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "er",
+                  "format": 0
+                },
+                {
+                  "pid": 4609,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ng",
+                  "format": 0
+                },
+                {
+                  "pid": 4610,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "pa",
+                  "format": 0
+                },
+                {
+                  "pid": 4611,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "re",
+                  "format": 0
+                },
+                {
+                  "pid": 4612,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ta",
+                  "format": 0
+                },
+                {
+                  "pid": 4613,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ut",
+                  "format": 0
+                },
+                {
+                  "pid": 4614,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ol",
+                  "format": 0
+                },
+                {
+                  "pid": 4615,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "or",
+                  "format": 0
+                },
+                {
+                  "pid": 4616,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "us",
+                  "format": 0
+                },
+                {
+                  "pid": 4617,
+                  "codingType": 144,
+                  "kind": "SUBTITLE",
+                  "language": "ie",
+                  "format": 0
+                }
+              ],
+              "stillMode": 0,
+              "hasInteractiveGraphics": false
+            }
+          ]
+        }
+      ],
+      "optionalName": "Sintel – Edition tests"
+    }
+  }
+}

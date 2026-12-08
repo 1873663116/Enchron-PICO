@@ -19,6 +19,8 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
+import java.net.URI
+import java.util.UUID
 
 data class BrowseLocation(
     val sourceId: String,
@@ -35,13 +37,19 @@ data class FilesBrowserUiState(
     val sortKey: FileSortKey = FileSortKey.NAME,
     val sortAscending: Boolean = true,
     val isLoading: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val currentLevelHasSettled: Boolean = false,
+    val searchText: String = "",
+    val currentBluRayTitles: List<BluRayTitleItem> = emptyList(),
+    val currentBluRayGroups: List<BluRayContentGroup> = emptyList(),
+    val currentBluRayDiscName: String? = null,
+    val isBrowsingBluRayDisc: Boolean = false
 ) {
     val currentLocation: BrowseLocation?
         get() = navigationStack.lastOrNull()
 
     val canNavigateBack: Boolean
-        get() = navigationStack.size > 1
+        get() = isBrowsingBluRayDisc || navigationStack.size > 1
 
     val canNavigateForward: Boolean
         get() = forwardStack.isNotEmpty()
@@ -49,7 +57,26 @@ data class FilesBrowserUiState(
     val availableSortKeys: List<FileSortKey>
         get() = MediaFileEntrySorter.availableSortKeys(entries)
 
+    val displayedBluRayTitles: List<BluRayTitleItem>
+        get() = currentBluRayTitles.filter { MediaLibrarySearch.matches(it, searchText) }
+
+    val files: List<MediaFileEntry>
+        get() = entries.filterNot { it.isDirectory }
+
+    val folders: List<MediaFileEntry>
+        get() = entries.filter { it.isDirectory }
 }
+
+private data class BluRayBrowseSessionState(
+    val sourceFile: MediaFileEntry,
+    val resolvedUrl: String,
+    val discSource: BluRayDiscSource,
+    val content: BluRayDiscContent,
+    val titles: List<BluRayTitleItem>,
+    val streamLanguages: Map<BluRayPlaylistId, Map<Int, String>>,
+    val parentEntries: List<MediaFileEntry>,
+    val parentLocation: BrowseLocation?
+)
 
 class FilesBrowsingController(
     private val credentialStore: CredentialStore = InMemoryCredentialStore(),
@@ -57,19 +84,396 @@ class FilesBrowsingController(
     private val cleartextPolicy: CleartextExposurePolicy = CleartextExposurePolicy(),
     private val sourcesFile: File? = null,
     private val contentResolver: ContentResolver? = null,
-    private val onSourceError: ((sourceTitle: String, error: Throwable) -> Unit)? = null
+    private val onSourceError: ((sourceTitle: String, error: Throwable) -> Unit)? = null,
+    private val uiState: MediaLibraryUiState? = null,
+    private val localFileSource: MediaLibraryFileSource? = null,
+    private val localDataSourceId: String = UUID.randomUUID().toString(),
+    private val makeRemoteAdapter: ((PersistedDataSource, CredentialStore) -> MediaLibraryFileSource?)? = null,
+    private val bluRayCatalogLoader: (suspend (String) -> BluRayDiscCatalog)? = null,
+    private val onPlayItem: ((LibraryPlaybackItem) -> Unit)? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val locationCache = LinkedHashMap<String, List<MediaFileEntry>>()
     @Volatile
     private var loadJob: Job? = null
+    private var activeRemoteAdapter: MediaLibraryFileSource? = null
+    private var activeDataSource: PersistedDataSource? = null
+    private var currentRemotePath: String = "/"
+    private var remotePathStack: MutableList<String> = mutableListOf()
+    private var forwardRemotePaths: MutableList<String> = mutableListOf()
+    private var sourceGeneration: Long = 0L
+    private var reconnectAttempted: Boolean = false
+    private var currentBluRaySession: BluRayBrowseSessionState? = null
+    private var forwardBluRaySession: BluRayBrowseSessionState? = null
 
-    private val _state = MutableStateFlow(FilesBrowserUiState())
+    private val _state = MutableStateFlow(
+        FilesBrowserUiState(
+            sortKey = uiState?.sortCriteria?.key ?: FileSortKey.NAME,
+            sortAscending = uiState?.sortCriteria?.ascending ?: true
+        )
+    )
     val state: StateFlow<FilesBrowserUiState> = _state.asStateFlow()
 
     init {
         loadSavedSources()
+        uiState?.observeSortCriteriaChanges { criteria ->
+            applySharedSort(criteria)
+        }
+    }
+
+    fun applySharedSort(criteria: MediaSortCriteria) {
+        val current = _state.value
+        val sortedFiles = criteria.sortedFiles(current.files)
+        val sortedFolders = criteria.sortedFolders(current.folders)
+        _state.value = current.copy(
+            sortKey = criteria.key,
+            sortAscending = criteria.ascending,
+            entries = sortedFolders + sortedFiles
+        )
+    }
+
+    fun setEntriesForTest(files: List<MediaFileEntry>, folders: List<MediaFileEntry>) {
+        _state.value = _state.value.copy(entries = folders + files)
+    }
+
+    fun setSearchText(query: String) {
+        _state.value = _state.value.copy(searchText = query)
+    }
+
+    fun dismissCurrentError() {
+        _state.value = _state.value.copy(errorMessage = null)
+    }
+
+    suspend fun connectToDataSource(source: PersistedDataSource): RemoteConnectionResult {
+        sourceGeneration += 1L
+        val generation = sourceGeneration
+        activeDataSource = source
+        currentBluRaySession = null
+        forwardBluRaySession = null
+        val rootPath = source.connectionInfo.normalizedRootPath
+        remotePathStack = mutableListOf(rootPath)
+        forwardRemotePaths = mutableListOf()
+        currentRemotePath = rootPath
+        _state.value = _state.value.copy(
+            selectedSourceId = source.id,
+            navigationStack = listOf(BrowseLocation(sourceId = source.id, path = rootPath, title = source.name)),
+            forwardStack = emptyList(),
+            entries = emptyList(),
+            isLoading = true,
+            errorMessage = null,
+            currentLevelHasSettled = false,
+            isBrowsingBluRayDisc = false,
+            currentBluRayTitles = emptyList(),
+            currentBluRayDiscName = null
+        )
+        val adapter = makeRemoteAdapter?.invoke(source, credentialStore)
+            ?: return RemoteConnectionResult.Failed(RemoteConnectionFailure.SERVER_UNREACHABLE)
+        activeRemoteAdapter?.disconnect()
+        return try {
+            adapter.connect(source.connectionInfo)
+            if (sourceGeneration != generation || activeDataSource?.id != source.id) {
+                adapter.disconnect()
+                return RemoteConnectionResult.Connected
+            }
+            activeRemoteAdapter = adapter
+            val listing = adapter.listDirectorySinglePass(rootPath)
+            if (sourceGeneration != generation || activeDataSource?.id != source.id) {
+                adapter.disconnect()
+                return RemoteConnectionResult.Connected
+            }
+            val criteria = MediaSortCriteria(_state.value.sortKey, _state.value.sortAscending)
+            val combined = criteria.sortedFolders(listing.folders) + criteria.sortedFiles(listing.files)
+            _state.value = _state.value.copy(
+                entries = combined,
+                isLoading = false,
+                errorMessage = null,
+                currentLevelHasSettled = true
+            )
+            RemoteConnectionResult.Connected
+        } catch (err: Throwable) {
+            adapter.disconnect()
+            val failure = connectionFailure(err)
+            if (sourceGeneration == generation && activeDataSource?.id == source.id) {
+                activeRemoteAdapter = null
+                _state.value = _state.value.copy(
+                    entries = emptyList(),
+                    isLoading = false,
+                    errorMessage = null,
+                    currentLevelHasSettled = true
+                )
+            }
+            RemoteConnectionResult.Failed(failure)
+        }
+    }
+
+    suspend fun loadCurrentLevel() {
+        val generation = sourceGeneration
+        _state.value = _state.value.copy(isLoading = true)
+        val adapter = activeRemoteAdapter
+        if (adapter != null) {
+            try {
+                val listing = adapter.listDirectorySinglePass(currentRemotePath)
+                if (sourceGeneration != generation) return
+                val criteria = MediaSortCriteria(_state.value.sortKey, _state.value.sortAscending)
+                val combined = criteria.sortedFolders(listing.folders) + criteria.sortedFiles(listing.files)
+                _state.value = _state.value.copy(
+                    entries = combined,
+                    isLoading = false,
+                    errorMessage = null,
+                    currentLevelHasSettled = true
+                )
+            } catch (err: Throwable) {
+                if (sourceGeneration != generation) return
+                val ds = activeDataSource
+                if (!reconnectAttempted && isNetworkRecoverableError(err) && ds != null) {
+                    reconnectAttempted = true
+                    reconnectAndSurfaceFailure(ds)
+                    reconnectAttempted = false
+                    return
+                }
+                _state.value = _state.value.copy(
+                    isLoading = false,
+                    errorMessage = "Failed to load files: ${err.message ?: err.javaClass.simpleName}",
+                    currentLevelHasSettled = true
+                )
+            }
+            return
+        }
+        val ds = activeDataSource
+        if (ds != null) {
+            reconnectAndSurfaceFailure(ds)
+            return
+        }
+        val local = localFileSource ?: return
+        val localPath = if (remotePathStack.isEmpty()) "." else currentRemotePath
+        try {
+            val listing = local.listDirectorySinglePass(localPath)
+            if (sourceGeneration != generation) return
+            val criteria = MediaSortCriteria(_state.value.sortKey, _state.value.sortAscending)
+            val combined = criteria.sortedFolders(listing.folders) + criteria.sortedFiles(listing.files)
+            _state.value = _state.value.copy(
+                entries = combined,
+                isLoading = false,
+                errorMessage = null,
+                currentLevelHasSettled = true
+            )
+        } catch (err: Throwable) {
+            if (sourceGeneration != generation) return
+            _state.value = _state.value.copy(
+                isLoading = false,
+                errorMessage = "Failed to load files: ${err.message ?: err.javaClass.simpleName}",
+                currentLevelHasSettled = true
+            )
+        }
+    }
+
+    suspend fun navigateToFolderAsync(folder: MediaFileEntry) {
+        forwardBluRaySession = null
+        if (remotePathStack.isEmpty()) {
+            remotePathStack.add(if (activeRemoteAdapter != null) currentRemotePath else "/")
+        }
+        remotePathStack.add(folder.path)
+        currentRemotePath = folder.path
+        forwardRemotePaths.clear()
+        val loc = BrowseLocation(sourceId = folder.sourceId, path = folder.path, title = folder.name)
+        _state.value = _state.value.copy(
+            navigationStack = _state.value.navigationStack + loc,
+            forwardStack = emptyList(),
+            entries = emptyList(),
+            isLoading = true,
+            errorMessage = null,
+            currentLevelHasSettled = false
+        )
+        loadCurrentLevel()
+    }
+
+    suspend fun navigateUpAsync(): Boolean {
+        val bd = currentBluRaySession
+        if (bd != null) {
+            currentBluRaySession = null
+            forwardBluRaySession = bd
+            _state.value = _state.value.copy(
+                entries = bd.parentEntries,
+                isBrowsingBluRayDisc = false,
+                currentBluRayTitles = emptyList(),
+                currentBluRayDiscName = null,
+                forwardStack = listOf(BrowseLocation(bd.sourceFile.sourceId, bd.sourceFile.path, bd.content.name)),
+                currentLevelHasSettled = true
+            )
+            return true
+        }
+        if (remotePathStack.size <= 1) return false
+        val popped = remotePathStack.removeAt(remotePathStack.lastIndex)
+        forwardRemotePaths.add(popped)
+        val previous = remotePathStack.lastOrNull() ?: "/"
+        currentRemotePath = previous
+        val nav = _state.value.navigationStack
+        val nextNav = if (nav.size > 1) nav.dropLast(1) else nav
+        val poppedLoc = if (nav.size > 1) listOf(nav.last()) else emptyList()
+        _state.value = _state.value.copy(
+            navigationStack = nextNav,
+            forwardStack = _state.value.forwardStack + poppedLoc,
+            entries = emptyList(),
+            isLoading = true,
+            errorMessage = null,
+            currentLevelHasSettled = false
+        )
+        loadCurrentLevel()
+        return true
+    }
+
+    suspend fun navigateForwardAsync(): Boolean {
+        val fwdBd = forwardBluRaySession
+        if (fwdBd != null) {
+            forwardBluRaySession = null
+            currentBluRaySession = fwdBd
+            _state.value = _state.value.copy(
+                entries = emptyList(),
+                isBrowsingBluRayDisc = true,
+                currentBluRayTitles = fwdBd.titles,
+                currentBluRayDiscName = fwdBd.content.name,
+                forwardStack = emptyList(),
+                currentLevelHasSettled = true
+            )
+            return true
+        }
+        val nextPath = forwardRemotePaths.removeLastOrNull() ?: return false
+        remotePathStack.add(nextPath)
+        currentRemotePath = nextPath
+        _state.value = _state.value.copy(
+            entries = emptyList(),
+            isLoading = true,
+            errorMessage = null,
+            currentLevelHasSettled = false
+        )
+        loadCurrentLevel()
+        return true
+    }
+
+    suspend fun openBluRayDisc(file: MediaFileEntry) {
+        val parentEntries = _state.value.entries
+        val parentLoc = _state.value.currentLocation
+        _state.value = _state.value.copy(
+            entries = emptyList(),
+            isLoading = true,
+            errorMessage = null,
+            currentLevelHasSettled = false
+        )
+        try {
+            val provider = activeRemoteAdapter ?: localFileSource
+            val resolvedUrl = provider?.resolvePlayableUrl(file) ?: file.path
+            val catalog = bluRayCatalogLoader?.invoke(resolvedUrl)
+                ?: throw BluRayDiscError.Unsupported("Blu-ray catalog loader unavailable.")
+            val loaded = LoadedBluRayCatalog(catalog, BluRayCatalogProjectionLoader.fallbackManifest(catalog.titles))
+            val sourceName = ExternalSubtitleAssociation.stemOfName(file.name)
+            val (content, titles) = loaded.present(sourceName = sourceName, identity = null)
+            val session = BluRayBrowseSessionState(
+                sourceFile = file,
+                resolvedUrl = resolvedUrl,
+                discSource = BluRayDiscSource.LocalUrl(resolvedUrl),
+                content = content,
+                titles = titles,
+                streamLanguages = catalog.streamLanguagesByPlaylist,
+                parentEntries = parentEntries,
+                parentLocation = parentLoc
+            )
+            currentBluRaySession = session
+            forwardBluRaySession = null
+            _state.value = _state.value.copy(
+                entries = emptyList(),
+                isLoading = false,
+                errorMessage = null,
+                currentLevelHasSettled = true,
+                isBrowsingBluRayDisc = true,
+                currentBluRayTitles = titles,
+                currentBluRayGroups = emptyList(),
+                currentBluRayDiscName = content.name
+            )
+        } catch (err: Throwable) {
+            _state.value = _state.value.copy(
+                entries = parentEntries,
+                isLoading = false,
+                errorMessage = BluRayDiscErrorPresentation.message(err),
+                currentLevelHasSettled = true,
+                isBrowsingBluRayDisc = false,
+                currentBluRayTitles = emptyList(),
+                currentBluRayDiscName = null
+            )
+        }
+    }
+
+    fun openBluRayGroup(kind: BluRayContentGroupKind) {
+        Unit
+    }
+
+    fun selectBluRayTitle(title: BluRayTitleItem) {
+        val session = currentBluRaySession ?: return
+        if (session.titles.none { it.playlistId == title.playlistId }) return
+        val item = LibraryPlaybackItem(
+            id = title.mediaItemId,
+            urlOrPath = session.resolvedUrl,
+            displayName = title.displayName,
+            stableIdentifier = title.versionedIdentity?.mediaIdentity?.storageKey,
+            sizeInBytes = session.sourceFile.sizeBytes,
+            collectionOrigin = MediaCollectionOrigin.SOURCE_DIRECTORY,
+            versionedIdentity = title.versionedIdentity,
+            selection = MediaPlaybackSelection.BluRayPlaylist(title.playlistId, session.discSource),
+            streamLanguages = session.streamLanguages[title.playlistId].orEmpty()
+        )
+        onPlayItem?.invoke(item)
+    }
+
+    suspend fun resolveLocalSourcePath(dataSourceId: String, path: String): String {
+        if (dataSourceId != localDataSourceId) {
+            throw IOException("The original network source is unavailable. Reconnect it and try again.")
+        }
+        val parsed = runCatching { URI(path) }.getOrNull()
+        if (parsed != null && parsed.scheme != null) return path
+        if (path.startsWith("/")) return path
+        throw LocalDataSourceException(LocalDataSourceError.ITEM_NOT_REACHABLE)
+    }
+
+    suspend fun playbackItemFor(file: MediaFileEntry): LibraryPlaybackItem {
+        val provider = activeRemoteAdapter ?: localFileSource
+            ?: throw IOException("No active file source.")
+        val playableUrl = provider.resolvePlayableUrl(file)
+        val parentDir = parentDirectoryOf(file.path)
+        val discovery = ExternalSubtitleDiscovery {
+            val subtitleFiles = runCatching { provider.listSubtitleFiles(parentDir) }.getOrDefault(emptyList())
+            ExternalSubtitleAssociation.matching(file.name, subtitleFiles).mapNotNull { candidate ->
+                val resolvedSub = runCatching { provider.resolvePlayableUrl(candidate) }.getOrNull()
+                    ?: return@mapNotNull null
+                val id = LibraryMediaIdentity.localPathFallback(resolvedSub).storageKey
+                ResolvedExternalSubtitleSource(
+                    id = id,
+                    pathOrUrl = resolvedSub,
+                    displayName = candidate.name
+                )
+            }
+        }
+        return LibraryPlaybackItem(
+            id = file.id,
+            urlOrPath = playableUrl,
+            displayName = file.name,
+            sizeInBytes = file.sizeBytes,
+            collectionOrigin = MediaCollectionOrigin.SOURCE_DIRECTORY,
+            externalSubtitleDiscovery = discovery
+        )
+    }
+
+    private fun parentDirectoryOf(pathOrUrl: String): String {
+        val uri = runCatching { URI(pathOrUrl) }.getOrNull()
+        val rawPath = if (uri != null && uri.scheme != null) uri.path.orEmpty() else pathOrUrl
+        val parent = rawPath.substringBeforeLast('/', "")
+        return parent.ifEmpty { "/" }
+    }
+
+    private suspend fun reconnectAndSurfaceFailure(ds: PersistedDataSource) {
+        val result = connectToDataSource(ds)
+        if (result is RemoteConnectionResult.Failed && activeDataSource?.id == ds.id && activeRemoteAdapter == null && !_state.value.isLoading) {
+            _state.value = _state.value.copy(errorMessage = result.failure.sourceConnectionMessage)
+        }
     }
 
     fun addSource(config: FileSourceConfig, password: String? = null) {
@@ -101,7 +505,8 @@ class FilesBrowsingController(
                 forwardStack = emptyList(),
                 entries = sorted,
                 isLoading = false,
-                errorMessage = null
+                errorMessage = null,
+                currentLevelHasSettled = true
             )
         }.onFailure { err ->
             _state.value = _state.value.copy(
@@ -110,7 +515,8 @@ class FilesBrowsingController(
                 forwardStack = emptyList(),
                 entries = emptyList(),
                 isLoading = false,
-                errorMessage = err.message ?: err.javaClass.simpleName
+                errorMessage = err.message ?: err.javaClass.simpleName,
+                currentLevelHasSettled = true
             )
             onSourceError?.invoke(config.displayName, err)
         }.getOrThrow()
@@ -186,9 +592,10 @@ class FilesBrowsingController(
             selectedSourceId = src.id,
             navigationStack = listOf(root),
             forwardStack = emptyList(),
-            errorMessage = null
+            errorMessage = null,
+            currentLevelHasSettled = false
         )
-        loadLocation(src, root)
+        loadLocation(src, root, isRefresh = false)
     }
 
     fun openDirectory(entry: MediaFileEntry) {
@@ -198,9 +605,10 @@ class FilesBrowsingController(
         _state.value = _state.value.copy(
             navigationStack = _state.value.navigationStack + next,
             forwardStack = emptyList(),
-            errorMessage = null
+            errorMessage = null,
+            currentLevelHasSettled = false
         )
-        loadLocation(src, next)
+        loadLocation(src, next, isRefresh = false)
     }
 
     fun navigateUp(): Boolean {
@@ -213,9 +621,10 @@ class FilesBrowsingController(
         _state.value = _state.value.copy(
             navigationStack = popped,
             forwardStack = _state.value.forwardStack + poppedTop,
-            errorMessage = null
+            errorMessage = null,
+            currentLevelHasSettled = false
         )
-        loadLocation(src, loc)
+        loadLocation(src, loc, isRefresh = false)
         return true
     }
 
@@ -227,9 +636,10 @@ class FilesBrowsingController(
         _state.value = _state.value.copy(
             navigationStack = _state.value.navigationStack + target,
             forwardStack = fwd.dropLast(1),
-            errorMessage = null
+            errorMessage = null,
+            currentLevelHasSettled = false
         )
-        loadLocation(src, target)
+        loadLocation(src, target, isRefresh = false)
         return true
     }
 
@@ -237,7 +647,7 @@ class FilesBrowsingController(
         val loc = _state.value.currentLocation ?: return
         val src = _state.value.sources.firstOrNull { it.id == loc.sourceId } ?: return
         synchronized(locationCache) { locationCache.remove("${src.id}::${loc.path}") }
-        loadLocation(src, loc)
+        loadLocation(src, loc, isRefresh = true)
     }
 
     fun setSort(sortKey: FileSortKey, ascending: Boolean = true) {
@@ -290,15 +700,25 @@ class FilesBrowsingController(
         _state.value = FilesBrowserUiState()
     }
 
-    private fun loadLocation(src: FileSourceConfig, loc: BrowseLocation) {
+    private fun loadLocation(src: FileSourceConfig, loc: BrowseLocation, isRefresh: Boolean) {
         loadJob?.cancel()
         val cacheKey = "${src.id}::${loc.path}"
         val cached = synchronized(locationCache) { locationCache[cacheKey] }
         if (cached != null) {
             val sortedCached = MediaFileEntrySorter.sort(cached, _state.value.sortKey, _state.value.sortAscending)
-            _state.value = _state.value.copy(entries = sortedCached, isLoading = false, errorMessage = null)
+            _state.value = _state.value.copy(
+                entries = sortedCached,
+                isLoading = false,
+                errorMessage = null,
+                currentLevelHasSettled = true
+            )
         } else {
-            _state.value = _state.value.copy(entries = emptyList(), isLoading = true, errorMessage = null)
+            _state.value = _state.value.copy(
+                entries = if (isRefresh) _state.value.entries else emptyList(),
+                isLoading = true,
+                errorMessage = null,
+                currentLevelHasSettled = isRefresh && _state.value.currentLevelHasSettled
+            )
         }
         loadJob = scope.launch {
             runCatching {
@@ -308,7 +728,12 @@ class FilesBrowsingController(
                 val latest = _state.value.currentLocation
                 if (latest?.sourceId == loc.sourceId && latest.path == loc.path) {
                     val sorted = MediaFileEntrySorter.sort(raw, _state.value.sortKey, _state.value.sortAscending)
-                    _state.value = _state.value.copy(entries = sorted, isLoading = false, errorMessage = null)
+                    _state.value = _state.value.copy(
+                        entries = sorted,
+                        isLoading = false,
+                        errorMessage = null,
+                        currentLevelHasSettled = true
+                    )
                 }
             }.onFailure { err ->
                 val latest = _state.value.currentLocation
@@ -316,7 +741,8 @@ class FilesBrowsingController(
                     _state.value = _state.value.copy(
                         entries = cached ?: emptyList(),
                         isLoading = false,
-                        errorMessage = err.message ?: err.javaClass.simpleName
+                        errorMessage = err.message ?: err.javaClass.simpleName,
+                        currentLevelHasSettled = true
                     )
                 }
                 onSourceError?.invoke(src.displayName, err)
@@ -368,6 +794,50 @@ class FilesBrowsingController(
         runCatching {
             f.parentFile?.mkdirs()
             f.writeText(json.encodeToString(ListSerializer(FileSourceConfig.serializer()), sources), Charsets.UTF_8)
+        }
+    }
+
+    companion object {
+        fun connectionFailure(error: Throwable): RemoteConnectionFailure {
+            if (error is RemoteConnectionFailureException) return error.failure
+            if (error is ConnectionInfoException) return RemoteConnectionFailure.INVALID_ADDRESS
+            if (error is WebDavError) {
+                return when (error) {
+                    is WebDavError.RequestFailed -> if (error.statusCode == 401 || error.statusCode == 403) {
+                        RemoteConnectionFailure.CREDENTIALS_REJECTED
+                    } else {
+                        RemoteConnectionFailure.SERVER_UNREACHABLE
+                    }
+                    is WebDavError.InvalidConnectionInfo -> RemoteConnectionFailure.INVALID_ADDRESS
+                    is WebDavError.NotConnected,
+                    is WebDavError.InvalidResponse,
+                    is WebDavError.MalformedResponse,
+                    is WebDavError.StreamingFailed -> RemoteConnectionFailure.SERVER_UNREACHABLE
+                }
+            }
+            if (error is SmbError) return SmbDataSourceAdapter.connectionFailure(error)
+            var current: Throwable? = error
+            val visited = mutableSetOf<Throwable>()
+            while (current != null && visited.add(current)) {
+                if (current is UrlFailureException) {
+                    return when (current.code) {
+                        UrlFailureCode.USER_AUTHENTICATION_REQUIRED,
+                        UrlFailureCode.USER_CANCELLED_AUTHENTICATION -> RemoteConnectionFailure.CREDENTIALS_REJECTED
+                        UrlFailureCode.BAD_URL,
+                        UrlFailureCode.UNSUPPORTED_URL -> RemoteConnectionFailure.INVALID_ADDRESS
+                        else -> RemoteConnectionFailure.SERVER_UNREACHABLE
+                    }
+                }
+                current = current.cause
+            }
+            return RemoteConnectionFailure.SERVER_UNREACHABLE
+        }
+
+        private fun isNetworkRecoverableError(error: Throwable): Boolean {
+            if (error is SmbError.NetworkFailed || error is SmbError.NotConnected) return true
+            if (error is WebDavError.NotConnected) return true
+            if (error is WebDavError.RequestFailed && error.statusCode >= 500) return true
+            return error is UrlFailureException || error is IOException
         }
     }
 }

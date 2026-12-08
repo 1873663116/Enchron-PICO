@@ -159,9 +159,8 @@ fun FilesBrowserScreen(
         if (q.isEmpty()) state.entries else state.entries.filter { it.name.contains(q, ignoreCase = true) }
     }
     val displayedCount = if (libraryMode) {
-        val q = searchQuery.trim()
-        val folders = if (q.isEmpty()) libraryState.folders else libraryState.folders.filter { it.name.contains(q, true) }
-        val references = if (q.isEmpty()) libraryState.references else libraryState.references.filter { it.name.contains(q, true) }
+        val folders = libraryState.folders.filter { MediaLibrarySearch.matches(it, searchQuery) }
+        val references = libraryState.references.filter { MediaLibrarySearch.matches(it, searchQuery) }
         folders.size + references.size
     } else {
         filteredEntries.size

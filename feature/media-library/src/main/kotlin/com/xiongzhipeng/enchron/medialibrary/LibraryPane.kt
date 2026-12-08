@@ -65,10 +65,10 @@ internal fun LibraryContent(
 ) {
     val query = searchQuery.trim()
     val visibleFolders = remember(folders, query) {
-        if (query.isEmpty()) folders else folders.filter { it.name.contains(query, ignoreCase = true) }
+        folders.filter { MediaLibrarySearch.matches(it, query) }
     }
     val visibleReferences = remember(references, query) {
-        if (query.isEmpty()) references else references.filter { it.name.contains(query, ignoreCase = true) }
+        references.filter { MediaLibrarySearch.matches(it, query) }
     }
     var folderMenuId by remember { mutableStateOf<String?>(null) }
     var referenceMenuId by remember { mutableStateOf<String?>(null) }
