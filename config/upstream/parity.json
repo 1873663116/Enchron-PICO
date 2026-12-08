@@ -915,6 +915,11 @@
       "reason": "Unit tests for PICO console refusals, four-state merge gate, expiresOn, ratchet, and RunReceipt."
     },
     {
+      "path": "scripts/console/tests/test_upstream_sync_pipeline.py",
+      "category": "platform-local",
+      "reason": "End-to-end synthetic git repo unit tests for snapshot -> triage -> plan -> promote -> rollback."
+    },
+    {
       "path": "scripts/console/transport.py",
       "category": "platform-local",
       "reason": "Single PICO native transport runner over pico-cli 0.7.0, DebugProbeServer, adb, and per-device flock."
@@ -940,9 +945,24 @@
       "reason": "Extracts upstream Swift test oracle across 12 directories into 11 sharded manifests."
     },
     {
+      "path": "scripts/console/upstream_plan.py",
+      "category": "platform-local",
+      "reason": "Builds disjoint write-set execution waves from triage output and box-map.json."
+    },
+    {
+      "path": "scripts/console/upstream_promote.py",
+      "category": "platform-local",
+      "reason": "Single-writer upstreamCommit promoter and rollback controller enforcing ancestor, triage closure, rehash, and merge gate."
+    },
+    {
       "path": "scripts/console/upstream_snapshot.py",
       "category": "platform-local",
       "reason": "Collects upstream commit lag, parity drift, native contract, and test oracle snapshot."
+    },
+    {
+      "path": "scripts/console/upstream_triage.py",
+      "category": "platform-local",
+      "reason": "Classifies upstream commit changes into behavior/refactor/infra-retired/infra/ignore and detects owner triggers."
     },
     {
       "path": "scripts/console/vocab.py",
@@ -1296,6 +1316,11 @@
       "path": "scripts/rules/verify_upstream_domain_oracle.py",
       "category": "platform-local",
       "reason": "Enforces zero unregistered upstream tests and JUnit XML proof-of-execution for covered tests."
+    },
+    {
+      "path": "scripts/rules/verify_upstream_ledger.py",
+      "category": "platform-local",
+      "reason": "Validates ledger.json state machine, parity commit consistency, and triage manifest schemas."
     },
     {
       "path": "scripts/rules/verify_upstream_native.py",

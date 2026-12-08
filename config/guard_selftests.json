@@ -149,6 +149,19 @@
       "expectedReason": "ratchet-deferred-or-na-exceeded"
     },
     {
+      "guard": "upstream-ledger",
+      "script": "scripts/rules/verify_upstream_ledger.py",
+      "mutations": [
+        {
+          "kind": "replace",
+          "path": "config/upstream/ledger.json",
+          "old": "\"state\": \"SYNCED\"",
+          "new": "\"state\": \"CORRUPTED\""
+        }
+      ],
+      "expectedReason": "invalid-ledger-state"
+    },
+    {
       "guard": "regression-core-layering",
       "script": "scripts/rules/verify_regression_core_layering.py",
       "mutations": [

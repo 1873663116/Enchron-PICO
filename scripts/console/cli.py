@@ -42,7 +42,10 @@ from report import (
 import static_tier
 import transport
 import upstream_dashboard
+import upstream_plan
+import upstream_promote
 import upstream_snapshot
+import upstream_triage
 
 
 def _profile(root: Path, machine_name: str | None):
@@ -302,6 +305,25 @@ def build_parser() -> argparse.ArgumentParser:
     up_dash.add_argument("--json", action="store_true", dest="sub_json")
     up_dash.add_argument("--upstream-root", type=Path, default=None)
 
+    up_tri = up_sub.add_parser("triage")
+    up_tri.add_argument("--sha", required=True)
+    up_tri.add_argument("--no-write", action="store_true")
+    up_tri.add_argument("--json", action="store_true", dest="sub_json")
+    up_tri.add_argument("--upstream-root", type=Path, default=None)
+
+    up_plan = up_sub.add_parser("plan")
+    up_plan.add_argument("--sha", required=True)
+    up_plan.add_argument("--json", action="store_true", dest="sub_json")
+    up_plan.add_argument("--upstream-root", type=Path, default=None)
+
+    up_pro = up_sub.add_parser("promote")
+    up_pro.add_argument("--sha", required=True)
+    up_pro.add_argument("--rollback", action="store_true")
+    up_pro.add_argument("--dry-run", action="store_true")
+    up_pro.add_argument("--skip-merge-check", action="store_true")
+    up_pro.add_argument("--json", action="store_true", dest="sub_json")
+    up_pro.add_argument("--upstream-root", type=Path, default=None)
+
     return parser
 
 
@@ -403,6 +425,25 @@ def main(argv: list[str] | None = None) -> int:
             rc, payload, md = upstream_dashboard.build_dashboard(root, up_root, check_mode=args.check)
             _emit(payload, md.rstrip("\n"), use_json)
             return EXIT_OK if rc == 0 else EXIT_TERMINAL
+        if args.upstream_cmd == "triage":
+            doc = upstream_triage.triage_commit(root, args.sha, up_root, write=not args.no_write)
+            _emit(doc, upstream_triage.render_triage(doc), use_json)
+            return EXIT_OK
+        if args.upstream_cmd == "plan":
+            doc = upstream_plan.plan_commit(root, args.sha, up_root)
+            _emit(doc, upstream_plan.render_plan(doc), use_json)
+            return EXIT_OK if doc.get("safe", True) else EXIT_TERMINAL
+        if args.upstream_cmd == "promote":
+            doc = upstream_promote.promote_commit(
+                root,
+                args.sha,
+                up_root,
+                rollback=args.rollback,
+                dry_run=args.dry_run,
+                skip_merge_check=args.skip_merge_check,
+            )
+            _emit(doc, upstream_promote.render_promote(doc), use_json)
+            return EXIT_OK if doc.get("ok", False) else EXIT_TERMINAL
     return EXIT_ENGINE
 
 
