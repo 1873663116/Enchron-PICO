@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -19,6 +20,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.semantics.semantics
@@ -26,6 +29,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.ButtonDefaults
 import com.pico.spatial.ui.design.LocalContentColor
@@ -44,6 +48,7 @@ import com.pico.spatial.ui.foundation.dsl.launch
 import com.pico.spatial.ui.platform.ViewPoint
 import com.pico.spatial.ui.platform.resize.ContainerResizeRestriction
 import com.pico.spatial.ui.platform.resize.ContainerResizeType
+import com.pico.spatial.ui.platform.resize.SpatialContainerUtils
 import com.xiongzhipeng.enchron.designsystem.DesignTokens
 import com.xiongzhipeng.enchron.designsystem.EnchronButtonStyles
 import com.xiongzhipeng.enchron.designsystem.EnchronCircleIconButton
@@ -70,8 +75,10 @@ import com.xiongzhipeng.enchron.playback.ImmersiveCinemaStage
 import com.xiongzhipeng.enchron.playback.MediaOriginKind
 import com.xiongzhipeng.enchron.playback.PlaybackQueueItem
 import com.xiongzhipeng.enchron.playback.PlayerWindowScreen
+import com.xiongzhipeng.enchron.playback.WindowPlaybackGeometryPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -103,6 +110,46 @@ class EnchronApplication : Application() {
             ) {
                 EnchronTheme(artworkStore = graph.artworkStore) {
                     val prefs by graph.preferences.collectAsState()
+                    val playbackState by graph.playbackRuntime.uiState.collectAsState()
+                    val geometryPolicy = remember(
+                        playbackState.presentation,
+                        playbackState.pipeline.metadata.width,
+                        playbackState.pipeline.metadata.height,
+                        playbackState.pipeline.pictureFormat.viewPackingKind,
+                        playbackState.pipeline.pictureFormat.aspectRatioOverride,
+                        playbackState.externalSession
+                    ) {
+                        WindowPlaybackGeometryPolicy.resolveForUiState(playbackState)
+                    }
+                    val context = LocalContext.current
+                    val density = LocalDensity.current
+                    val targetWidthPx = remember(geometryPolicy.defaultWidthDp, density) {
+                        with(density) { geometryPolicy.defaultWidthDp.dp.roundToPx() }
+                    }
+                    val targetHeightPx = remember(geometryPolicy.defaultHeightDp, density) {
+                        with(density) { geometryPolicy.defaultHeightDp.dp.roundToPx() }
+                    }
+                    LaunchedEffect(playbackState.isActive, targetWidthPx, targetHeightPx) {
+                        if (playbackState.isActive && targetWidthPx > 0 && targetHeightPx > 0) {
+                            val resized = runCatching {
+                                SpatialContainerUtils.resizeCurrentWindowContainer(
+                                    context,
+                                    targetWidthPx,
+                                    targetHeightPx
+                                )
+                            }.getOrDefault(false)
+                            if (!resized) {
+                                delay(120L)
+                                runCatching {
+                                    SpatialContainerUtils.resizeCurrentWindowContainer(
+                                        context,
+                                        targetWidthPx,
+                                        targetHeightPx
+                                    )
+                                }
+                            }
+                        }
+                    }
                     PlayerWindowScreen(
                         runtime = graph.playbackRuntime,
                         developerStatsEnabled = prefs.developerOverlayEnabled,
@@ -114,8 +161,8 @@ class EnchronApplication : Application() {
                             graph.containerCoordinator.closePlayerWindowToBrowse()
                         },
                         modifier = Modifier.windowConstraints(
-                            minWidth = DesignTokens.Window.playerMinWidth,
-                            minHeight = DesignTokens.Window.playerMinHeight,
+                            minWidth = geometryPolicy.minimumWidthDp.dp,
+                            minHeight = geometryPolicy.minimumHeightDp.dp,
                             maxWidth = Dp.Infinity,
                             maxHeight = Dp.Infinity
                         )

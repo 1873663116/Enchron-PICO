@@ -199,14 +199,26 @@ class EnchronAppGraph(
         }
     }
 
-    fun resetCleanState() {
+    fun coldRestartPlayback() {
+        playbackRuntime.stopPlayback()
+        containerCoordinator.closePlayerWindowToBrowse()
+    }
+
+    fun resetPlaybackCache() {
         playbackRuntime.resetCleanState()
-        filesController.resetCleanState()
-        libraryController.resetCleanState()
-        mediaServerController.resetCleanState()
-        moonlightCoordinator.resetCleanState()
-        pinStore.clear()
-        credentialStore.clearAll()
+        containerCoordinator.closePlayerWindowToBrowse()
+    }
+
+    fun resetCleanState(keepSources: Boolean = false) {
+        playbackRuntime.resetCleanState()
+        if (!keepSources) {
+            filesController.resetCleanState()
+            libraryController.resetCleanState()
+            mediaServerController.resetCleanState()
+            moonlightCoordinator.resetCleanState()
+            pinStore.clear()
+            credentialStore.clearAll()
+        }
         artworkStore.clear()
         _preferences.value = EnchronAppPreferences()
         _selectedTab.value = EnchronPrimaryTab.FILES

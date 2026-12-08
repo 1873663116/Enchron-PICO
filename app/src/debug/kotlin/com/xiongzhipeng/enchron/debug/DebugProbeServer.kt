@@ -116,7 +116,17 @@ object DebugProbeServer {
             "ping", "snapshot" -> out.put("ok", true)
             "resetState" -> {
                 resetCounter.incrementAndGet()
-                graph.resetCleanState()
+                val keepSources = params["keepSources"]?.toBooleanStrictOrNull() ?: false
+                graph.resetCleanState(keepSources = keepSources)
+                out.put("ok", true)
+                out.put("keepSources", keepSources)
+            }
+            "resetPlaybackCache" -> {
+                graph.resetPlaybackCache()
+                out.put("ok", true)
+            }
+            "coldRestart" -> {
+                graph.coldRestartPlayback()
                 out.put("ok", true)
             }
             "selectTab" -> {
@@ -303,8 +313,21 @@ object DebugProbeServer {
                 val cur = graph.playbackRuntime.uiState.value.pipeline.pictureFormat
                 val proj = params["projection"]?.let { runCatching { VideoProjectionKind.valueOf(it.uppercase()) }.getOrNull() } ?: cur.projectionKind
                 val pack = params["packing"]?.let { runCatching { VideoViewPackingKind.valueOf(it.uppercase()) }.getOrNull() } ?: cur.viewPackingKind
+                val fov = params["fov"]?.toIntOrNull() ?: cur.horizontalFieldOfViewDegrees
                 val ar = params["aspectRatio"]?.toFloatOrNull()
-                graph.playbackRuntime.setPictureFormat(cur.copy(projectionKind = proj, viewPackingKind = pack, aspectRatioOverride = ar))
+                graph.playbackRuntime.setPictureFormat(
+                    cur.copy(
+                        projectionKind = proj,
+                        horizontalFieldOfViewDegrees = fov,
+                        viewPackingKind = pack,
+                        isUserOverride = true,
+                        aspectRatioOverride = ar
+                    )
+                )
+                out.put("ok", true)
+            }
+            "restoreAutomaticFormat" -> {
+                graph.playbackRuntime.restoreAutomaticPictureFormat()
                 out.put("ok", true)
             }
             "enterImmersive" -> {
@@ -1005,7 +1028,24 @@ object DebugProbeServer {
             pbObj.put("bluRayPlaylistId", p.metadata.bluRayPlaylistId ?: -1)
             pbObj.put("projectionKind", p.pictureFormat.projectionKind.name)
             pbObj.put("viewPackingKind", p.pictureFormat.viewPackingKind.name)
+            pbObj.put("horizontalFieldOfViewDegrees", p.pictureFormat.horizontalFieldOfViewDegrees)
+            pbObj.put("formatProvenance", if (p.pictureFormat.isUserOverride) "userOverride" else "source")
+            pbObj.put("formatPreferenceCount", graph.playbackRuntime.formatPreferenceStore.allRecords().size)
             pbObj.put("isHdr", p.pictureFormat.isHdr)
+            pbObj.put("dolbyVisionProfile", p.pictureFormat.dolbyVisionProfile)
+            pbObj.put("renderPath", com.xiongzhipeng.enchron.playback.RenderDiagnostics.lastRenderPath)
+            pbObj.put("windowContainerWidthPx", com.xiongzhipeng.enchron.playback.RenderDiagnostics.lastContainerWidthPx)
+            pbObj.put("windowContainerHeightPx", com.xiongzhipeng.enchron.playback.RenderDiagnostics.lastContainerHeightPx)
+            pbObj.put("availableWidthMeters", com.xiongzhipeng.enchron.playback.RenderDiagnostics.lastAvailableWidthMeters.toDouble())
+            pbObj.put("availableHeightMeters", com.xiongzhipeng.enchron.playback.RenderDiagnostics.lastAvailableHeightMeters.toDouble())
+            pbObj.put("surfaceWidthMeters", com.xiongzhipeng.enchron.playback.RenderDiagnostics.lastSurfaceWidthMeters.toDouble())
+            pbObj.put("surfaceHeightMeters", com.xiongzhipeng.enchron.playback.RenderDiagnostics.lastSurfaceHeightMeters.toDouble())
+            pbObj.put("surfaceCenterZ", com.xiongzhipeng.enchron.playback.RenderDiagnostics.lastSurfaceCenterZ.toDouble())
+            val geoPolicy = com.xiongzhipeng.enchron.playback.WindowPlaybackGeometryPolicy.resolveForUiState(pb)
+            pbObj.put("windowGeometryAspectRatio", geoPolicy.aspectRatio.toDouble())
+            pbObj.put("windowGeometryDefaultWidthDp", geoPolicy.defaultWidthDp.toDouble())
+            pbObj.put("windowGeometryDefaultHeightDp", geoPolicy.defaultHeightDp.toDouble())
+            pbObj.put("failureKind", p.failureKind.name)
             pbObj.put("lastError", p.lastError ?: "")
             val placement = graph.playbackRuntime.uiState.value
             pbObj.put("dockedHeightMeters", placement.dockedHeightMeters.toDouble())

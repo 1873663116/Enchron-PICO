@@ -2,8 +2,11 @@ package com.xiongzhipeng.enchron.playback
 
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentSceneContract
+import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
 import com.xiongzhipeng.enchron.scene.quietroom.QuietRoomEnvironmentDescriptor
 import com.xiongzhipeng.enchron.scene.tidal.TidalEnvironmentDescriptor
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 enum class PresentationContentFamily {
     FLAT,
@@ -117,6 +120,142 @@ data class DockedPlacementBounds(
                     defaultElevation = 0f
                 )
             }
+        }
+    }
+}
+
+data class WindowPlaybackLayout(
+    val aspectRatio: Float
+) {
+    val safeAspectRatio: Float = if (aspectRatio.isFinite() && aspectRatio > 0f) {
+        aspectRatio
+    } else {
+        FALLBACK_ASPECT_RATIO
+    }
+
+    val minimumWidthDp: Float
+    val minimumHeightDp: Float
+    val defaultWidthDp: Float
+    val defaultHeightDp: Float
+
+    init {
+        val minSize = sizeForArea(MINIMUM_AREA_DP2)
+        minimumWidthDp = minSize.first
+        minimumHeightDp = minSize.second
+        val defSize = sizeForArea(DEFAULT_AREA_DP2)
+        defaultWidthDp = defSize.first
+        defaultHeightDp = defSize.second
+    }
+
+    private fun sizeForArea(area: Float): Pair<Float, Float> {
+        val rawWidth = sqrt(area * safeAspectRatio).roundToInt().toFloat()
+        val width = maxOf(rawWidth, MINIMUM_WIDTH_DP)
+        val height = width / safeAspectRatio
+        return width to height
+    }
+
+    companion object {
+        const val FALLBACK_ASPECT_RATIO: Float = 16f / 9f
+        const val MINIMUM_WIDTH_DP: Float = 750f
+        const val MINIMUM_AREA_DP2: Float = 912f * 513f
+        const val DEFAULT_AREA_DP2: Float = 1280f * 720f
+
+        val Fallback: WindowPlaybackLayout = WindowPlaybackLayout(FALLBACK_ASPECT_RATIO)
+
+        fun forVideo(
+            width: Int,
+            height: Int,
+            viewPackingKind: VideoViewPackingKind,
+            aspectRatioOverride: Float? = null
+        ): WindowPlaybackLayout {
+            if (aspectRatioOverride != null && aspectRatioOverride.isFinite() && aspectRatioOverride > 0f) {
+                return WindowPlaybackLayout(aspectRatioOverride.coerceIn(0.2f, 5.0f))
+            }
+            if (width <= 0 || height <= 0) return Fallback
+            val displayWidth = when (viewPackingKind) {
+                VideoViewPackingKind.SIDE_BY_SIDE -> width.toFloat() * 0.5f
+                VideoViewPackingKind.TOP_AND_BOTTOM -> width.toFloat()
+                VideoViewPackingKind.MONO -> width.toFloat()
+            }
+            val displayHeight = when (viewPackingKind) {
+                VideoViewPackingKind.SIDE_BY_SIDE -> height.toFloat()
+                VideoViewPackingKind.TOP_AND_BOTTOM -> height.toFloat() * 0.5f
+                VideoViewPackingKind.MONO -> height.toFloat()
+            }
+            if (displayWidth <= 0f || displayHeight <= 0f) return Fallback
+            return WindowPlaybackLayout((displayWidth / displayHeight).coerceIn(0.2f, 5.0f))
+        }
+    }
+}
+
+data class WindowPlaybackGeometryPolicy(
+    val layout: WindowPlaybackLayout
+) {
+    val aspectRatio: Float get() = layout.safeAspectRatio
+    val defaultWidthDp: Float get() = layout.defaultWidthDp
+    val defaultHeightDp: Float get() = layout.defaultHeightDp
+    val minimumWidthDp: Float get() = layout.minimumWidthDp
+    val minimumHeightDp: Float get() = layout.minimumHeightDp
+
+    companion object {
+        fun resolve(
+            presentation: PlaybackPresentation,
+            videoLayout: WindowPlaybackLayout
+        ): WindowPlaybackGeometryPolicy {
+            return when (presentation) {
+                PlaybackPresentation.PORTAL -> WindowPlaybackGeometryPolicy(WindowPlaybackLayout.Fallback)
+                PlaybackPresentation.WINDOW,
+                PlaybackPresentation.DOCKED,
+                PlaybackPresentation.PANORAMA -> WindowPlaybackGeometryPolicy(videoLayout)
+            }
+        }
+
+        fun resolveForUiState(state: PlaybackUiState): WindowPlaybackGeometryPolicy {
+            val external = state.externalSession
+            val videoLayout = if (external != null) {
+                WindowPlaybackLayout.forVideo(
+                    width = external.width,
+                    height = external.height,
+                    viewPackingKind = VideoViewPackingKind.MONO
+                )
+            } else {
+                val meta = state.pipeline.metadata
+                val format = state.pipeline.pictureFormat
+                WindowPlaybackLayout.forVideo(
+                    width = meta.width,
+                    height = meta.height,
+                    viewPackingKind = format.viewPackingKind,
+                    aspectRatioOverride = format.aspectRatioOverride
+                )
+            }
+            return resolve(state.presentation, videoLayout)
+        }
+    }
+}
+
+data class WindowSurfaceFit(
+    val widthMeters: Float,
+    val heightMeters: Float
+) {
+    companion object {
+        fun fit(
+            availableWidthMeters: Float,
+            availableHeightMeters: Float,
+            targetAspectRatio: Float
+        ): WindowSurfaceFit {
+            val safeW = availableWidthMeters.coerceAtLeast(0.05f)
+            val safeH = availableHeightMeters.coerceAtLeast(0.05f)
+            val safeAspect = if (targetAspectRatio.isFinite() && targetAspectRatio > 0f) {
+                targetAspectRatio
+            } else {
+                WindowPlaybackLayout.FALLBACK_ASPECT_RATIO
+            }
+            val fitHeight = minOf(safeH, safeW / safeAspect)
+            val fitWidth = fitHeight * safeAspect
+            return WindowSurfaceFit(
+                widthMeters = fitWidth,
+                heightMeters = fitHeight
+            )
         }
     }
 }

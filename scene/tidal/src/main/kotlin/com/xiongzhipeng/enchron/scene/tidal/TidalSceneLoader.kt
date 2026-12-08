@@ -8,37 +8,95 @@ import com.pico.spatial.core.ecs.resource.AssetBundle
 import com.pico.spatial.core.ecs.resource.ShaderGraphMaterial
 import com.pico.spatial.core.math.Vector3
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
+import java.util.logging.Logger
 
 data class LoadedTidalScene(
     val bundle: AssetBundle,
-    val rootEntity: Entity
+    val rootEntity: Entity,
+    val runtime: TidalEnvironmentRuntime?,
+    val screenCenterMeters: Vector3,
+    val screenHeightMeters: Float
 ) : AutoCloseable {
+    private var reflectionLod: Float = TidalEnvironmentDescriptor.reflectionSpec.defaultReflectionLod
+    private var reflectionGain: Float = 1f
+
     fun applyAppearance(appearance: EnvironmentAppearance) {
-        val darkShell = rootEntity.findEntity("TidalShellDark")
-        val lightShell = rootEntity.findEntity("TidalShellLight")
-        val showDark = appearance == EnvironmentAppearance.DARK
-        setVisibleByScale(darkShell, showDark)
-        setVisibleByScale(lightShell, !showDark)
-        val gain = if (showDark) 0.92f else 0.70f
-        updateReflectionParameters(TidalEnvironmentDescriptor.reflectionSpec.defaultReflectionLod, gain)
+        applyAppearance(appearance == EnvironmentAppearance.DARK)
+    }
+
+    fun applyAppearance(isDark: Boolean) {
+        runtime?.applyAppearance(isDark)
+        val darkShell = runCatching { rootEntity.findEntity("TidalShellDark") }.getOrNull()
+        val lightShell = runCatching { rootEntity.findEntity("TidalShellLight") }.getOrNull()
+        if (darkShell != null || lightShell != null) {
+            setVisibleByScale(darkShell, isDark)
+            setVisibleByScale(lightShell, !isDark)
+            updateReflectionParameters(reflectionLod, if (isDark) 0.92f else 0.70f)
+        }
     }
 
     fun updateReflectionParameters(lod: Float, gain: Float) {
+        reflectionLod = lod
+        reflectionGain = gain
         applyToEntity(rootEntity, "TidalFloorMirror", lod, gain)
         applyToEntity(rootEntity, "TidalRecessWall", (lod + 1.5f).coerceAtMost(7.0f), gain * 0.48f)
     }
 
+    fun advance(deltaSeconds: Double) {
+        runtime?.advance(deltaSeconds)
+    }
+
+    fun prepareForReuse() {
+        runtime?.prepareForReuse()
+    }
+
+    fun updateScreen(
+        center: Vector3,
+        forward: Vector3,
+        halfWidth: Float,
+        halfHeight: Float,
+        hasScreen: Boolean,
+        rootWorldPosition: Vector3? = null,
+        rootWorldRotation: com.pico.spatial.core.math.Quat? = null
+    ) {
+        runtime?.updateScreen(
+            center = center,
+            forward = forward,
+            halfWidth = halfWidth,
+            halfHeight = halfHeight,
+            hasScreen = hasScreen,
+            rootWorldPosition = rootWorldPosition,
+            rootWorldRotation = rootWorldRotation
+        )
+    }
+
+    fun clearScreen(
+        rootWorldPosition: Vector3? = null,
+        rootWorldRotation: com.pico.spatial.core.math.Quat? = null
+    ) {
+        runtime?.updateScreen(
+            center = null,
+            forward = null,
+            halfWidth = 0f,
+            halfHeight = 0f,
+            hasScreen = false,
+            rootWorldPosition = rootWorldPosition,
+            rootWorldRotation = rootWorldRotation
+        )
+    }
+
     private fun setVisibleByScale(entity: Entity?, visible: Boolean) {
         val target = entity ?: return
-        val tc = target.components.get(TransformComponent::class.java) ?: return
-        val s = if (visible) 1f else 0.0001f
-        tc.setScaleVector(Vector3(s, s, s))
+        val tc = runCatching { target.components.get(TransformComponent::class.java) }.getOrNull() ?: return
+        val s = if (visible) 1f else TidalEnvironmentDescriptor.PREVIEW_SCREEN_HIDDEN_SCALE
+        runCatching { tc.setScaleVector(Vector3(s, s, s)) }
     }
 
     private fun applyToEntity(root: Entity, name: String, lod: Float, gain: Float) {
-        val target = root.findEntity(name) ?: return
-        val model = target.components.get(ModelComponent::class.java) ?: return
-        for (mat in model.materials) {
+        val target = runCatching { root.findEntity(name) }.getOrNull() ?: return
+        val model = runCatching { target.components.get(ModelComponent::class.java) }.getOrNull() ?: return
+        val materials = runCatching { model.materials }.getOrNull() ?: return
+        for (mat in materials) {
             if (mat is ShaderGraphMaterial) {
                 runCatching { mat.setParameter("ReflectionLod", lod) }
                 runCatching { mat.setParameter("ReflectionGain", gain) }
@@ -52,13 +110,74 @@ data class LoadedTidalScene(
 }
 
 object TidalSceneLoader {
+    private val logger: Logger = Logger.getLogger("Enchron.Tidal")
+
     fun load(initialAppearance: EnvironmentAppearance = EnvironmentAppearance.DARK): LoadedTidalScene? {
         return runCatching {
             val bundle = AssetBundle.load(TidalEnvironmentDescriptor.bundleAssetName, LoadType.FROM_ASSETS)
-            val root = Entity.load(TidalEnvironmentDescriptor.sceneEntryPath, bundle)
-            LoadedTidalScene(bundle = bundle, rootEntity = root).also {
-                it.applyAppearance(initialAppearance)
+            val root = loadRootEntity(bundle) ?: run {
+                runCatching { bundle.close() }
+                return null
             }
+            applyPlacement(root)
+            val runtime = runCatching { TidalEnvironmentRuntime.make(root) }.getOrNull()
+            val screenHeight = TidalEnvironmentDescriptor.defaultScreenHeightMeters
+            val center = Vector3(
+                0f,
+                TidalEnvironmentDescriptor.screenRestPose.positionMeters.y,
+                -TidalEnvironmentDescriptor.defaultDistanceMeters
+            )
+            LoadedTidalScene(
+                bundle = bundle,
+                rootEntity = root,
+                runtime = runtime,
+                screenCenterMeters = center,
+                screenHeightMeters = screenHeight
+            ).also { it.applyAppearance(initialAppearance) }
         }.getOrNull()
     }
+
+    private fun loadRootEntity(bundle: AssetBundle): Entity? {
+        val primary = runCatching { Entity.load(TidalEnvironmentDescriptor.sceneEntryPath, bundle) }.getOrNull()
+        if (primary != null) return primary
+        logger.warning("SkyPool entry '${TidalEnvironmentDescriptor.sceneEntryPath}' missing, falling back to legacy entry")
+        return runCatching { Entity.load(TidalEnvironmentDescriptor.LEGACY_SCENE_ENTRY_PATH, bundle) }.getOrNull()
+    }
+
+    internal fun applyPlacement(root: Entity) {
+        transformOf(root)?.let { tc ->
+            runCatching {
+                val p = tc.position
+                tc.setPosition(Vector3(p.x, p.y + TidalEnvironmentDescriptor.ROOT_HEIGHT_METERS, p.z))
+            }
+        }
+        for ((name, offset) in TidalEnvironmentDescriptor.debrisOffsets) {
+            val entity = runCatching { root.findEntity(name) }.getOrNull()
+            if (entity == null) {
+                logger.warning("debris nudge target '$name' missing; skipping")
+                continue
+            }
+            transformOf(entity)?.let { tc ->
+                runCatching {
+                    val p = tc.position
+                    tc.setPosition(Vector3(p.x + offset.x, p.y + offset.y, p.z + offset.z))
+                }
+            }
+        }
+        val preview = runCatching { root.findEntity(TidalEnvironmentDescriptor.PREVIEW_SCREEN_ENTITY) }.getOrNull()
+        if (preview == null) {
+            logger.warning("preview screen '${TidalEnvironmentDescriptor.PREVIEW_SCREEN_ENTITY}' missing; skipping")
+            return
+        }
+        transformOf(preview)?.let { tc ->
+            val s = TidalEnvironmentDescriptor.PREVIEW_SCREEN_HIDDEN_SCALE
+            runCatching { tc.setScaleVector(Vector3(s, s, s)) }
+        }
+        runCatching {
+            preview.components.get(ModelComponent::class.java)?.let { it.isVisible = false }
+        }
+    }
+
+    private fun transformOf(entity: Entity): TransformComponent? =
+        runCatching { entity.components.get(TransformComponent::class.java) }.getOrNull()
 }

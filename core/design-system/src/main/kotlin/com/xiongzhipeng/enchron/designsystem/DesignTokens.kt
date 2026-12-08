@@ -33,11 +33,12 @@ object DesignTokens {
         val augmentFrontOffsetZ: Dp = 48.dp
         val playerTopChromePaddingH: Dp = 24.dp
         val playerTopChromePaddingTop: Dp = 20.dp
-        const val playerCornerRadiusMeters: Float = 0.024f
+        const val windowCornerRadiusMeters: Float = 0.024f
         const val playerFlatFallbackWidthMeters: Float = 0.96f
         const val playerFlatFallbackHeightMeters: Float = 0.54f
-        const val playerFlatDepthMeters: Float = -0.08f
-        const val playerFlatSubtitleDepthMeters: Float = -0.06f
+        const val playerFlatDepthMeters: Float = 0.001f
+        const val playerPortalDepthMeters: Float = 0.001f
+        const val playerFlatSubtitleDepthMeters: Float = 0.003f
         const val dpToMetersScale: Float = 0.00075f
         val immersivePanelWidthDp: Dp = 1024.dp
         val immersivePanelHeightDp: Dp = 580.dp

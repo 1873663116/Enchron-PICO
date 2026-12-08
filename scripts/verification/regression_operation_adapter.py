@@ -10,9 +10,10 @@ from types import MappingProxyType
 from typing import Any, Callable, Mapping, Protocol
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+CONSOLE_DIR = REPOSITORY_ROOT / "scripts/console"
 VERIFICATION_DIR = REPOSITORY_ROOT / "scripts/verification"
 SCRIPTS_DIR = REPOSITORY_ROOT / "scripts"
-for _p in (SCRIPTS_DIR, VERIFICATION_DIR):
+for _p in (CONSOLE_DIR, SCRIPTS_DIR, VERIFICATION_DIR):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 

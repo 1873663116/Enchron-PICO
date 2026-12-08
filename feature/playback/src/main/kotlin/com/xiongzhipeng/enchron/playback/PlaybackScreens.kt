@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -36,14 +36,18 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
+import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.AccessibilityComponent
 import com.pico.spatial.core.ecs.AttachmentPanelComponent
 import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.ecs.ViewCoordinateSpace
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.foundation.content.setAccessibilityActions
 import com.pico.spatial.ui.foundation.geometry.DpOffset3D
 import com.pico.spatial.ui.foundation.geometry.NormalizedPoint3D
+import com.pico.spatial.ui.foundation.layout.depth
+import com.pico.spatial.ui.foundation.layout.offset
 import com.pico.spatial.ui.foundation.window.Augment
 import com.pico.spatial.ui.foundation.window.AugmentContentAlignment
 import com.xiongzhipeng.enchron.designsystem.DesignTokens
@@ -52,6 +56,7 @@ import com.xiongzhipeng.enchron.playbackcore.SubtitleOverlayFrame
 import com.xiongzhipeng.enchron.playbackcore.SurfaceOwnerKind
 import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
 import java.nio.ByteBuffer
+import kotlin.math.abs
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -67,13 +72,27 @@ fun PlayerWindowScreen(
     val useSpatialRig = state.presentation == PlaybackPresentation.PORTAL ||
         state.pipeline.pictureFormat.projectionKind.isPanoramic ||
         state.pipeline.pictureFormat.viewPackingKind != VideoViewPackingKind.MONO
-    val safeAspect = state.pipeline.metadata.naturalAspectRatio.takeIf { it > 0.2f && it < 5.0f } ?: (16f / 9f)
+    val geometryPolicy = remember(
+        state.presentation,
+        state.pipeline.metadata.width,
+        state.pipeline.metadata.height,
+        state.pipeline.pictureFormat.viewPackingKind,
+        state.pipeline.pictureFormat.aspectRatioOverride,
+        state.externalSession
+    ) {
+        WindowPlaybackGeometryPolicy.resolveForUiState(state)
+    }
+    val safeAspect = geometryPolicy.aspectRatio
     val tapInteraction = remember { MutableInteractionSource() }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(DesignTokens.Surface.playerBackdrop)
+            .onSizeChanged { size ->
+                RenderDiagnostics.lastContainerWidthPx = size.width
+                RenderDiagnostics.lastContainerHeightPx = size.height
+            }
             .clickable(
                 interactionSource = tapInteraction,
                 indication = null
@@ -109,6 +128,7 @@ fun PlayerWindowScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .offset(z = DesignTokens.Spacing.sm)
                 .padding(
                     start = DesignTokens.Window.playerTopChromePaddingH,
                     end = DesignTokens.Window.playerTopChromePaddingH,
@@ -194,6 +214,7 @@ private fun FlatWindowVideoSurface(
     modifier: Modifier = Modifier
 ) {
     DisposableEffect(runtime) {
+        RenderDiagnostics.lastRenderPath = "flat"
         runtime.attachSpatialAudioEntity(null)
         onDispose {
             runtime.detachSurface(SurfaceOwnerKind.WINDOW)
@@ -254,6 +275,64 @@ private fun SpatialWindowVideoSurface(
     modifier: Modifier = Modifier
 ) {
     val rig = remember { SpatialVideoRig() }
+    val density = LocalDensity.current
+    var containerSizePx by remember { mutableStateOf(IntSize.Zero) }
+    var spatialContent by remember { mutableStateOf<SpatialViewContent?>(null) }
+    var measuredMeters by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+    var measuredCenterOffset by remember { mutableStateOf(Vector3(0f, 0f, 0f)) }
+    var measuredCornerRadiusMeters by remember { mutableStateOf(DesignTokens.Window.windowCornerRadiusMeters) }
+
+    fun syncPhysicalMetrics(content: SpatialViewContent, sizePx: IntSize) {
+        if (sizePx.width <= 0 || sizePx.height <= 0) return
+        val converted = runCatching {
+            content.convertSize(
+                Vector3(sizePx.width.toFloat(), sizePx.height.toFloat(), 0f),
+                ViewCoordinateSpace.Local,
+                content.localSpatialCoordinateSpace
+            )
+        }.getOrNull()
+        val availW = converted?.x?.let { abs(it) }?.takeIf { it.isFinite() && it > 0.05f }
+            ?: (sizePx.width / density.density * DesignTokens.Window.dpToMetersScale)
+        val availH = converted?.y?.let { abs(it) }?.takeIf { it.isFinite() && it > 0.05f }
+            ?: (sizePx.height / density.density * DesignTokens.Window.dpToMetersScale)
+        val prev = measuredMeters
+        if (prev == null || abs(prev.first - availW) > 1e-4f || abs(prev.second - availH) > 1e-4f) {
+            measuredMeters = availW to availH
+        }
+        val convertedCenter = runCatching {
+            content.convertPosition(
+                Vector3(sizePx.width * 0.5f, sizePx.height * 0.5f, 0f),
+                ViewCoordinateSpace.Local,
+                content.localSpatialCoordinateSpace
+            )
+        }.getOrNull()
+        if (convertedCenter != null &&
+            convertedCenter.x.isFinite() &&
+            convertedCenter.y.isFinite() &&
+            convertedCenter.z.isFinite()
+        ) {
+            if (abs(measuredCenterOffset.x - convertedCenter.x) > 1e-4f ||
+                abs(measuredCenterOffset.y - convertedCenter.y) > 1e-4f ||
+                abs(measuredCenterOffset.z - convertedCenter.z) > 1e-4f
+            ) {
+                measuredCenterOffset = convertedCenter
+            }
+        }
+        val panelRadiusPx = with(density) { DesignTokens.Radius.panel.toPx() }
+        val radius = runCatching {
+            abs(
+                content.convertSize(
+                    Vector3(panelRadiusPx, 0f, 0f),
+                    ViewCoordinateSpace.Local,
+                    content.localSpatialCoordinateSpace
+                ).x
+            )
+        }.getOrNull()?.takeIf { it.isFinite() && it > 0f }
+            ?: DesignTokens.Window.windowCornerRadiusMeters
+        if (abs(measuredCornerRadiusMeters - radius) > 1e-4f) {
+            measuredCornerRadiusMeters = radius
+        }
+    }
 
     DisposableEffect(rig) {
         val acquired = rig.acquireSurface()
@@ -267,40 +346,67 @@ private fun SpatialWindowVideoSurface(
         }
     }
 
-    BoxWithConstraints(modifier = modifier) {
-        val targetWidthMeters = (maxWidth.value * DesignTokens.Window.dpToMetersScale)
-            .coerceAtLeast(DesignTokens.Window.playerFlatFallbackWidthMeters * 0.4f)
-        val targetHeightMeters = (maxHeight.value * DesignTokens.Window.dpToMetersScale)
-            .coerceAtLeast(DesignTokens.Window.playerFlatFallbackHeightMeters * 0.4f)
-        val fitHeight = minOf(targetHeightMeters, targetWidthMeters / aspectRatio)
-        val fitWidth = fitHeight * aspectRatio
+    LaunchedEffect(spatialContent, containerSizePx, density) {
+        val content = spatialContent ?: return@LaunchedEffect
+        syncPhysicalMetrics(content, containerSizePx)
+    }
 
-        LaunchedEffect(
-            state.presentation,
-            state.pipeline.pictureFormat,
-            fitWidth,
-            fitHeight
-        ) {
-            if (state.presentation == PlaybackPresentation.PORTAL || state.pipeline.pictureFormat.projectionKind.isPanoramic) {
-                rig.configureForPortalWindow(state.pipeline.pictureFormat)
-            } else {
-                rig.configureForFlatWindow(
-                    widthMeters = fitWidth,
-                    heightMeters = fitHeight,
-                    cornerRadiusMeters = DesignTokens.Window.playerCornerRadiusMeters,
-                    pictureFormat = state.pipeline.pictureFormat
-                )
-            }
+    LaunchedEffect(
+        state.presentation,
+        state.pipeline.pictureFormat,
+        aspectRatio,
+        measuredMeters,
+        measuredCenterOffset,
+        measuredCornerRadiusMeters,
+        containerSizePx
+    ) {
+        val bounds = measuredMeters ?: return@LaunchedEffect
+        val fit = WindowSurfaceFit.fit(
+            availableWidthMeters = bounds.first,
+            availableHeightMeters = bounds.second,
+            targetAspectRatio = aspectRatio
+        )
+        RenderDiagnostics.lastContainerWidthPx = containerSizePx.width
+        RenderDiagnostics.lastContainerHeightPx = containerSizePx.height
+        RenderDiagnostics.lastAvailableWidthMeters = bounds.first
+        RenderDiagnostics.lastAvailableHeightMeters = bounds.second
+        if (state.presentation == PlaybackPresentation.PORTAL || state.pipeline.pictureFormat.projectionKind.isPanoramic) {
+            rig.configureForPortalWindow(
+                pictureFormat = state.pipeline.pictureFormat,
+                widthMeters = fit.widthMeters,
+                heightMeters = fit.heightMeters,
+                cornerRadiusMeters = measuredCornerRadiusMeters,
+                centerOffset = measuredCenterOffset
+            )
+        } else {
+            rig.configureForFlatWindow(
+                widthMeters = fit.widthMeters,
+                heightMeters = fit.heightMeters,
+                pictureFormat = state.pipeline.pictureFormat,
+                centerOffset = measuredCenterOffset
+            )
         }
+    }
 
-        LaunchedEffect(subtitleFrame) {
-            rig.updateSubtitleOverlay(subtitleFrame)
-        }
+    LaunchedEffect(subtitleFrame) {
+        rig.updateSubtitleOverlay(subtitleFrame)
+    }
 
+    Box(
+        modifier = modifier.onSizeChanged { containerSizePx = it }
+    ) {
         SpatialView(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .depth(DesignTokens.Window.zero),
             initial = { content, _ ->
                 content.addEntity(rig.rootEntity)
+                spatialContent = content
+                syncPhysicalMetrics(content, containerSizePx)
+            },
+            update = { content, _ ->
+                spatialContent = content
+                syncPhysicalMetrics(content, containerSizePx)
             }
         )
     }

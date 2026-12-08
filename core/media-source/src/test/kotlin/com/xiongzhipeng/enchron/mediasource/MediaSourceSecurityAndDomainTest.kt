@@ -14,6 +14,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.nio.file.Files
+import java.security.AlgorithmParameters
+import java.security.InvalidAlgorithmParameterException
+import java.security.Key
+import java.security.Provider
+import java.security.SecureRandom
+import java.security.spec.AlgorithmParameterSpec
+import javax.crypto.Cipher
+import javax.crypto.CipherSpi
 
 class MediaSourceSecurityAndDomainTest {
     @Test
@@ -66,6 +74,82 @@ class MediaSourceSecurityAndDomainTest {
         reloaded.remove("emby-1")
         assertNull(reloaded.get("emby-1"))
         tempDir.deleteRecursively()
+    }
+
+    @Test
+    fun encryptedCredentialStorePersistsWhenKeystoreForbidsCallerProvidedNonce() {
+        val tempDir = Files.createTempDirectory("enchron_creds_keystore").toFile()
+        val credFile = tempDir.resolve("credentials.enc")
+        val key = ByteArray(32) { (it + 1).toByte() }
+        val strictCipherFactory = { newCallerNonceProhibitedAesGcmCipher() }
+
+        val store = EncryptedCredentialStore(credFile, fallbackKeyBytes = key, cipherFactory = strictCipherFactory)
+        store.put(StoredCredential(sourceId = "webdav-1", username = "admin", password = "secret-password"))
+        store.put(StoredCredential(sourceId = "emby-1", username = "alice", accessToken = "tok-emby", userId = "uid-1"))
+
+        assertTrue(credFile.exists())
+        val reloaded = EncryptedCredentialStore(credFile, fallbackKeyBytes = key, cipherFactory = strictCipherFactory)
+        assertEquals("secret-password", reloaded.get("webdav-1")?.password)
+        assertEquals("tok-emby", reloaded.get("emby-1")?.accessToken)
+        assertEquals("uid-1", reloaded.get("emby-1")?.userId)
+        tempDir.deleteRecursively()
+    }
+
+    @Test
+    fun encryptedCredentialStorePropagatesWriteFailureAndRollsBackMemory() {
+        val tempDir = Files.createTempDirectory("enchron_creds_fail").toFile()
+        val credFile = tempDir.resolve("credentials.enc")
+        val key = ByteArray(32) { (it + 2).toByte() }
+        val failingCipherFactory: () -> Cipher = { throw InvalidAlgorithmParameterException("Keystore unavailable") }
+        val store = EncryptedCredentialStore(credFile, fallbackKeyBytes = key, cipherFactory = failingCipherFactory)
+
+        var thrown: Throwable? = null
+        try {
+            store.put(StoredCredential(sourceId = "webdav-1", username = "admin", password = "secret"))
+        } catch (err: Throwable) {
+            thrown = err
+        }
+        assertTrue(thrown != null)
+        assertNull(store.get("webdav-1"))
+        assertFalse(credFile.exists())
+        tempDir.deleteRecursively()
+    }
+
+    private fun newCallerNonceProhibitedAesGcmCipher(): Cipher {
+        val delegate = Cipher.getInstance("AES/GCM/NoPadding")
+        val spi = object : CipherSpi() {
+            override fun engineSetMode(mode: String?) = Unit
+            override fun engineSetPadding(padding: String?) = Unit
+            override fun engineGetBlockSize(): Int = delegate.blockSize
+            override fun engineGetOutputSize(inputLen: Int): Int = delegate.getOutputSize(inputLen)
+            override fun engineGetIV(): ByteArray? = delegate.iv
+            override fun engineGetParameters(): AlgorithmParameters? = delegate.parameters
+            override fun engineInit(opmode: Int, key: Key?, random: SecureRandom?) {
+                delegate.init(opmode, key, random)
+            }
+            override fun engineInit(opmode: Int, key: Key?, params: AlgorithmParameterSpec?, random: SecureRandom?) {
+                if (opmode == Cipher.ENCRYPT_MODE && params != null) {
+                    throw InvalidAlgorithmParameterException("Caller-provided IV not permitted")
+                }
+                delegate.init(opmode, key, params, random)
+            }
+            override fun engineInit(opmode: Int, key: Key?, params: AlgorithmParameters?, random: SecureRandom?) {
+                if (opmode == Cipher.ENCRYPT_MODE && params != null) {
+                    throw InvalidAlgorithmParameterException("Caller-provided IV not permitted")
+                }
+                delegate.init(opmode, key, params, random)
+            }
+            override fun engineUpdate(input: ByteArray?, inputOffset: Int, inputLen: Int): ByteArray? =
+                delegate.update(input, inputOffset, inputLen)
+            override fun engineUpdate(input: ByteArray?, inputOffset: Int, inputLen: Int, output: ByteArray?, outputOffset: Int): Int =
+                delegate.update(input, inputOffset, inputLen, output, outputOffset)
+            override fun engineDoFinal(input: ByteArray?, inputOffset: Int, inputLen: Int): ByteArray =
+                delegate.doFinal(input, inputOffset, inputLen)
+            override fun engineDoFinal(input: ByteArray?, inputOffset: Int, inputLen: Int, output: ByteArray?, outputOffset: Int): Int =
+                delegate.doFinal(input, inputOffset, inputLen, output, outputOffset)
+        }
+        val provider = object : Provider("StrictAndroidKeyStoreTest", "1.0", "test") {}
+        return object : Cipher(spi, provider, "AES/GCM/NoPadding") {}
     }
 
     @Test

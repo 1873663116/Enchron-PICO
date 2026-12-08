@@ -96,50 +96,135 @@ class PlaybackPipelineCoreTest {
     }
 
     @Test
-    fun resolvesProjectionAndPackingFromProbeAndSourceName() {
-        val vr180 = VideoPictureFormat.resolveFromProbeAndSource(
+    fun resolvesProjectionAndPackingStrictlyFromProbeSignaling() {
+        val unsignalled = VideoPictureFormat.resolveFromProbe(
             probeProjection = "rectangular",
-            probeViewPacking = "mono",
-            sourceIdentifier = "/sdcard/TestMedia/180_3D.mp4",
-            width = 8192,
-            height = 4096
+            probeViewPacking = "mono"
         )
-        assertEquals(VideoProjectionKind.VR180, vr180.projectionKind)
-        assertEquals(VideoViewPackingKind.SIDE_BY_SIDE, vr180.viewPackingKind)
-        assertEquals(180, vr180.horizontalFieldOfViewDegrees)
+        assertEquals(VideoProjectionKind.RECTANGULAR, unsignalled.projectionKind)
+        assertEquals(VideoViewPackingKind.MONO, unsignalled.viewPackingKind)
+        assertFalse(unsignalled.isUserOverride)
 
-        val vr180Tb = VideoPictureFormat.resolveFromProbeAndSource(
-            probeProjection = "rectangular",
-            probeViewPacking = "mono",
-            sourceIdentifier = "/sdcard/TestMedia/180_3D_TB.mp4",
-            width = 8192,
-            height = 4096
+        val signalledVr180Sbs = VideoPictureFormat.resolveFromProbe(
+            probeProjection = "half-equirectangular",
+            probeViewPacking = "side_by_side"
         )
-        assertEquals(VideoProjectionKind.VR180, vr180Tb.projectionKind)
-        assertEquals(VideoViewPackingKind.TOP_AND_BOTTOM, vr180Tb.viewPackingKind)
+        assertEquals(VideoProjectionKind.VR180, signalledVr180Sbs.projectionKind)
+        assertEquals(VideoViewPackingKind.SIDE_BY_SIDE, signalledVr180Sbs.viewPackingKind)
+        assertEquals(180, signalledVr180Sbs.horizontalFieldOfViewDegrees)
+        assertFalse(signalledVr180Sbs.isUserOverride)
 
-        val pano360 = VideoPictureFormat.resolveFromProbeAndSource(
-            probeProjection = "rectangular",
-            probeViewPacking = "mono",
-            sourceIdentifier = "/sdcard/TestMedia/360.mp4",
-            width = 3840,
-            height = 2160
+        val signalledVr180Tb = VideoPictureFormat.resolveFromProbe(
+            probeProjection = "vr180",
+            probeViewPacking = "over_under"
         )
-        assertEquals(VideoProjectionKind.EQUIRECTANGULAR360, pano360.projectionKind)
-        assertEquals(VideoViewPackingKind.MONO, pano360.viewPackingKind)
-        assertEquals(360, pano360.horizontalFieldOfViewDegrees)
+        assertEquals(VideoProjectionKind.VR180, signalledVr180Tb.projectionKind)
+        assertEquals(VideoViewPackingKind.TOP_AND_BOTTOM, signalledVr180Tb.viewPackingKind)
+        assertEquals(180, signalledVr180Tb.horizontalFieldOfViewDegrees)
 
-        val flat = VideoPictureFormat.resolveFromProbeAndSource(
-            probeProjection = "rectangular",
-            probeViewPacking = "mono",
-            sourceIdentifier = "/sdcard/TestMedia/clip_360p_640x360.mkv",
-            width = 640,
-            height = 360
+        val signalled360 = VideoPictureFormat.resolveFromProbe(
+            probeProjection = "equirectangular",
+            probeViewPacking = "mono"
         )
-        assertEquals(VideoProjectionKind.RECTANGULAR, flat.projectionKind)
-        assertEquals(VideoViewPackingKind.MONO, flat.viewPackingKind)
+        assertEquals(VideoProjectionKind.EQUIRECTANGULAR360, signalled360.projectionKind)
+        assertEquals(VideoViewPackingKind.MONO, signalled360.viewPackingKind)
+        assertEquals(360, signalled360.horizontalFieldOfViewDegrees)
 
-        assertEquals(VideoProjectionKind.VR180, VideoProjectionKind.fromProbe("half-equirectangular"))
-        assertEquals(VideoProjectionKind.EQUIRECTANGULAR360, VideoProjectionKind.fromProbe("equirectangular"))
+        assertEquals(180, VideoPictureFormat.normalizedCustomFovDegrees(120))
+        assertEquals(210, VideoPictureFormat.normalizedCustomFovDegrees(206))
+        assertEquals(360, VideoPictureFormat.normalizedCustomFovDegrees(400))
+    }
+
+    @Test
+    fun videoPacketDeliveryPolicyRetainsPacketsUnderBackpressureAndSkipsStartupPacing() {
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldPaceVideoPacket(
+                decodedFrameCount = 0L,
+                isPaused = false,
+                stepFrameCredit = 0L
+            )
+        )
+        assertTrue(
+            VideoPacketDeliveryPolicy.shouldPaceVideoPacket(
+                decodedFrameCount = 1L,
+                isPaused = false,
+                stepFrameCredit = 0L
+            )
+        )
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldPaceVideoPacket(
+                decodedFrameCount = 5L,
+                isPaused = true,
+                stepFrameCredit = 0L
+            )
+        )
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldPaceVideoPacket(
+                decodedFrameCount = 5L,
+                isPaused = false,
+                stepFrameCredit = 1L
+            )
+        )
+
+        assertTrue(
+            VideoPacketDeliveryPolicy.shouldContinueBackpressureWait(
+                outcome = VideoQueueOutcome.TRY_AGAIN_LATER,
+                packetEpoch = 1L,
+                currentEpoch = 1L,
+                hasSurface = true,
+                isDecoderConfigured = true,
+                isFailed = false
+            )
+        )
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldContinueBackpressureWait(
+                outcome = VideoQueueOutcome.TRY_AGAIN_LATER,
+                packetEpoch = 1L,
+                currentEpoch = 2L,
+                hasSurface = true,
+                isDecoderConfigured = true,
+                isFailed = false
+            )
+        )
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldContinueBackpressureWait(
+                outcome = VideoQueueOutcome.REJECTED,
+                packetEpoch = 1L,
+                currentEpoch = 1L,
+                hasSurface = true,
+                isDecoderConfigured = true,
+                isFailed = false
+            )
+        )
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldContinueBackpressureWait(
+                outcome = VideoQueueOutcome.DISCARDED,
+                packetEpoch = 1L,
+                currentEpoch = 1L,
+                hasSurface = true,
+                isDecoderConfigured = true,
+                isFailed = false
+            )
+        )
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldContinueBackpressureWait(
+                outcome = VideoQueueOutcome.TRY_AGAIN_LATER,
+                packetEpoch = 1L,
+                currentEpoch = 1L,
+                hasSurface = false,
+                isDecoderConfigured = true,
+                isFailed = false
+            )
+        )
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldContinueBackpressureWait(
+                outcome = VideoQueueOutcome.TRY_AGAIN_LATER,
+                packetEpoch = 1L,
+                currentEpoch = 1L,
+                hasSurface = true,
+                isDecoderConfigured = true,
+                isFailed = true
+            )
+        )
     }
 }

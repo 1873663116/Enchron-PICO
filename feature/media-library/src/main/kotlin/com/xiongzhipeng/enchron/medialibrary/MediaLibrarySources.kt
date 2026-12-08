@@ -339,7 +339,7 @@ class WebDavDataSourceAdapter(
 
     private fun authHeaders(): Map<String, String> {
         if (username.isNullOrBlank()) return emptyMap()
-        return mapOf("Authorization" to Credentials.basic(username, password.orEmpty()))
+        return mapOf("Authorization" to Credentials.basic(username, password.orEmpty(), Charsets.UTF_8))
     }
 
     fun listDirectory(relativePath: String): List<MediaFileEntry> {

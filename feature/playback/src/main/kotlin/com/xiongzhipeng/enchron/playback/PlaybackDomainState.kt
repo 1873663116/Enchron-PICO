@@ -4,6 +4,9 @@ import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
 import com.xiongzhipeng.enchron.mediasource.MediaByteSource
 import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineSnapshot
+import com.xiongzhipeng.enchron.playbackcore.VideoPictureFormat
+import com.xiongzhipeng.enchron.playbackcore.VideoProjectionKind
+import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -179,6 +182,108 @@ class TrackPreferenceStore(
             file.parentFile?.mkdirs()
             file.writeText(
                 json.encodeToString(ListSerializer(TrackPreferenceRecord.serializer()), prefs.values.toList()),
+                Charsets.UTF_8
+            )
+        }
+    }
+}
+
+@Serializable
+data class FormatPreferenceRecord(
+    val mediaId: String,
+    val projectionKind: String,
+    val horizontalFieldOfViewDegrees: Int? = null,
+    val viewPackingKind: String,
+    val updatedAtEpochMs: Long
+) {
+    fun applyTo(source: VideoPictureFormat): VideoPictureFormat {
+        val projection = runCatching { VideoProjectionKind.valueOf(projectionKind) }
+            .getOrDefault(VideoProjectionKind.RECTANGULAR)
+        val packing = runCatching { VideoViewPackingKind.valueOf(viewPackingKind) }
+            .getOrDefault(VideoViewPackingKind.MONO)
+        return source.copy(
+            projectionKind = projection,
+            horizontalFieldOfViewDegrees = VideoPictureFormat.normalizedHorizontalFovDegrees(
+                projectionKind = projection,
+                explicitDegrees = horizontalFieldOfViewDegrees
+            ),
+            viewPackingKind = packing,
+            isUserOverride = true
+        )
+    }
+}
+
+class FormatPreferenceStore(
+    private val backingFile: File? = null
+) {
+    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+    private val records = LinkedHashMap<String, FormatPreferenceRecord>()
+
+    init {
+        loadFromDisk()
+    }
+
+    @Synchronized
+    fun save(
+        mediaId: String,
+        format: VideoPictureFormat,
+        nowMs: Long = System.currentTimeMillis()
+    ): FormatPreferenceRecord {
+        val normalized = format.normalized()
+        val persistedFov = when (normalized.projectionKind) {
+            VideoProjectionKind.RECTANGULAR -> null
+            else -> normalized.horizontalFieldOfViewDegrees
+        }
+        val record = FormatPreferenceRecord(
+            mediaId = mediaId,
+            projectionKind = normalized.projectionKind.name,
+            horizontalFieldOfViewDegrees = persistedFov,
+            viewPackingKind = normalized.viewPackingKind.name,
+            updatedAtEpochMs = nowMs
+        )
+        records[mediaId] = record
+        persistToDisk()
+        return record
+    }
+
+    @Synchronized
+    fun remove(mediaId: String) {
+        if (records.remove(mediaId) != null) {
+            persistToDisk()
+        }
+    }
+
+    @Synchronized
+    fun get(mediaId: String): FormatPreferenceRecord? = records[mediaId]
+
+    @Synchronized
+    fun allRecords(): List<FormatPreferenceRecord> = records.values.toList()
+
+    @Synchronized
+    fun clear() {
+        records.clear()
+        backingFile?.delete()
+    }
+
+    private fun loadFromDisk() {
+        val file = backingFile ?: return
+        if (!file.exists()) return
+        runCatching {
+            val list = json.decodeFromString<List<FormatPreferenceRecord>>(file.readText(Charsets.UTF_8))
+            list.forEach { records[it.mediaId] = it }
+        }
+    }
+
+    private fun persistToDisk() {
+        val file = backingFile ?: return
+        runCatching {
+            if (records.isEmpty()) {
+                file.delete()
+                return
+            }
+            file.parentFile?.mkdirs()
+            file.writeText(
+                json.encodeToString(ListSerializer(FormatPreferenceRecord.serializer()), records.values.toList()),
                 Charsets.UTF_8
             )
         }

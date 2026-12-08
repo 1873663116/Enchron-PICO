@@ -18,3 +18,9 @@ formal/*.old
 scenes/spatial-editor/*/.CacheData/
 scenes/spatial-editor/*/UserSettings/
 scenes/spatial-editor/*/.ProjectData/
+
+adbkey
+adbkey.pub
+emu-last-feature-flags.protobuf
+scripts/verification/controller_timings.*.json
+tmp/

@@ -4,6 +4,7 @@ import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
 import com.xiongzhipeng.enchron.playbackcore.VideoPictureFormat
 import com.xiongzhipeng.enchron.playbackcore.VideoProjectionKind
+import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -109,5 +110,48 @@ class PlaybackRuntimeTest {
         assertEquals(PlaybackPresentation.PORTAL, runtime.exitImmersive())
         runtime.setPictureFormat(VideoPictureFormat(projectionKind = VideoProjectionKind.RECTANGULAR))
         assertEquals(PlaybackPresentation.WINDOW, runtime.uiState.value.presentation)
+    }
+
+    @Test
+    fun formatPreferenceStorePersistsNormalizesAndRemovesMediaOverrides() {
+        val tempDir = Files.createTempDirectory("enchron_format_prefs").toFile()
+        val file = tempDir.resolve("format_preferences.json")
+        val store = FormatPreferenceStore(file)
+
+        store.save(
+            mediaId = "local:/TestMedia/180_sbs.mp4",
+            format = VideoPictureFormat(
+                projectionKind = VideoProjectionKind.CUSTOM_ANGLE,
+                horizontalFieldOfViewDegrees = 214,
+                viewPackingKind = VideoViewPackingKind.SIDE_BY_SIDE,
+                isUserOverride = true
+            )
+        )
+
+        val reloaded = FormatPreferenceStore(file)
+        val saved = reloaded.get("local:/TestMedia/180_sbs.mp4")
+        assertNotNull(saved)
+        assertEquals("CUSTOM_ANGLE", saved?.projectionKind)
+        assertEquals(210, saved?.horizontalFieldOfViewDegrees)
+        assertEquals("SIDE_BY_SIDE", saved?.viewPackingKind)
+
+        val source = VideoPictureFormat(
+            projectionKind = VideoProjectionKind.RECTANGULAR,
+            viewPackingKind = VideoViewPackingKind.MONO,
+            colorTransfer = "smpte2084",
+            colorPrimaries = "bt2020"
+        )
+        val merged = saved!!.applyTo(source)
+        assertEquals(VideoProjectionKind.CUSTOM_ANGLE, merged.projectionKind)
+        assertEquals(210, merged.horizontalFieldOfViewDegrees)
+        assertEquals(VideoViewPackingKind.SIDE_BY_SIDE, merged.viewPackingKind)
+        assertTrue(merged.isUserOverride)
+        assertEquals("smpte2084", merged.colorTransfer)
+        assertTrue(merged.isHdr)
+
+        reloaded.remove("local:/TestMedia/180_sbs.mp4")
+        assertNull(FormatPreferenceStore(file).get("local:/TestMedia/180_sbs.mp4"))
+        assertFalse(file.exists())
+        tempDir.deleteRecursively()
     }
 }

@@ -10,6 +10,43 @@ import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
+enum class VideoQueueOutcome {
+    QUEUED,
+    DISCARDED,
+    TRY_AGAIN_LATER,
+    REJECTED
+}
+
+object VideoPacketDeliveryPolicy {
+    fun shouldPaceVideoPacket(
+        decodedFrameCount: Long,
+        isPaused: Boolean,
+        stepFrameCredit: Long
+    ): Boolean {
+        if (isPaused || stepFrameCredit > 0L) {
+            return false
+        }
+        return decodedFrameCount > 0L
+    }
+
+    fun shouldContinueBackpressureWait(
+        outcome: VideoQueueOutcome,
+        packetEpoch: Long,
+        currentEpoch: Long,
+        hasSurface: Boolean,
+        isDecoderConfigured: Boolean,
+        isFailed: Boolean
+    ): Boolean {
+        if (outcome != VideoQueueOutcome.TRY_AGAIN_LATER) {
+            return false
+        }
+        if (packetEpoch < currentEpoch) {
+            return false
+        }
+        return hasSurface && isDecoderConfigured && !isFailed
+    }
+}
+
 object VideoCodecMimeMapper {
     const val MIMETYPE_VIDEO_MVHEVC: String = "video/x-mvhevc"
     private const val MIN_INPUT_BUFFER_BYTES: Long = 256L * 1024L
@@ -291,29 +328,29 @@ class MediaCodecVideoDecoder(
         isKeyframe: Boolean,
         epoch: Long,
         timeoutUs: Long = 10_000L
-    ): Boolean {
+    ): VideoQueueOutcome {
         synchronized(lock) {
             if (epoch < currentEpoch.get()) {
-                return true
+                return VideoQueueOutcome.DISCARDED
             }
             if (awaitingKeyframe && !isKeyframe) {
                 skippedNonKeyframeCount++
                 if (skippedNonKeyframeCount <= 120) {
-                    return true
+                    return VideoQueueOutcome.DISCARDED
                 }
                 awaitingKeyframe = false
             }
-            val activeCodec = codec ?: return false
+            val activeCodec = codec ?: return VideoQueueOutcome.REJECTED
             val inputIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
             if (inputIdx < 0) {
-                return false
+                return VideoQueueOutcome.TRY_AGAIN_LATER
             }
-            val inputBuf = activeCodec.getInputBuffer(inputIdx) ?: return false
+            val inputBuf = activeCodec.getInputBuffer(inputIdx) ?: return VideoQueueOutcome.TRY_AGAIN_LATER
             inputBuf.clear()
             if (size > inputBuf.remaining()) {
                 Log.e("EnchronVideoDecoder", "Direct packet ($size bytes) exceeds $activeCodecName buffer (${inputBuf.remaining()} bytes)")
                 runCatching { activeCodec.queueInputBuffer(inputIdx, 0, 0, 0L, 0) }
-                return false
+                return VideoQueueOutcome.REJECTED
             }
             val dup = directBuffer.duplicate()
             dup.position(0)
@@ -328,13 +365,13 @@ class MediaCodecVideoDecoder(
                 Log.w("EnchronVideoDecoder", "queueInputBuffer failed on $activeCodecName: ${err.message}")
             }.getOrDefault(false)
             if (!queuedOk) {
-                return false
+                return VideoQueueOutcome.REJECTED
             }
             queuedPacketCount++
             if (isKeyframe) {
                 awaitingKeyframe = false
             }
-            return true
+            return VideoQueueOutcome.QUEUED
         }
     }
 
@@ -359,8 +396,16 @@ class MediaCodecVideoDecoder(
         synchronized(lock) {
             val activeCodec = codec ?: return null
             val info = MediaCodec.BufferInfo()
-            val outIdx = runCatching { activeCodec.dequeueOutputBuffer(info, 2_000L) }.getOrDefault(-99)
-            lastOutputCode = outIdx
+            var outIdx = MediaCodec.INFO_TRY_AGAIN_LATER
+            for (attempt in 0 until 3) {
+                outIdx = runCatching { activeCodec.dequeueOutputBuffer(info, 2_000L) }.getOrDefault(-99)
+                lastOutputCode = outIdx
+                if (outIdx != MediaCodec.INFO_OUTPUT_FORMAT_CHANGED &&
+                    outIdx != MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED
+                ) {
+                    break
+                }
+            }
             if (outIdx < 0) {
                 return null
             }

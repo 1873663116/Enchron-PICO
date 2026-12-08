@@ -61,7 +61,8 @@ class InMemoryCredentialStore : CredentialStore {
 class EncryptedCredentialStore(
     private val backingFile: File,
     private val keyAlias: String = "enchron_pico_credentials_aes256_gcm",
-    private val fallbackKeyBytes: ByteArray? = null
+    private val fallbackKeyBytes: ByteArray? = null,
+    private val cipherFactory: () -> Cipher = { Cipher.getInstance("AES/GCM/NoPadding") }
 ) : CredentialStore {
     private val json = Json { ignoreUnknownKeys = true }
     private val random = SecureRandom()
@@ -74,8 +75,18 @@ class EncryptedCredentialStore(
 
     @Synchronized
     override fun put(credential: StoredCredential) {
+        val previous = map[credential.sourceId]
         map[credential.sourceId] = credential
-        saveLocked()
+        try {
+            saveLocked()
+        } catch (err: Throwable) {
+            if (previous == null) {
+                map.remove(credential.sourceId)
+            } else {
+                map[credential.sourceId] = previous
+            }
+            throw err
+        }
     }
 
     @Synchronized
@@ -83,8 +94,13 @@ class EncryptedCredentialStore(
 
     @Synchronized
     override fun remove(sourceId: String) {
-        map.remove(sourceId)
-        saveLocked()
+        val previous = map.remove(sourceId) ?: return
+        try {
+            saveLocked()
+        } catch (err: Throwable) {
+            map[sourceId] = previous
+            throw err
+        }
     }
 
     @Synchronized
@@ -105,7 +121,7 @@ class EncryptedCredentialStore(
             if (parts.size != 2) return
             val iv = Base64.getDecoder().decode(parts[0])
             val ciphertext = Base64.getDecoder().decode(parts[1])
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val cipher = cipherFactory()
             cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
             val plaintext = String(cipher.doFinal(ciphertext), Charsets.UTF_8)
             val decoded = json.decodeFromString(
@@ -118,19 +134,22 @@ class EncryptedCredentialStore(
     }
 
     private fun saveLocked() {
-        runCatching {
-            val plaintext = json.encodeToString(
-                MapSerializer(String.serializer(), StoredCredential.serializer()),
-                map
-            ).toByteArray(Charsets.UTF_8)
-            val iv = ByteArray(12)
-            random.nextBytes(iv)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
-            val ciphertext = cipher.doFinal(plaintext)
-            val payload = Base64.getEncoder().encodeToString(iv) + "." + Base64.getEncoder().encodeToString(ciphertext)
-            backingFile.parentFile?.mkdirs()
+        val plaintext = json.encodeToString(
+            MapSerializer(String.serializer(), StoredCredential.serializer()),
+            map
+        ).toByteArray(Charsets.UTF_8)
+        val cipher = cipherFactory()
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey)
+        val iv = cipher.iv
+        check(iv != null && iv.isNotEmpty()) { "AES-GCM cipher did not provide an IV" }
+        val ciphertext = cipher.doFinal(plaintext)
+        val payload = Base64.getEncoder().encodeToString(iv) + "." + Base64.getEncoder().encodeToString(ciphertext)
+        backingFile.parentFile?.mkdirs()
+        val tmpFile = File(backingFile.parentFile ?: File("."), "${backingFile.name}.tmp")
+        tmpFile.writeText(payload, Charsets.UTF_8)
+        if (!tmpFile.renameTo(backingFile)) {
             backingFile.writeText(payload, Charsets.UTF_8)
+            tmpFile.delete()
         }
     }
 

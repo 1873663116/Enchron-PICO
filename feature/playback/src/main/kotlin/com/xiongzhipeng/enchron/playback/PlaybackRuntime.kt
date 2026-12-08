@@ -5,6 +5,8 @@ import android.view.Surface
 import com.pico.spatial.core.ecs.Entity
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
+import com.xiongzhipeng.enchron.playbackcore.PlaybackFailureKind
+import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineStatus
 import com.xiongzhipeng.enchron.playbackcore.PlaybackSessionController
 import com.xiongzhipeng.enchron.playbackcore.SubtitleOverlayFrame
 import com.xiongzhipeng.enchron.playbackcore.SubtitleTrackOutcome
@@ -34,6 +36,7 @@ class PlaybackRuntime(
     private val controller = PlaybackSessionController(containerContext = context)
     val viewingStateStore = ViewingStateStore(storageDir?.let { File(it, "viewing_state.json") })
     val trackPreferenceStore = TrackPreferenceStore(storageDir?.let { File(it, "track_preferences.json") })
+    val formatPreferenceStore = FormatPreferenceStore(storageDir?.let { File(it, "format_preferences.json") })
 
     private val _uiState = MutableStateFlow(PlaybackUiState())
     val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
@@ -63,7 +66,20 @@ class PlaybackRuntime(
                         snap.status.name == "PAUSED"
                     )
                 }
-                _uiState.update { it.copy(pipeline = snap) }
+                if (snap.status == PlaybackPipelineStatus.FAILED && snap.failureKind != PlaybackFailureKind.NONE) {
+                    _uiState.update { cur ->
+                        cur.copy(
+                            pipeline = snap,
+                            controlsVisible = true,
+                            activeIssue = PlaybackUserVisibleIssue.UnsupportedFormat(
+                                title = "Cannot play this video",
+                                detail = snap.lastError ?: "Video decoder unavailable"
+                            )
+                        )
+                    }
+                } else {
+                    _uiState.update { it.copy(pipeline = snap) }
+                }
             }
         }
     }
@@ -100,6 +116,10 @@ class PlaybackRuntime(
         }
 
         applySeriesTrackPreferences(item)
+        formatPreferenceStore.get(item.id)?.let { saved ->
+            val sourceFormat = controller.snapshot.value.metadata.pictureFormat
+            controller.setPictureFormatOverride(saved.applyTo(sourceFormat))
+        }
         val snap = controller.snapshot.value
         val targetPresentation = preferredPresentation ?: if (snap.pictureFormat.projectionKind.isPanoramic) {
             PlaybackPresentation.PORTAL
@@ -271,20 +291,31 @@ class PlaybackRuntime(
     }
 
     fun setPictureFormat(format: VideoPictureFormat) {
-        controller.setPictureFormatOverride(format)
+        val normalized = format.normalized()
+        controller.setPictureFormatOverride(normalized)
+        _uiState.value.currentItem?.let { item ->
+            if (normalized.isUserOverride) {
+                formatPreferenceStore.save(item.id, normalized)
+            } else {
+                formatPreferenceStore.remove(item.id)
+            }
+        }
         val cur = _uiState.value.presentation
         val next = when {
-            format.projectionKind.isPanoramic && cur == PlaybackPresentation.WINDOW -> PlaybackPresentation.PORTAL
-            !format.projectionKind.isPanoramic && cur == PlaybackPresentation.PORTAL -> PlaybackPresentation.WINDOW
-            format.projectionKind.isPanoramic && cur == PlaybackPresentation.DOCKED -> PlaybackPresentation.PANORAMA
-            !format.projectionKind.isPanoramic && cur == PlaybackPresentation.PANORAMA -> PlaybackPresentation.DOCKED
+            normalized.projectionKind.isPanoramic && cur == PlaybackPresentation.WINDOW -> PlaybackPresentation.PORTAL
+            !normalized.projectionKind.isPanoramic && cur == PlaybackPresentation.PORTAL -> PlaybackPresentation.WINDOW
+            normalized.projectionKind.isPanoramic && cur == PlaybackPresentation.DOCKED -> PlaybackPresentation.PANORAMA
+            !normalized.projectionKind.isPanoramic && cur == PlaybackPresentation.PANORAMA -> PlaybackPresentation.DOCKED
             else -> cur
         }
         _uiState.value = _uiState.value.copy(presentation = next, pipeline = controller.snapshot.value)
-        transitionObserver?.onTransition(cur.name, next.name, "setPictureFormat", "${format.projectionKind.name}/${format.viewPackingKind.name}")
+        transitionObserver?.onTransition(cur.name, next.name, "setPictureFormat", "${normalized.projectionKind.name}/${normalized.viewPackingKind.name}")
     }
 
     fun restoreAutomaticPictureFormat() {
+        _uiState.value.currentItem?.let { item ->
+            formatPreferenceStore.remove(item.id)
+        }
         val sourceFormat = _uiState.value.pipeline.metadata.pictureFormat.copy(isUserOverride = false)
         setPictureFormat(sourceFormat)
     }
@@ -507,6 +538,7 @@ class PlaybackRuntime(
         stopPlayback()
         viewingStateStore.clear()
         trackPreferenceStore.clear()
+        formatPreferenceStore.clear()
         _uiState.value = PlaybackUiState()
     }
 
