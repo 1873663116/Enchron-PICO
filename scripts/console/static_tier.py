@@ -28,6 +28,7 @@ FULL_EXTRA_RULES = (
     ("upstream-domain-oracle", "scripts/rules/verify_upstream_domain_oracle.py"),
     ("upstream-ratchet", "scripts/rules/verify_upstream_ratchet.py"),
     ("upstream-ledger", "scripts/rules/verify_upstream_ledger.py"),
+    ("upstream-surfaces", "scripts/rules/verify_upstream_surfaces.py"),
     ("regression-core-layering", "scripts/rules/verify_regression_core_layering.py"),
     ("harness-primitives-gate", "scripts/rules/harness_primitives_gate.py"),
     ("known-defects-ratchet", "scripts/rules/check_known_defects_ratchet.py"),

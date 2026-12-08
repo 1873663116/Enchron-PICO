@@ -162,6 +162,19 @@
       "expectedReason": "invalid-ledger-state"
     },
     {
+      "guard": "upstream-surfaces",
+      "script": "scripts/rules/verify_upstream_surfaces.py",
+      "mutations": [
+        {
+          "kind": "replace",
+          "path": "config/upstream/surfaces.json",
+          "old": "\"enchron-pico.upstream-surfaces@1\"",
+          "new": "\"broken-schema\""
+        }
+      ],
+      "expectedReason": "invalid-surfaces-schema"
+    },
+    {
       "guard": "regression-core-layering",
       "script": "scripts/rules/verify_regression_core_layering.py",
       "mutations": [

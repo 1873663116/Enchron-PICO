@@ -940,6 +940,11 @@
       "reason": "Extracts Tier A/B/C native C source locks and PlaybackFFmpegBridge/BluRayDiscBridge header contracts."
     },
     {
+      "path": "scripts/console/upstream_extract_surfaces.py",
+      "category": "platform-local",
+      "reason": "Extracts upstream UI surface anchors (accessibilityIdentifier, routes, sheets, settings, gestures, errors) into surfaces.json."
+    },
+    {
       "path": "scripts/console/upstream_extract_tests.py",
       "category": "platform-local",
       "reason": "Extracts upstream Swift test oracle across 12 directories into 11 sharded manifests."
@@ -1338,6 +1343,11 @@
       "reason": "Enforces dual-lock ratchet over open test gaps, deferred-or-na categories, l10n, and surfaces."
     },
     {
+      "path": "scripts/rules/verify_upstream_surfaces.py",
+      "category": "platform-local",
+      "reason": "Verifies surfaces.json schema, downstream testTag/symbol/unit anchors, and zero unregistered upstream identifiers."
+    },
+    {
       "path": "scripts/services/faultable_webdav_server.py",
       "category": "platform-local",
       "reason": "Deterministic local faultable WebDAV/Range/TLS server for adb reverse testing."
@@ -1450,6 +1460,7 @@
     "config/upstream/ledger.json",
     "config/upstream/native-contract.json",
     "config/upstream/native-sources.json",
-    "config/upstream/ratchet.json"
+    "config/upstream/ratchet.json",
+    "config/upstream/surfaces.json"
   ]
 }
