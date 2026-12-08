@@ -1,0 +1,250 @@
+{
+  "schema": "enchron-pico.upstream-test-oracle@1",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "suite": "media-source",
+  "gradleModule": ":core:media-source",
+  "upstreamDirs": [
+    "Tests/MediaSourceTests"
+  ],
+  "picoLocalTests": [],
+  "tests": [
+    {
+      "id": "Tests/MediaSourceTests/BlockSizeStabilityTests.swift::blockSizeIsStableWithCachedData",
+      "upstreamFile": "Tests/MediaSourceTests/BlockSizeStabilityTests.swift",
+      "testName": "blockSizeIsStableWithCachedData",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/CapacityProbeLatestTests.swift::planningFollowsLatestProbe",
+      "upstreamFile": "Tests/MediaSourceTests/CapacityProbeLatestTests.swift",
+      "testName": "planningFollowsLatestProbe",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/CapacityProbeOutlierTests.swift::hotRoundIsDiscarded",
+      "upstreamFile": "Tests/MediaSourceTests/CapacityProbeOutlierTests.swift",
+      "testName": "hotRoundIsDiscarded",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::independentStreamsSurviveRetirement",
+      "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
+      "testName": "independentStreamsSurviveRetirement",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::preparationRetiresOnlyOwnedStreams",
+      "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
+      "testName": "preparationRetiresOnlyOwnedStreams",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::backgroundTeardownPermitsImmediateReopen",
+      "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
+      "testName": "backgroundTeardownPermitsImmediateReopen",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::activeEndpointBundleRefreshesTogether",
+      "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
+      "testName": "activeEndpointBundleRefreshesTogether",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::blockSizeAndPrefetchDerivation",
+      "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
+      "testName": "blockSizeAndPrefetchDerivation",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::capacityAndLatencyProbes",
+      "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
+      "testName": "capacityAndLatencyProbes",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::probeSeparation",
+      "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
+      "testName": "probeSeparation",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::probeEdgeCases",
+      "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
+      "testName": "probeEdgeCases",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::pipelineCachingDeduplicationAssemblyAndPrefetch",
+      "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
+      "testName": "pipelineCachingDeduplicationAssemblyAndPrefetch",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaByteStreamSilencePolicyTests.swift::recoverableReadsSucceed",
+      "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamSilencePolicyTests.swift",
+      "testName": "recoverableReadsSucceed",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaByteStreamSilencePolicyTests.swift::stallExhaustionDegradedAndRecovery",
+      "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamSilencePolicyTests.swift",
+      "testName": "stallExhaustionDegradedAndRecovery",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaByteStreamSilencePolicyTests.swift::breakerOpensAndRecoversAfterCooldown",
+      "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamSilencePolicyTests.swift",
+      "testName": "breakerOpensAndRecoversAfterCooldown",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaByteStreamSilencePolicyTests.swift::throttleReleasesConsumer",
+      "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamSilencePolicyTests.swift",
+      "testName": "throttleReleasesConsumer",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaSourceDomainContractTests.swift::artworkStoreIdentityAndModificationStamps",
+      "upstreamFile": "Tests/MediaSourceTests/MediaSourceDomainContractTests.swift",
+      "testName": "artworkStoreIdentityAndModificationStamps",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaSourceDomainContractTests.swift::containerIndexDebugSnapshotBindsExactRevisionFiles",
+      "upstreamFile": "Tests/MediaSourceTests/MediaSourceDomainContractTests.swift",
+      "testName": "containerIndexDebugSnapshotBindsExactRevisionFiles",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaSourceDomainContractTests.swift::orderingLeaseAndAlphaArtwork",
+      "upstreamFile": "Tests/MediaSourceTests/MediaSourceDomainContractTests.swift",
+      "testName": "orderingLeaseAndAlphaArtwork",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaSourcePreparationTests.swift::preparationLifecycle",
+      "upstreamFile": "Tests/MediaSourceTests/MediaSourcePreparationTests.swift",
+      "testName": "preparationLifecycle",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/MediaSourcePreparationTests.swift::discoveryAccessLifecycle",
+      "upstreamFile": "Tests/MediaSourceTests/MediaSourcePreparationTests.swift",
+      "testName": "discoveryAccessLifecycle",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/ParameterGridTests.swift::derivedParametersFollowGrid",
+      "upstreamFile": "Tests/MediaSourceTests/ParameterGridTests.swift",
+      "testName": "derivedParametersFollowGrid",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/PipelineRobustnessTests.swift::cacheCapInvalidationAndCancellation",
+      "upstreamFile": "Tests/MediaSourceTests/PipelineRobustnessTests.swift",
+      "testName": "cacheCapInvalidationAndCancellation",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/PlaybackSourceAccessTests.swift::leaseLifecycleAndOwnership",
+      "upstreamFile": "Tests/MediaSourceTests/PlaybackSourceAccessTests.swift",
+      "testName": "leaseLifecycleAndOwnership",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/ReadFailureClassificationTests.swift::statusClassification",
+      "upstreamFile": "Tests/MediaSourceTests/ReadFailureClassificationTests.swift",
+      "testName": "statusClassification",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/RemoteAddressScopeTests.swift::scopeOfHost",
+      "upstreamFile": "Tests/MediaSourceTests/RemoteAddressScopeTests.swift",
+      "testName": "scopeOfHost",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/RemoteAddressScopeTests.swift::containment",
+      "upstreamFile": "Tests/MediaSourceTests/RemoteAddressScopeTests.swift",
+      "testName": "containment",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/RemoteAddressScopeTests.swift::decision",
+      "upstreamFile": "Tests/MediaSourceTests/RemoteAddressScopeTests.swift",
+      "testName": "decision",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/RemoteAddressScopeTests.swift::authorizationLifecycle",
+      "upstreamFile": "Tests/MediaSourceTests/RemoteAddressScopeTests.swift",
+      "testName": "authorizationLifecycle",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/RemoteConnectionFailureLocalizedErrorTests.swift::localizedDescriptions",
+      "upstreamFile": "Tests/MediaSourceTests/RemoteConnectionFailureLocalizedErrorTests.swift",
+      "testName": "localizedDescriptions",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/ServerTrustPolicyTests.swift::untrustedCertificateReportingAndApprovalScope",
+      "upstreamFile": "Tests/MediaSourceTests/ServerTrustPolicyTests.swift",
+      "testName": "untrustedCertificateReportingAndApprovalScope",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/ThroughputModelTests.swift::demandThroughputReachesBound",
+      "upstreamFile": "Tests/MediaSourceTests/ThroughputModelTests.swift",
+      "testName": "demandThroughputReachesBound",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/TrackPreferenceScopeTests.swift::seriesNameParsing",
+      "upstreamFile": "Tests/MediaSourceTests/TrackPreferenceScopeTests.swift",
+      "testName": "seriesNameParsing",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaSourceTests/TrackPreferenceScopeTests.swift::preferenceScopeEquality",
+      "upstreamFile": "Tests/MediaSourceTests/TrackPreferenceScopeTests.swift",
+      "testName": "preferenceScopeEquality",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    }
+  ]
+}

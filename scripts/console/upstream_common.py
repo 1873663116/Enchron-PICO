@@ -101,6 +101,48 @@ def git_show_text(repo: Path, rev: str, rel_path: str) -> str | None:
     return raw.decode("utf-8", errors="replace") if raw is not None else None
 
 
+def git_batch_show_text(repo: Path, rev: str, rel_paths: list[str]) -> dict[str, str]:
+    if not rel_paths:
+        return {}
+    stdin_payload = "".join(f"{rev}:{p}\n" for p in rel_paths).encode("utf-8")
+    proc = subprocess.run(
+        ["git", "-C", str(repo), "cat-file", "--batch"],
+        input=stdin_payload,
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        out: dict[str, str] = {}
+        for p in rel_paths:
+            txt = git_show_text(repo, rev, p)
+            if txt is not None:
+                out[p] = txt
+        return out
+    out = {}
+    buf = proc.stdout
+    pos = 0
+    total = len(buf)
+    for rel in rel_paths:
+        nl = buf.find(b"\n", pos)
+        if nl == -1:
+            break
+        header = buf[pos:nl].decode("utf-8", errors="replace")
+        pos = nl + 1
+        if header.endswith(" missing"):
+            continue
+        parts = header.split()
+        if len(parts) < 3:
+            continue
+        size = int(parts[2])
+        content = buf[pos : pos + size]
+        pos += size
+        if pos < total and buf[pos : pos + 1] == b"\n":
+            pos += 1
+        if parts[1] == "blob":
+            out[rel] = content.decode("utf-8", errors="replace")
+    return out
+
+
 def git_commit_metadata(repo: Path, sha: str) -> dict[str, Any]:
     proc = run_git(repo, ["show", "-s", "--format=%H%n%P%n%cs%n%s%n%b", sha])
     if proc.returncode != 0:

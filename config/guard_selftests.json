@@ -125,6 +125,30 @@
       "expectedReason": "contract-enum-mismatch"
     },
     {
+      "guard": "upstream-domain-oracle",
+      "script": "scripts/rules/verify_upstream_domain_oracle.py",
+      "mutations": [
+        {
+          "kind": "delete",
+          "path": "config/upstream/test-oracle/bluray.json"
+        }
+      ],
+      "expectedReason": "oracle-shard-count-mismatch"
+    },
+    {
+      "guard": "upstream-ratchet",
+      "script": "scripts/rules/verify_upstream_ratchet.py",
+      "mutations": [
+        {
+          "kind": "replace",
+          "path": "config/upstream/ratchet.json",
+          "old": "\"apple-framework\":",
+          "new": "\"apple-framework\": 0, \"_shadow\":"
+        }
+      ],
+      "expectedReason": "ratchet-deferred-or-na-exceeded"
+    },
+    {
       "guard": "regression-core-layering",
       "script": "scripts/rules/verify_regression_core_layering.py",
       "mutations": [

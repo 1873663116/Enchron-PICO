@@ -1,0 +1,480 @@
+{
+  "schema": "enchron-pico.upstream-test-oracle@1",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "suite": "app-ui",
+  "gradleModule": ":app",
+  "upstreamDirs": [
+    "Tests/EnchronAppUI"
+  ],
+  "picoLocalTests": [],
+  "tests": [
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testLocalMediaReferenceCanBeRemovedAndReadded",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testLocalMediaReferenceCanBeRemovedAndReadded",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testOpeningMediaAutomaticallyAssociatesSiblingSubtitles",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testOpeningMediaAutomaticallyAssociatesSiblingSubtitles",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testSelectingAndDisablingSubtitlesPreservesMediaSession",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testSelectingAndDisablingSubtitlesPreservesMediaSession",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testReopeningMediaRestoresTrackSelections",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testReopeningMediaRestoresTrackSelections",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testH264AutomaticSourcePlaybackOnVisionPro",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testH264AutomaticSourcePlaybackOnVisionPro",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testHDR10AutomaticSourcePlaybackOnVisionPro",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testHDR10AutomaticSourcePlaybackOnVisionPro",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testOfficialMVHEVCAutomaticMonoOverrideAndRestoreOnVisionPro",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testOfficialMVHEVCAutomaticMonoOverrideAndRestoreOnVisionPro",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testAPMP180AutomaticSourcePlaybackOnVisionPro",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testAPMP180AutomaticSourcePlaybackOnVisionPro",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testAPMP360AutomaticSourcePlaybackOnVisionPro",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testAPMP360AutomaticSourcePlaybackOnVisionPro",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testAPMPWideFOVAutomaticSourcePlaybackOnVisionPro",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testAPMPWideFOVAutomaticSourcePlaybackOnVisionPro",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testDolbyVisionProfile5AutomaticSourcePlaybackOnVisionPro",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testDolbyVisionProfile5AutomaticSourcePlaybackOnVisionPro",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testDolbyVisionProfile10AutomaticSourcePlaybackOnVisionPro",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testDolbyVisionProfile10AutomaticSourcePlaybackOnVisionPro",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testAppleImmersiveVideoDecodesOnItsImmersiveSurfaceOnVisionPro",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testAppleImmersiveVideoDecodesOnItsImmersiveSurfaceOnVisionPro",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testRealHEVCMOVAcrossWindowDockedAndPanoramaRoundTrips",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testRealHEVCMOVAcrossWindowDockedAndPanoramaRoundTrips",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testRealHEVC180AcrossWindowDockedAndPanoramaRoundTrips",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testRealHEVC180AcrossWindowDockedAndPanoramaRoundTrips",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testRealAV1360AcrossWindowDockedAndPanoramaRoundTrips",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testRealAV1360AcrossWindowDockedAndPanoramaRoundTrips",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testRealNHVR180ExplicitPanoramaRoundTrip",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testRealNHVR180ExplicitPanoramaRoundTrip",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testRealInsta360ExplicitPanoramaRoundTrip",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testRealInsta360ExplicitPanoramaRoundTrip",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift::testRealNHVR180PersistedFormatColdLaunchStartsInPortal",
+      "upstreamFile": "Tests/EnchronAppUI/Fixtures/DeviceFixtureImportUITests.swift",
+      "testName": "testRealNHVR180PersistedFormatColdLaunchStartsInPortal",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Interactive/InteractiveDeviceUITests.swift::testInteractiveDeviceSession",
+      "upstreamFile": "Tests/EnchronAppUI/Interactive/InteractiveDeviceUITests.swift",
+      "testName": "testInteractiveDeviceSession",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Journeys/SequentialMediaPlaybackUITests.swift::testSequentialMediaSessionsRemainIsolated",
+      "upstreamFile": "Tests/EnchronAppUI/Journeys/SequentialMediaPlaybackUITests.swift",
+      "testName": "testSequentialMediaSessionsRemainIsolated",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Journeys/WindowPlaybackRegressionUITests.swift::testConfiguredMediaDisplaysFirstFrame",
+      "upstreamFile": "Tests/EnchronAppUI/Journeys/WindowPlaybackRegressionUITests.swift",
+      "testName": "testConfiguredMediaDisplaysFirstFrame",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Journeys/WindowPlaybackRegressionUITests.swift::testLocalMediaWindowPlaybackLifecycle",
+      "upstreamFile": "Tests/EnchronAppUI/Journeys/WindowPlaybackRegressionUITests.swift",
+      "testName": "testLocalMediaWindowPlaybackLifecycle",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/MediaLibraryRegressionUITests.swift::testSingleItemGridGeometryAndVisualComposition",
+      "upstreamFile": "Tests/EnchronAppUI/MediaLibraryRegressionUITests.swift",
+      "testName": "testSingleItemGridGeometryAndVisualComposition",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/MediaLibraryRegressionUITests.swift::testSparseMixedGridGeometryAndVisualComposition",
+      "upstreamFile": "Tests/EnchronAppUI/MediaLibraryRegressionUITests.swift",
+      "testName": "testSparseMixedGridGeometryAndVisualComposition",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/MediaLibraryRegressionUITests.swift::testLargeMixedGridGeometryScrollingAndVisualComposition",
+      "upstreamFile": "Tests/EnchronAppUI/MediaLibraryRegressionUITests.swift",
+      "testName": "testLargeMixedGridGeometryScrollingAndVisualComposition",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/MediaLibraryRegressionUITests.swift::testCurrentLevelSearchUsesVisibleNamesAndRestoresTheGrid",
+      "upstreamFile": "Tests/EnchronAppUI/MediaLibraryRegressionUITests.swift",
+      "testName": "testCurrentLevelSearchUsesVisibleNamesAndRestoresTheGrid",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/MediaLibraryRegressionUITests.swift::testLibraryFolderBreadcrumbBackAndForwardRestoreLocations",
+      "upstreamFile": "Tests/EnchronAppUI/MediaLibraryRegressionUITests.swift",
+      "testName": "testLibraryFolderBreadcrumbBackAndForwardRestoreLocations",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/MediaLibraryRegressionUITests.swift::testLibraryFolderCreationDuplicateRejectionMoveRenameAndRemoval",
+      "upstreamFile": "Tests/EnchronAppUI/MediaLibraryRegressionUITests.swift",
+      "testName": "testLibraryFolderCreationDuplicateRejectionMoveRenameAndRemoval",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/MediaLibraryRegressionUITests.swift::testMultipleSelectionMovesAndRemovesOnlySelectedLibraryReferences",
+      "upstreamFile": "Tests/EnchronAppUI/MediaLibraryRegressionUITests.swift",
+      "testName": "testMultipleSelectionMovesAndRemovesOnlySelectedLibraryReferences",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/SettingsUITests.swift::testSettingsCategoryNavigationAndVisualComposition",
+      "upstreamFile": "Tests/EnchronAppUI/SettingsUITests.swift",
+      "testName": "testSettingsCategoryNavigationAndVisualComposition",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/SmokeLaunchUITests.swift::testAppLaunchesToInteractiveMainWindow",
+      "upstreamFile": "Tests/EnchronAppUI/SmokeLaunchUITests.swift",
+      "testName": "testAppLaunchesToInteractiveMainWindow",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Spatial/DockedPlacementUITests.swift::testDockedLightModeAndDarkModeUseOneStableEnvironmentIdentity",
+      "upstreamFile": "Tests/EnchronAppUI/Spatial/DockedPlacementUITests.swift",
+      "testName": "testDockedLightModeAndDarkModeUseOneStableEnvironmentIdentity",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Spatial/DockedPlacementUITests.swift::testDockedPlacementPersistsAcrossSessionsAndProcessRestart",
+      "upstreamFile": "Tests/EnchronAppUI/Spatial/DockedPlacementUITests.swift",
+      "testName": "testDockedPlacementPersistsAcrossSessionsAndProcessRestart",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Spatial/DockedPlacementUITests.swift::testDockedPlacementIsolatedByEnvironmentAndSharedAcrossEffects",
+      "upstreamFile": "Tests/EnchronAppUI/Spatial/DockedPlacementUITests.swift",
+      "testName": "testDockedPlacementIsolatedByEnvironmentAndSharedAcrossEffects",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Spatial/EnvironmentBoundsDebugTests.swift::testCompactBounds",
+      "upstreamFile": "Tests/EnchronAppUI/Spatial/EnvironmentBoundsDebugTests.swift",
+      "testName": "testCompactBounds",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Spatial/OceanStartupTimingUITests.swift::testOceanPreviewThreeOpens",
+      "upstreamFile": "Tests/EnchronAppUI/Spatial/OceanStartupTimingUITests.swift",
+      "testName": "testOceanPreviewThreeOpens",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Spatial/SpatialHandoffUITests.swift::testWindowPlaybackInputOwnership",
+      "upstreamFile": "Tests/EnchronAppUI/Spatial/SpatialHandoffUITests.swift",
+      "testName": "testWindowPlaybackInputOwnership",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Spatial/SpatialHandoffUITests.swift::testWindowAndDockedCompleteRoundTrip",
+      "upstreamFile": "Tests/EnchronAppUI/Spatial/SpatialHandoffUITests.swift",
+      "testName": "testWindowAndDockedCompleteRoundTrip",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Spatial/SpatialHandoffUITests.swift::testWindowAndPanoramaCompleteRoundTrip",
+      "upstreamFile": "Tests/EnchronAppUI/Spatial/SpatialHandoffUITests.swift",
+      "testName": "testWindowAndPanoramaCompleteRoundTrip",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Spatial/SpatialHandoffUITests.swift::testPanoramaSuspendsAnActiveEnvironmentAndRestoresItOnReturn",
+      "upstreamFile": "Tests/EnchronAppUI/Spatial/SpatialHandoffUITests.swift",
+      "testName": "testPanoramaSuspendsAnActiveEnvironmentAndRestoresItOnReturn",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/Spatial/SpatialHandoffUITests.swift::testDockedTemporarilyUsesDefaultEnvironmentAndRestoresActiveEnvironmentOnReturn",
+      "upstreamFile": "Tests/EnchronAppUI/Spatial/SpatialHandoffUITests.swift",
+      "testName": "testDockedTemporarilyUsesDefaultEnvironmentAndRestoresActiveEnvironmentOnReturn",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift::testRealPlaybackCapturesPhysicalScreenAndState",
+      "upstreamFile": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift",
+      "testName": "testRealPlaybackCapturesPhysicalScreenAndState",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift::testRealPlaybackSeekToEndDoesNotPresentLoadError",
+      "upstreamFile": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift",
+      "testName": "testRealPlaybackSeekToEndDoesNotPresentLoadError",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift::testRealVideoAACDiagnostic",
+      "upstreamFile": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift",
+      "testName": "testRealVideoAACDiagnostic",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift::testRealVideoSufficientRateReapplyDiagnostic",
+      "upstreamFile": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift",
+      "testName": "testRealVideoSufficientRateReapplyDiagnostic",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift::testUR12AcousticCalibrationTone",
+      "upstreamFile": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift",
+      "testName": "testUR12AcousticCalibrationTone",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift::testAudioEngineMoviePlaybackAcousticCalibrationTone",
+      "upstreamFile": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift",
+      "testName": "testAudioEngineMoviePlaybackAcousticCalibrationTone",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift::testAudioEngineDefaultManualPhaseAcousticCalibrationTone",
+      "upstreamFile": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift",
+      "testName": "testAudioEngineDefaultManualPhaseAcousticCalibrationTone",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift::testSampleBufferAudioRendererAcousticCalibrationTone",
+      "upstreamFile": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift",
+      "testName": "testSampleBufferAudioRendererAcousticCalibrationTone",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift::testSampleBufferDefaultAudioSessionAcousticCalibrationTone",
+      "upstreamFile": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift",
+      "testName": "testSampleBufferDefaultAudioSessionAcousticCalibrationTone",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    },
+    {
+      "id": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift::testRealPlaybackAcousticTimeline",
+      "upstreamFile": "Tests/EnchronAppUI/VisionProDeviceAcceptanceUITests.swift",
+      "testName": "testRealPlaybackAcousticTimeline",
+      "classification": "apple-ui",
+      "status": "deferred-or-na",
+      "naCategory": "apple-framework",
+      "reason": "XCUIApplication driver shell; behavior anchored in surfaces.json and regression/promises/."
+    }
+  ]
+}

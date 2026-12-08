@@ -1,0 +1,2799 @@
+{
+  "schema": "enchron-pico.upstream-test-oracle@1",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "suite": "playback-core",
+  "gradleModule": ":core:playback-core",
+  "upstreamDirs": [
+    "Packages/PlaybackCore/Tests/PlaybackCoreTests",
+    "Packages/PlaybackCore/Tests/Standalone"
+  ],
+  "picoLocalTests": [],
+  "tests": [
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/AppleSampleOpenReproTests.swift::appleImmersiveSampleOpensAndProbes",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/AppleSampleOpenReproTests.swift",
+      "testName": "appleImmersiveSampleOpensAndProbes",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/AppleSampleOpenReproTests.swift::appleImmersiveSampleOpensThroughDemuxSession",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/AppleSampleOpenReproTests.swift",
+      "testName": "appleImmersiveSampleOpensThroughDemuxSession",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/AppleSampleOpenReproTests.swift::applePanoramaSampleOpensAndProbes",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/AppleSampleOpenReproTests.swift",
+      "testName": "applePanoramaSampleOpensAndProbes",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/AppleSampleOpenReproTests.swift::applePanoramaSampleOpensThroughDemuxSession",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/AppleSampleOpenReproTests.swift",
+      "testName": "applePanoramaSampleOpensThroughDemuxSession",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/AppleSampleOpenReproTests.swift::cymaticMpegTSDisguisedAsMatroskaDecodesAudioThroughDemuxSession",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/AppleSampleOpenReproTests.swift",
+      "testName": "cymaticMpegTSDisguisedAsMatroskaDecodesAudioThroughDemuxSession",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/AudioDecodeReproTests.swift::dtsStreamDecodesSamples",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/AudioDecodeReproTests.swift",
+      "testName": "dtsStreamDecodesSamples",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/AudioDecodeReproTests.swift::ac3StreamDecodesSamples",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/AudioDecodeReproTests.swift",
+      "testName": "ac3StreamDecodesSamples",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/AudioDecodeReproTests.swift::switchingFromAc3ToDtsKeepsDecoding",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/AudioDecodeReproTests.swift",
+      "testName": "switchingFromAc3ToDtsKeepsDecoding",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/BluRayDemuxTests.swift::selectedDiscTitleUsesTheCompletePlaylistClock",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/BluRayDemuxTests.swift",
+      "testName": "selectedDiscTitleUsesTheCompletePlaylistClock",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/BluRayDemuxTests.swift::discTitleProbeReportsPlaylistDurationInsteadOfRawClipDuration",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/BluRayDemuxTests.swift",
+      "testName": "discTitleProbeReportsPlaylistDurationInsteadOfRawClipDuration",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/BluRayDemuxTests.swift::discSeekUsesWholeTitleTimeInBothDirections",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/BluRayDemuxTests.swift",
+      "testName": "discSeekUsesWholeTitleTimeInBothDirections",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/BluRayDemuxTests.swift::selectedDiscAudioUsesTheSameZeroBasedTitleClock",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/BluRayDemuxTests.swift",
+      "testName": "selectedDiscAudioUsesTheSameZeroBasedTitleClock",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/BluRayDemuxTests.swift::selectedDiscAudioDoesNotRepeatTheTimestampAtAClipBoundary",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/BluRayDemuxTests.swift",
+      "testName": "selectedDiscAudioDoesNotRepeatTheTimestampAtAClipBoundary",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/DemuxBufferConfigurationTests.swift::demuxBufferEnvironmentOverridesBecomeEffectiveConfiguration",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/DemuxBufferConfigurationTests.swift",
+      "testName": "demuxBufferEnvironmentOverridesBecomeEffectiveConfiguration",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/DemuxBufferConfigurationTests.swift::explicitBufferDepthOverridesOnlyTheDefaultForwardLimit",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/DemuxBufferConfigurationTests.swift",
+      "testName": "explicitBufferDepthOverridesOnlyTheDefaultForwardLimit",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/DemuxBufferConfigurationTests.swift::demuxBufferDiagnosticsExposeMechanicalRegressionFields",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/DemuxBufferConfigurationTests.swift",
+      "testName": "demuxBufferDiagnosticsExposeMechanicalRegressionFields",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/DolbyVisionProfile7SplitTests.swift::profile7SourcesDeliverDecodableBaseLayerSamples",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/DolbyVisionProfile7SplitTests.swift",
+      "testName": "profile7SourcesDeliverDecodableBaseLayerSamples",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift::demuxBufferDefaultsMatchMpvDesktopDefaults",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift",
+      "testName": "demuxBufferDefaultsMatchMpvDesktopDefaults",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift::localNoneStopsTheReadThreadAtTheDurationTarget",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift",
+      "testName": "localNoneStopsTheReadThreadAtTheDurationTarget",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift::aStreamNobodyDrainsCannotStopTheReadThread",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift",
+      "testName": "aStreamNobodyDrainsCannotStopTheReadThread",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift::automaticStopsTheReadThreadAtItsForwardByteLimit",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift",
+      "testName": "automaticStopsTheReadThreadAtItsForwardByteLimit",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift::explicitBytesStopsBeforeTheAutomaticByteLimit",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift",
+      "testName": "explicitBytesStopsBeforeTheAutomaticByteLimit",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift::sharedDemuxPrefetchesWithoutABlockedConsumer",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift",
+      "testName": "sharedDemuxPrefetchesWithoutABlockedConsumer",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift::sharedDemuxReconnectsAfterOneReadFailureAndContinuesFromCheckpoint",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift",
+      "testName": "sharedDemuxReconnectsAfterOneReadFailureAndContinuesFromCheckpoint",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift::interruptingAReconnectedSourceStopsItsReadThread",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift",
+      "testName": "interruptingAReconnectedSourceStopsItsReadThread",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift::sharedDemuxReportsErrorOnlyAfterFiniteReconnectAttemptsAreExhausted",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift",
+      "testName": "sharedDemuxReportsErrorOnlyAfterFiniteReconnectAttemptsAreExhausted",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift::sharedDemuxDoesNotReconnectHTTPWhenTheSourceIsNotRemote",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift",
+      "testName": "sharedDemuxDoesNotReconnectHTTPWhenTheSourceIsNotRemote",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift::openedHTTPContextUsesFFmpegDefaultOpenEndedRanges",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift",
+      "testName": "openedHTTPContextUsesFFmpegDefaultOpenEndedRanges",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift::httpPlaybackReadsTheWholeSourceWithoutStalling",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift",
+      "testName": "httpPlaybackReadsTheWholeSourceWithoutStalling",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift::interruptingDemuxSourceAbortsBlockedHTTPRead",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift",
+      "testName": "interruptingDemuxSourceAbortsBlockedHTTPRead",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift::sharedDemuxSourceOpensHTTPContainerOnceForAllReaders",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift",
+      "testName": "sharedDemuxSourceOpensHTTPContainerOnceForAllReaders",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift::extensionlessHTTPMovFamilySourceOpensThroughTheRealVideoProvider",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift",
+      "testName": "extensionlessHTTPMovFamilySourceOpensThroughTheRealVideoProvider",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift::consecutiveSeeksNeverStallOrLoseWakeupOnConstrainedRemoteDemux",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/HTTPMediaSourceRangeTests.swift",
+      "testName": "consecutiveSeeksNeverStallOrLoseWakeupOnConstrainedRemoteDemux",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActivationReapplyVerificationTests.swift::activationReapplyVerificationIsInertWhenDisabled",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActivationReapplyVerificationTests.swift",
+      "testName": "activationReapplyVerificationIsInertWhenDisabled",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActivationReapplyVerificationTests.swift::activationReapplyVerificationWaitsForSufficientMediaAndStopsWhenRateIsActive",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActivationReapplyVerificationTests.swift",
+      "testName": "activationReapplyVerificationWaitsForSufficientMediaAndStopsWhenRateIsActive",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActivationReapplyVerificationTests.swift::activationReapplyVerificationClaimsExactlyOnceAndPreservesAnchor",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActivationReapplyVerificationTests.swift",
+      "testName": "activationReapplyVerificationClaimsExactlyOnceAndPreservesAnchor",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActivationReapplyVerificationTests.swift::queuedActivationReapplyVerificationRejectsEveryStaleCause",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActivationReapplyVerificationTests.swift",
+      "testName": "queuedActivationReapplyVerificationRejectsEveryStaleCause",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActivationReapplyVerificationTests.swift::queuedActivationReapplyVerificationRechecksLifecycleDesiredRateAndReset",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActivationReapplyVerificationTests.swift",
+      "testName": "queuedActivationReapplyVerificationRechecksLifecycleDesiredRateAndReset",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActivationReapplyVerificationTests.swift::activationReapplyVerificationTimesOutWithoutAttempt",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActivationReapplyVerificationTests.swift",
+      "testName": "activationReapplyVerificationTimesOutWithoutAttempt",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActiveFailureCauseTests.swift::coreConsumesEveryTypedFFmpegReadCause",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActiveFailureCauseTests.swift",
+      "testName": "coreConsumesEveryTypedFFmpegReadCause",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActiveFailureCauseTests.swift::decoderFailureRecordsCorruptMedia",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActiveFailureCauseTests.swift",
+      "testName": "decoderFailureRecordsCorruptMedia",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActiveFailureCauseTests.swift::mpeg4Part2OpeningReportsStructuredCodec",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackActiveFailureCauseTests.swift",
+      "testName": "mpeg4Part2OpeningReportsStructuredCodec",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackAfterSeekBehaviorTests.swift::explicitAfterSeekBehaviorSelectsPlayOrPause",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackAfterSeekBehaviorTests.swift",
+      "testName": "explicitAfterSeekBehaviorSelectsPlayOrPause",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackAfterSeekBehaviorTests.swift::preservingAfterSeekPauseStateTreatsEndedAsHavingNoPlayingIntent",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackAfterSeekBehaviorTests.swift",
+      "testName": "preservingAfterSeekPauseStateTreatsEndedAsHavingNoPlayingIntent",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::mediaSourceKindComesFromTheCompleteStreamCatalog",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "mediaSourceKindComesFromTheCompleteStreamCatalog",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::avFoundationAssetOptionsDeclareVideoMP4OnlyForTheMovFamily",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "avFoundationAssetOptionsDeclareVideoMP4OnlyForTheMovFamily",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::audioSpectrumAnalyzerDistinguishesSignalFromSilence",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "audioSpectrumAnalyzerDistinguishesSignalFromSilence",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::audioRendererAllowsMonoStereoAndMultichannelSpatialization",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "audioRendererAllowsMonoStereoAndMultichannelSpatialization",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::ffmpegSourceLocatorPreservesRemoteSchemeHostAndCredentials",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "ffmpegSourceLocatorPreservesRemoteSchemeHostAndCredentials",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::prepareSharesOneMediaSourceInformationValueWithTrackProviders",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "prepareSharesOneMediaSourceInformationValueWithTrackProviders",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::aSessionDescribesItsSourceExactlyOnce",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "aSessionDescribesItsSourceExactlyOnce",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::everySnapshotCarriesTheFFmpegBuildItWasProducedBy",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "everySnapshotCarriesTheFFmpegBuildItWasProducedBy",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::aSubtitleTrackThatDecodesToNothingSaysSoInItsOutcome",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "aSubtitleTrackThatDecodesToNothingSaysSoInItsOutcome",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::aSubtitleTrackTheSourceCannotHandOverIsRecordedAsUnsupported",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "aSubtitleTrackTheSourceCannotHandOverIsRecordedAsUnsupported",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::aSubtitleTrackThatDrawsIsRecordedAsProducing",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "aSubtitleTrackThatDrawsIsRecordedAsProducing",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::aStoppedTimelineKeepsRecomputingTheSubtitleFrame",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "aStoppedTimelineKeepsRecomputingTheSubtitleFrame",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::aTimelineDiscontinuityReleasesTheSubtitleLaneItReplaces",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "aTimelineDiscontinuityReleasesTheSubtitleLaneItReplaces",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::aSourceWhoseSubtitleListCannotBeReadStillPlaysItsVideo",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "aSourceWhoseSubtitleListCannotBeReadStillPlaysItsVideo",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::aSourceWhoseAudioTrackListCannotBeReadStillPlaysItsVideo",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "aSourceWhoseAudioTrackListCannotBeReadStillPlaysItsVideo",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::audioOnlySessionNeverPreparesOrStartsTheVideoProvider",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "audioOnlySessionNeverPreparesOrStartsTheVideoProvider",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::productOpenUsesTheDemuxProviderForURLSources",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "productOpenUsesTheDemuxProviderForURLSources",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::productOpenKeepsSuppliedAVAssetsOnTheFFmpegProvider",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "productOpenKeepsSuppliedAVAssetsOnTheFFmpegProvider",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::projectionFieldsRemainBackwardCompatibleWithDebugSnapshotV1",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "projectionFieldsRemainBackwardCompatibleWithDebugSnapshotV1",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::debugSnapshotV1DecodesBeforeAudioTrackCatalogWasAdded",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "debugSnapshotV1DecodesBeforeAudioTrackCatalogWasAdded",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::audioRendererStateDecodesBeforeGraphIdentitiesWereAdded",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "audioRendererStateDecodesBeforeGraphIdentitiesWereAdded",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::audioSampleRecordPreservesLaneDetailsAndDecodesLegacyV1",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "audioSampleRecordPreservesLaneDetailsAndDecodesLegacyV1",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::presentationStateIsRetainedByDebugSnapshot",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "presentationStateIsRetainedByDebugSnapshot",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::acceptedOpenBindsSourceToOneSession",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "acceptedOpenBindsSourceToOneSession",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::occupiedSlotRejectsSecondOpenWithoutCreatingSession",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "occupiedSlotRejectsSecondOpenWithoutCreatingSession",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::closeReleasesSlotAndLateUpdateIsStale",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "closeReleasesSlotAndLateUpdateIsStale",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::snapshotPreservesMediaEventEpochRevisionAndTypedCounts",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "snapshotPreservesMediaEventEpochRevisionAndTypedCounts",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::debugEventStreamUsesMonotonicSequenceNumbers",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "debugEventStreamUsesMonotonicSequenceNumbers",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::synchronousEventObserverSeesBoundaryBeforeEmitReturns",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "synchronousEventObserverSeesBoundaryBeforeEmitReturns",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::closingCurrentSessionRetainsPrivacySafeLastSessionSummary",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "closingCurrentSessionRetainsPrivacySafeLastSessionSummary",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::completedOperationMovesFromCurrentToStableHistory",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "completedOperationMovesFromCurrentToStableHistory",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::staleRejectionIsCountedInSnapshot",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "staleRejectionIsCountedInSnapshot",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::controllerRejectsSecondOpenAndRecordsTheRejection",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "controllerRejectsSecondOpenAndRecordsTheRejection",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::debugRecorderModeRequiresTheExplicitVerificationEnvironmentValue",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "debugRecorderModeRequiresTheExplicitVerificationEnvironmentValue",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::controllerDebugRecorderModeControlsRealRecorderLifecycle",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "controllerDebugRecorderModeControlsRealRecorderLifecycle",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::startWithoutActiveSessionIsRejected",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "startWithoutActiveSessionIsRejected",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::controllerHushStopsTheTimelineWithoutClosingTheSession",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "controllerHushStopsTheTimelineWithoutClosingTheSession",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::openWaitsForPendingSynchronousCloseCleanup",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "openWaitsForPendingSynchronousCloseCleanup",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::aTeardownThatNeverFinishesStopsBlockingTheNextOpen",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "aTeardownThatNeverFinishesStopsBlockingTheNextOpen",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::replacementOpenDoesNotWaitForRetiringSessionCleanup",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "replacementOpenDoesNotWaitForRetiringSessionCleanup",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::closeSnapshotRecordsTheCompleteCleanupBarrier",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "closeSnapshotRecordsTheCompleteCleanupBarrier",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::unrecoverableProviderFailureReleasesCurrentMediaSlot",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "unrecoverableProviderFailureReleasesCurrentMediaSlot",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::failedSessionCleanupBlocksNewOpenUntilFlushCompletes",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "failedSessionCleanupBlocksNewOpenUntilFlushCompletes",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::controllerSeekKeepsSessionAndAdvancesStreamEpoch",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "controllerSeekKeepsSessionAndAdvancesStreamEpoch",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::seekPastTheDeliveredVideoFailsWhenInputIsTruncated",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "seekPastTheDeliveredVideoFailsWhenInputIsTruncated",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::seekInsideTheLastFrameCompletesWhenTheInputEnds",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "seekInsideTheLastFrameCompletesWhenTheInputEnds",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::newerSeekSupersedesOlderSeekAndOwnsFinalTarget",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "newerSeekSupersedesOlderSeekAndOwnsFinalTarget",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::threeRapidSeeksOnlyAllowNewestWaiterToEnterSession",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "threeRapidSeeksOnlyAllowNewestWaiterToEnterSession",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::rapidRelativeSeeksAccumulateInsideTheCore",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "rapidRelativeSeeksAccumulateInsideTheCore",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::frameStepDuringInFlightSeekSupersedesInsteadOfRejecting",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "frameStepDuringInFlightSeekSupersedesInsteadOfRejecting",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::stepFramesByDeltaLandsMultipleFrameDurationsFromBase",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "stepFramesByDeltaLandsMultipleFrameDurationsFromBase",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::forwardStepSeeksEvenWhileTheRendererHoldsTheNextFrame",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "forwardStepSeeksEvenWhileTheRendererHoldsTheNextFrame",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::pausedSeekLandsOnTheFrameThatCoversTheTarget",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "pausedSeekLandsOnTheFrameThatCoversTheTarget",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::pausedOpenLandsOnTheRequestedTimeAfterCoverage",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "pausedOpenLandsOnTheRequestedTimeAfterCoverage",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::pausedSeekWaitsForTheCoveringFrameBehindItsLaterReferences",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "pausedSeekWaitsForTheCoveringFrameBehindItsLaterReferences",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::prerollReportsTheSeekTargetNotTheKeyframeAnchor",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "prerollReportsTheSeekTargetNotTheKeyframeAnchor",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::injectedProviderProducesMediaEventSampleAndRendererIntent",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "injectedProviderProducesMediaEventSampleAndRendererIntent",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::armedPlaybackSwitchSamplingRecordsTheFirstInputAndEveryThirtieth",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "armedPlaybackSwitchSamplingRecordsTheFirstInputAndEveryThirtieth",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::disarmedPlaybackSwitchSamplingRecordsNoAcceptedVideoInputs",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "disarmedPlaybackSwitchSamplingRecordsNoAcceptedVideoInputs",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::seekPrerollRequiresTargetVideoAndPointTwoSecondsOfAudio",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "seekPrerollRequiresTargetVideoAndPointTwoSecondsOfAudio",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::audioLeadLimitRemainsAnOpportunisticPlatformCeiling",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "audioLeadLimitRemainsAnOpportunisticPlatformCeiling",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::theLeadBudgetRampsFromTheReorderFloorToTheSourceCeiling",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "theLeadBudgetRampsFromTheReorderFloorToTheSourceCeiling",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::theLeadBudgetNeverSitsBelowTheEncoderReorderDepth",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "theLeadBudgetNeverSitsBelowTheEncoderReorderDepth",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::theLeadBudgetStepsDownUnderSystemPressureAndStopsAtSixteen",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "theLeadBudgetStepsDownUnderSystemPressureAndStopsAtSixteen",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::theCorrectnessFloorOutranksEveryStepOfTheMemoryLadder",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "theCorrectnessFloorOutranksEveryStepOfTheMemoryLadder",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::theLeadBudgetIgnoresTheProcessAllowanceThatOnlyOurOwnGrowthMoves",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "theLeadBudgetIgnoresTheProcessAllowanceThatOnlyOurOwnGrowthMoves",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::theLeadFloorAdmitsTheFramesAPausedSeekNeedsToSettle",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "theLeadFloorAdmitsTheFramesAPausedSeekNeedsToSettle",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::suspendedVideoSampleDeliveryCancelsTheLeadGateBeforeReturning",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "suspendedVideoSampleDeliveryCancelsTheLeadGateBeforeReturning",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::framesInFlightRetireInDisplayOrderNotDeliveryOrder",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "framesInFlightRetireInDisplayOrderNotDeliveryOrder",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::deliveryLagRecoveryNeverAsksForMoreThanTheGateAdmits",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "deliveryLagRecoveryNeverAsksForMoreThanTheGateAdmits",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::endOfStreamAudioMayUseTheAvailablePartialStartupBuffer",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "endOfStreamAudioMayUseTheAvailablePartialStartupBuffer",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::zeroRequestedStartOwnsTimelineWhenFirstVideoSampleStartsLater",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "zeroRequestedStartOwnsTimelineWhenFirstVideoSampleStartsLater",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::negativePrerollBeforeZeroTimelineIsDecodeOnly",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "negativePrerollBeforeZeroTimelineIsDecodeOnly",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::pausedHandoffPopulatesBoundedLeadWithoutSuspendingOnReceiverCapacity",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "pausedHandoffPopulatesBoundedLeadWithoutSuspendingOnReceiverCapacity",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::videoDeliveryGatesBeforeEnqueueingImmediately",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "videoDeliveryGatesBeforeEnqueueingImmediately",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::timelineRemainsStoppedUntilDecodeBootstrapReachesTheRequestedTime",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "timelineRemainsStoppedUntilDecodeBootstrapReachesTheRequestedTime",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::playDuringDecoderBootstrapBecomesTheTimelineActivationIntent",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "playDuringDecoderBootstrapBecomesTheTimelineActivationIntent",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::pausedPrerollDoesNotScheduleAHostTimeRateZeroActivation",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "pausedPrerollDoesNotScheduleAHostTimeRateZeroActivation",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::pauseAfterSeekBehaviourReportsPausedToTheProduct",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "pauseAfterSeekBehaviourReportsPausedToTheProduct",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::aSeekThatKeepsMakingProgressCompletesAfterTheOldDeadline",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "aSeekThatKeepsMakingProgressCompletesAfterTheOldDeadline",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::aSeekWithNoProgressFailsAfterTheStallTimeout",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "aSeekWithNoProgressFailsAfterTheStallTimeout",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::playingSeekHoldsTheClockUntilAPostSeekFrameDisplays",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "playingSeekHoldsTheClockUntilAPostSeekFrameDisplays",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::rendererBackpressureBlocksVideoEnqueueUntilReady",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "rendererBackpressureBlocksVideoEnqueueUntilReady",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::displayStallRebuffersTheTimelineWithStarvedContinuity",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "displayStallRebuffersTheTimelineWithStarvedContinuity",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::wedgeRecoveryReseeksToAnchorAndResumesPlaying",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "wedgeRecoveryReseeksToAnchorAndResumesPlaying",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::wedgeRecoveryExhaustionFailsTheSessionHonestly",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "wedgeRecoveryExhaustionFailsTheSessionHonestly",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::wedgeDetectorFiresOnFrozenDisplayWithAdvancingFeed",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "wedgeDetectorFiresOnFrozenDisplayWithAdvancingFeed",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::repeatedPauseAfterSeeksReportEveryPausedStateToTheProduct",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "repeatedPauseAfterSeeksReportEveryPausedStateToTheProduct",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::pauseAfterSeekThenPlayThenSeekReportsTheLatestPause",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "pauseAfterSeekThenPlayThenSeekReportsTheLatestPause",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::preservingAfterSeekStateReportsPlayingAndPausedToTheProduct",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "preservingAfterSeekStateReportsPlayingAndPausedToTheProduct",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::supersededSeekCannotPublishPlayingAfterTheNewestSeekPauses",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "supersededSeekCannotPublishPlayingAfterTheNewestSeekPauses",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::seekToExactDurationPublishesEndedWithoutReopeningTheProvider",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "seekToExactDurationPublishesEndedWithoutReopeningTheProvider",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::seekWithTheEndIntentEndsPlaybackWithoutMatchingTheDuration",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "seekWithTheEndIntentEndsPlaybackWithoutMatchingTheDuration",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::playingSeekIntoTheLastFrameEndsWhenTheInputEnds",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "playingSeekIntoTheLastFrameEndsWhenTheInputEnds",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::seekClampsFiniteTargetsToTheKnownMediaRange",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "seekClampsFiniteTargetsToTheKnownMediaRange",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::seekRejectsNonFiniteTargetsWithoutChangingTheMediaSession",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "seekRejectsNonFiniteTargetsWithoutChangingTheMediaSession",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::seekToTargetCoveredByFinalVideoSampleDoesNotFail",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "seekToTargetCoveredByFinalVideoSampleDoesNotFail",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::finalDisplayableVideoTimeUsesMaximumPresentationTime",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "finalDisplayableVideoTimeUsesMaximumPresentationTime",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::finalDisplayableVideoTimeRequiresAnAcceptedPresentationBeforeDuration",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "finalDisplayableVideoTimeRequiresAnAcceptedPresentationBeforeDuration",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::finalDisplayableVideoTimeUsesLastAcceptedPresentationBeforeDuration",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "finalDisplayableVideoTimeUsesLastAcceptedPresentationBeforeDuration",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::markerOnlySampleDoesNotBlockFollowingVideoSample",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "markerOnlySampleDoesNotBlockFollowingVideoSample",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::selectingSpeedAtEndPreservesStoppedTimeline",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "selectingSpeedAtEndPreservesStoppedTimeline",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::invalidRateIsRejectedAndRecorded",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "invalidRateIsRejectedAndRecorded",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::playResumesPreferredRateAfterPause",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "playResumesPreferredRateAfterPause",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::providerFormatChangeAdvancesRevisionAndFlushesRenderer",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "providerFormatChangeAdvancesRevisionAndFlushesRenderer",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::providerFlushAdvancesStreamEpoch",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "providerFlushAdvancesStreamEpoch",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::stereoOverrideBeforeFirstSampleKeepsInitialRevision",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "stereoOverrideBeforeFirstSampleKeepsInitialRevision",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::liveStereoOverridePublishesAcceptedRevisionsAndKeepsImmutableRendererGraph",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "liveStereoOverridePublishesAcceptedRevisionsAndKeepsImmutableRendererGraph",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::rendererGraphContinuityRejectsASingleStaticFirstFrame",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "rendererGraphContinuityRejectsASingleStaticFirstFrame",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::rendererGraphContinuityBecomesReadyOnlyAfterExplicitPlaybackAdvancesEveryOutputFact",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "rendererGraphContinuityBecomesReadyOnlyAfterExplicitPlaybackAdvancesEveryOutputFact",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::rendererGraphContinuityRejectsInputThatDidNotAdvanceAfterExplicitPlay",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "rendererGraphContinuityRejectsInputThatDidNotAdvanceAfterExplicitPlay",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::explicitPlayContinuesWhenOnlyDisplayedFrameIdentityRemainsUnproven",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "explicitPlayContinuesWhenOnlyDisplayedFrameIdentityRemainsUnproven",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::explicitPlayStartsTheTimebaseBeforeRendererGraphContinuityIsEvaluated",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "explicitPlayStartsTheTimebaseBeforeRendererGraphContinuityIsEvaluated",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::explicitPauseDuringTheContinuityProofSupersedesTheProofInsteadOfFailingIt",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "explicitPauseDuringTheContinuityProofSupersedesTheProofInsteadOfFailingIt",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::liveProjectionOverrideKeepsImmutableRendererGraphAndTimeline",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "liveProjectionOverrideKeepsImmutableRendererGraphAndTimeline",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::panoramicProjectionOverrideMakesUntaggedInputEffectiveWithoutChangingTimeline",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "panoramicProjectionOverrideMakesUntaggedInputEffectiveWithoutChangingTimeline",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::stereoAndProjectionOverridesCommitAtOneFormatRevision",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "stereoAndProjectionOverridesCommitAtOneFormatRevision",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::clearingStereoOverrideWaitsForASourceFormatSample",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "clearingStereoOverrideWaitsForASourceFormatSample",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::stereoOverrideAfterProviderResetDoesNotOwnItsFlush",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "stereoOverrideAfterProviderResetDoesNotOwnItsFlush",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::cancelledStereoCommandCannotMutateANewControllerSession",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "cancelledStereoCommandCannotMutateANewControllerSession",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::bindingRecordsRejectSecondActiveIdentity",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "bindingRecordsRejectSecondActiveIdentity",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::audioTrackSelectionAndRendererControlsStayInsideCurrentSession",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "audioTrackSelectionAndRendererControlsStayInsideCurrentSession",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::endedWaitsForLongerSelectedAudioPresentation",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "endedWaitsForLongerSelectedAudioPresentation",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::providerEndBeforeDeclaredDurationFailsInsteadOfEnding",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "providerEndBeforeDeclaredDurationFailsInsteadOfEnding",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::playbackEndReceiptRequiresDeliveredEndToReachDeclaredDuration",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "playbackEndReceiptRequiresDeliveredEndToReachDeclaredDuration",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::inputEndingBeforeActivationFailsWhenShortOfDeclaredDuration",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "inputEndingBeforeActivationFailsWhenShortOfDeclaredDuration",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::endedUsesVideoPresentationEndWhenNoAudioIsSelected",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "endedUsesVideoPresentationEndWhenNoAudioIsSelected",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::videoOnlySessionRetainsAudioRendererPreferencesInSnapshot",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "videoOnlySessionRetainsAudioRendererPreferencesInSnapshot",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::firstAudioEnqueueEventPersistsTheUpdatedRendererState",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "firstAudioEnqueueEventPersistsTheUpdatedRendererState",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::firstAudioSampleDiagnosticDetailsIncludeCompleteASBDAndStableHash",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "firstAudioSampleDiagnosticDetailsIncludeCompleteASBDAndStableHash",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::audioDeliveryObservationExposesFormatAndEpochMonotonicity",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "audioDeliveryObservationExposesFormatAndEpochMonotonicity",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::audioPrerollsBeforeTimelineStartsAndResumeKeepsQueuedAudio",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "audioPrerollsBeforeTimelineStartsAndResumeKeepsQueuedAudio",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::activationObservationPlanUsesOrderedBoundedSamplingPhases",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "activationObservationPlanUsesOrderedBoundedSamplingPhases",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::activationObservationUnregistersNotificationCallbacks",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "activationObservationUnregistersNotificationCallbacks",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::activationObservationRejectsOldActivationAfterEpochChange",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "activationObservationRejectsOldActivationAfterEpochChange",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::activationStageMarkerDoesNotWriteAfterObservationStops",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "activationStageMarkerDoesNotWriteAfterObservationStops",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::activationObservationRecordsRuntimePolicyAndCurrentEpochCoverage",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "activationObservationRecordsRuntimePolicyAndCurrentEpochCoverage",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::subtitleLaneProducesAFrameAfterATrackSwitchMidPlayback",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "subtitleLaneProducesAFrameAfterATrackSwitchMidPlayback",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::subtitleLaneCoversTheSeekTargetAfterASeek",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "subtitleLaneCoversTheSeekTargetAfterASeek",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::aSeekLandsAtTheTargetWhenTheContainerStartsLate",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "aSeekLandsAtTheTargetWhenTheContainerStartsLate",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::audioOpenFailureRetiresAudioButVideoStillDelivers",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "audioOpenFailureRetiresAudioButVideoStillDelivers",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::audioThatNeverPrerollsKeepsTheSessionLoadingWithoutRetiringAudio",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "audioThatNeverPrerollsKeepsTheSessionLoadingWithoutRetiringAudio",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::aSourceThatNeverAdvancesFailsFromLoadingAsStalled",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "aSourceThatNeverAdvancesFailsFromLoadingAsStalled",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::aSourceThatFinishedIsNotReportedAsStalled",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "aSourceThatFinishedIsNotReportedAsStalled",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::retiredAudioStaysNonfatalAcrossRepeatedSeeks",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "retiredAudioStaysNonfatalAcrossRepeatedSeeks",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::audioReadFailureFailsTheWholeSession",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "audioReadFailureFailsTheWholeSession",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::audioSeekOpenFailureFailsTheWholeSession",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "audioSeekOpenFailureFailsTheWholeSession",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::missingFirstDisplayedFrameFailsWithoutGuessingTheCause",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "missingFirstDisplayedFrameFailsWithoutGuessingTheCause",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::pausedStartBeginsFirstFrameDeadlineOnlyAfterPlay",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "pausedStartBeginsFirstFrameDeadlineOnlyAfterPlay",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::rendererHandoffCancelsAnArmedFirstFrameDeadline",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "rendererHandoffCancelsAnArmedFirstFrameDeadline",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::externallyManagedFirstFrameDeadlineDoesNotFailPlayback",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "externallyManagedFirstFrameDeadlineDoesNotFailPlayback",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::acceptedProResWithoutDisplayedFrameReportsRendererErrorVerbatim",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "acceptedProResWithoutDisplayedFrameReportsRendererErrorVerbatim",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::displayedFrameSatisfiesFirstFrameDeadline",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "displayedFrameSatisfiesFirstFrameDeadline",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::failedAudioTrackSelectionPreservesActiveTrackAndPlaybackState",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "failedAudioTrackSelectionPreservesActiveTrackAndPlaybackState",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::terminalRendererFailurePublishesFailedOnce",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "terminalRendererFailurePublishesFailedOnce",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::audioRendererFailureFailsTheWholeSession",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "audioRendererFailureFailsTheWholeSession",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::receiverDecodeWarningsAcceptTheVideoSample",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "receiverDecodeWarningsAcceptTheVideoSample",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::receiverFlushCancellationDoesNotAcceptOrFailTheVideoSample",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "receiverFlushCancellationDoesNotAcceptOrFailTheVideoSample",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::receiverRequiresFlushPreservesTheSessionForRecovery",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "receiverRequiresFlushPreservesTheSessionForRecovery",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::pausingDisarmsTheFirstVideoFrameDeadline",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "pausingDisarmsTheFirstVideoFrameDeadline",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::providerOpenContractRecordsTheActiveProvider",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "providerOpenContractRecordsTheActiveProvider",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::repeatedSessionStartDoesNotRestartThePreparedProvider",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "repeatedSessionStartDoesNotRestartThePreparedProvider",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::audioTrackSelectionWhilePlayingRestartsTheTimelineThroughPreroll",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "audioTrackSelectionWhilePlayingRestartsTheTimelineThroughPreroll",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::aStartThatArrivesDuringAudioTrackSelectionStillPlays",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "aStartThatArrivesDuringAudioTrackSelectionStillPlays",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift::audioTrackRestoreWhileOpeningKeepsTheRequestedStartRateAndPosition",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackCoreTests.swift",
+      "testName": "audioTrackRestoreWhileOpeningKeepsTheRequestedStartRateAndPosition",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift::exhaustedRequiredMediaAndStoppedTimelinePublishStarvation",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift",
+      "testName": "exhaustedRequiredMediaAndStoppedTimelinePublishStarvation",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift::positiveBufferedMediaAbsorbsAReconnectWithoutSignal",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift",
+      "testName": "positiveBufferedMediaAbsorbsAReconnectWithoutSignal",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift::recoveryRequiresNewDeliveryAndTimelineAdvancement",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift",
+      "testName": "recoveryRequiresNewDeliveryAndTimelineAdvancement",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift::pauseInvalidationClearsStarvationAndRejectsOldRecovery",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift",
+      "testName": "pauseInvalidationClearsStarvationAndRejectsOldRecovery",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift::replacementRunRejectsStaleIncidentAndRecovery",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift",
+      "testName": "replacementRunRejectsStaleIncidentAndRecovery",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift::deliveryLagRecoveryPublishesStarvationUntilTheTimelineChanges",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift",
+      "testName": "deliveryLagRecoveryPublishesStarvationUntilTheTimelineChanges",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift::naturalProviderEndIsNotStarvation",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift",
+      "testName": "naturalProviderEndIsNotStarvation",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift::remainingAudioCanStarveAndRecoverAfterVideoProviderEnds",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift",
+      "testName": "remainingAudioCanStarveAndRecoverAfterVideoProviderEnds",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift::starvationTriggerFiresOnVideoLaneWhenTheClockRunsPastDelivery",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift",
+      "testName": "starvationTriggerFiresOnVideoLaneWhenTheClockRunsPastDelivery",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift::starvationTriggerStaysQuietWhileDeliveryKeepsUp",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift",
+      "testName": "starvationTriggerStaysQuietWhileDeliveryKeepsUp",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift::starvationTriggerIgnoresLanesWhoseProviderEnded",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift",
+      "testName": "starvationTriggerIgnoresLanesWhoseProviderEnded",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift::starvationTriggerUsesAudioForAudioOnlyMedia",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift",
+      "testName": "starvationTriggerUsesAudioForAudioOnlyMedia",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift::starvationTriggerStaysQuietWhenEveryProviderEnded",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift",
+      "testName": "starvationTriggerStaysQuietWhenEveryProviderEnded",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift::deliveryContinuitySurvivesDebugSnapshotCoding",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackDeliveryContinuityTests.swift",
+      "testName": "deliveryContinuitySurvivesDebugSnapshotCoding",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::theVendoredBuildCarriesEveryComponentThisEngineReadsMediaThrough",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "theVendoredBuildCarriesEveryComponentThisEngineReadsMediaThrough",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::theVendoredBuildCanUncompressMatroskaTrackContents",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "theVendoredBuildCanUncompressMatroskaTrackContents",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::nonSquarePixelStereoFixtureCarriesItsDisplayGeometryThroughTheBridge",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "nonSquarePixelStereoFixtureCarriesItsDisplayGeometryThroughTheBridge",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::vrAndDolbyFixturesCreateCompressedSamplesThroughFFmpegBridge",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "vrAndDolbyFixturesCreateCompressedSamplesThroughFFmpegBridge",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::equirectangularSourceFormatIncludesItsKnownHorizontalFieldOfView",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "equirectangularSourceFormatIncludesItsKnownHorizontalFieldOfView",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::skippingTheProbeStillDescribesWhatAFrameCosts",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "skippingTheProbeStillDescribesWhatAFrameCosts",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::avcCH264FixturesCarryTheColorDeclarationOfTheirParameterSets",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "avcCH264FixturesCarryTheColorDeclarationOfTheirParameterSets",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::dolbyVisionFixturesPreserveConfigurationAtomsAndCompressedSamples",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "dolbyVisionFixturesPreserveConfigurationAtomsAndCompressedSamples",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::profile5BridgeMatchesAVFoundationDolbyVisionDecoderConfiguration",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "profile5BridgeMatchesAVFoundationDolbyVisionDecoderConfiguration",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::compatibleDolbyVisionFallbackRemovesOnlyDolbyVisionInterpretation",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "compatibleDolbyVisionFallbackRemovesOnlyDolbyVisionInterpretation",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::profileFiveRejectsAUserSelectableHDRFallback",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "profileFiveRejectsAUserSelectableHDRFallback",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::profile10Dav1FixtureCreatesCompressedAV1SamplesWithDolbyVisionConfiguration",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "profile10Dav1FixtureCreatesCompressedAV1SamplesWithDolbyVisionConfiguration",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::profile10Dav1ProviderKeepsAV1SampleSubtypeCompatible",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "profile10Dav1ProviderKeepsAV1SampleSubtypeCompatible",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::profile10PointOnePreservesStaticHDRMetadataInItsFormatDescription",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "profile10PointOnePreservesStaticHDRMetadataInItsFormatDescription",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::proRes422And4444FixturesCreateCompressedSamples",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "proRes422And4444FixturesCreateCompressedSamples",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::officialProResCameraOriginalsDoNotRequireCodecExtradata",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "officialProResCameraOriginalsDoNotRequireCodecExtradata",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::appleMVHEVCFixtureIsDistinguishedFromOrdinaryHEVC",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "appleMVHEVCFixtureIsDistinguishedFromOrdinaryHEVC",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::mediaSourceInformationCarriesContainerDolbyAndStereoFacts",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "mediaSourceInformationCarriesContainerDolbyAndStereoFacts",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::appleImmersiveProviderPreservesExactPayloadAndMultiviewMetadata",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "appleImmersiveProviderPreservesExactPayloadAndMultiviewMetadata",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::appleImmersiveProviderRejectsBaseEyeDelivery",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "appleImmersiveProviderRejectsBaseEyeDelivery",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::officialAppleProjectedMediaKeepsItsSourceProjectionKind",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "officialAppleProjectedMediaKeepsItsSourceProjectionKind",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::apmpWideProviderPreservesUniqueSourcePayloadAndLensMetadata",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "apmpWideProviderPreservesUniqueSourcePayloadAndLensMetadata",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::mvhevcProviderPreservesUniqueSourceOnlyLhvCPayloadAndStereoMetadata",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "mvhevcProviderPreservesUniqueSourceOnlyLhvCPayloadAndStereoMetadata",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::cameraOriginalMVHEVCPreservesItsCompleteSourceDecoderConfiguration",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "cameraOriginalMVHEVCPreservesItsCompleteSourceDecoderConfiguration",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::mvhevcClassificationFallsBackToMonoWhenDeliveredDescriptionHasNoLhvC",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "mvhevcClassificationFallsBackToMonoWhenDeliveredDescriptionHasNoLhvC",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::suppliedAssetWithDifferentDecoderConfigurationKeepsBridgeFormat",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "suppliedAssetWithDifferentDecoderConfigurationKeepsBridgeFormat",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::sourceOnlyDolbyConfigurationDoesNotReplaceBridgeFormat",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "sourceOnlyDolbyConfigurationDoesNotReplaceBridgeFormat",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::formatDescriptionOwnerFillsOnlyMissingDecoderConfigurationAtoms",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "formatDescriptionOwnerFillsOnlyMissingDecoderConfigurationAtoms",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::suppliedAssetWithMultipleMatchingVideoFormatsKeepsBridgeFormat",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "suppliedAssetWithMultipleMatchingVideoFormatsKeepsBridgeFormat",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::profile20KeepsDolbyVisionAndMultiviewHEVCSignalsTogether",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "profile20KeepsDolbyVisionAndMultiviewHEVCSignalsTogether",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::dvh1WithoutDolbyVisionConfigurationUsesHEVCAndKeepsMultiviewSignals",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "dvh1WithoutDolbyVisionConfigurationUsesHEVCAndKeepsMultiviewSignals",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::missingHEVCExtradataIsBootstrappedFromAnnexBBitstream",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "missingHEVCExtradataIsBootstrappedFromAnnexBBitstream",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::missingAV1ExtradataIsBootstrappedFromSphericalFixtureBitstream",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "missingAV1ExtradataIsBootstrappedFromSphericalFixtureBitstream",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::embeddedSubRipTracksExposeStableMetadata",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "embeddedSubRipTracksExposeStableMetadata",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::anInterruptedSourceReadMonitorAbortsSubtitleOpensOnAStalledSource",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "anInterruptedSourceReadMonitorAbortsSubtitleOpensOnAStalledSource",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::aSubtitleDocumentCutOffMidReadFailsInsteadOfReturningAShorterTrack",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "aSubtitleDocumentCutOffMidReadFailsInsteadOfReturningAShorterTrack",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::embeddedSubRipCuesPreserveTimingUTF8AndLineBreaks",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "embeddedSubRipCuesPreserveTimingUTF8AndLineBreaks",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::delayedAudioParametersAreDiscovered",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "delayedAudioParametersAreDiscovered",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::declaredAudioWithoutParametersIsNotReportedAsNoAudio",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "declaredAudioWithoutParametersIsNotReportedAsNoAudio",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::delayedAudioParametersProduceDecodedAACSample",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "delayedAudioParametersProduceDecodedAACSample",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::ffmpegDecodedAudioProducesInterleavedFloatPCMWithDeclaredLayout",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "ffmpegDecodedAudioProducesInterleavedFloatPCMWithDeclaredLayout",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::trueHDSubframesAreAggregatedBeforeTheyReachCoreMedia",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "trueHDSubframesAreAggregatedBeforeTheyReachCoreMedia",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::ffmpegUndecodableAudioNamesTheCodecInsteadOfGuessing",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "ffmpegUndecodableAudioNamesTheCodecInsteadOfGuessing",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::flacPacketsDecodeToInterleavedFloatPCM",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "flacPacketsDecodeToInterleavedFloatPCM",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::proResCameraOriginalNormalizesFiveChannelPCMToFloat",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "proResCameraOriginalNormalizesFiveChannelPCMToFloat",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::proResTransparencyPCM16LEProducesLinearPCMSamples",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "proResTransparencyPCM16LEProducesLinearPCMSamples",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::damagedTransportStreamAACSkipsInvalidPacketsAndProducesAudio",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "damagedTransportStreamAACSkipsInvalidPacketsAndProducesAudio",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::sourcePCMUsesTheUnifiedFFmpegDecodePath",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "sourcePCMUsesTheUnifiedFFmpegDecodePath",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::highEfficiencyAACProfilesDecodeToPCM",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "highEfficiencyAACProfilesDecodeToPCM",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::undecodableXHEAACFailsWithTheDeclaredCodecName",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "undecodableXHEAACFailsWithTheDeclaredCodecName",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::decodableXHEAACUsesPCM",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "decodableXHEAACUsesPCM",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::appleAPACHLSPassesCompressedPacketsToCoreMedia",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "appleAPACHLSPassesCompressedPacketsToCoreMedia",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::appleAudioRendererAcceptsAPACPassthrough",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "appleAudioRendererAcceptsAPACPassthrough",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::appleAudioRendererAcceptsPrivilegedDolbyPassthrough",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "appleAudioRendererAcceptsPrivilegedDolbyPassthrough",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::opusDecodesToTimestampedPCM",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "opusDecodesToTimestampedPCM",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::dolbyDigitalPlusAtmosKeepsItsSixChannelCompressedLayout",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "dolbyDigitalPlusAtmosKeepsItsSixChannelCompressedLayout",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::generatedAudioCodecMatrixProducesEveryRegisteredAudioFormat",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "generatedAudioCodecMatrixProducesEveryRegisteredAudioFormat",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::generatedAV1RemainsCompressedWhileFLACDecodesToPCM",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "generatedAV1RemainsCompressedWhileFLACDecodesToPCM",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::generatedVideoOnlyFixtureHasNoAudioTracks",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "generatedVideoOnlyFixtureHasNoAudioTracks",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::audioReaderJoiningASharedSourceStartsAtTheRequestedTime",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "audioReaderJoiningASharedSourceStartsAtTheRequestedTime",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::anAudioStreamThatWasNotBufferedIsReplayedFromItsHistory",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "anAudioStreamThatWasNotBufferedIsReplayedFromItsHistory",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::switchingBackToAPartiallyBufferedAudioStreamKeepsSamplesContinuous",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "switchingBackToAPartiallyBufferedAudioStreamKeepsSamplesContinuous",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::audioReaderAfterASeekStartsAtTheSeekTarget",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "audioReaderAfterASeekStartsAtTheSeekTarget",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::lateStartAudioOpensOnASharedDemuxSource",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "lateStartAudioOpensOnASharedDemuxSource",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::ownedContextAndSharedDemuxSourceReachTheSameLateStartAudio",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "ownedContextAndSharedDemuxSourceReachTheSameLateStartAudio",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::audioWithoutPacketsStillFailsOnASharedDemuxSource",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "audioWithoutPacketsStillFailsOnASharedDemuxSource",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::retiredVP9CodecIsRejectedByPlaybackCore",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "retiredVP9CodecIsRejectedByPlaybackCore",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::retiredMPEG4Part2CodecIsRejectedByPlaybackCore",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "retiredMPEG4Part2CodecIsRejectedByPlaybackCore",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::ffmpegPresentationLowerBoundRequiresExplicitDecodeTimestamp",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "ffmpegPresentationLowerBoundRequiresExplicitDecodeTimestamp",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift::ffmpegPresentationLowerBoundsPermitEveryFollowingSample",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFFmpegBridgeTests.swift",
+      "testName": "ffmpegPresentationLowerBoundsPermitEveryFollowingSample",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift::observedFactsPreserveTheAvailabilityValueJSONShape",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift",
+      "testName": "observedFactsPreserveTheAvailabilityValueJSONShape",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift::unavailableObservedFactsPreserveTheLegacyJSONKeyShape",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift",
+      "testName": "unavailableObservedFactsPreserveTheLegacyJSONKeyShape",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift::presenceFactsDistinguishMissingFromObservedPresence",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift",
+      "testName": "presenceFactsDistinguishMissingFromObservedPresence",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift::knownObservedFactsRequireAValueWhenDecoding",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift",
+      "testName": "knownObservedFactsRequireAValueWhenDecoding",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift::operationStartedArtifactNamesCoverEveryOperationKind",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift",
+      "testName": "operationStartedArtifactNamesCoverEveryOperationKind",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift::operationTerminalArtifactNamesCoverEveryKindAndTerminalState",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift",
+      "testName": "operationTerminalArtifactNamesCoverEveryKindAndTerminalState",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift::rendererArtifactNamesCoverEveryRendererAndSeverity",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift",
+      "testName": "rendererArtifactNamesCoverEveryRendererAndSeverity",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift::rejectedControlArtifactNamesCoverEveryOperationKind",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift",
+      "testName": "rejectedControlArtifactNamesCoverEveryOperationKind",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift::providerControlArtifactNamesRemainStable",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackFactAndArtifactNameTests.swift",
+      "testName": "providerControlArtifactNamesRemainStable",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackPerformanceBenchmarkTests.swift::benchmarkAudioSpectrumAnalyze",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackPerformanceBenchmarkTests.swift",
+      "testName": "benchmarkAudioSpectrumAnalyze",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackPerformanceBenchmarkTests.swift::benchmarkSubtitleSteadyTicks",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackPerformanceBenchmarkTests.swift",
+      "testName": "benchmarkSubtitleSteadyTicks",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackPerformanceBenchmarkTests.swift::benchmarkCompressedBridgeAndDemux",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackPerformanceBenchmarkTests.swift",
+      "testName": "benchmarkCompressedBridgeAndDemux",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackPerformanceBenchmarkTests.swift::benchmarkDeliveryDiagnosticsLoop6000Frames",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackPerformanceBenchmarkTests.swift",
+      "testName": "benchmarkDeliveryDiagnosticsLoop6000Frames",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackPerformanceBenchmarkTests.swift::audioSpectrumAnalyzeMatchesReferenceDFT",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackPerformanceBenchmarkTests.swift",
+      "testName": "audioSpectrumAnalyzeMatchesReferenceDFT",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackPerformanceBenchmarkTests.swift::rendererFramesInFlightMinHeapMatchesOrdering",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackPerformanceBenchmarkTests.swift",
+      "testName": "rendererFramesInFlightMinHeapMatchesOrdering",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackPerformanceBenchmarkTests.swift::zeroCopySamplesRemainValidAfterReaderDestruction",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackPerformanceBenchmarkTests.swift",
+      "testName": "zeroCopySamplesRemainValidAfterReaderDestruction",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackPerformanceBenchmarkTests.swift::realProfile7AndBluRayVerifyWhenTestMediaPresent",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackPerformanceBenchmarkTests.swift",
+      "testName": "realProfile7AndBluRayVerifyWhenTestMediaPresent",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackSourceReadThroughputTests.swift::sourceReadRatePublishesOncePerSecondAndClearsOnStall",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackSourceReadThroughputTests.swift",
+      "testName": "sourceReadRatePublishesOncePerSecondAndClearsOnStall",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackSourceReadThroughputTests.swift::sourceReadRateUsesElapsedTimeAndRebasesARegressedCounter",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackSourceReadThroughputTests.swift",
+      "testName": "sourceReadRateUsesElapsedTimeAndRebasesARegressedCounter",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackSourceReadThroughputTests.swift::sourceReadMonitorCountsMediaInformationReads",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackSourceReadThroughputTests.swift",
+      "testName": "sourceReadMonitorCountsMediaInformationReads",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackSourceReadThroughputTests.swift::sourceReadMonitorCountsSharedDemuxReads",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackSourceReadThroughputTests.swift",
+      "testName": "sourceReadMonitorCountsSharedDemuxReads",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackSourceReadThroughputTests.swift::sourceReadMonitorReportsPendingWhileRemoteOpenStalls",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackSourceReadThroughputTests.swift",
+      "testName": "sourceReadMonitorReportsPendingWhileRemoteOpenStalls",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackSourceReadThroughputTests.swift::sourceReadMonitorReportsPendingWhileRemoteSeekStalls",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackSourceReadThroughputTests.swift",
+      "testName": "sourceReadMonitorReportsPendingWhileRemoteSeekStalls",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineControlInstrumentationTests.swift::activationReturnAndLaterStopRemainOrderedAcrossRefresh",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineControlInstrumentationTests.swift",
+      "testName": "activationReturnAndLaterStopRemainOrderedAcrossRefresh",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecorderLockTests.swift::deliveryContinuityInvalidationPublishesAfterReleasingRecoveryLock",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecorderLockTests.swift",
+      "testName": "deliveryContinuityInvalidationPublishesAfterReleasingRecoveryLock",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift::frozenAudioAndVideoLanesClaimOneSharedReanchor",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift",
+      "testName": "frozenAudioAndVideoLanesClaimOneSharedReanchor",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift::laneObservationsCannotPairAcrossAudioAndVideo",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift",
+      "testName": "laneObservationsCannotPairAcrossAudioAndVideo",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift::progressingMediaTimeClearsFrozenEvidence",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift",
+      "testName": "progressingMediaTimeClearsFrozenEvidence",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift::reanchorIsSingleFlightUntilProgressResumes",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift",
+      "testName": "reanchorIsSingleFlightUntilProgressResumes",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift::stoppedPlayingTimelineAtBoundedLeadClaimsOneSharedReanchor",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift",
+      "testName": "stoppedPlayingTimelineAtBoundedLeadClaimsOneSharedReanchor",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift::transportInvalidationRejectsAClaimedIncident",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift",
+      "testName": "transportInvalidationRejectsAClaimedIncident",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift::periodicHeartbeatObservesAStoppedPlayingTimelineAndRequestsReanchor",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift",
+      "testName": "periodicHeartbeatObservesAStoppedPlayingTimelineAndRequestsReanchor",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift::lingeringDeliveryPrerollDoesNotDisablePlayingTimelineWatchdog",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift",
+      "testName": "lingeringDeliveryPrerollDoesNotDisablePlayingTimelineWatchdog",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift::mediaProgressResetsHostWatchdogEvidence",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift",
+      "testName": "mediaProgressResetsHostWatchdogEvidence",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift::watchdogAndLanePathsShareOneClaim",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift",
+      "testName": "watchdogAndLanePathsShareOneClaim",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift::transportInvalidationRejectsAWatchdogClaimAndStaleTick",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/PlaybackTimelineProgressRecoveryTests.swift",
+      "testName": "transportInvalidationRejectsAWatchdogClaimAndStaleTick",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/RendererActiveFailureClassificationTests.swift::flushRequiredRendererFactHasTypedCause",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/RendererActiveFailureClassificationTests.swift",
+      "testName": "flushRequiredRendererFactHasTypedCause",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/RendererActiveFailureClassificationTests.swift::mediaServicesResetRendererFactHasTypedCause",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/RendererActiveFailureClassificationTests.swift",
+      "testName": "mediaServicesResetRendererFactHasTypedCause",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/RendererActiveFailureClassificationTests.swift::otherRendererFactHasTypedCause",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/RendererActiveFailureClassificationTests.swift",
+      "testName": "otherRendererFactHasTypedCause",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/RendererActiveFailureClassificationTests.swift::repeatedFlushRequirementIsDeduplicated",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/RendererActiveFailureClassificationTests.swift",
+      "testName": "repeatedFlushRequirementIsDeduplicated",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/RendererActiveFailureClassificationTests.swift::rendererFailureWhileFlushIsOwedFailsTheSession",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/RendererActiveFailureClassificationTests.swift",
+      "testName": "rendererFailureWhileFlushIsOwedFailsTheSession",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/RendererActiveFailureClassificationTests.swift::rendererFailurePublicationPreservesEvidence",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/RendererActiveFailureClassificationTests.swift",
+      "testName": "rendererFailurePublicationPreservesEvidence",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/RendererGraphReplacementTests.swift::replacingTheRendererGraphKeepsOneMediaSessionAndOneSourceOpen",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/RendererGraphReplacementTests.swift",
+      "testName": "replacingTheRendererGraphKeepsOneMediaSessionAndOneSourceOpen",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/RendererGraphReplacementTests.swift::replacingTheRendererGraphRejectsAClosedSession",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/RendererGraphReplacementTests.swift",
+      "testName": "replacingTheRendererGraphRejectsAClosedSession",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SampleProviderCancellationTests.swift::videoReadCancellationDiscardsStaleResultAndDestroysAfterReadExit",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SampleProviderCancellationTests.swift",
+      "testName": "videoReadCancellationDiscardsStaleResultAndDestroysAfterReadExit",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SampleProviderCancellationTests.swift::audioReadCancellationReturnsCancellationAndDestroysAfterReadExit",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SampleProviderCancellationTests.swift",
+      "testName": "audioReadCancellationReturnsCancellationAndDestroysAfterReadExit",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SampleProviderCancellationTests.swift::blockedVideoReaderDoesNotBlockAudioReaderLane",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SampleProviderCancellationTests.swift",
+      "testName": "blockedVideoReaderDoesNotBlockAudioReaderLane",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SourceEpochTests.swift::aDemuxSessionExposesOneEpochPerOpenSource",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SourceEpochTests.swift",
+      "testName": "aDemuxSessionExposesOneEpochPerOpenSource",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SourceEpochTests.swift::anAudioReaderRefusesToReadFromAMovedEpoch",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SourceEpochTests.swift",
+      "testName": "anAudioReaderRefusesToReadFromAMovedEpoch",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SourceEpochTests.swift::aVideoReaderRefusesToReadFromAMovedEpoch",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SourceEpochTests.swift",
+      "testName": "aVideoReaderRefusesToReadFromAMovedEpoch",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SourceEpochTests.swift::aSubtitleRendererRefusesToIngestFromAMovedEpoch",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SourceEpochTests.swift",
+      "testName": "aSubtitleRendererRefusesToIngestFromAMovedEpoch",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/StreamLanguageTests.swift::discStreamLanguagesFillStreamsWithoutTheirOwn",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/StreamLanguageTests.swift",
+      "testName": "discStreamLanguagesFillStreamsWithoutTheirOwn",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/StreamLanguageTests.swift::audioAndSubtitleLabelsUseLocalizedLanguageNames",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/StreamLanguageTests.swift",
+      "testName": "audioAndSubtitleLabelsUseLocalizedLanguageNames",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/StreamLanguageTests.swift::unknownLanguageCodesFallBackToTheCode",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/StreamLanguageTests.swift",
+      "testName": "unknownLanguageCodesFallBackToTheCode",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::ffmpegSubtitleProviderBuildsStableTracksAndTimedCuesFromSubRip",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "ffmpegSubtitleProviderBuildsStableTracksAndTimedCuesFromSubRip",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::sharedDemuxSourceBuildsSubtitleCuesAndFramesWithoutReopening",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "sharedDemuxSourceBuildsSubtitleCuesAndFramesWithoutReopening",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::sharedSourceSubtitleRendererFoldsInQueuedCuesWithoutDuplicatesAfterASeek",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "sharedSourceSubtitleRendererFoldsInQueuedCuesWithoutDuplicatesAfterASeek",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::aSubtitleRendererCreatedAfterAForwardSeekReceivesTheCuesThatFollow",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "aSubtitleRendererCreatedAfterAForwardSeekReceivesTheCuesThatFollow",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::selectingAnEmbeddedSubtitleOpensNoSecondInputOnTheRemoteSource",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "selectingAnEmbeddedSubtitleOpensNoSecondInputOnTheRemoteSource",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::closingTheControllerWhileASubtitleSelectionIsInFlightSettles",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "closingTheControllerWhileASubtitleSelectionIsInFlightSettles",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::cancellingASubtitleSelectionReturnsWhileTheRemoteSourceStalls",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "cancellingASubtitleSelectionReturnsWhileTheRemoteSourceStalls",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::cancellingAnExternalSubtitlePreparationReturnsWhileItsSourceStalls",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "cancellingAnExternalSubtitlePreparationReturnsWhileItsSourceStalls",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::selectingASubtitleTrackCommitsWhileTheRemoteSourceStalls",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "selectingASubtitleTrackCommitsWhileTheRemoteSourceStalls",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::reselectingASubtitleTrackAfterTheSharedReaderEndedKeepsItsFrames",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "reselectingASubtitleTrackAfterTheSharedReaderEndedKeepsItsFrames",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::sharedSourceSubtitleSelectionCommitsWhileVideoIsStillQueued",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "sharedSourceSubtitleSelectionCommitsWhileVideoIsStillQueued",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::libassRendererProducesPremultipliedSubtitleFrameAtCueTime",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "libassRendererProducesPremultipliedSubtitleFrameAtCueTime",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::textSubtitleRendererDrawsDistinctCJKCharactersInsteadOfMissingGlyphBoxes",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "textSubtitleRendererDrawsDistinctCJKCharactersInsteadOfMissingGlyphBoxes",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::subtitleStyleDerivesFromTheCanvasAndTheCaptionFont",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "subtitleStyleDerivesFromTheCanvasAndTheCaptionFont",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::subtitleStyleScalesWithTheUserCaptionCharacterSize",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "subtitleStyleScalesWithTheUserCaptionCharacterSize",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::subtitleBlockNeverExceedsThreeLines",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "subtitleBlockNeverExceedsThreeLines",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::subtitleDefaultStyleDrawsNoShadowUnlessTheUserPicksAnEdgeStyle",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "subtitleDefaultStyleDrawsNoShadowUnlessTheUserPicksAnEdgeStyle",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::assSubtitleRendererDrawsHanCharactersInsteadOfMissingGlyphBoxes",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "assSubtitleRendererDrawsHanCharactersInsteadOfMissingGlyphBoxes",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::textSubtitleRendererKeepsOneFramePerCueTextAndFollowsIngestedCues",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "textSubtitleRendererKeepsOneFramePerCueTextAndFollowsIngestedCues",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::bitmapSubtitleRendererPreservesDecodedPixelsAndCanvasPlacement",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "bitmapSubtitleRendererPreservesDecodedPixelsAndCanvasPlacement",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::mediaSessionSelectsSubtitlesAndUsesSynchronizerTimeForActiveCues",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "mediaSessionSelectsSubtitlesAndUsesSynchronizerTimeForActiveCues",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::controllerPublishesSubtitleSelectionAndOffState",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "controllerPublishesSubtitleSelectionAndOffState",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::externalSubtitleSourceJoinsTheCurrentMediaSessionAndUsesItsOwnFile",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "externalSubtitleSourceJoinsTheCurrentMediaSessionAndUsesItsOwnFile",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::externalSubtitleSourceJoinsASessionWithAnAlreadyOpenSharedDemux",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "externalSubtitleSourceJoinsASessionWithAnAlreadyOpenSharedDemux",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::failedExternalSubtitleSourceLeavesTheCurrentSelectionAndSessionUntouched",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "failedExternalSubtitleSourceLeavesTheCurrentSelectionAndSessionUntouched",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::removingExternalSubtitleSourceClearsOnlyItsTracksAndKeepsTheSession",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "removingExternalSubtitleSourceClearsOnlyItsTracksAndKeepsTheSession",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::seekSuppressesOldCueUntilTheNewSynchronizerPositionCommits",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "seekSuppressesOldCueUntilTheNewSynchronizerPositionCommits",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::rapidSeeksOnlyPublishCuesAtTheNewestCommittedPosition",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "rapidSeeksOnlyPublishCuesAtTheNewestCommittedPosition",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::closeClearsSubtitleStateAndRejectsLateCueLoad",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "closeClearsSubtitleStateAndRejectsLateCueLoad",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::debugSnapshotCorrelatesSubtitleSelectionGenerationAndEpoch",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "debugSnapshotCorrelatesSubtitleSelectionGenerationAndEpoch",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::subtitleCueChangesArePublishedFromSynchronizerTime",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "subtitleCueChangesArePublishedFromSynchronizerTime",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::debugSnapshotDecodesBeforeSubtitleStateWasAdded",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "debugSnapshotDecodesBeforeSubtitleStateWasAdded",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::changingSubtitleSelectionClearsThePreviousCueBeforeLoadingCompletes",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "changingSubtitleSelectionClearsThePreviousCueBeforeLoadingCompletes",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::anExternalSubtitleIsReadyBeforeItBecomesAvailableAndSelectionUsesNoNetwork",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "anExternalSubtitleIsReadyBeforeItBecomesAvailableAndSelectionUsesNoNetwork",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::anExternalSubtitleWhoseCuePreparationFailsNeverBecomesAvailable",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "anExternalSubtitleWhoseCuePreparationFailsNeverBecomesAvailable",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::invalidatingAnExternalPreparationRejectsItsLateResult",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "invalidatingAnExternalPreparationRejectsItsLateResult",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::closingWaitsForRemovedExternalPreparationToExit",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "closingWaitsForRemovedExternalPreparationToExit",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::aFailedExternalReplacementPreservesTheReadyTrackAndSelection",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "aFailedExternalReplacementPreservesTheReadyTrackAndSelection",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::addingAnUnrelatedReadySourceDoesNotCancelAnEmbeddedSelection",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "addingAnUnrelatedReadySourceDoesNotCancelAnEmbeddedSelection",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::anExternalPreparationDeadlineCancelsNativeReadsWithoutInterruptingMediaReads",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "anExternalPreparationDeadlineCancelsNativeReadsWithoutInterruptingMediaReads",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::cancellingExternalPreparationStopsItsNativeRead",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "cancellingExternalPreparationStopsItsNativeRead",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::externalASSPreparationKeepsItsCachedFrameAcrossReselectionAndBackwardTime",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "externalASSPreparationKeepsItsCachedFrameAcrossReselectionAndBackwardTime",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::externalBitmapPreparationKeepsItsFrameAvailableAfterTheServerStops",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "externalBitmapPreparationKeepsItsFrameAvailableAfterTheServerStops",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::aRuntimeExternalRendererFailureDiscardsItsTrack",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "aRuntimeExternalRendererFailureDiscardsItsTrack",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::presentationGraphicRendererDrawsTheDisplaySetThatCoversTheTime",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "presentationGraphicRendererDrawsTheDisplaySetThatCoversTheTime",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::aBitmapSubtitleRequestDecodesTheDisplaySetItNeedsAndNotTheTrack",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "aBitmapSubtitleRequestDecodesTheDisplaySetItNeedsAndNotTheTrack",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::aBitmapSubtitleDocumentKeepsTheTimesItWasAuthoredWith",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "aBitmapSubtitleDocumentKeepsTheTimesItWasAuthoredWith",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift::aBitmapSubtitleIsLaidOutAgainstItsOwnAuthoringResolution",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleProviderTests.swift",
+      "testName": "aBitmapSubtitleIsLaidOutAgainstItsOwnAuthoringResolution",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleStarvationReproTests.swift::subtitleSubscribedAfterPlaybackStartedIngests",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleStarvationReproTests.swift",
+      "testName": "subtitleSubscribedAfterPlaybackStartedIngests",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleStarvationReproTests.swift::subtitleSubscribedBeforePlaybackIngests",
+      "upstreamFile": "Packages/PlaybackCore/Tests/PlaybackCoreTests/SubtitleStarvationReproTests.swift",
+      "testName": "subtitleSubscribedBeforePlaybackIngests",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/Standalone/VideoSampleFormatOverrideTests.swift::allOverridesPreserveTheirContract",
+      "upstreamFile": "Packages/PlaybackCore/Tests/Standalone/VideoSampleFormatOverrideTests.swift",
+      "testName": "allOverridesPreserveTheirContract",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    }
+  ]
+}

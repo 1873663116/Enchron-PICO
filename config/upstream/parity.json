@@ -935,6 +935,11 @@
       "reason": "Extracts Tier A/B/C native C source locks and PlaybackFFmpegBridge/BluRayDiscBridge header contracts."
     },
     {
+      "path": "scripts/console/upstream_extract_tests.py",
+      "category": "platform-local",
+      "reason": "Extracts upstream Swift test oracle across 12 directories into 11 sharded manifests."
+    },
+    {
       "path": "scripts/console/upstream_snapshot.py",
       "category": "platform-local",
       "reason": "Collects upstream commit lag, parity drift, native contract, and test oracle snapshot."
@@ -1288,6 +1293,11 @@
       "reason": "Checks config/test_service_identities.json registry and bans leaked credentials."
     },
     {
+      "path": "scripts/rules/verify_upstream_domain_oracle.py",
+      "category": "platform-local",
+      "reason": "Enforces zero unregistered upstream tests and JUnit XML proof-of-execution for covered tests."
+    },
+    {
       "path": "scripts/rules/verify_upstream_native.py",
       "category": "platform-local",
       "reason": "Enforces Tier A byte-identical locks, Tier B Kotlin enum contract alignment, and real host C test linking."
@@ -1296,6 +1306,11 @@
       "path": "scripts/rules/verify_upstream_parity.py",
       "category": "platform-local",
       "reason": "Enforces three-tier parity manifest closure and byte-identical SHA-256 locks."
+    },
+    {
+      "path": "scripts/rules/verify_upstream_ratchet.py",
+      "category": "platform-local",
+      "reason": "Enforces dual-lock ratchet over open test gaps, deferred-or-na categories, l10n, and surfaces."
     },
     {
       "path": "scripts/services/faultable_webdav_server.py",

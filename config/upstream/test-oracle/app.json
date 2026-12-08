@@ -1,0 +1,635 @@
+{
+  "schema": "enchron-pico.upstream-test-oracle@1",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "suite": "app",
+  "gradleModule": ":app",
+  "upstreamDirs": [
+    "Tests/EnchronApp"
+  ],
+  "picoLocalTests": [],
+  "tests": [
+    {
+      "id": "Tests/EnchronApp/ConnectionSecurityPromptTests.swift::testPromptWaitsForModalDismissalAndHandlesCancellation",
+      "upstreamFile": "Tests/EnchronApp/ConnectionSecurityPromptTests.swift",
+      "testName": "testPromptWaitsForModalDismissalAndHandlesCancellation",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/ConnectionSecurityPromptTests.swift::testQuestionWordingDistinguishesFirstContactReplacementAndCleartext",
+      "upstreamFile": "Tests/EnchronApp/ConnectionSecurityPromptTests.swift",
+      "testName": "testQuestionWordingDistinguishesFirstContactReplacementAndCleartext",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/DebugProbeJournalTests.swift::testWindowSettlementSignatureIgnoresOnlyFastChangingFields",
+      "upstreamFile": "Tests/EnchronApp/DebugProbeJournalTests.swift",
+      "testName": "testWindowSettlementSignatureIgnoresOnlyFastChangingFields",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/DebugProbeJournalTests.swift::testDiagnosticPressureAndCompactionPreserveEvidenceAndBounds",
+      "upstreamFile": "Tests/EnchronApp/DebugProbeJournalTests.swift",
+      "testName": "testDiagnosticPressureAndCompactionPreserveEvidenceAndBounds",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/DebugProbeJournalTests.swift::testSessionReplacementManualLaunchDemotionOverflowAndEvidencePressure",
+      "upstreamFile": "Tests/EnchronApp/DebugProbeJournalTests.swift",
+      "testName": "testSessionReplacementManualLaunchDemotionOverflowAndEvidencePressure",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/EmbyCleartextAddressIntegrationTests.swift::testAuthenticatesOverCleartextHTTPToARoutableIPAddress",
+      "upstreamFile": "Tests/EnchronApp/EmbyCleartextAddressIntegrationTests.swift",
+      "testName": "testAuthenticatesOverCleartextHTTPToARoutableIPAddress",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/EmbyMediaByteSourceTests.swift::routedRangesCarryToken",
+      "upstreamFile": "Tests/EnchronApp/EmbyMediaByteSourceTests.swift",
+      "testName": "routedRangesCarryToken",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/EmbyMediaByteSourceTests.swift::lengthRecovery",
+      "upstreamFile": "Tests/EnchronApp/EmbyMediaByteSourceTests.swift",
+      "testName": "lengthRecovery",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/EmbyNavigationModelTests.swift::navigationLifecycle",
+      "upstreamFile": "Tests/EnchronApp/EmbyNavigationModelTests.swift",
+      "testName": "navigationLifecycle",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/EmbyRuntimeIdentityCleanupTests.swift::testCleanupOnSuccessFailureMissingFileAndRemovalError",
+      "upstreamFile": "Tests/EnchronApp/EmbyRuntimeIdentityCleanupTests.swift",
+      "testName": "testCleanupOnSuccessFailureMissingFileAndRemovalError",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/EmbySelfSignedPlaybackIntegrationTests.swift::testApprovedSelfSignedCertificateAlsoCarriesTheMediaBytes",
+      "upstreamFile": "Tests/EnchronApp/EmbySelfSignedPlaybackIntegrationTests.swift",
+      "testName": "testApprovedSelfSignedCertificateAlsoCarriesTheMediaBytes",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/FileBrowserAlertFieldRequestTests.swift::testAlertFieldRequestHandlesOnceRejectsMismatchesAndTracksAcceptance",
+      "upstreamFile": "Tests/EnchronApp/FileBrowserAlertFieldRequestTests.swift",
+      "testName": "testAlertFieldRequestHandlesOnceRejectsMismatchesAndTracksAcceptance",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/FileBrowserAlertFieldRequestTests.swift::testFileImporterCoordinatorDeliveryAndDiagnostics",
+      "upstreamFile": "Tests/EnchronApp/FileBrowserAlertFieldRequestTests.swift",
+      "testName": "testFileImporterCoordinatorDeliveryAndDiagnostics",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/LibraryEvidenceSnapshotTests.swift::testStagedFolderAndProductStateResetReceipt",
+      "upstreamFile": "Tests/EnchronApp/LibraryEvidenceSnapshotTests.swift",
+      "testName": "testStagedFolderAndProductStateResetReceipt",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/LibraryEvidenceSnapshotTests.swift::testSnapshotsAndDirectoryMediaImportReceipts",
+      "upstreamFile": "Tests/EnchronApp/LibraryEvidenceSnapshotTests.swift",
+      "testName": "testSnapshotsAndDirectoryMediaImportReceipts",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testDockingWorldCanLoadFromProductResources",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testDockingWorldCanLoadFromProductResources",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testQuietRoomDockingRegionIsTheAuthoredRestPose",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testQuietRoomDockingRegionIsTheAuthoredRestPose",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testQuietRoomIgnoresTheRequestedEffectAndAlwaysReturnsLightBrightness",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testQuietRoomIgnoresTheRequestedEffectAndAlwaysReturnsLightBrightness",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testWindowBindsTheActiveRendererToVideoPlayerComponent",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testWindowBindsTheActiveRendererToVideoPlayerComponent",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testRepeatedWindowConfigurationReusesTheExistingVideoPlayerComponent",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testRepeatedWindowConfigurationReusesTheExistingVideoPlayerComponent",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testWindowSourceRequestsProgressiveOnItsExistingRendererBinding",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testWindowSourceRequestsProgressiveOnItsExistingRendererBinding",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testReapplyingDesiredModesAfterSceneActivationKeepsTheExistingRendererBinding",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testReapplyingDesiredModesAfterSceneActivationKeepsTheExistingRendererBinding",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testCrossRealityViewHandoffKeepsDepartingEntityUntilSceneDisappears",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testCrossRealityViewHandoffKeepsDepartingEntityUntilSceneDisappears",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testRealityKitContentTypeResetsForReplacementTechnicalSession",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testRealityKitContentTypeResetsForReplacementTechnicalSession",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testRealityKitContentTypeResetsForTechnicalSessionAndRejectsStaleEvents",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testRealityKitContentTypeResetsForTechnicalSessionAndRejectsStaleEvents",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testRealityKitContentTypeChangePublishesItsExactTechnicalSessionScope",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testRealityKitContentTypeChangePublishesItsExactTechnicalSessionScope",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testReleasingASceneEntityRemovesItsVideoRendererBinding",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testReleasingASceneEntityRemovesItsVideoRendererBinding",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testPanoramaReturnWaitsWhenPortalModeIsNotYetReported",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testPanoramaReturnWaitsWhenPortalModeIsNotYetReported",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testPanoramaReturnNeverUsesEntityReplacementAsModeRecovery",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testPanoramaReturnNeverUsesEntityReplacementAsModeRecovery",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testOrdinaryWindowDoesNotRecoverWhilePortalModeIsInitiallyUnreported",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testOrdinaryWindowDoesNotRecoverWhilePortalModeIsInitiallyUnreported",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testPanoramaReappliesAnUnsettledSpatialVideoMode",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testPanoramaReappliesAnUnsettledSpatialVideoMode",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testPanoramaDoesNotUseModeRequestsToRepairInvalidContentType",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testPanoramaDoesNotUseModeRequestsToRepairInvalidContentType",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testInPlaceRendererChangeReleasesTheRetiredEntityInEveryHost",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testInPlaceRendererChangeReleasesTheRetiredEntityInEveryHost",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testARendererChangeDuringAHandoffKeepsTheDepartingEntityForTheOtherHost",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testARendererChangeDuringAHandoffKeepsTheDepartingEntityForTheOtherHost",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testAnInactiveHostIsDeniedBeforeClaimingTheRenderer",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testAnInactiveHostIsDeniedBeforeClaimingTheRenderer",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testAChangedRendererCreatesANewVideoEntityWithinOneRealityView",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testAChangedRendererCreatesANewVideoEntityWithinOneRealityView",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testRendererTargetBindingWaitsForRealityKitCommitBeforeRestartingDelivery",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testRendererTargetBindingWaitsForRealityKitCommitBeforeRestartingDelivery",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testRendererTargetBindingIsNotPostponedByPanoramaComponentChanges",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testRendererTargetBindingIsNotPostponedByPanoramaComponentChanges",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testNewRendererPreservesDepartingEntityAndCarriesItsRevision",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testNewRendererPreservesDepartingEntityAndCarriesItsRevision",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testRevisionAloneNeverRebindsTheSameRenderer",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testRevisionAloneNeverRebindsTheSameRenderer",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testWindowVideoSurfaceOmitsRealityKitHitTargetsSoSwiftUIOwnsTaps",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testWindowVideoSurfaceOmitsRealityKitHitTargetsSoSwiftUIOwnsTaps",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testDockedVideoSurfaceOmitsRealityKitHitTargets",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testDockedVideoSurfaceOmitsRealityKitHitTargets",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testWindowUsesInteractionSurfaceSizedFromVideoScreen",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testWindowUsesInteractionSurfaceSizedFromVideoScreen",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testWindowInteractionSurfaceStopsBelowTheTopChrome",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testWindowInteractionSurfaceStopsBelowTheTopChrome",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testWindowInteractionSurfaceScalesTheCutoutForALetterboxedVideo",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testWindowInteractionSurfaceScalesTheCutoutForALetterboxedVideo",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testWindowInteractionSurfaceKeepsItsColliderWhileASecondaryMenuIsPresented",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testWindowInteractionSurfaceKeepsItsColliderWhileASecondaryMenuIsPresented",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testWindowInteractionSurfaceRestoresFullCoverageWhenChromeHides",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testWindowInteractionSurfaceRestoresFullCoverageWhenChromeHides",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testPanoramaUsesAnIndependentInteractionSurfaceOutsideTheViewerOrigin",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testPanoramaUsesAnIndependentInteractionSurfaceOutsideTheViewerOrigin",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testEachPresentationHasExactlyOneDirectSurfaceInputOwner",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testEachPresentationHasExactlyOneDirectSurfaceInputOwner",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testImmersiveGesturesAcceptOnlyTheirPresentationInteractionSurface",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testImmersiveGesturesAcceptOnlyTheirPresentationInteractionSurface",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testPanoramaMovesTheSameRendererToVideoPlayerComponent",
+      "upstreamFile": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift",
+      "testName": "testPanoramaMovesTheSameRendererToVideoPlayerComponent",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testVideoFormatEditorDefaultsToFlatMonoAndAutomaticDiscardsItsDraft",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testVideoFormatEditorDefaultsToFlatMonoAndAutomaticDiscardsItsDraft",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testEachSurfaceTapTogglesControlsExactlyOnce",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testEachSurfaceTapTogglesControlsExactlyOnce",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testTheFirstSurfaceTapAfterASecondaryMenuOnlyClosesTheMenu",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testTheFirstSurfaceTapAfterASecondaryMenuOnlyClosesTheMenu",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testEverySurfaceInputSourceUsesTheSameStableToggleAction",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testEverySurfaceInputSourceUsesTheSameStableToggleAction",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testAudioSessionLifecycleActivatesMoviePlaybackAndDeactivatesExactlyOnce",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testAudioSessionLifecycleActivatesMoviePlaybackAndDeactivatesExactlyOnce",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testAudioSessionLifecycleCanReactivateAfterEndedDeactivation",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testAudioSessionLifecycleCanReactivateAfterEndedDeactivation",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testConcurrentActivationRequestsShareOneSystemActivation",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testConcurrentActivationRequestsShareOneSystemActivation",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testDeactivationWaitsForPendingActivation",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testDeactivationWaitsForPendingActivation",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testFileAddedToMediaLibraryResolvesToTheOriginalPlaybackSource",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testFileAddedToMediaLibraryResolvesToTheOriginalPlaybackSource",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testOpenFailureKeepsPlayerVisibleForRetry",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testOpenFailureKeepsPlayerVisibleForRetry",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testWaitingForStopAfterOpenFailureClearsThePlaybackProjection",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testWaitingForStopAfterOpenFailureClearsThePlaybackProjection",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testAppleImmersiveVideoOpensWithItsExactSourcePresentationFacts",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testAppleImmersiveVideoOpensWithItsExactSourcePresentationFacts",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testPlaybackCoreDimensionSeparatorsProduceTheSameResolution",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testPlaybackCoreDimensionSeparatorsProduceTheSameResolution",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testAcceptedCoreFormatRevisionIsObservableSessionIdentityOnly",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testAcceptedCoreFormatRevisionIsObservableSessionIdentityOnly",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testTechnicalSessionReplacementUsesTheFinalCutoverPositionAndPreservesSelections",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testTechnicalSessionReplacementUsesTheFinalCutoverPositionAndPreservesSelections",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testEndedTechnicalSessionReplacementDeliversFinalFrameAndReplayStartsAtZero",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testEndedTechnicalSessionReplacementDeliversFinalFrameAndReplayStartsAtZero",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testSeekingToTheEndEndsPlaybackWhilePlayingAndWhilePaused",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testSeekingToTheEndEndsPlaybackWhilePlayingAndWhilePaused",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testWindowSeekPreservesSteadyVideoDelivery",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testWindowSeekPreservesSteadyVideoDelivery",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testSeekAndFrameStepPublishTheRequestedPositionUntilTheyLand",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testSeekAndFrameStepPublishTheRequestedPositionUntilTheyLand",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testRapidFrameStepBurstCoalescesIntoOneFurtherStepAndNeverAlerts",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testRapidFrameStepBurstCoalescesIntoOneFurtherStepAndNeverAlerts",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testTheSameFileReachesThePlaybackCoreIdenticallyThroughEveryRoute",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testTheSameFileReachesThePlaybackCoreIdenticallyThroughEveryRoute",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testTheSameFileReachesThePlaybackCoreIdenticallyThroughTheLiveShares",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testTheSameFileReachesThePlaybackCoreIdenticallyThroughTheLiveShares",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testTechnicalSessionEndingAfterCutoverRebasesAtTheFinalFrame",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testTechnicalSessionEndingAfterCutoverRebasesAtTheFinalFrame",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testCrossRealityViewTransferAcceptsANewEntityAfterSourceRelease",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testCrossRealityViewTransferAcceptsANewEntityAfterSourceRelease",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testOnlyPortalToPanoramaRetiresTheSourceSessionBeforeDelivery",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testOnlyPortalToPanoramaRetiresTheSourceSessionBeforeDelivery",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testSecondRequestTakesTheRendererWhenTheSurfaceNeverReleasedIt",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testSecondRequestTakesTheRendererWhenTheSurfaceNeverReleasedIt",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testTransferWithinOneRealityViewOwnershipRejectsANewEntity",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testTransferWithinOneRealityViewOwnershipRejectsANewEntity",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift::testControlsAutoHideCountdownRestartsAfterHoverEnds",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSourceAndAudioSessionTests.swift",
+      "testName": "testControlsAutoHideCountdownRestartsAfterHoverEnds",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSwitchStateRingTests.swift::testRingCapacityOverwriteAndGenerationFencing",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSwitchStateRingTests.swift",
+      "testName": "testRingCapacityOverwriteAndGenerationFencing",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/PlaybackSwitchStateRingTests.swift::testDerivedSwitchMetricsAndCensoring",
+      "upstreamFile": "Tests/EnchronApp/PlaybackSwitchStateRingTests.swift",
+      "testName": "testDerivedSwitchMetricsAndCensoring",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/ProResDecodeOnDeviceTests.swift::proResFailsThroughAVFoundation",
+      "upstreamFile": "Tests/EnchronApp/ProResDecodeOnDeviceTests.swift",
+      "testName": "proResFailsThroughAVFoundation",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/RemoteConnectionFailureDiagnoserTests.swift::testDiagnoserProbeRoutingAndPresentationCopy",
+      "upstreamFile": "Tests/EnchronApp/RemoteConnectionFailureDiagnoserTests.swift",
+      "testName": "testDiagnoserProbeRoutingAndPresentationCopy",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/ServerCertificateChangePlaybackBoundaryTests.swift::testCertificateChangePausesLocksIssueUntilStopAndSkipsPauseWhenIdle",
+      "upstreamFile": "Tests/EnchronApp/ServerCertificateChangePlaybackBoundaryTests.swift",
+      "testName": "testCertificateChangePausesLocksIssueUntilStopAndSkipsPauseWhenIdle",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/SourceConnectionDraftTests.swift::testDismissalPreservesNonSecretInputAndSuccessClearsDraft",
+      "upstreamFile": "Tests/EnchronApp/SourceConnectionDraftTests.swift",
+      "testName": "testDismissalPreservesNonSecretInputAndSuccessClearsDraft",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/VideoDecoderAvailabilityTests.swift::videoDecoderAvailabilityMatrix",
+      "upstreamFile": "Tests/EnchronApp/VideoDecoderAvailabilityTests.swift",
+      "testName": "videoDecoderAvailabilityMatrix",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/ViewingStorageDiagnosticsTests.swift::testSnapshotEncodesOneClosedViewingAndStorageState",
+      "upstreamFile": "Tests/EnchronApp/ViewingStorageDiagnosticsTests.swift",
+      "testName": "testSnapshotEncodesOneClosedViewingAndStorageState",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/ViewingStorageDiagnosticsTests.swift::testProtectedStateDigestIsOrderIndependentAndValueSensitive",
+      "upstreamFile": "Tests/EnchronApp/ViewingStorageDiagnosticsTests.swift",
+      "testName": "testProtectedStateDigestIsOrderIndependentAndValueSensitive",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronApp/WebDAVLiveIntegrationTests.swift::testAuthenticatedServerListsAndReadsMedia",
+      "upstreamFile": "Tests/EnchronApp/WebDAVLiveIntegrationTests.swift",
+      "testName": "testAuthenticatedServerListsAndReadsMedia",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    }
+  ]
+}

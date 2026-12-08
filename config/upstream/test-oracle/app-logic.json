@@ -1,0 +1,110 @@
+{
+  "schema": "enchron-pico.upstream-test-oracle@1",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "suite": "app-logic",
+  "gradleModule": ":app",
+  "upstreamDirs": [
+    "Tests/EnchronAppLogicTests"
+  ],
+  "picoLocalTests": [],
+  "tests": [
+    {
+      "id": "Tests/EnchronAppLogicTests/PreferencesPersistenceTests.swift::testRoundTripDefaultsAndMigration",
+      "upstreamFile": "Tests/EnchronAppLogicTests/PreferencesPersistenceTests.swift",
+      "testName": "testRoundTripDefaultsAndMigration",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronAppLogicTests/PreferencesPersistenceTests.swift::testBoundaryValuesForShortcutsHoldSpeedAndMediaLibraryTabs",
+      "upstreamFile": "Tests/EnchronAppLogicTests/PreferencesPersistenceTests.swift",
+      "testName": "testBoundaryValuesForShortcutsHoldSpeedAndMediaLibraryTabs",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronAppLogicTests/PreferencesPersistenceTests.swift::testSettingsSyncTabSubsetsAndWindowVisibility",
+      "upstreamFile": "Tests/EnchronAppLogicTests/PreferencesPersistenceTests.swift",
+      "testName": "testSettingsSyncTabSubsetsAndWindowVisibility",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronAppLogicTests/Streaming/StreamAbsoluteCursorTests.swift::testCursorOriginMotionAccumulationClampingResetAndEmptyPicture",
+      "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamAbsoluteCursorTests.swift",
+      "testName": "testCursorOriginMotionAccumulationClampingResetAndEmptyPicture",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronAppLogicTests/Streaming/StreamAddressPlanTests.swift::testAddressPlanOrderingAndWakeOnLanMagicPacket",
+      "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamAddressPlanTests.swift",
+      "testName": "testAddressPlanOrderingAndWakeOnLanMagicPacket",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronAppLogicTests/Streaming/StreamAudioChannelLayoutTests.swift::testChannelLayoutTagsAndSurroundDownmix",
+      "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamAudioChannelLayoutTests.swift",
+      "testName": "testChannelLayoutTagsAndSurroundDownmix",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronAppLogicTests/Streaming/StreamCapabilityTests.swift::testHostCapabilitiesResolutionBudgetNetworkPlanAndFailureCopy",
+      "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamCapabilityTests.swift",
+      "testName": "testHostCapabilitiesResolutionBudgetNetworkPlanAndFailureCopy",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronAppLogicTests/Streaming/StreamDebugInjectionTests.swift::testDebugInjectionParsing",
+      "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamDebugInjectionTests.swift",
+      "testName": "testDebugInjectionParsing",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronAppLogicTests/Streaming/StreamGamepadMappingTests.swift::testButtonFlagsSwapAxesAndEmulatedCombos",
+      "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamGamepadMappingTests.swift",
+      "testName": "testButtonFlagsSwapAxesAndEmulatedCombos",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronAppLogicTests/Streaming/StreamMouseMotionTests.swift::testDirectionAccumulationRemainderAndZero",
+      "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamMouseMotionTests.swift",
+      "testName": "testDirectionAccumulationRemainderAndZero",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronAppLogicTests/Streaming/StreamOptionsCompatibilityTests.swift::testLegacyDecodingAndMigration",
+      "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamOptionsCompatibilityTests.swift",
+      "testName": "testLegacyDecodingAndMigration",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronAppLogicTests/Streaming/StreamOptionsCompatibilityTests.swift::testDefaultsCustomResolutionAudioAndRoundTrip",
+      "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamOptionsCompatibilityTests.swift",
+      "testName": "testDefaultsCustomResolutionAudioAndRoundTrip",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronAppLogicTests/Streaming/StreamScrollAccumulatorTests.swift::testScrollAccumulationDirectionsWholeAndCancellation",
+      "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamScrollAccumulatorTests.swift",
+      "testName": "testScrollAccumulationDirectionsWholeAndCancellation",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/EnchronAppLogicTests/UnmetCapabilityRuntimeTests.swift::unmetCapabilityAndOverviewRuntime",
+      "upstreamFile": "Tests/EnchronAppLogicTests/UnmetCapabilityRuntimeTests.swift",
+      "testName": "unmetCapabilityAndOverviewRuntime",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    }
+  ]
+}

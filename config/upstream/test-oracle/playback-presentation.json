@@ -1,0 +1,404 @@
+{
+  "schema": "enchron-pico.upstream-test-oracle@1",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "suite": "playback-presentation",
+  "gradleModule": ":feature:playback",
+  "upstreamDirs": [
+    "Tests/PlaybackPresentationTests"
+  ],
+  "picoLocalTests": [],
+  "tests": [
+    {
+      "id": "Tests/PlaybackPresentationTests/AnchoredMenuPlacementTests.swift::parentClickClosesChild",
+      "upstreamFile": "Tests/PlaybackPresentationTests/AnchoredMenuPlacementTests.swift",
+      "testName": "parentClickClosesChild",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/AnchoredMenuPlacementTests.swift::outsideClickClosesBoth",
+      "upstreamFile": "Tests/PlaybackPresentationTests/AnchoredMenuPlacementTests.swift",
+      "testName": "outsideClickClosesBoth",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/AnchoredMenuPlacementTests.swift::sizingHoverCornersAndPlacementContracts",
+      "upstreamFile": "Tests/PlaybackPresentationTests/AnchoredMenuPlacementTests.swift",
+      "testName": "sizingHoverCornersAndPlacementContracts",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/ApplicationSuspensionWatchdogTests.swift::suspensionDetectionThreshold",
+      "upstreamFile": "Tests/PlaybackPresentationTests/ApplicationSuspensionWatchdogTests.swift",
+      "testName": "suspensionDetectionThreshold",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/DebrisOrbitTests.swift::debrisGroupsClassificationOrbitsAndClockContracts",
+      "upstreamFile": "Tests/PlaybackPresentationTests/DebrisOrbitTests.swift",
+      "testName": "debrisGroupsClassificationOrbitsAndClockContracts",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::environmentCatalogGeometryLightingAndCollapse",
+      "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
+      "testName": "environmentCatalogGeometryLightingAndCollapse",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::immersiveSceneAssetsExposeLightSpillGamma",
+      "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
+      "testName": "immersiveSceneAssetsExposeLightSpillGamma",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::lightSpillGammaPolicy",
+      "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
+      "testName": "lightSpillGammaPolicy",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::immersiveScenesUpdateAndResetLightSpillGamma",
+      "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
+      "testName": "immersiveScenesUpdateAndResetLightSpillGamma",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::environmentPlacementLocksAndDefaults",
+      "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
+      "testName": "environmentPlacementLocksAndDefaults",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::defaultCardCarouselAndWarmCache",
+      "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
+      "testName": "defaultCardCarouselAndWarmCache",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::frameRateMappingAndOverlay",
+      "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
+      "testName": "frameRateMappingAndOverlay",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::requestsAndReleasesOnRealDisplayManagers",
+      "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
+      "testName": "requestsAndReleasesOnRealDisplayManagers",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift::missingDisplayManagerDegrades",
+      "upstreamFile": "Tests/PlaybackPresentationTests/EnvironmentSceneMappingTests.swift",
+      "testName": "missingDisplayManagerDegrades",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/ImmersiveControlsParityTests.swift::controlsVisibilityAndInputOwnershipParity",
+      "upstreamFile": "Tests/PlaybackPresentationTests/ImmersiveControlsParityTests.swift",
+      "testName": "controlsVisibilityAndInputOwnershipParity",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/ImmersiveControlsParityTests.swift::panoramaSubtitlesPinAboveControls",
+      "upstreamFile": "Tests/PlaybackPresentationTests/ImmersiveControlsParityTests.swift",
+      "testName": "panoramaSubtitlesPinAboveControls",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/ImmersiveControlsParityTests.swift::panoramaSubtitleReservesControlsSpace",
+      "upstreamFile": "Tests/PlaybackPresentationTests/ImmersiveControlsParityTests.swift",
+      "testName": "panoramaSubtitleReservesControlsSpace",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/OceanRuntimePreparationTests.swift::calibrationCacheReuseAndFoamSchedule",
+      "upstreamFile": "Tests/PlaybackPresentationTests/OceanRuntimePreparationTests.swift",
+      "testName": "calibrationCacheReuseAndFoamSchedule",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/OceanRuntimePreparationTests.swift::changedInputs",
+      "upstreamFile": "Tests/PlaybackPresentationTests/OceanRuntimePreparationTests.swift",
+      "testName": "changedInputs",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/OceanScreenPlacementTests.swift::loadedOceanScreenPreservesBottomEdge",
+      "upstreamFile": "Tests/PlaybackPresentationTests/OceanScreenPlacementTests.swift",
+      "testName": "loadedOceanScreenPreservesBottomEdge",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackDockedPoseSolverTests.swift::dockedPoseSolverContracts",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackDockedPoseSolverTests.swift",
+      "testName": "dockedPoseSolverContracts",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackDockedPoseSolverTests.swift::dockingRegionsResolveScreenRestPoses",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackDockedPoseSolverTests.swift",
+      "testName": "dockingRegionsResolveScreenRestPoses",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackPanelExpansionTests.swift::playbackPanelExpansionContracts",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPanelExpansionTests.swift",
+      "testName": "playbackPanelExpansionContracts",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackPresentationEdgeTests.swift::presentationFamiliesTargetsAndEdges",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationEdgeTests.swift",
+      "testName": "presentationFamiliesTargetsAndEdges",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::environmentSceneToggleRoundTrip",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
+      "testName": "environmentSceneToggleRoundTrip",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::deliveryAccessibilityFacts",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
+      "testName": "deliveryAccessibilityFacts",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::spatialPlatformWindowAndResidencyPolicies",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
+      "testName": "spatialPlatformWindowAndResidencyPolicies",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::revealRefreshRealityViewAndOverlayPolicies",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
+      "testName": "revealRefreshRealityViewAndOverlayPolicies",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::subtitleSurfacePlacementAndRejectionContracts",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
+      "testName": "subtitleSurfacePlacementAndRejectionContracts",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::gazeFollowChromeOcclusionPanoramaShellAndDockPlacement",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
+      "testName": "gazeFollowChromeOcclusionPanoramaShellAndDockPlacement",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::menuFocusAndControlsAutoHide",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
+      "testName": "menuFocusAndControlsAutoHide",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::platformControlPoliciesAndModeRetry",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
+      "testName": "platformControlPoliciesAndModeRetry",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::formatSettlementPixelProofAndImmersionContracts",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
+      "testName": "formatSettlementPixelProofAndImmersionContracts",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::bindingAppearanceSeekAndObservationContracts",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
+      "testName": "bindingAppearanceSeekAndObservationContracts",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::executionLeaseTransportSeekAndOutputVerification",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
+      "testName": "executionLeaseTransportSeekAndOutputVerification",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::orderedPresentationPairMatrix",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
+      "testName": "orderedPresentationPairMatrix",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift::presentationModelStateMachineContracts",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackPresentationStateTests.swift",
+      "testName": "presentationModelStateMachineContracts",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackSpatialAudioTests.swift::presentationChangesPreserveMovieSoundStage",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackSpatialAudioTests.swift",
+      "testName": "presentationChangesPreserveMovieSoundStage",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift::doubleTapDuringOpeningSummonsControls",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift",
+      "testName": "doubleTapDuringOpeningSummonsControls",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift::singleTapDuringOpeningNeverPauses",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift",
+      "testName": "singleTapDuringOpeningNeverPauses",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift::doubleTapWhenSettledTogglesPlayback",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift",
+      "testName": "doubleTapWhenSettledTogglesPlayback",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift::unsettledTransportRefusesToggleIntent",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift",
+      "testName": "unsettledTransportRefusesToggleIntent",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift::doubleTapDuringOpeningDoesNotPauseRuntime",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackSurfaceGestureTransportTests.swift",
+      "testName": "doubleTapDuringOpeningDoesNotPauseRuntime",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/PlaybackSurfaceSeekFeedbackTests.swift::seekFeedbackGeometryAndReadout",
+      "upstreamFile": "Tests/PlaybackPresentationTests/PlaybackSurfaceSeekFeedbackTests.swift",
+      "testName": "seekFeedbackGeometryAndReadout",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/ScreenPositionPersistenceTests.swift::testScreenPositionPersistenceRoundTripIsolationUnclampedAndLegacyFallback",
+      "upstreamFile": "Tests/PlaybackPresentationTests/ScreenPositionPersistenceTests.swift",
+      "testName": "testScreenPositionPersistenceRoundTripIsolationUnclampedAndLegacyFallback",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/SpatialPlatformExecutionLeaseTests.swift::serializedLaneOrderingAndRetryReuse",
+      "upstreamFile": "Tests/PlaybackPresentationTests/SpatialPlatformExecutionLeaseTests.swift",
+      "testName": "serializedLaneOrderingAndRetryReuse",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/SpatialPlatformExecutionLeaseTests.swift::provenanceAndOpenWaitOutcomes",
+      "upstreamFile": "Tests/PlaybackPresentationTests/SpatialPlatformExecutionLeaseTests.swift",
+      "testName": "provenanceAndOpenWaitOutcomes",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/SpatialPlaybackPresentationContractTests.swift::availabilityDefaultsAbandonmentAndStopReplacement",
+      "upstreamFile": "Tests/PlaybackPresentationTests/SpatialPlaybackPresentationContractTests.swift",
+      "testName": "availabilityDefaultsAbandonmentAndStopReplacement",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/SpatialPlaybackPresentationContractTests.swift::fullSpatialPresentationLifecycleContracts",
+      "upstreamFile": "Tests/PlaybackPresentationTests/SpatialPlaybackPresentationContractTests.swift",
+      "testName": "fullSpatialPresentationLifecycleContracts",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/TidalEnvironmentTests.swift::twoStagePrewarmAndMainActorBudget",
+      "upstreamFile": "Tests/PlaybackPresentationTests/TidalEnvironmentTests.swift",
+      "testName": "twoStagePrewarmAndMainActorBudget",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/TidalEnvironmentTests.swift::appearanceRoundTrip",
+      "upstreamFile": "Tests/PlaybackPresentationTests/TidalEnvironmentTests.swift",
+      "testName": "appearanceRoundTrip",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/TidalMotionTimelineTests.swift::tidalMotionTimelineDissolveReverseAndSkyYaw",
+      "upstreamFile": "Tests/PlaybackPresentationTests/TidalMotionTimelineTests.swift",
+      "testName": "tidalMotionTimelineDissolveReverseAndSkyYaw",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/WindowPlaybackPageGeometryTests.swift::windowLayoutAndGeometryPolicies",
+      "upstreamFile": "Tests/PlaybackPresentationTests/WindowPlaybackPageGeometryTests.swift",
+      "testName": "windowLayoutAndGeometryPolicies",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/WindowPlaybackPageGeometryTests.swift::wideWindowRatiosKeepTopChromeVisible",
+      "upstreamFile": "Tests/PlaybackPresentationTests/WindowPlaybackPageGeometryTests.swift",
+      "testName": "wideWindowRatiosKeepTopChromeVisible",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/WindowPlaybackPageGeometryTests.swift::immersiveControlsAttachmentAndPlacementGeometry",
+      "upstreamFile": "Tests/PlaybackPresentationTests/WindowPlaybackPageGeometryTests.swift",
+      "testName": "immersiveControlsAttachmentAndPlacementGeometry",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/PlaybackPresentationTests/WindowPlaybackPageGeometryTests.swift::videoFormatEditingAndTopActionsContracts",
+      "upstreamFile": "Tests/PlaybackPresentationTests/WindowPlaybackPageGeometryTests.swift",
+      "testName": "videoFormatEditingAndTopActionsContracts",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    }
+  ]
+}

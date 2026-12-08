@@ -1,0 +1,474 @@
+{
+  "schema": "enchron-pico.upstream-test-oracle@1",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "suite": "media-library",
+  "gradleModule": ":feature:media-library",
+  "upstreamDirs": [
+    "Tests/MediaLibraryPackageTests"
+  ],
+  "picoLocalTests": [],
+  "tests": [
+    {
+      "id": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift::realISOCatalogs",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift",
+      "testName": "realISOCatalogs",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift::identityAccessibilityAndPersistence",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift",
+      "testName": "identityAccessibilityAndPersistence",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift::directoryManifestAndLocalDetection",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift",
+      "testName": "directoryManifestAndLocalDetection",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift::playAllExcluded",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift",
+      "testName": "playAllExcluded",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift::discBrowsingAndSelection",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayBrowsingTests.swift",
+      "testName": "discBrowsingAndSelection",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift::singleFilmAndAuthoredNaming",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift",
+      "testName": "singleFilmAndAuthoredNaming",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift::editionMatching",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift",
+      "testName": "editionMatching",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift::collectionClassification",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift",
+      "testName": "collectionClassification",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift::equalLengthVersions",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift",
+      "testName": "equalLengthVersions",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift::primaryAndAdditionalSeparation",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift",
+      "testName": "primaryAndAdditionalSeparation",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift::fallbacksOrderAndEmpty",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift",
+      "testName": "fallbacksOrderAndEmpty",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift::authoredCorpusProjections",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/BluRayDiscContentTests.swift",
+      "testName": "authoredCorpusProjections",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/BrowsingLevelSettlingTests.swift::rootSettlesAndRefreshStaysSettled",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/BrowsingLevelSettlingTests.swift",
+      "testName": "rootSettlesAndRefreshStaysSettled",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/BrowsingLevelSettlingTests.swift::levelTransitionDropsPreviousListing",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/BrowsingLevelSettlingTests.swift",
+      "testName": "levelTransitionDropsPreviousListing",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/BrowsingLevelSettlingTests.swift::aFailedListingSettlesTheLevel",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/BrowsingLevelSettlingTests.swift",
+      "testName": "aFailedListingSettlesTheLevel",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift::sourceDirectoryPlaybackResolvesMatchingExternalSubtitles",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift",
+      "testName": "sourceDirectoryPlaybackResolvesMatchingExternalSubtitles",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift::folderBookmarkPlaybackResolvesMatchingExternalSubtitles",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift",
+      "testName": "folderBookmarkPlaybackResolvesMatchingExternalSubtitles",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift::singleFileBookmarkDoesNotResolveSiblingExternalSubtitles",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift",
+      "testName": "singleFileBookmarkDoesNotResolveSiblingExternalSubtitles",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift::savedSourcePlaybackResolvesExternalSubtitles",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift",
+      "testName": "savedSourcePlaybackResolvesExternalSubtitles",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift::subtitleDiscoveryFailureDoesNotRejectPlaybackItem",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/ExternalSubtitleAssociationTests.swift",
+      "testName": "subtitleDiscoveryFailureDoesNotRejectPlaybackItem",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/FakeFileDataSourceTests.swift::defaultCatalogBehavior",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/FakeFileDataSourceTests.swift",
+      "testName": "defaultCatalogBehavior",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/FakeFileDataSourceTests.swift::demoDeepCatalogBehavior",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/FakeFileDataSourceTests.swift",
+      "testName": "demoDeepCatalogBehavior",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/FilesScreenViewStateTests.swift::viewStateContracts",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/FilesScreenViewStateTests.swift",
+      "testName": "viewStateContracts",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/LevelSortingTests.swift::folderOrdering",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/LevelSortingTests.swift",
+      "testName": "folderOrdering",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/LevelSortingTests.swift::availabilityAndLibraryFolders",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/LevelSortingTests.swift",
+      "testName": "availabilityAndLibraryFolders",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/LocalDataSourceAdapterTests.swift::nestedNavigationAndDisconnect",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/LocalDataSourceAdapterTests.swift",
+      "testName": "nestedNavigationAndDisconnect",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/LocalDataSourceAdapterTests.swift::singlePassDirectoryListing",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/LocalDataSourceAdapterTests.swift",
+      "testName": "singlePassDirectoryListing",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/MediaDiscoveryAdmissionPolicyTests.swift::testDiscoveryAdmissionScopeNormalizationAndPlayableDerivation",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/MediaDiscoveryAdmissionPolicyTests.swift",
+      "testName": "testDiscoveryAdmissionScopeNormalizationAndPlayableDerivation",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift::artworkURLsStayKnownAcrossFolderChanges",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift",
+      "testName": "artworkURLsStayKnownAcrossFolderChanges",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift::folderNamingRules",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift",
+      "testName": "folderNamingRules",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift::referenceAndFolderMutations",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift",
+      "testName": "referenceAndFolderMutations",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift::persistenceAndSearch",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift",
+      "testName": "persistenceAndSearch",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift::libraryNavigationRestoresLocations",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift",
+      "testName": "libraryNavigationRestoresLocations",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift::directoryImportContracts",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryBehaviorTests.swift",
+      "testName": "directoryImportContracts",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/MediaLibraryTests.swift::virtualLibraryOperations",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryTests.swift",
+      "testName": "virtualLibraryOperations",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/MediaLibraryTests.swift::persistenceAndPartialRecovery",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryTests.swift",
+      "testName": "persistenceAndPartialRecovery",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/MediaLibraryTests.swift::folderBookmarkResolution",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryTests.swift",
+      "testName": "folderBookmarkResolution",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/MediaLibraryUIStateTests.swift::persistenceAndDefaults",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryUIStateTests.swift",
+      "testName": "persistenceAndDefaults",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/MediaLibraryUIStateTests.swift::sharedSortStateUpdatesBrowser",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/MediaLibraryUIStateTests.swift",
+      "testName": "sharedSortStateUpdatesBrowser",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift::finiteResultDomain",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift",
+      "testName": "finiteResultDomain",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift::urlFailureClassification",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift",
+      "testName": "urlFailureClassification",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift::adapterFailureMapping",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift",
+      "testName": "adapterFailureMapping",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift::viewModelReturnsTypedResult",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift",
+      "testName": "viewModelReturnsTypedResult",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift::automaticReconnectFailuresRemainVisible",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/RemoteConnectionFailureTests.swift",
+      "testName": "automaticReconnectFailuresRemainVisible",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/RemoteSourceMediaIdentityContractTests.swift::remoteMediaIdentityScoping",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/RemoteSourceMediaIdentityContractTests.swift",
+      "testName": "remoteMediaIdentityScoping",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::shareRelativePaths",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
+      "testName": "shareRelativePaths",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::sessionIdentities",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
+      "testName": "sessionIdentities",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::sessionIdentityIsAStableDictionaryKey",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
+      "testName": "sessionIdentityIsAStableDictionaryKey",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::credentialAndShareContracts",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
+      "testName": "credentialAndShareContracts",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::requestedByteRanges",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
+      "testName": "requestedByteRanges",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::boundedReadsAndHead",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
+      "testName": "boundedReadsAndHead",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::successiveRequestsReuseConnection",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
+      "testName": "successiveRequestsReuseConnection",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::unknownLengthBehavior",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
+      "testName": "unknownLengthBehavior",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::containerIndexCacheReusesRevisionBytes",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
+      "testName": "containerIndexCacheReusesRevisionBytes",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::stopCancelsInFlightRead",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
+      "testName": "stopCancelsInFlightRead",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift::singlePassDirectoryListing",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/SMBDataSourceAdapterTests.swift",
+      "testName": "singlePassDirectoryListing",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/SortCriteriaTests.swift::testSortByNameDateAndSize",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/SortCriteriaTests.swift",
+      "testName": "testSortByNameDateAndSize",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::bluRayDirectoryFileSystem",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
+      "testName": "bluRayDirectoryFileSystem",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::authenticatedPROPFIND",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
+      "testName": "authenticatedPROPFIND",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::rootListingKeepsTheCollectionSlash",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
+      "testName": "rootListingKeepsTheCollectionSlash",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::rangeRequestAndLeaseSurvival",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
+      "testName": "rangeRequestAndLeaseSurvival",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::rangeFailureIdentity",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
+      "testName": "rangeFailureIdentity",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::connectionFailures",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
+      "testName": "connectionFailures",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::emptyCollectionListsAsEmpty",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
+      "testName": "emptyCollectionListsAsEmpty",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::folderModificationTime",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
+      "testName": "folderModificationTime",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift::singlePassDirectoryListing",
+      "upstreamFile": "Tests/MediaLibraryPackageTests/WebDAVDataSourceAdapterTests.swift",
+      "testName": "singlePassDirectoryListing",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    }
+  ]
+}

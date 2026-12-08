@@ -113,6 +113,9 @@ def run_unit(root: Path, as_json: bool = False) -> tuple[int, dict[str, Any]]:
     if host_c.is_file():
         suites.append(("native_host_c", ["bash", str(host_c)]))
     suites.append(("gradle_jvm", [str(root / "gradlew"), "test", "testDebugUnitTest"]))
+    oracle_rule = root / "scripts/rules/verify_upstream_domain_oracle.py"
+    if oracle_rule.is_file() and (root / "config/upstream/test-oracle").is_dir():
+        suites.append(("upstream_oracle_junit", [sys.executable, str(oracle_rule), "--require-junit"]))
     suites.append(("tla_models", ["bash", str(root / "formal/run_all.sh")]))
 
     for name, cmd in suites:

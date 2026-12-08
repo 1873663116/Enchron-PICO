@@ -1,0 +1,89 @@
+{
+  "schema": "enchron-pico.upstream-test-oracle@1",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "suite": "bluray",
+  "gradleModule": ":core:native-media",
+  "upstreamDirs": [
+    "Packages/PlaybackCore/Tests/BluRayDiscTests"
+  ],
+  "picoLocalTests": [],
+  "tests": [
+    {
+      "id": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift::interruptUnblocksRemoteCallbackAndAllowsFreshOperation",
+      "upstreamFile": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift",
+      "testName": "interruptUnblocksRemoteCallbackAndAllowsFreshOperation",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift::felISOAndDirectoryExposeTheSameSelectedTitle",
+      "upstreamFile": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift",
+      "testName": "felISOAndDirectoryExposeTheSameSelectedTitle",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift::avsCatalogKeepsStablePlaylistIDsAcrossISOAndDirectory",
+      "upstreamFile": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift",
+      "testName": "avsCatalogKeepsStablePlaylistIDsAcrossISOAndDirectory",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift::directoryCallbacksReadTheRealRemoteShape",
+      "upstreamFile": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift",
+      "testName": "directoryCallbacksReadTheRealRemoteShape",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift::callbackCatalogReadsAuthoritativeDiscName",
+      "upstreamFile": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift",
+      "testName": "callbackCatalogReadsAuthoritativeDiscName",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift::metadataParserReadsOnlyStandardDiscNamePath",
+      "upstreamFile": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift",
+      "testName": "metadataParserReadsOnlyStandardDiscNamePath",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift::metadataParserRejectsMalformedXMLAndWrongNamePath",
+      "upstreamFile": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift",
+      "testName": "metadataParserRejectsMalformedXMLAndWrongNamePath",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift::metadataParserRejectsExternalEntities",
+      "upstreamFile": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift",
+      "testName": "metadataParserRejectsExternalEntities",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift::rawM2TSIsNotMisidentifiedAsBluRayImage",
+      "upstreamFile": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift",
+      "testName": "rawM2TSIsNotMisidentifiedAsBluRayImage",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift::encryptedDiscIsRejectedEvenWhenItsPlaylistIsReadable",
+      "upstreamFile": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift",
+      "testName": "encryptedDiscIsRejectedEvenWhenItsPlaylistIsReadable",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    },
+    {
+      "id": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift::malformedBDMVIndexIsReportedAsCorrupt",
+      "upstreamFile": "Packages/PlaybackCore/Tests/BluRayDiscTests/BluRayDiscTests.swift",
+      "testName": "malformedBDMVIndexIsReportedAsCorrupt",
+      "classification": "framework-coupled",
+      "status": "gap-open"
+    }
+  ]
+}

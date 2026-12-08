@@ -1,0 +1,82 @@
+{
+  "schema": "enchron-pico.upstream-test-oracle@1",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "suite": "media-byte-stream",
+  "gradleModule": ":core:media-source",
+  "upstreamDirs": [
+    "Tests/MediaByteStreamConformance"
+  ],
+  "picoLocalTests": [],
+  "tests": [
+    {
+      "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift::requestSourceMatrix",
+      "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift",
+      "testName": "requestSourceMatrix",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift::zeroLengthHintRemainsNonAuthoritative",
+      "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift",
+      "testName": "zeroLengthHintRemainsNonAuthoritative",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift::openRangeDoesNotStopAtFirstResponseBody",
+      "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift",
+      "testName": "openRangeDoesNotStopAtFirstResponseBody",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift::paddedOutOfBoundsReadIsRejected",
+      "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift",
+      "testName": "paddedOutOfBoundsReadIsRejected",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift::truncatedRangeFailsTheTransfer",
+      "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift",
+      "testName": "truncatedRangeFailsTheTransfer",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift::headUsesOnlyPreviouslyObservedSourceLength",
+      "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift",
+      "testName": "headUsesOnlyPreviouslyObservedSourceLength",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift::registrationPreservesBufferDepth",
+      "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift",
+      "testName": "registrationPreservesBufferDepth",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamContainerIndexDiagnosticsTests.swift::distinguishesFirstAndSecondOpenRanges",
+      "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamContainerIndexDiagnosticsTests.swift",
+      "testName": "distinguishesFirstAndSecondOpenRanges",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamListenerTests.swift::aRegistrationAfterTheListenerDiedServesFromANewListener",
+      "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamListenerTests.swift",
+      "testName": "aRegistrationAfterTheListenerDiedServesFromANewListener",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    },
+    {
+      "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamReleaseTests.swift::releasingTheHandleCancelsAnUnansweredRead",
+      "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamReleaseTests.swift",
+      "testName": "releasingTheHandleCancelsAnUnansweredRead",
+      "classification": "pure-domain",
+      "status": "gap-open"
+    }
+  ]
+}
