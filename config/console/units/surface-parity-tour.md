@@ -19,7 +19,7 @@
     },
     {
       "key": "issue-surface",
-      "start": 23
+      "start": 21
     }
   ],
   "actions": [
@@ -104,7 +104,7 @@
       "verb": "device.command",
       "args": {
         "action": "tap",
-        "identifier": "SettingsCategory_GENERAL"
+        "label": "General"
       }
     },
     {
@@ -115,7 +115,7 @@
       "verb": "device.command",
       "args": {
         "action": "tap",
-        "identifier": "SettingsCategory_PLAYBACK"
+        "label": "Playback Behavior"
       }
     },
     {
@@ -126,7 +126,7 @@
       "verb": "device.command",
       "args": {
         "action": "tap",
-        "identifier": "SettingsCategory_MOONLIGHT"
+        "label": "Storage & Privacy"
       }
     },
     {
@@ -137,7 +137,7 @@
       "verb": "device.command",
       "args": {
         "action": "tap",
-        "identifier": "SettingsCategory_STORAGE"
+        "label": "Developer"
       }
     },
     {
@@ -148,18 +148,7 @@
       "verb": "device.command",
       "args": {
         "action": "tap",
-        "identifier": "SettingsCategory_DEVELOPER"
-      }
-    },
-    {
-      "verb": "device.snapshot",
-      "args": {}
-    },
-    {
-      "verb": "device.command",
-      "args": {
-        "action": "tap",
-        "identifier": "SettingsCategory_ABOUT"
+        "label": "About"
       }
     },
     {
