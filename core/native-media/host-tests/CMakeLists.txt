@@ -76,3 +76,28 @@ if(APPLE)
         "-framework DiskArbitration"
     )
 endif()
+
+add_executable(enchron_native_host_bench
+    "${CMAKE_CURRENT_SOURCE_DIR}/bench_native_media_host.c"
+)
+target_include_directories(enchron_native_host_bench PRIVATE
+    "${CPP_SRC}"
+    "${CPP_SRC}/vendor"
+    "${HOST_PREBUILT}/include"
+    "${HOST_PREBUILT}/include/freetype2"
+)
+target_compile_options(enchron_native_host_bench PRIVATE -O2 -Wall -Wextra)
+target_link_libraries(enchron_native_host_bench PRIVATE
+    ${HOST_LIBS}
+    z
+    m
+    pthread
+    c++
+)
+if(APPLE)
+    target_link_libraries(enchron_native_host_bench PRIVATE
+        iconv
+        "-framework CoreFoundation"
+        "-framework DiskArbitration"
+    )
+endif()

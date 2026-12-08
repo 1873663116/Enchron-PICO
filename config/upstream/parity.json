@@ -1353,6 +1353,11 @@
       "reason": "Deterministic local faultable WebDAV/Range/TLS server for adb reverse testing."
     },
     {
+      "path": "scripts/verification/bench_alignment_perf.py",
+      "category": "platform-local",
+      "reason": "In-process performance benchmark suite for static guards and verification tier latency."
+    },
+    {
       "path": "scripts/verification/harness/CONTRACT.md",
       "category": "platform-local",
       "reason": "Retained PICO-local regression/verification/rule script after upstream removal in bc0d2ebb."

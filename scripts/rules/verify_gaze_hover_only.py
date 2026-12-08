@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PRODUCT_ROOTS = ("app/src/main", "core", "feature", "scene")
+EXCLUDED_DIRS = frozenset({"test", "androidTest", "debug", "build", ".gradle", ".cxx"})
 ALLOWED_HOVER_AUTHORITY = Path(
     "core/design-system/src/main/kotlin/com/xiongzhipeng/enchron/designsystem/EnchronGazeHover.kt"
 )
+_ALLOWED_HOVER_AUTHORITY_STR = ALLOWED_HOVER_AUTHORITY.as_posix()
 
 FORBIDDEN_NON_GAZE_PATTERNS = (
     ("compose_hoverable_import", re.compile(r"\bandroidx\.compose\.foundation\.hoverable\b")),
@@ -31,17 +34,42 @@ WHITELISTED_SDK_HOVER_PATTERNS = (
     ("direct_hover_group_symbol", re.compile(r"\bSpatialHoverEffectGroup\b")),
 )
 
+COMBINED_FORBIDDEN_PATTERN = re.compile(
+    "|".join(f"(?:{pat.pattern})" for _, pat in FORBIDDEN_NON_GAZE_PATTERNS)
+)
+COMBINED_WHITELISTED_PATTERN = re.compile(
+    "|".join(f"(?:{pat.pattern})" for _, pat in WHITELISTED_SDK_HOVER_PATTERNS)
+)
+
+
+def _may_contain_hover_api(text: str) -> bool:
+    return (
+        "hover" in text
+        or "Hover" in text
+        or "HOVER" in text
+        or "PointerEventType" in text
+    )
+
 
 def check_text(rel_path: Path, text: str) -> list[str]:
-    violations: list[str] = []
+    if not _may_contain_hover_api(text):
+        return []
     is_authority = rel_path == ALLOWED_HOVER_AUTHORITY
+    has_forbidden = COMBINED_FORBIDDEN_PATTERN.search(text) is not None
+    has_whitelisted = (not is_authority) and (COMBINED_WHITELISTED_PATTERN.search(text) is not None)
+    if not has_forbidden and not has_whitelisted:
+        return []
+    violations: list[str] = []
     for lineno, line in enumerate(text.splitlines(), 1):
-        for kind, pat in FORBIDDEN_NON_GAZE_PATTERNS:
-            if pat.search(line):
-                violations.append(
-                    f"{rel_path}:{lineno}: forbidden non-gaze hover API ({kind}); use EnchronGazeHover primitives"
-                )
-        if not is_authority:
+        if not _may_contain_hover_api(line):
+            continue
+        if has_forbidden:
+            for kind, pat in FORBIDDEN_NON_GAZE_PATTERNS:
+                if pat.search(line):
+                    violations.append(
+                        f"{rel_path}:{lineno}: forbidden non-gaze hover API ({kind}); use EnchronGazeHover primitives"
+                    )
+        if has_whitelisted:
             for kind, pat in WHITELISTED_SDK_HOVER_PATTERNS:
                 if pat.search(line):
                     violations.append(
@@ -50,17 +78,37 @@ def check_text(rel_path: Path, text: str) -> list[str]:
     return violations
 
 
+def _collect_kt_files(root: Path) -> list[str]:
+    found: list[str] = []
+    stack = [str(root)]
+    while stack:
+        current = stack.pop()
+        with os.scandir(current) as it:
+            for entry in it:
+                name = entry.name
+                if entry.is_dir(follow_symlinks=True):
+                    if name not in EXCLUDED_DIRS:
+                        stack.append(entry.path)
+                elif entry.is_file(follow_symlinks=True) and name.endswith(".kt"):
+                    found.append(entry.path)
+    found.sort()
+    return found
+
+
 def main() -> int:
     violations: list[str] = []
+    prefix_len = len(str(REPO_ROOT)) + 1
     for root_name in PRODUCT_ROOTS:
         root = REPO_ROOT / root_name
         if not root.exists():
             continue
-        for path in sorted(root.rglob("*.kt")):
-            rel = path.relative_to(REPO_ROOT)
-            if "test" in rel.parts or "androidTest" in rel.parts or "debug" in rel.parts:
+        for full_path in _collect_kt_files(root):
+            with open(full_path, "r", encoding="utf-8") as fh:
+                text = fh.read()
+            if not _may_contain_hover_api(text):
                 continue
-            violations.extend(check_text(rel, path.read_text(encoding="utf-8")))
+            rel_str = full_path[prefix_len:]
+            violations.extend(check_text(Path(rel_str), text))
     if violations:
         print("\n".join(violations), file=sys.stderr)
         return 1

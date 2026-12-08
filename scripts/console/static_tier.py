@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import concurrent.futures
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import time
@@ -10,6 +12,24 @@ from typing import Any
 
 import known
 from report import EXIT_KNOWN, EXIT_OK, EXIT_TERMINAL, write_json
+
+_RULE_COST_WEIGHT: dict[str, int] = {
+    "guard-selftests": 1000,
+    "upstream-domain-oracle": 500,
+    "no-private-literals": 250,
+    "upstream-surfaces": 120,
+    "regression-core-layering": 115,
+    "glass-usage": 100,
+    "gaze-hover-only": 90,
+    "zero-product-comments": 90,
+    "upstream-parity": 85,
+    "design-tokens": 80,
+    "operation-evidence-payloads": 75,
+    "harness-primitives-gate": 70,
+    "test-service-identities": 68,
+    "rubric-predicate-coverage": 67,
+    "debug-boundary": 62,
+}
 
 CODE_ONLY_RULES = (
     ("zero-product-comments", "scripts/rules/verify_zero_product_comments.py"),
@@ -81,6 +101,42 @@ def active_rules(root: Path, code_only: bool) -> list[tuple[str, Path]]:
     return [(name, root / rel) for name, rel in chosen if (root / rel).is_file()]
 
 
+def _run_one_rule(
+    root: Path,
+    idx: int,
+    name: str,
+    script: Path,
+    extra_env: dict[str, str] | None = None,
+) -> tuple[int, str, bool, Any, dict[str, Any], str]:
+    t0 = time.monotonic()
+    env = None
+    if extra_env:
+        env = os.environ.copy()
+        env.update(extra_env)
+    proc = subprocess.run(
+        [sys.executable, str(script)],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    ms = int((time.monotonic() - t0) * 1000)
+    combined = (proc.stdout + "\n" + proc.stderr).strip()
+    ok = proc.returncode == 0
+    matched_known = None if ok else known.checker_matching(root, name, combined)
+    check_entry = {
+        "name": name,
+        "script": script.relative_to(root).as_posix(),
+        "ok": ok,
+        "known": matched_known is not None,
+        "durationMs": ms,
+        "exitCode": proc.returncode,
+        "output": combined[-800:],
+    }
+    return idx, name, ok, matched_known, check_entry, combined
+
+
 def run_static(
     root: Path,
     code_only: bool = False,
@@ -101,40 +157,53 @@ def run_static(
             pass
 
     started = time.monotonic()
+    rules = active_rules(root, code_only=code_only)
     checks: list[dict[str, Any]] = []
     red_failures: list[str] = []
     known_failures: list[str] = []
 
-    for name, script in active_rules(root, code_only=code_only):
-        t0 = time.monotonic()
-        proc = subprocess.run(
-            [sys.executable, str(script)],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            check=False,
+    ordered_results: list[tuple[int, str, bool, Any, dict[str, Any], str] | None] = [None] * len(rules)
+    if rules:
+        schedule = sorted(
+            enumerate(rules),
+            key=lambda item: (-_RULE_COST_WEIGHT.get(item[1][0], 30), item[0]),
         )
-        ms = int((time.monotonic() - t0) * 1000)
-        combined = (proc.stdout + "\n" + proc.stderr).strip()
-        ok = proc.returncode == 0
-        matched_known = None if ok else known.checker_matching(root, name, combined)
+        cpus = max(4, os.cpu_count() or 4)
+        has_selftests = any(name == "guard-selftests" for name, _ in rules)
+        if has_selftests and len(rules) > 1:
+            selftest_workers = max(2, cpus // 2)
+            max_workers = min(len(rules), max(2, cpus - selftest_workers + 1))
+            selftest_env = {"ENCHRON_GUARD_SELFTEST_WORKERS": str(selftest_workers)}
+        else:
+            max_workers = min(len(rules), cpus)
+            selftest_env = None
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futures = [
+                pool.submit(
+                    _run_one_rule,
+                    root,
+                    idx,
+                    name,
+                    script,
+                    selftest_env if name == "guard-selftests" else None,
+                )
+                for idx, (name, script) in schedule
+            ]
+            for fut in concurrent.futures.as_completed(futures):
+                res = fut.result()
+                ordered_results[res[0]] = res
+
+    for res in ordered_results:
+        assert res is not None
+        _, name, ok, matched_known, check_entry, combined = res
         if not ok:
             if matched_known is not None:
                 known_failures.append(name)
             else:
                 red_failures.append(name)
-        checks.append(
-            {
-                "name": name,
-                "script": script.relative_to(root).as_posix(),
-                "ok": ok,
-                "known": matched_known is not None,
-                "durationMs": ms,
-                "exitCode": proc.returncode,
-                "output": combined[-800:],
-            }
-        )
+        checks.append(check_entry)
         if not as_json:
+            ms = check_entry["durationMs"]
             status = "PASS" if ok else ("KNOWN" if matched_known is not None else "FAIL")
             print(f"{status} {name} ({ms} ms)")
             if not ok and combined:
