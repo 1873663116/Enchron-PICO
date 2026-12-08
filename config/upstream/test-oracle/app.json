@@ -33,7 +33,7 @@
       "testName": "testWindowSettlementSignatureIgnoresOnlyFastChangingFields",
       "classification": "pure-domain",
       "status": "covered-jvm",
-      "downstreamTarget": "app/src/test/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testWindowSettlementSignatureIgnoresOnlyFastChangingFields"
+      "downstreamTarget": "app/src/testDebug/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testWindowSettlementSignatureIgnoresOnlyFastChangingFields"
     },
     {
       "id": "Tests/EnchronApp/DebugProbeJournalTests.swift::testDiagnosticPressureAndCompactionPreserveEvidenceAndBounds",
@@ -41,7 +41,7 @@
       "testName": "testDiagnosticPressureAndCompactionPreserveEvidenceAndBounds",
       "classification": "pure-domain",
       "status": "covered-jvm",
-      "downstreamTarget": "app/src/test/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testDiagnosticPressureAndCompactionPreserveEvidenceAndBounds"
+      "downstreamTarget": "app/src/testDebug/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testDiagnosticPressureAndCompactionPreserveEvidenceAndBounds"
     },
     {
       "id": "Tests/EnchronApp/DebugProbeJournalTests.swift::testSessionReplacementManualLaunchDemotionOverflowAndEvidencePressure",
@@ -49,7 +49,7 @@
       "testName": "testSessionReplacementManualLaunchDemotionOverflowAndEvidencePressure",
       "classification": "pure-domain",
       "status": "covered-jvm",
-      "downstreamTarget": "app/src/test/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testSessionReplacementManualLaunchDemotionOverflowAndEvidencePressure"
+      "downstreamTarget": "app/src/testDebug/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testSessionReplacementManualLaunchDemotionOverflowAndEvidencePressure"
     },
     {
       "id": "Tests/EnchronApp/EmbyCleartextAddressIntegrationTests.swift::testAuthenticatesOverCleartextHTTPToARoutableIPAddress",
@@ -89,7 +89,7 @@
       "testName": "testCleanupOnSuccessFailureMissingFileAndRemovalError",
       "classification": "pure-domain",
       "status": "covered-jvm",
-      "downstreamTarget": "app/src/test/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testCleanupOnSuccessFailureMissingFileAndRemovalError"
+      "downstreamTarget": "app/src/testDebug/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testCleanupOnSuccessFailureMissingFileAndRemovalError"
     },
     {
       "id": "Tests/EnchronApp/EmbySelfSignedPlaybackIntegrationTests.swift::testApprovedSelfSignedCertificateAlsoCarriesTheMediaBytes",
@@ -105,7 +105,7 @@
       "testName": "testAlertFieldRequestHandlesOnceRejectsMismatchesAndTracksAcceptance",
       "classification": "framework-coupled",
       "status": "covered-jvm",
-      "downstreamTarget": "app/src/test/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testAlertFieldRequestHandlesOnceRejectsMismatchesAndTracksAcceptance"
+      "downstreamTarget": "app/src/testDebug/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testAlertFieldRequestHandlesOnceRejectsMismatchesAndTracksAcceptance"
     },
     {
       "id": "Tests/EnchronApp/FileBrowserAlertFieldRequestTests.swift::testFileImporterCoordinatorDeliveryAndDiagnostics",
@@ -113,7 +113,7 @@
       "testName": "testFileImporterCoordinatorDeliveryAndDiagnostics",
       "classification": "framework-coupled",
       "status": "covered-jvm",
-      "downstreamTarget": "app/src/test/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testFileImporterCoordinatorDeliveryAndDiagnostics"
+      "downstreamTarget": "app/src/testDebug/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testFileImporterCoordinatorDeliveryAndDiagnostics"
     },
     {
       "id": "Tests/EnchronApp/LibraryEvidenceSnapshotTests.swift::testStagedFolderAndProductStateResetReceipt",
@@ -121,7 +121,7 @@
       "testName": "testStagedFolderAndProductStateResetReceipt",
       "classification": "pure-domain",
       "status": "covered-jvm",
-      "downstreamTarget": "app/src/test/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testStagedFolderAndProductStateResetReceipt"
+      "downstreamTarget": "app/src/testDebug/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testStagedFolderAndProductStateResetReceipt"
     },
     {
       "id": "Tests/EnchronApp/LibraryEvidenceSnapshotTests.swift::testSnapshotsAndDirectoryMediaImportReceipts",
@@ -129,7 +129,7 @@
       "testName": "testSnapshotsAndDirectoryMediaImportReceipts",
       "classification": "pure-domain",
       "status": "covered-jvm",
-      "downstreamTarget": "app/src/test/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testSnapshotsAndDirectoryMediaImportReceipts"
+      "downstreamTarget": "app/src/testDebug/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testSnapshotsAndDirectoryMediaImportReceipts"
     },
     {
       "id": "Tests/EnchronApp/PlaybackRealityPresenterTests.swift::testDockingWorldCanLoadFromProductResources",
@@ -685,7 +685,7 @@
       "testName": "testRingCapacityOverwriteAndGenerationFencing",
       "classification": "pure-domain",
       "status": "covered-jvm",
-      "downstreamTarget": "app/src/test/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testRingCapacityOverwriteAndGenerationFencing"
+      "downstreamTarget": "app/src/testDebug/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testRingCapacityOverwriteAndGenerationFencing"
     },
     {
       "id": "Tests/EnchronApp/PlaybackSwitchStateRingTests.swift::testDerivedSwitchMetricsAndCensoring",
@@ -693,7 +693,7 @@
       "testName": "testDerivedSwitchMetricsAndCensoring",
       "classification": "pure-domain",
       "status": "covered-jvm",
-      "downstreamTarget": "app/src/test/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testDerivedSwitchMetricsAndCensoring"
+      "downstreamTarget": "app/src/testDebug/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testDerivedSwitchMetricsAndCensoring"
     },
     {
       "id": "Tests/EnchronApp/ProResDecodeOnDeviceTests.swift::proResFailsThroughAVFoundation",
@@ -743,7 +743,7 @@
       "testName": "testSnapshotEncodesOneClosedViewingAndStorageState",
       "classification": "pure-domain",
       "status": "covered-jvm",
-      "downstreamTarget": "app/src/test/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testSnapshotEncodesOneClosedViewingAndStorageState"
+      "downstreamTarget": "app/src/testDebug/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testSnapshotEncodesOneClosedViewingAndStorageState"
     },
     {
       "id": "Tests/EnchronApp/ViewingStorageDiagnosticsTests.swift::testProtectedStateDigestIsOrderIndependentAndValueSensitive",
@@ -751,7 +751,7 @@
       "testName": "testProtectedStateDigestIsOrderIndependentAndValueSensitive",
       "classification": "pure-domain",
       "status": "covered-jvm",
-      "downstreamTarget": "app/src/test/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testProtectedStateDigestIsOrderIndependentAndValueSensitive"
+      "downstreamTarget": "app/src/testDebug/kotlin/com/xiongzhipeng/enchron/AppDebugDiagnosticsParityTest.kt::testProtectedStateDigestIsOrderIndependentAndValueSensitive"
     },
     {
       "id": "Tests/EnchronApp/WebDAVLiveIntegrationTests.swift::testAuthenticatedServerListsAndReadsMedia",

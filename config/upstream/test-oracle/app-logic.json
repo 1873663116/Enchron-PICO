@@ -72,7 +72,7 @@
       "testName": "testDebugInjectionParsing",
       "classification": "pure-domain",
       "status": "covered-jvm",
-      "downstreamTarget": "feature/game-streaming/src/test/kotlin/com/xiongzhipeng/enchron/gamestreaming/StreamLogicParityTest.kt::testDebugInjectionParsing"
+      "downstreamTarget": "feature/game-streaming/src/testDebug/kotlin/com/xiongzhipeng/enchron/gamestreaming/StreamDebugInjectionParityTest.kt::testDebugInjectionParsing"
     },
     {
       "id": "Tests/EnchronAppLogicTests/Streaming/StreamGamepadMappingTests.swift::testButtonFlagsSwapAxesAndEmulatedCombos",
