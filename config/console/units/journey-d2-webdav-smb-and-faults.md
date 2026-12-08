@@ -115,11 +115,44 @@
       }
     },
     {
+      "verb": "device.await",
+      "args": {
+        "probe": "playbackProbe",
+        "field": "files.sourcesCount",
+        "equals": 1,
+        "timeoutMs": 3000
+      }
+    },
+    {
       "verb": "device.mock-service",
       "args": {
         "provider": "webdav",
         "action": "fault",
         "recipe": "http-404"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
+        "stringKey": "str:str_more_source_actions_f3b507",
+        "role": "Button"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
+        "stringKey": "str:str_refresh_0e9161"
+      }
+    },
+    {
+      "verb": "device.await",
+      "args": {
+        "probe": "playbackProbe",
+        "field": "playback.activeIssueCode",
+        "equals": "SourceUnavailable",
+        "timeoutMs": 3000
       }
     },
     {
