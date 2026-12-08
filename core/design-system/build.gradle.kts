@@ -27,6 +27,7 @@ android {
 }
 
 dependencies {
+    api(libs.androidx.annotation)
     api(platform(libs.spatial.bom))
     api(libs.spatial.ui.platform)
     api(libs.spatial.ui.foundation)

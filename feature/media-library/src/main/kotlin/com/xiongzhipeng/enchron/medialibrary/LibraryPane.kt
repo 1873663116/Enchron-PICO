@@ -19,6 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +45,7 @@ import com.xiongzhipeng.enchron.designsystem.EnchronMediaCard
 import com.xiongzhipeng.enchron.designsystem.EnchronStatusBanner
 import com.xiongzhipeng.enchron.designsystem.EnchronVibrant
 import com.xiongzhipeng.enchron.designsystem.FlowGridLayout
+import com.xiongzhipeng.enchron.designsystem.R
 import com.xiongzhipeng.enchron.designsystem.enchronGazeHighlight
 import com.xiongzhipeng.enchron.designsystem.enchronVerticalScroll
 
@@ -77,13 +80,13 @@ internal fun LibraryContent(
         visibleFolders.isEmpty() && visibleReferences.isEmpty() -> {
             EnchronEmptyState(
                 icon = EnchronIcons.LibraryStackFilled,
-                title = if (query.isEmpty()) "Empty Library Folder" else "No Matching Items",
-                description = if (query.isEmpty()) {
-                    "Import a folder or add files to build this library folder."
-                } else {
-                    "No items match \"$query\" in this library folder."
-                },
-                actionLabel = if (query.isEmpty()) "Add Folder" else null,
+                title = stringResource(
+                    if (query.isEmpty()) R.string.pico_empty_library_folder else R.string.pico_no_matching_items
+                ),
+                description = stringResource(
+                    if (query.isEmpty()) R.string.str_no_media_here_yet_51a5d3 else R.string.str_no_folders_or_playable_videos_found_14a287
+                ),
+                actionLabel = if (query.isEmpty()) stringResource(R.string.str_add_folder_e23d8e) else null,
                 onAction = if (query.isEmpty()) onAddFolder else null,
                 modifier = modifier
             )
@@ -180,7 +183,7 @@ internal fun LibraryContent(
                                 Text(text = folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
                             supportingContent = {
-                                Text(text = "Library Folder")
+                                Text(text = stringResource(R.string.pico_library_folder))
                             },
                             leadingContent = {
                                 EnchronIconView(
@@ -289,7 +292,7 @@ internal fun LibrarySelectionHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "$count selected",
+            text = pluralStringResource(R.plurals.str_lld_selected_7aeb34, count, count),
             style = PicoTheme.typography.titleLarge,
             color = EnchronVibrant.primaryText,
             maxLines = 1,
@@ -297,13 +300,13 @@ internal fun LibrarySelectionHeader(
         )
         EnchronCircleIconButton(
             icon = EnchronIcons.Close,
-            contentDescription = "Cancel selection",
+            contentDescription = stringResource(R.string.str_finish_selecting_bf16b6),
             onClick = onCancel,
             tag = "LibrarySelectionCancel"
         )
         EnchronCircleIconButton(
             icon = EnchronIcons.Delete,
-            contentDescription = "Delete selected references",
+            contentDescription = stringResource(R.string.str_delete_selected_666275),
             enabled = count > 0,
             onClick = onDelete,
             tag = "LibrarySelectionDelete"
@@ -325,12 +328,12 @@ private fun FolderContextMenu(
         )
     ) {
         MenuItem(
-            title = { Text(text = "Rename") },
+            title = { Text(text = stringResource(R.string.str_rename_3064d7)) },
             leadingIcon = { EnchronIconView(icon = EnchronIcons.Sliders, contentDescription = null) },
             onClick = onRename
         )
         MenuItem(
-            title = { Text(text = "Remove Folder") },
+            title = { Text(text = stringResource(R.string.pico_remove_folder)) },
             leadingIcon = { EnchronIconView(icon = EnchronIcons.Delete, contentDescription = null) },
             onClick = onRemove
         )
@@ -350,7 +353,7 @@ private fun ReferenceContextMenu(
         )
     ) {
         MenuItem(
-            title = { Text(text = "Remove from Library") },
+            title = { Text(text = stringResource(R.string.str_remove_from_library_8025a3)) },
             leadingIcon = { EnchronIconView(icon = EnchronIcons.Delete, contentDescription = null) },
             onClick = onRemove
         )
@@ -368,7 +371,7 @@ internal fun NewLibraryFolderDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "New Library Folder",
+                text = stringResource(R.string.str_new_library_folder_91ffb2),
                 style = PicoTheme.typography.headlineSmall,
                 color = EnchronVibrant.headlineText
             )
@@ -381,7 +384,7 @@ internal fun NewLibraryFolderDialog(
                         name = it
                         errorMessage = null
                     },
-                    placeholder = { Text(text = "Folder name") },
+                    placeholder = { Text(text = stringResource(R.string.str_folder_name_14d34e)) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .semantics { testTag = "NewLibraryFolderField" }
@@ -389,7 +392,7 @@ internal fun NewLibraryFolderDialog(
                 val failure = errorMessage
                 if (failure != null) {
                     EnchronStatusBanner(
-                        title = "Cannot create folder",
+                        title = stringResource(R.string.pico_cannot_create_folder),
                         detail = failure,
                         isError = true,
                         tag = "NewLibraryFolderError"
@@ -403,7 +406,7 @@ internal fun NewLibraryFolderDialog(
                 horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
             ) {
                 Button(onClick = onDismiss, colors = EnchronButtonStyles.neutral()) {
-                    Text(text = "Cancel")
+                    Text(text = stringResource(R.string.str_cancel_19766e))
                 }
                 Button(
                     enabled = name.isNotBlank(),
@@ -415,7 +418,7 @@ internal fun NewLibraryFolderDialog(
                     },
                     colors = EnchronButtonStyles.accent()
                 ) {
-                    Text(text = "Create")
+                    Text(text = stringResource(R.string.str_create_475949))
                 }
             }
         }
@@ -434,7 +437,7 @@ internal fun RenameLibraryFolderDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Rename Library Folder",
+                text = stringResource(R.string.str_rename_library_folder_eb2afc),
                 style = PicoTheme.typography.headlineSmall,
                 color = EnchronVibrant.headlineText
             )
@@ -444,14 +447,14 @@ internal fun RenameLibraryFolderDialog(
                 TextField(
                     value = name,
                     onValueChange = { name = it },
-                    placeholder = { Text(text = "Folder name") },
+                    placeholder = { Text(text = stringResource(R.string.str_folder_name_14d34e)) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .semantics { testTag = "RenameLibraryFolderField" }
                 )
                 if (errorMessage != null) {
                     EnchronStatusBanner(
-                        title = "Cannot rename folder",
+                        title = stringResource(R.string.pico_cannot_rename_folder),
                         detail = errorMessage,
                         isError = true,
                         tag = "RenameLibraryFolderError"
@@ -465,7 +468,7 @@ internal fun RenameLibraryFolderDialog(
                 horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
             ) {
                 Button(onClick = onDismiss, colors = EnchronButtonStyles.neutral()) {
-                    Text(text = "Cancel")
+                    Text(text = stringResource(R.string.str_cancel_19766e))
                 }
                 Button(
                     enabled = name.isNotBlank() && name.trim() != initialName,
@@ -474,7 +477,7 @@ internal fun RenameLibraryFolderDialog(
                     },
                     colors = EnchronButtonStyles.accent()
                 ) {
-                    Text(text = "Rename")
+                    Text(text = stringResource(R.string.str_rename_3064d7))
                 }
             }
         }
@@ -491,14 +494,14 @@ internal fun RemoveLibraryFolderDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Remove \"$folderName\" and its subfolders from the Media Library?",
+                text = stringResource(R.string.pico_remove_folder_confirm_title, folderName),
                 style = PicoTheme.typography.headlineSmall,
                 color = EnchronVibrant.headlineText
             )
         },
         content = {
             Text(
-                text = "Their media references will move to the parent location. Original media will not be changed.",
+                text = stringResource(R.string.pico_remove_folder_confirm_body),
                 style = PicoTheme.typography.bodyLarge,
                 color = EnchronVibrant.secondaryText
             )
@@ -509,14 +512,14 @@ internal fun RemoveLibraryFolderDialog(
                 horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
             ) {
                 Button(onClick = onDismiss, colors = EnchronButtonStyles.neutral()) {
-                    Text(text = "Cancel")
+                    Text(text = stringResource(R.string.str_cancel_19766e))
                 }
                 Button(
                     onClick = onConfirm,
                     colors = EnchronButtonStyles.destructive(),
                     modifier = Modifier.semantics { testTag = "LibraryFolderConfirmRemove" }
                 ) {
-                    Text(text = "Remove Folder")
+                    Text(text = stringResource(R.string.pico_remove_folder))
                 }
             }
         }
@@ -533,14 +536,14 @@ internal fun RemoveLibraryReferencesDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Remove $count selected items from the Media Library?",
+                text = pluralStringResource(R.plurals.str_remove_lld_selected_items_from_the_media_lib_6e1e49, count, count),
                 style = PicoTheme.typography.headlineSmall,
                 color = EnchronVibrant.headlineText
             )
         },
         content = {
             Text(
-                text = "Original media will not be changed.",
+                text = stringResource(R.string.pico_original_media_unchanged),
                 style = PicoTheme.typography.bodyLarge,
                 color = EnchronVibrant.secondaryText
             )
@@ -551,14 +554,14 @@ internal fun RemoveLibraryReferencesDialog(
                 horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
             ) {
                 Button(onClick = onDismiss, colors = EnchronButtonStyles.neutral()) {
-                    Text(text = "Cancel")
+                    Text(text = stringResource(R.string.str_cancel_19766e))
                 }
                 Button(
                     onClick = onConfirm,
                     colors = EnchronButtonStyles.destructive(),
                     modifier = Modifier.semantics { testTag = "LibrarySelectionConfirmDelete" }
                 ) {
-                    Text(text = "Delete Selected")
+                    Text(text = stringResource(R.string.str_delete_selected_666275))
                 }
             }
         }

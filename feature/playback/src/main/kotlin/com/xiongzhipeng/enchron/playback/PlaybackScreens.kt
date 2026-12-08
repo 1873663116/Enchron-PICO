@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,12 +21,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -41,6 +44,7 @@ import com.pico.spatial.core.ecs.AccessibilityComponent
 import com.pico.spatial.core.ecs.AttachmentPanelComponent
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.ViewCoordinateSpace
+import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.foundation.content.setAccessibilityActions
@@ -52,11 +56,16 @@ import com.pico.spatial.ui.foundation.window.Augment
 import com.pico.spatial.ui.foundation.window.AugmentContentAlignment
 import com.xiongzhipeng.enchron.designsystem.DesignTokens
 import com.xiongzhipeng.enchron.designsystem.EnchronTransitions
+import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineStatus
 import com.xiongzhipeng.enchron.playbackcore.SubtitleOverlayFrame
 import com.xiongzhipeng.enchron.playbackcore.SurfaceOwnerKind
 import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
+import kotlinx.coroutines.delay
 import java.nio.ByteBuffer
 import kotlin.math.abs
+import kotlin.math.atan
+import kotlin.math.cos
+import kotlin.math.sin
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -84,6 +93,17 @@ fun PlayerWindowScreen(
     }
     val safeAspect = geometryPolicy.aspectRatio
     val tapInteraction = remember { MutableInteractionSource() }
+    val isAudioOnly = state.externalSession == null &&
+        state.pipeline.metadata.width <= 0 &&
+        state.pipeline.metadata.audioTracks.isNotEmpty()
+    var seekFeedbackSeconds by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(seekFeedbackSeconds) {
+        if (seekFeedbackSeconds != null) {
+            delay(900L)
+            seekFeedbackSeconds = null
+        }
+    }
 
     Box(
         modifier = modifier
@@ -104,7 +124,12 @@ fun PlayerWindowScreen(
                 testTag = "PlayerWindowRoot"
             }
     ) {
-        if (!useSpatialRig) {
+        if (isAudioOnly) {
+            AudioSpectrumVisualizer(
+                isPlaying = state.pipeline.status == PlaybackPipelineStatus.RUNNING,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        } else if (!useSpatialRig) {
             FlatWindowVideoSurface(
                 runtime = runtime,
                 aspectRatio = safeAspect,
@@ -118,6 +143,14 @@ fun PlayerWindowScreen(
                 aspectRatio = safeAspect,
                 subtitleFrame = subtitleFrame,
                 modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        val activeSeekDelta = seekFeedbackSeconds
+        if (activeSeekDelta != null) {
+            SurfaceSeekFeedbackBadge(
+                deltaSeconds = activeSeekDelta,
+                modifier = Modifier.align(Alignment.Center)
             )
         }
 
@@ -192,7 +225,10 @@ fun PlayerWindowScreen(
                     state = state,
                     onTogglePlayPause = { runtime.togglePlayPause() },
                     onSeekTo = { runtime.seekTo(it) },
-                    onSeekRelative = { runtime.seekRelative(it) },
+                    onSeekRelative = { deltaUs ->
+                        seekFeedbackSeconds = (deltaUs / 1_000_000L).toInt()
+                        runtime.seekRelative(deltaUs)
+                    },
                     onStepFrames = { runtime.stepFrames(it) },
                     onTogglePrecisionTimeline = { runtime.togglePrecisionTimeline() },
                     onClosePlayback = {
@@ -281,6 +317,9 @@ private fun SpatialWindowVideoSurface(
     var measuredMeters by remember { mutableStateOf<Pair<Float, Float>?>(null) }
     var measuredCenterOffset by remember { mutableStateOf(Vector3(0f, 0f, 0f)) }
     var measuredCornerRadiusMeters by remember { mutableStateOf(DesignTokens.Window.windowCornerRadiusMeters) }
+    var dragYawRadians by remember { mutableFloatStateOf(0f) }
+    var dragPitchRadians by remember { mutableFloatStateOf(0f) }
+    val dragRotationEnabled = state.pipeline.pictureFormat.projectionKind.isPanoramic
 
     fun syncPhysicalMetrics(content: SpatialViewContent, sizePx: IntSize) {
         if (sizePx.width <= 0 || sizePx.height <= 0) return
@@ -392,8 +431,37 @@ private fun SpatialWindowVideoSurface(
         rig.updateSubtitleOverlay(subtitleFrame)
     }
 
+    LaunchedEffect(dragYawRadians, dragPitchRadians, dragRotationEnabled) {
+        if (dragRotationEnabled) {
+            val halfYaw = dragYawRadians * 0.5f
+            val halfPitch = dragPitchRadians * 0.5f
+            val cy = cos(halfYaw)
+            val sy = sin(halfYaw)
+            val cp = cos(halfPitch)
+            val sp = sin(halfPitch)
+            val rotation = Quat(
+                cy * sp,
+                sy * cp,
+                -sy * sp,
+                cy * cp
+            )
+            val tc = rig.rootEntity.components.get(TransformComponent::class.java) ?: TransformComponent().also {
+                rig.rootEntity.components.set(it)
+            }
+            tc.setQuaternion(rotation)
+        }
+    }
+
     Box(
-        modifier = modifier.onSizeChanged { containerSizePx = it }
+        modifier = modifier
+            .onSizeChanged { containerSizePx = it }
+            .enchronPanoramicDragRotation(
+                enabled = dragRotationEnabled,
+                onRotationChanged = { yaw, pitch ->
+                    dragYawRadians = yaw
+                    dragPitchRadians = pitch
+                }
+            )
     ) {
         SpatialView(
             modifier = Modifier
@@ -424,6 +492,14 @@ fun ImmersiveCinemaStage(
     val state by runtime.uiState.collectAsState()
     val subtitleFrame by runtime.subtitleFrame.collectAsState()
     val rig = remember { SpatialVideoRig() }
+    var seekFeedbackSeconds by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(seekFeedbackSeconds) {
+        if (seekFeedbackSeconds != null) {
+            delay(900L)
+            seekFeedbackSeconds = null
+        }
+    }
 
     DisposableEffect(rig) {
         val acquired = rig.acquireSurface()
@@ -507,6 +583,10 @@ fun ImmersiveCinemaStage(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)
                         ) {
+                            val activeImmersiveSeek = seekFeedbackSeconds
+                            if (activeImmersiveSeek != null) {
+                                SurfaceSeekFeedbackBadge(deltaSeconds = activeImmersiveSeek)
+                            }
                             if (developerStatsEnabled) {
                                 PlayerDeveloperStatsHud(state = state)
                             }
@@ -519,7 +599,10 @@ fun ImmersiveCinemaStage(
                                     state = state,
                                     onTogglePlayPause = { runtime.togglePlayPause() },
                                     onSeekTo = { runtime.seekTo(it) },
-                                    onSeekRelative = { runtime.seekRelative(it) },
+                                    onSeekRelative = { deltaUs ->
+                        seekFeedbackSeconds = (deltaUs / 1_000_000L).toInt()
+                        runtime.seekRelative(deltaUs)
+                    },
                                     onStepFrames = { runtime.stepFrames(it) },
                                     onTogglePrecisionTimeline = { runtime.togglePrecisionTimeline() },
                                     onOpenMenu = { runtime.openMenu(it) },
@@ -597,6 +680,27 @@ fun ImmersiveCinemaStage(
                 }
             }
         )
+    }
+}
+
+private fun Modifier.enchronPanoramicDragRotation(
+    enabled: Boolean,
+    pitchLimitDegrees: Float = 30f,
+    sensitivity: Float = 0.005f,
+    onRotationChanged: (yawRadians: Float, pitchRadians: Float) -> Unit
+): Modifier {
+    if (!enabled) return this
+    return pointerInput(enabled, pitchLimitDegrees, sensitivity) {
+        var yaw = 0f
+        var pitch = 0f
+        val pitchLimitRad = (pitchLimitDegrees * Math.PI / 180.0).toFloat()
+        detectDragGestures { change, dragAmount ->
+            change.consume()
+            yaw += dragAmount.x * sensitivity
+            pitch = (atan((pitch + dragAmount.y * sensitivity).toDouble()).toFloat() * (pitchLimitDegrees / 90f))
+                .coerceIn(-pitchLimitRad, pitchLimitRad)
+            onRotationChanged(yaw, pitch)
+        }
     }
 }
 

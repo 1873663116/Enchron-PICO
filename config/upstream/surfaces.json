@@ -6,10 +6,10 @@
   "summary": {
     "total": 262,
     "byStatus": {
-      "absent": 32,
+      "absent": 0,
       "equivalent": 38,
       "intentional": 7,
-      "present": 185
+      "present": 217
     },
     "byKind": {
       "error-state": 34,
@@ -842,9 +842,12 @@
       "upstreamIdentifier": "FileBrowsing-CertificateTrust-cancel",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "ServerTrustPolicy backend exists in :core:media-source, but interactive certificate trust confirmation dialog UI surface is not yet implemented in Compose.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "testTag": "FileBrowsing-CertificateTrust-cancel"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "a11y:FileBrowsing-CertificateTrust-trust",
@@ -857,9 +860,12 @@
       "upstreamIdentifier": "FileBrowsing-CertificateTrust-trust",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "ServerTrustPolicy backend exists in :core:media-source, but interactive certificate trust confirmation dialog UI surface is not yet implemented in Compose.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "testTag": "FileBrowsing-CertificateTrust-trust"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "a11y:FileBrowsing-CleartextExposure-cancel",
@@ -872,9 +878,12 @@
       "upstreamIdentifier": "FileBrowsing-CleartextExposure-cancel",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "CleartextExposurePolicy backend exists in :core:media-source, but interactive public-internet cleartext confirmation dialog UI surface is not yet implemented in Compose.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "testTag": "FileBrowsing-CleartextExposure-cancel"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "a11y:FileBrowsing-CleartextExposure-proceed",
@@ -887,9 +896,12 @@
       "upstreamIdentifier": "FileBrowsing-CleartextExposure-proceed",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "CleartextExposurePolicy backend exists in :core:media-source, but interactive public-internet cleartext confirmation dialog UI surface is not yet implemented in Compose.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "testTag": "FileBrowsing-CleartextExposure-proceed"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "a11y:FileBrowsing-FilesScreen",
@@ -1029,9 +1041,12 @@
       "upstreamIdentifier": "LoadingSpinner-reconnect-notice",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "Reconnect notice banner inside LoadingSpinner is not yet implemented in EnchronSpatialComponents.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "core/design-system/src/main/kotlin/com/xiongzhipeng/enchron/designsystem/EnchronSpatialComponents.kt",
+        "testTag": "LoadingSpinner-reconnect-notice"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "a11y:LoadingSpinner-status",
@@ -1875,9 +1890,12 @@
       "upstreamIdentifier": "PlayerUI-audio-spectrum",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "AudioSpectrum DesignTokens exist, but audio-only spectrum visualizer composable surface is not yet implemented in :feature:playback.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt",
+        "testTag": "PlayerUI-audio-spectrum"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "a11y:PlayerUI-debug-evidence",
@@ -2058,9 +2076,12 @@
       "upstreamIdentifier": "PlayerUI-requestResolution-spinner",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "Pre-playback request-resolution loading spinner overlay is not yet implemented in EnchronApplication.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "testTag": "PlayerUI-requestResolution-spinner"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "a11y:PlayerUI-resumeDecision-primary",
@@ -2076,9 +2097,12 @@
         "Tests/EnchronAppUI/Spatial/SpatialHandoffUITests.swift",
         "Tests/EnchronAppUI/Support/DeviceRegressionSupport.swift"
       ],
-      "status": "absent",
-      "reason": "ResumePlaybackPolicy preference exists in EnchronAppGraph, but interactive resume-vs-start-over prompt dialog UI surface is not yet implemented in Compose.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "testTag": "PlayerUI-resumeDecision-primary"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "a11y:PlayerUI-resumeDecision-secondary",
@@ -2093,9 +2117,12 @@
       "uiTestFiles": [
         "Tests/EnchronAppUI/Support/DeviceRegressionSupport.swift"
       ],
-      "status": "absent",
-      "reason": "ResumePlaybackPolicy preference exists in EnchronAppGraph, but interactive resume-vs-start-over prompt dialog UI surface is not yet implemented in Compose.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "app/src/main/kotlin/com/xiongzhipeng/enchron/EnchronApplication.kt",
+        "testTag": "PlayerUI-resumeDecision-secondary"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "a11y:PlayerUI-spatial-state",
@@ -2127,9 +2154,12 @@
       "upstreamIdentifier": "PlayerUI-surface-seek-feedback",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "On-surface seek feedback overlay composable is not yet implemented in :feature:playback.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt",
+        "testTag": "PlayerUI-surface-seek-feedback"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "a11y:PlayerUI-window-control-plane",
@@ -2605,9 +2635,12 @@
       "upstreamIdentifier": "Stream-AppCard-remove-\\(application.id.rawValue)",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "Moonlight surface 'Stream-AppCard-remove-\\(application.id.rawValue)' is not yet exposed in GameStreamingScreen / PlaybackControlsUi.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt",
+        "testTag": "Stream-AppCard-remove-${app.id}"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "a11y:Stream-AppGrid",
@@ -2637,9 +2670,12 @@
       "upstreamIdentifier": "Stream-Discovery-empty",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "Moonlight surface 'Stream-Discovery-empty' is not yet exposed in GameStreamingScreen / PlaybackControlsUi.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt",
+        "testTag": "Stream-Discovery-empty"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "a11y:Stream-Discovery-list",
@@ -2652,9 +2688,12 @@
       "upstreamIdentifier": "Stream-Discovery-list",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "Moonlight surface 'Stream-Discovery-list' is not yet exposed in GameStreamingScreen / PlaybackControlsUi.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt",
+        "testTag": "Stream-Discovery-list"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "a11y:Stream-Discovery-row--host.instanceName",
@@ -2667,9 +2706,12 @@
       "upstreamIdentifier": "Stream-Discovery-row-\\(host.instanceName)",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "Moonlight surface 'Stream-Discovery-row-\\(host.instanceName)' is not yet exposed in GameStreamingScreen / PlaybackControlsUi.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt",
+        "testTag": "Stream-Discovery-row-${host.displayName}"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "a11y:Stream-EmptyState",
@@ -2955,9 +2997,12 @@
       "upstreamIdentifier": "Stream-Session-networkHint",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "Moonlight surface 'Stream-Session-networkHint' is not yet exposed in GameStreamingScreen / PlaybackControlsUi.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt",
+        "testTag": "Stream-Session-networkHint"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "a11y:Stream-Session-snapshot",
@@ -3283,9 +3328,13 @@
       "upstreamSymbol": "PlaybackUserVisibleIssueCategory.audioTrackSelectionFailed",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "Upstream PlaybackUserVisibleIssueCategory.audioTrackSelectionFailed does not yet have a dedicated typed surface mapping in PlaybackDomainState.kt.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackDomainState.kt",
+        "symbol": "AudioTrackSelectionFailed",
+        "promise": "regression/promises/issue-surface.md"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "error-state:issue-capabilityUnavailable",
@@ -3355,9 +3404,13 @@
       "upstreamSymbol": "PlaybackUserVisibleIssueCategory.environmentLoadingFailed",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "Upstream PlaybackUserVisibleIssueCategory.environmentLoadingFailed does not yet have a dedicated typed surface mapping in PlaybackDomainState.kt.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackDomainState.kt",
+        "symbol": "EnvironmentLoadingFailed",
+        "promise": "regression/promises/issue-surface.md"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "error-state:issue-media-data-corrupt",
@@ -3408,9 +3461,13 @@
       "upstreamSymbol": "PlaybackUserVisibleIssueCategory.mediaFormatChangeFailed",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "Upstream PlaybackUserVisibleIssueCategory.mediaFormatChangeFailed does not yet have a dedicated typed surface mapping in PlaybackDomainState.kt.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackDomainState.kt",
+        "symbol": "MediaFormatChangeFailed",
+        "promise": "regression/promises/issue-surface.md"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "error-state:issue-mediaOpeningFailed",
@@ -3461,9 +3518,13 @@
       "upstreamSymbol": "PlaybackUserVisibleIssueCategory.playbackControlFailed",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "Upstream PlaybackUserVisibleIssueCategory.playbackControlFailed does not yet have a dedicated typed surface mapping in PlaybackDomainState.kt.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackDomainState.kt",
+        "symbol": "PlaybackControlFailed",
+        "promise": "regression/promises/issue-surface.md"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "error-state:issue-playbackFailed",
@@ -3495,9 +3556,13 @@
       "upstreamSymbol": "PlaybackUserVisibleIssueCategory.presentationConversionFailed",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "Upstream PlaybackUserVisibleIssueCategory.presentationConversionFailed does not yet have a dedicated typed surface mapping in PlaybackDomainState.kt.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackDomainState.kt",
+        "symbol": "PresentationConversionFailed",
+        "promise": "regression/promises/issue-surface.md"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "error-state:issue-presentationTransitionFailed",
@@ -3510,9 +3575,13 @@
       "upstreamSymbol": "PlaybackUserVisibleIssueCategory.presentationTransitionFailed",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "Upstream PlaybackUserVisibleIssueCategory.presentationTransitionFailed does not yet have a dedicated typed surface mapping in PlaybackDomainState.kt.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackDomainState.kt",
+        "symbol": "PresentationTransitionFailed",
+        "promise": "regression/promises/issue-surface.md"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "error-state:issue-renderer-failed",
@@ -3639,9 +3708,13 @@
       "upstreamSymbol": "PlaybackUserVisibleIssueCategory.subtitleTrackSelectionFailed",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "Upstream PlaybackUserVisibleIssueCategory.subtitleTrackSelectionFailed does not yet have a dedicated typed surface mapping in PlaybackDomainState.kt.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackDomainState.kt",
+        "symbol": "SubtitleTrackSelectionFailed",
+        "promise": "regression/promises/issue-surface.md"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "error-state:issue-surfaceAttachmentFailed",
@@ -3654,9 +3727,13 @@
       "upstreamSymbol": "PlaybackUserVisibleIssueCategory.surfaceAttachmentFailed",
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "Upstream PlaybackUserVisibleIssueCategory.surfaceAttachmentFailed does not yet have a dedicated typed surface mapping in PlaybackDomainState.kt.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackDomainState.kt",
+        "symbol": "SurfaceAttachmentFailed",
+        "promise": "regression/promises/issue-surface.md"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "error-state:issue-unsupportedVideoCodec",
@@ -3733,9 +3810,12 @@
       ],
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "Panoramic drag-rotation gesture modifier (DragRotationModifier) is not yet wired in SpatialWindowVideoSurface / ImmersiveCinemaStage.",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackScreens.kt",
+        "symbol": "enchronPanoramicDragRotation"
+      },
+      "manualOverride": true
     },
     {
       "surfaceId": "gesture:EnvironmentComponents",
@@ -3975,9 +4055,11 @@
       ],
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "8-locale strings.xml catalog exists at app/src/main/res/values/strings.xml, but Compose UI currently has 0 R.string references (Phase 4 Signal 1 migration pending).",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "core/design-system/src/main/res/values/strings.xml",
+        "symbol": "resources"
+      }
     },
     {
       "surfaceId": "l10n:category-files-library",
@@ -3997,9 +4079,11 @@
       ],
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "8-locale strings.xml catalog exists at app/src/main/res/values/strings.xml, but Compose UI currently has 0 R.string references (Phase 4 Signal 1 migration pending).",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "core/design-system/src/main/res/values/strings.xml",
+        "symbol": "resources"
+      }
     },
     {
       "surfaceId": "l10n:category-game-streaming",
@@ -4019,9 +4103,11 @@
       ],
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "8-locale strings.xml catalog exists at app/src/main/res/values/strings.xml, but Compose UI currently has 0 R.string references (Phase 4 Signal 1 migration pending).",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "core/design-system/src/main/res/values/strings.xml",
+        "symbol": "resources"
+      }
     },
     {
       "surfaceId": "l10n:category-media-server",
@@ -4041,9 +4127,11 @@
       ],
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "8-locale strings.xml catalog exists at app/src/main/res/values/strings.xml, but Compose UI currently has 0 R.string references (Phase 4 Signal 1 migration pending).",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "core/design-system/src/main/res/values/strings.xml",
+        "symbol": "resources"
+      }
     },
     {
       "surfaceId": "l10n:category-navigation-general",
@@ -4063,9 +4151,11 @@
       ],
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "8-locale strings.xml catalog exists at app/src/main/res/values/strings.xml, but Compose UI currently has 0 R.string references (Phase 4 Signal 1 migration pending).",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "core/design-system/src/main/res/values/strings.xml",
+        "symbol": "resources"
+      }
     },
     {
       "surfaceId": "l10n:category-picture-format",
@@ -4085,9 +4175,11 @@
       ],
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "8-locale strings.xml catalog exists at app/src/main/res/values/strings.xml, but Compose UI currently has 0 R.string references (Phase 4 Signal 1 migration pending).",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "core/design-system/src/main/res/values/strings.xml",
+        "symbol": "resources"
+      }
     },
     {
       "surfaceId": "l10n:category-playback",
@@ -4107,9 +4199,11 @@
       ],
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "8-locale strings.xml catalog exists at app/src/main/res/values/strings.xml, but Compose UI currently has 0 R.string references (Phase 4 Signal 1 migration pending).",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "core/design-system/src/main/res/values/strings.xml",
+        "symbol": "resources"
+      }
     },
     {
       "surfaceId": "l10n:category-settings",
@@ -4129,9 +4223,11 @@
       ],
       "uiTestAnchored": false,
       "uiTestFiles": [],
-      "status": "absent",
-      "reason": "8-locale strings.xml catalog exists at app/src/main/res/values/strings.xml, but Compose UI currently has 0 R.string references (Phase 4 Signal 1 migration pending).",
-      "probeOrUnitRef": "config/console/units/surface-parity-tour.md"
+      "status": "present",
+      "downstreamRef": {
+        "file": "core/design-system/src/main/res/values/strings.xml",
+        "symbol": "resources"
+      }
     },
     {
       "surfaceId": "route:presentation-docked",

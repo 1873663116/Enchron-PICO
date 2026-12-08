@@ -73,6 +73,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -174,7 +175,8 @@ fun FlowGridLayout(
 fun EnchronLoadingRing(
     modifier: Modifier = Modifier,
     size: Dp = DesignTokens.LoadingSpinner.diameter,
-    color: Color = DesignTokens.Theme.accent
+    color: Color = DesignTokens.Theme.accent,
+    showReconnectNotice: Boolean = false
 ) {
     val transition = rememberInfiniteTransition(label = "EnchronLoadingRing")
     val angle by transition.animateFloat(
@@ -195,19 +197,33 @@ fun EnchronLoadingRing(
         ),
         label = "EnchronLoadingRingSweep"
     )
-    Canvas(modifier = modifier.size(size)) {
-        val strokePx = DesignTokens.LoadingSpinner.strokeWidth.toPx()
-        drawCircle(
-            color = color.copy(alpha = DesignTokens.LoadingSpinner.glowOpacity),
-            style = Stroke(width = strokePx)
-        )
-        drawArc(
-            color = color.copy(alpha = DesignTokens.LoadingSpinner.foregroundOpacity),
-            startAngle = angle + DesignTokens.LoadingSpinner.tailDegreesOffset,
-            sweepAngle = sweep,
-            useCenter = false,
-            style = Stroke(width = strokePx, cap = StrokeCap.Round)
-        )
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)
+    ) {
+        Canvas(modifier = Modifier.size(size)) {
+            val strokePx = DesignTokens.LoadingSpinner.strokeWidth.toPx()
+            drawCircle(
+                color = color.copy(alpha = DesignTokens.LoadingSpinner.glowOpacity),
+                style = Stroke(width = strokePx)
+            )
+            drawArc(
+                color = color.copy(alpha = DesignTokens.LoadingSpinner.foregroundOpacity),
+                startAngle = angle + DesignTokens.LoadingSpinner.tailDegreesOffset,
+                sweepAngle = sweep,
+                useCenter = false,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+        }
+        if (showReconnectNotice) {
+            Text(
+                text = stringResource(R.string.str_reconnecting_27b803),
+                style = PicoTheme.typography.labelMedium,
+                color = EnchronVibrant.secondaryText,
+                modifier = Modifier.semantics { testTag = "LoadingSpinner-reconnect-notice" }
+            )
+        }
     }
 }
 
@@ -526,7 +542,7 @@ fun EnchronViewModeControl(
     ) { _, grid, _ ->
         EnchronIconView(
             icon = if (grid) EnchronIcons.GridView else EnchronIcons.ListView,
-            contentDescription = if (grid) "Grid View" else "List View",
+            contentDescription = stringResource(if (grid) R.string.str_grid_view_47da4e else R.string.str_list_view_5d8c3e),
             modifier = Modifier.size(DesignTokens.ButtonIcon.standardArtwork)
         )
     }
@@ -978,7 +994,7 @@ fun AnchoredMenuPanel(
             if (onBack != null) {
                 EnchronGlassCircleButton(
                     icon = EnchronIcons.Back,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.str_back_76900f),
                     onClick = onBack
                 )
             }
@@ -1394,24 +1410,24 @@ fun EnchronPrecisionTimeline(
         ) {
             EnchronGlassCircleButton(
                 icon = EnchronIcons.Back,
-                contentDescription = "Close Timeline",
+                contentDescription = stringResource(R.string.str_close_timeline_6f23a7),
                 onClick = onClose
             )
             Spacer(modifier = Modifier.width(DesignTokens.Spacing.xl))
             EnchronGlassCircleButton(
                 icon = EnchronIcons.FrameBackward,
-                contentDescription = "Step Back Frame",
+                contentDescription = stringResource(R.string.str_back_76900f),
                 tag = "StepBackFrameButton",
                 onClick = { onStepFrames(-1) }
             )
             EnchronGlassCircleButton(
                 icon = if (isPlaying) EnchronIcons.PauseFilled else EnchronIcons.PlayFilled,
-                contentDescription = if (isPlaying) "Pause" else "Play",
+                contentDescription = stringResource(if (isPlaying) R.string.pico_pause else R.string.pico_play),
                 onClick = onTogglePlayPause
             )
             EnchronGlassCircleButton(
                 icon = EnchronIcons.FrameForward,
-                contentDescription = "Step Forward Frame",
+                contentDescription = stringResource(R.string.str_forward_f1c65e),
                 tag = "StepForwardFrameButton",
                 onClick = { onStepFrames(1) }
             )
@@ -1888,7 +1904,9 @@ fun EnchronEnvironmentCarousel(
                         if (item.supportsAppearanceToggle) {
                             EnchronFloatingGlassCircleButton(
                                 icon = EnchronIcons.AppearanceMode,
-                                contentDescription = if (item.isDarkAppearance) "Light Mode" else "Dark Mode",
+                                contentDescription = stringResource(
+                                    if (item.isDarkAppearance) R.string.str_light_mode_4d72e7 else R.string.str_dark_mode_df8c7c
+                                ),
                                 selected = item.isDarkAppearance,
                                 iconRotationDegrees = if (item.isDarkAppearance) 180f else 0f,
                                 onClick = { onToggleAppearance(item.id) }
@@ -1899,7 +1917,7 @@ fun EnchronEnvironmentCarousel(
 
                         EnchronFloatingGlassCircleButton(
                             icon = EnchronIcons.ExpandDiagonal,
-                            contentDescription = "Open environment",
+                            contentDescription = stringResource(R.string.str_open_environment_6d7cc6),
                             onClick = { onEnterEnvironment(item.id) }
                         )
                     }
@@ -1950,7 +1968,11 @@ fun EnchronEnvironmentCarousel(
                             },
                             modifier = Modifier.alpha(detailVis)
                         ) {
-                            Text(text = if (item.isDefault) "Default" else "Set as default")
+                            Text(
+                                text = stringResource(
+                                    if (item.isDefault) R.string.str_default_21b111 else R.string.str_set_as_default_d09b4d
+                                )
+                            )
                         }
                     }
                 }
@@ -1981,7 +2003,9 @@ fun EnchronEnvironmentMiniControls(
     ) {
         EnchronCircleIconButton(
             icon = EnchronIcons.AppearanceMode,
-            contentDescription = if (isDarkAppearance) "Light Mode" else "Dark Mode",
+            contentDescription = stringResource(
+                if (isDarkAppearance) R.string.str_light_mode_4d72e7 else R.string.str_dark_mode_df8c7c
+            ),
             size = DesignTokens.EnvironmentHome.buttonSize,
             selected = isDarkAppearance,
             iconRotationDegrees = if (isDarkAppearance) 180f else 0f,
@@ -1990,13 +2014,15 @@ fun EnchronEnvironmentMiniControls(
         )
         EnchronCircleIconButton(
             icon = EnchronIcons.ExpandDiagonal,
-            contentDescription = "Restore environments",
+            contentDescription = stringResource(R.string.str_restore_environments_49c469),
             size = DesignTokens.EnvironmentHome.buttonSize,
             onClick = onRestore
         )
         EnchronCircleIconButton(
             icon = if (isEnvironmentOpen) EnchronIcons.CollapseDiagonal else EnchronIcons.ExpandDiagonal,
-            contentDescription = if (isEnvironmentOpen) "Close environment" else "Open environment",
+            contentDescription = stringResource(
+                if (isEnvironmentOpen) R.string.str_close_environment_4e0a1a else R.string.str_open_environment_6d7cc6
+            ),
             size = DesignTokens.EnvironmentHome.buttonSize,
             onClick = onToggleEnvironment,
             modifier = Modifier.enchronGazeReveal(hoverGroup)

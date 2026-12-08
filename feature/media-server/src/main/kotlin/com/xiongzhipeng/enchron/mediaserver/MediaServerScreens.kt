@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +88,7 @@ import com.xiongzhipeng.enchron.designsystem.EnchronTransitions
 import com.xiongzhipeng.enchron.designsystem.EnchronVibrant
 import com.xiongzhipeng.enchron.designsystem.FlowGridLayout
 import com.xiongzhipeng.enchron.designsystem.LevelContent
+import com.xiongzhipeng.enchron.designsystem.R
 import com.xiongzhipeng.enchron.designsystem.enchronContentPane
 import com.xiongzhipeng.enchron.designsystem.enchronVerticalScroll
 import com.xiongzhipeng.enchron.playback.PlaybackQueueItem
@@ -120,10 +122,10 @@ fun MediaServerScreen(
     }
 
     val brandName = when (filterKind) {
-        MediaServerKind.EMBY -> "Emby"
-        MediaServerKind.PLEX -> "Plex"
-        MediaServerKind.JELLYFIN -> "Jellyfin"
-        null -> "Media Servers"
+        MediaServerKind.EMBY -> stringResource(R.string.str_emby_745833)
+        MediaServerKind.PLEX -> stringResource(R.string.str_plex_f9624f)
+        MediaServerKind.JELLYFIN -> stringResource(R.string.str_jellyfin_8e03b3)
+        null -> stringResource(R.string.str_media_library_3b414f)
     }
     val brandIcon = when (filterKind) {
         MediaServerKind.EMBY -> EnchronIcons.BrandEmby
@@ -220,7 +222,7 @@ fun MediaServerScreen(
                                 .semantics { testTag = "ServerRow_${activeServer.id}" }
                         ) {
                             Text(
-                                text = "Home",
+                                text = stringResource(R.string.str_home_3a7869),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -276,7 +278,7 @@ fun MediaServerScreen(
                             .semantics { testTag = "MediaServerSignOut" }
                     ) {
                         Text(
-                            text = "Sign Out",
+                            text = stringResource(R.string.str_sign_out_0b184b),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -322,18 +324,19 @@ fun MediaServerScreen(
                         .fillMaxSize()
                         .enchronContentPane()
                 ) {
-                    val activeLibraryTitle = state.libraries.firstOrNull { it.id == state.selectedLibraryId }?.title ?: "Home"
+                    val activeLibraryTitle = state.libraries.firstOrNull { it.id == state.selectedLibraryId }?.title
+                        ?: stringResource(R.string.str_home_3a7869)
                     TitleBar(
                         leadingActions = {
                             EnchronCircleIconButton(
                                 icon = if (sidebarVisible) EnchronIcons.SidebarVisible else EnchronIcons.SidebarHidden,
-                                contentDescription = "Toggle Sidebar",
+                                contentDescription = stringResource(R.string.str_more_d47d7c),
                                 onClick = { sidebarVisible = !sidebarVisible }
                             )
                         },
                         title = {
                             Text(
-                                text = if (searchQuery.isNotBlank()) "Search" else activeLibraryTitle,
+                                text = if (searchQuery.isNotBlank()) stringResource(R.string.str_search_49c266) else activeLibraryTitle,
                                 style = PicoTheme.typography.titleLarge,
                                 color = EnchronVibrant.primaryText,
                                 maxLines = 1
@@ -355,7 +358,7 @@ fun MediaServerScreen(
                                 EnchronExpandableSearchField(
                                     value = searchQuery,
                                     onValueChange = { searchQuery = it },
-                                    placeholder = "Search",
+                                    placeholder = stringResource(R.string.str_search_49c266),
                                     tag = "MediaServerSearchField"
                                 )
                             }
@@ -372,7 +375,7 @@ fun MediaServerScreen(
                     ) {
                         if (!state.errorMessage.isNullOrBlank()) {
                             EnchronStatusBanner(
-                                title = "Server error",
+                                title = stringResource(R.string.pico_server_error),
                                 detail = state.errorMessage.orEmpty(),
                                 isError = true
                             )
@@ -388,8 +391,8 @@ fun MediaServerScreen(
                                 if (state.homeShelves.isEmpty()) {
                                     EnchronEmptyState(
                                         icon = brandIcon,
-                                        title = "Nothing on Home Yet",
-                                        description = "Select a library from the sidebar to browse media."
+                                        title = stringResource(R.string.pico_nothing_on_home),
+                                        description = stringResource(R.string.str_no_media_here_yet_51a5d3)
                                     )
                                 } else {
                                     val shelfScroll = rememberSpatialScrollBehavior()
@@ -456,12 +459,12 @@ fun MediaServerScreen(
                             } else if (displayedItems.isEmpty()) {
                                 EnchronEmptyState(
                                     icon = brandIcon,
-                                    title = if (searchQuery.isNotBlank()) "No Matching Titles" else "Library Is Empty",
-                                    description = if (searchQuery.isNotBlank()) {
-                                        "No titles match \"$searchQuery\"."
-                                    } else {
-                                        "This library does not contain any playable items."
-                                    }
+                                    title = stringResource(
+                                        if (searchQuery.isNotBlank()) R.string.pico_no_matching_titles else R.string.pico_library_is_empty
+                                    ),
+                                    description = stringResource(
+                                        if (searchQuery.isNotBlank()) R.string.str_no_titles_852dd4 else R.string.str_no_media_here_yet_51a5d3
+                                    )
                                 )
                             } else {
                                 Column(
@@ -552,34 +555,34 @@ private fun InlineMediaServerSignInCard(
             modifier = Modifier.size(DesignTokens.SignIn.brandIconSize)
         )
         Text(
-            text = "Connect to $brandName",
+            text = stringResource(R.string.str_connect_to_5f51bf, brandName),
             style = PicoTheme.typography.headlineSmall,
             color = EnchronVibrant.headlineText
         )
         TextField(
             value = serverAddress,
             onValueChange = { serverAddress = it },
-            placeholder = { Text(text = "Server address (e.g. media.example.local:8096)") },
+            placeholder = { Text(text = stringResource(R.string.pico_server_address_placeholder)) },
             modifier = Modifier.fillMaxWidth()
         )
         if (kind == MediaServerKind.PLEX) {
             TextField(
                 value = plexToken,
                 onValueChange = { plexToken = it },
-                placeholder = { Text(text = "X-Plex-Token") },
+                placeholder = { Text(text = stringResource(R.string.pico_x_plex_token)) },
                 modifier = Modifier.fillMaxWidth()
             )
         } else {
             TextField(
                 value = username,
                 onValueChange = { username = it },
-                placeholder = { Text(text = "Username") },
+                placeholder = { Text(text = stringResource(R.string.str_username_e3b89e)) },
                 modifier = Modifier.fillMaxWidth()
             )
             TextField(
                 value = password,
                 onValueChange = { password = it },
-                placeholder = { Text(text = "Password") },
+                placeholder = { Text(text = stringResource(R.string.str_password_e7cf3e)) },
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -633,7 +636,7 @@ private fun InlineMediaServerSignInCard(
             if (isConnecting) {
                 CircularProgressIndicator()
             } else {
-                Text(text = "Connect")
+                Text(text = stringResource(R.string.str_connect_1a2303))
             }
         }
     }
@@ -850,7 +853,9 @@ private fun MediaItemDetailView(
                             )
                             if (item.overview.length > 140) {
                                 Text(
-                                    text = if (overviewExpanded) "Show Less" else "Show More",
+                                    text = stringResource(
+                                        if (overviewExpanded) R.string.str_show_less_0264d7 else R.string.str_show_more_ba8a80
+                                    ),
                                     style = PicoTheme.typography.labelLarge,
                                     color = DesignTokens.Theme.accent,
                                     modifier = Modifier.clickable { overviewExpanded = !overviewExpanded }
@@ -913,7 +918,7 @@ private fun MediaItemDetailView(
                                     },
                                     modifier = Modifier.semantics { testTag = "DetailPrimaryPlayButton" }
                                 ) {
-                                    Text(text = "Play")
+                                    Text(text = stringResource(R.string.pico_play))
                                 }
                                 if (primaryTarget.versions.size > 1 && selectedVersion != null) {
                                     Box {
@@ -948,7 +953,13 @@ private fun MediaItemDetailView(
                                                     MenuItem(
                                                         title = { Text(text = ver.name) },
                                                         subtitle = {
-                                                            Text(text = "${ver.container.uppercase()} · $mb MB")
+                                                            Text(
+                                                                text = stringResource(
+                                                                    R.string.pico_version_size_mb,
+                                                                    ver.container.uppercase(),
+                                                                    mb
+                                                                )
+                                                            )
                                                         },
                                                         trailingIcon = if (ver.id == selectedVersion.id) {
                                                             {
@@ -982,7 +993,10 @@ private fun MediaItemDetailView(
                             ) {
                                 if (actors.isNotEmpty()) {
                                     Text(
-                                        text = "Starring ${actors.take(3).joinToString(", ") { it.name }}",
+                                        text = stringResource(
+                                            R.string.pico_starring_format,
+                                            actors.take(3).joinToString(", ") { it.name }
+                                        ),
                                         style = PicoTheme.typography.bodySmall,
                                         color = DesignTokens.Surface.supportingText,
                                         maxLines = 2,
@@ -991,7 +1005,10 @@ private fun MediaItemDetailView(
                                 }
                                 if (directors.isNotEmpty()) {
                                     Text(
-                                        text = "Directed by ${directors.take(2).joinToString(", ") { it.name }}",
+                                        text = stringResource(
+                                            R.string.pico_directed_by_format,
+                                            directors.take(2).joinToString(", ") { it.name }
+                                        ),
                                         style = PicoTheme.typography.bodySmall,
                                         color = DesignTokens.Surface.supportingText,
                                         maxLines = 1,
@@ -1061,13 +1078,13 @@ private fun MediaItemDetailView(
                                 }
                             } else {
                                 Text(
-                                    text = bundle.seasons.firstOrNull()?.title ?: "Episodes",
+                                    text = bundle.seasons.firstOrNull()?.title ?: stringResource(R.string.str_episodes_83f972),
                                     style = PicoTheme.typography.titleLarge,
                                     color = EnchronVibrant.headlineText
                                 )
                             }
                             Text(
-                                text = "${bundle.episodes.size} Episodes",
+                                text = stringResource(R.string.pico_episodes_count, bundle.episodes.size),
                                 style = PicoTheme.typography.labelLarge,
                                 color = EnchronVibrant.secondaryText
                             )
@@ -1118,7 +1135,7 @@ private fun MediaItemDetailView(
                 StaggeredDetailLayer(revealed = contentRevealed, layerIndex = 6) {
                     Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md)) {
                         Text(
-                            text = "Special Features",
+                            text = stringResource(R.string.str_special_features_81bed0),
                             style = PicoTheme.typography.titleLarge,
                             color = EnchronVibrant.headlineText
                         )
@@ -1153,7 +1170,7 @@ private fun MediaItemDetailView(
                 StaggeredDetailLayer(revealed = contentRevealed, layerIndex = 7) {
                     Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md)) {
                         Text(
-                            text = "Related",
+                            text = stringResource(R.string.str_related_45ca56),
                             style = PicoTheme.typography.titleLarge,
                             color = EnchronVibrant.headlineText
                         )
@@ -1182,7 +1199,7 @@ private fun MediaItemDetailView(
                 StaggeredDetailLayer(revealed = contentRevealed, layerIndex = 8) {
                     Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md)) {
                         Text(
-                            text = "Cast & Crew",
+                            text = stringResource(R.string.str_cast_crew_13a13a),
                             style = PicoTheme.typography.titleLarge,
                             color = EnchronVibrant.headlineText
                         )
@@ -1243,7 +1260,7 @@ private fun MediaItemDetailView(
                             .background(DesignTokens.Surface.detailLightDivider)
                     )
                     Text(
-                        text = "About",
+                        text = stringResource(R.string.str_about_4efca0),
                         style = PicoTheme.typography.titleLarge,
                         color = EnchronVibrant.headlineText
                     )
@@ -1280,7 +1297,7 @@ private fun MediaItemDetailView(
                         spacing = DesignTokens.Spacing.xl
                     ) {
                         DetailInfoColumn(
-                            title = "Information",
+                            title = stringResource(R.string.pico_information),
                             rows = buildList {
                                 add("Type" to formatKindLabel(item.kind))
                                 add("Source" to item.serverKind.name)
@@ -1291,7 +1308,7 @@ private fun MediaItemDetailView(
                         )
                         if (selectedVersion != null) {
                             DetailInfoColumn(
-                                title = "Video",
+                                title = stringResource(R.string.pico_video),
                                 rows = buildList {
                                     if (selectedVersion.videoResolution.isNotBlank()) {
                                         add("Resolution" to selectedVersion.videoResolution)
@@ -1305,7 +1322,7 @@ private fun MediaItemDetailView(
                                 }
                             )
                             DetailInfoColumn(
-                                title = "Audio & Subtitles",
+                                title = stringResource(R.string.pico_audio_and_subtitles),
                                 rows = buildList {
                                     if (selectedVersion.audioSummary.isNotBlank()) {
                                         add("Audio" to selectedVersion.audioSummary)
@@ -1321,7 +1338,7 @@ private fun MediaItemDetailView(
                                 }
                             )
                             DetailInfoColumn(
-                                title = "File",
+                                title = stringResource(R.string.pico_file),
                                 rows = buildList {
                                     if (selectedVersion.container.isNotBlank()) {
                                         add("Container" to selectedVersion.container.uppercase())
@@ -1346,7 +1363,7 @@ private fun MediaItemDetailView(
 
         EnchronFloatingGlassCircleButton(
             icon = EnchronIcons.Back,
-            contentDescription = "Back",
+            contentDescription = stringResource(R.string.str_back_76900f),
             onClick = onBack,
             tag = "MediaDetailBackButton",
             modifier = Modifier

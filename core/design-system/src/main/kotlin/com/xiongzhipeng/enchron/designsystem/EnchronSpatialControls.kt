@@ -58,6 +58,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -171,7 +172,7 @@ fun EnchronTwinNavCapsule(
         ) {
             EnchronIconView(
                 icon = EnchronIcons.Back,
-                contentDescription = "Back",
+                contentDescription = stringResource(R.string.str_back_76900f),
                 tint = EnchronVibrant.primaryText,
                 modifier = Modifier.size(DesignTokens.ButtonIcon.standardArtwork)
             )
@@ -187,7 +188,7 @@ fun EnchronTwinNavCapsule(
         ) {
             EnchronIconView(
                 icon = EnchronIcons.ChevronRight,
-                contentDescription = "Forward",
+                contentDescription = stringResource(R.string.str_forward_f1c65e),
                 tint = EnchronVibrant.primaryText,
                 modifier = Modifier.size(DesignTokens.ButtonIcon.standardArtwork)
             )
@@ -314,7 +315,7 @@ fun EnchronExpandableSearchField(
                 ) {
                     EnchronIconView(
                         icon = EnchronIcons.Close,
-                        contentDescription = "Clear Search",
+                        contentDescription = stringResource(R.string.str_clear_search_3b7ea5),
                         tint = EnchronVibrant.secondaryText,
                         modifier = Modifier.size(DesignTokens.ButtonIcon.compactArtwork)
                     )
@@ -339,7 +340,7 @@ fun EnchronExpandableSearchField(
         ) {
             EnchronIconView(
                 icon = EnchronIcons.Search,
-                contentDescription = "Search",
+                contentDescription = stringResource(R.string.str_search_49c266),
                 tint = EnchronVibrant.primaryText,
                 modifier = Modifier.size(DesignTokens.ButtonIcon.standardArtwork)
             )

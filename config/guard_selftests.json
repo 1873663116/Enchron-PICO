@@ -92,7 +92,7 @@
       "mutations": [
         {
           "kind": "replace",
-          "path": "app/src/main/res/values-ja/strings.xml",
+          "path": "core/design-system/src/main/res/values-ja/strings.xml",
           "old": "</resources>",
           "new": ""
         }

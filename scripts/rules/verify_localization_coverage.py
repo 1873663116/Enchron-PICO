@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import json
+import os
+import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-RES_ROOT = REPO_ROOT / "app/src/main/res"
+RES_ROOT = REPO_ROOT / "core/design-system/src/main/res"
 REQUIRED_DIRS = (
     "values",
     "values-de",
@@ -17,6 +20,16 @@ REQUIRED_DIRS = (
     "values-zh-rCN",
     "values-zh-rTW",
 )
+
+R_STRING_RE = re.compile(r"\bR\.string\.([A-Za-z0-9_]+)")
+R_PLURALS_RE = re.compile(r"\bR\.plurals\.([A-Za-z0-9_]+)")
+XML_STRING_REF_RE = re.compile(r"@string/([A-Za-z0-9_]+)")
+TEXT_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])Text\s*\(")
+NAMED_UI_PARAM_RE = re.compile(r"\b(title|subtitle|label|placeholder|supportingText)\s*=\s*")
+ANIMATION_CALL_RE = re.compile(
+    r"\b(?:AnimatedContent|Crossfade|animate[A-Za-z0-9_]*AsState|animateFloat|rememberInfiniteTransition|updateTransition)\s*\($"
+)
+WORD_RE = re.compile(r"[A-Za-z]{2,}|[\u4e00-\u9fff]")
 
 
 def parse_strings(xml_path: Path) -> tuple[dict[str, str], dict[str, set[str]]]:
@@ -36,10 +49,281 @@ def parse_strings(xml_path: Path) -> tuple[dict[str, str], dict[str, set[str]]]:
     return strings, plurals
 
 
+def _resolve_res_root(repo_root: Path) -> Path:
+    ds_root = repo_root / "core/design-system/src/main/res"
+    if (ds_root / "values/strings.xml").is_file():
+        return ds_root
+    return repo_root / "app/src/main/res"
+
+
+def _iter_product_kotlin_files(repo_root: Path) -> list[Path]:
+    roots: list[Path] = [repo_root / "app/src/main/kotlin"]
+    for parent in ("core", "feature", "scene"):
+        p = repo_root / parent
+        if p.is_dir():
+            roots.extend(sorted(p.glob("*/src/main/kotlin")))
+    files: list[Path] = []
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for kt in sorted(root.rglob("*.kt")):
+            rel = kt.relative_to(repo_root).as_posix()
+            if "/test/" in rel or "/androidTest/" in rel or "/build/" in rel or "/src/debug/" in rel:
+                continue
+            files.append(kt)
+    return files
+
+
+def _skip_kotlin_string(text: str, quote_pos: int, limit: int) -> int:
+    i = quote_pos + 1
+    esc = False
+    while i < limit:
+        ch = text[i]
+        if esc:
+            esc = False
+            i += 1
+            continue
+        if ch == "\\":
+            esc = True
+            i += 1
+            continue
+        if ch == "$" and i + 1 < limit and text[i + 1] == "{":
+            i += 2
+            brace_depth = 1
+            while i < limit and brace_depth > 0:
+                c2 = text[i]
+                if c2 == '"':
+                    i = _skip_kotlin_string(text, i, limit)
+                    continue
+                if c2 == "{":
+                    brace_depth += 1
+                elif c2 == "}":
+                    brace_depth -= 1
+                i += 1
+            continue
+        if ch == '"':
+            return i + 1
+        i += 1
+    return limit
+
+
+def _extract_balanced_call_body(text: str, open_paren_end: int, max_len: int = 1200) -> str:
+    depth = 1
+    i = open_paren_end
+    limit = min(len(text), open_paren_end + max_len)
+    while i < limit and depth > 0:
+        ch = text[i]
+        if ch == '"':
+            i = _skip_kotlin_string(text, i, limit)
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        i += 1
+    return text[open_paren_end : max(open_paren_end, i - 1)]
+
+
+def _extract_arg_expression(text: str, start_idx: int, max_len: int = 500) -> str:
+    depth_paren = 0
+    depth_brace = 0
+    depth_bracket = 0
+    i = start_idx
+    limit = min(len(text), start_idx + max_len)
+    while i < limit:
+        ch = text[i]
+        if ch == '"':
+            i = _skip_kotlin_string(text, i, limit)
+            continue
+        if ch == "(":
+            depth_paren += 1
+        elif ch == ")":
+            if depth_paren == 0 and depth_brace == 0 and depth_bracket == 0:
+                break
+            depth_paren = max(0, depth_paren - 1)
+        elif ch == "{":
+            if depth_paren == 0 and depth_brace == 0 and depth_bracket == 0 and i == start_idx:
+                return ""
+            depth_brace += 1
+        elif ch == "}":
+            if depth_paren == 0 and depth_brace == 0 and depth_bracket == 0:
+                break
+            depth_brace = max(0, depth_brace - 1)
+        elif ch == "[":
+            depth_bracket += 1
+        elif ch == "]":
+            depth_bracket = max(0, depth_bracket - 1)
+        elif ch == "," and depth_paren == 0 and depth_brace == 0 and depth_bracket == 0:
+            break
+        i += 1
+    return text[start_idx:i]
+
+
+def _is_inside_animation_call(text: str, pos: int) -> bool:
+    depth = 0
+    in_str = False
+    i = pos - 1
+    limit = max(0, pos - 900)
+    while i >= limit:
+        ch = text[i]
+        if ch == '"' and (i == 0 or text[i - 1] != "\\"):
+            in_str = not in_str
+        elif not in_str:
+            if ch == ")":
+                depth += 1
+            elif ch == "(":
+                if depth == 0:
+                    prefix = text[max(0, i - 48) : i + 1]
+                    return bool(ANIMATION_CALL_RE.search(prefix))
+                depth -= 1
+        i -= 1
+    return False
+
+
+def _strip_kotlin_interpolations_and_formats(literal: str) -> str:
+    cleaned = re.sub(r"\$\{[^}]*\}", "", literal)
+    cleaned = re.sub(r"\$[A-Za-z_]\w*", "", cleaned)
+    cleaned = re.sub(r"%(?:\d+\$)?[-+#0-9.]*[a-zA-Z]", "", cleaned)
+    return cleaned
+
+
+def _is_user_visible_string_literal(literal: str) -> bool:
+    cleaned = _strip_kotlin_interpolations_and_formats(literal)
+    return bool(WORD_RE.search(cleaned))
+
+
+def _extract_string_literals(expr: str) -> list[str]:
+    out: list[str] = []
+    i = 0
+    n = len(expr)
+    while i < n:
+        if expr[i] == '"':
+            end = _skip_kotlin_string(expr, i, n)
+            out.append(expr[i + 1 : max(i + 1, end - 1)])
+            i = end
+        else:
+            i += 1
+    return out
+
+
+def _strip_string_resource_calls(expr: str) -> str:
+    out: list[str] = []
+    i = 0
+    n = len(expr)
+    pat = re.compile(r"\b(?:plural)?stringResource\s*\(")
+    while i < n:
+        m = pat.search(expr, i)
+        if not m:
+            out.append(expr[i:])
+            break
+        out.append(expr[i : m.start()])
+        body = _extract_balanced_call_body(expr, m.end(), max_len=n)
+        i = min(n, m.end() + len(body) + 1)
+    return "".join(out)
+
+
+def scan_hardcoded_ui_literals(repo_root: Path) -> list[tuple[str, int, str, str]]:
+    findings: list[tuple[str, int, str, str]] = []
+    for kt in _iter_product_kotlin_files(repo_root):
+        text = kt.read_text(encoding="utf-8", errors="ignore")
+        if "@Composable" not in text:
+            continue
+        rel = kt.relative_to(repo_root).as_posix()
+        seen_positions: set[tuple[int, str]] = set()
+
+        for m in TEXT_CALL_RE.finditer(text):
+            body = _extract_balanced_call_body(text, m.end())
+            text_param = re.search(r"\btext\s*=\s*", body)
+            if text_param:
+                expr = _extract_arg_expression(body, text_param.end())
+            else:
+                expr = _extract_arg_expression(body, 0)
+            expr_stripped = _strip_string_resource_calls(expr)
+            lineno = text[: m.start()].count("\n") + 1
+            for lit in _extract_string_literals(expr_stripped):
+                if _is_user_visible_string_literal(lit):
+                    key = (lineno, lit)
+                    if key not in seen_positions:
+                        seen_positions.add(key)
+                        findings.append((rel, lineno, "Text", lit))
+
+        for m in NAMED_UI_PARAM_RE.finditer(text):
+            param = m.group(1)
+            line_start = text.rfind("\n", 0, m.start()) + 1
+            before_on_line = text[line_start : m.start()]
+            if re.search(r"\b(?:val|var)\s+$", before_on_line):
+                continue
+            if param == "label" and _is_inside_animation_call(text, m.start()):
+                continue
+            ws_end = m.end()
+            while ws_end < len(text) and text[ws_end] in " \t":
+                ws_end += 1
+            if ws_end < len(text) and text[ws_end] == "{":
+                continue
+            expr = _extract_arg_expression(text, ws_end)
+            if not expr:
+                continue
+            if "testTag" in expr:
+                continue
+            expr_stripped = _strip_string_resource_calls(expr)
+            lineno = text[: m.start()].count("\n") + 1
+            for lit in _extract_string_literals(expr_stripped):
+                if _is_user_visible_string_literal(lit):
+                    key = (lineno, lit)
+                    if key not in seen_positions:
+                        seen_positions.add(key)
+                        findings.append((rel, lineno, param, lit))
+
+    return findings
+
+
+def measure_usage_metrics(repo_root: Path) -> dict[str, int]:
+    res_root = _resolve_res_root(repo_root)
+    base_file = res_root / "values/strings.xml"
+    if not base_file.is_file():
+        return {"unusedKeys": 0, "hardcodedLiterals": 0, "totalKeys": 0}
+
+    base_strings, base_plurals = parse_strings(base_file)
+    used_strings: set[str] = set()
+    used_plurals: set[str] = set()
+
+    for kt in _iter_product_kotlin_files(repo_root):
+        text = kt.read_text(encoding="utf-8", errors="ignore")
+        used_strings.update(R_STRING_RE.findall(text))
+        used_plurals.update(R_PLURALS_RE.findall(text))
+
+    manifest_xml = repo_root / "app/src/main/AndroidManifest.xml"
+    if manifest_xml.is_file():
+        used_strings.update(XML_STRING_REF_RE.findall(manifest_xml.read_text(encoding="utf-8", errors="ignore")))
+
+    unused_strings = set(base_strings.keys()) - used_strings
+    unused_plurals = set(base_plurals.keys()) - used_plurals
+    hardcoded = scan_hardcoded_ui_literals(repo_root)
+    return {
+        "unusedKeys": len(unused_strings) + len(unused_plurals),
+        "hardcodedLiterals": len(hardcoded),
+        "totalKeys": len(base_strings) + len(base_plurals),
+    }
+
+
+def _resolve_upstream_xcstrings(repo_root: Path) -> Path | None:
+    candidates: list[Path] = []
+    env_root = os.environ.get("ENCHRON_UPSTREAM_ROOT")
+    if env_root:
+        candidates.append(Path(env_root) / "Apps/Enchron/Resources/Localizable.xcstrings")
+    candidates.append(repo_root.parent / "Enchron/Apps/Enchron/Resources/Localizable.xcstrings")
+    candidates.append(Path("/Volumes/Cortisol/DevSpace/EnchronWorkspace/Enchron/Apps/Enchron/Resources/Localizable.xcstrings"))
+    for c in candidates:
+        if c.is_file():
+            return c
+    return None
+
+
 def main() -> int:
-    base_file = RES_ROOT / "values/strings.xml"
+    res_root = _resolve_res_root(REPO_ROOT)
+    base_file = res_root / "values/strings.xml"
     if not base_file.exists():
-        print("missing app/src/main/res/values/strings.xml", file=sys.stderr)
+        print("missing core/design-system/src/main/res/values/strings.xml", file=sys.stderr)
         return 1
     base_strings, base_plurals = parse_strings(base_file)
     if len(base_strings) < 100:
@@ -48,7 +332,7 @@ def main() -> int:
 
     violations: list[str] = []
     for dirname in REQUIRED_DIRS:
-        xml_path = RES_ROOT / dirname / "strings.xml"
+        xml_path = res_root / dirname / "strings.xml"
         if not xml_path.exists():
             violations.append(f"missing {xml_path.relative_to(REPO_ROOT)}")
             continue
@@ -60,10 +344,46 @@ def main() -> int:
             if not plurals.get(key):
                 violations.append(f"{dirname}: missing or empty plurals '{key}'")
 
+    manifest_path = REPO_ROOT / "config/localization_manifest.json"
+    manifest_apple_keys: set[str] = set()
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        for entry in manifest.get("entries", []):
+            if not isinstance(entry, dict):
+                continue
+            ak = str(entry.get("androidKey") or "")
+            kind = str(entry.get("kind") or "string")
+            if entry.get("source") == "Localizable.xcstrings" and entry.get("appleKey"):
+                manifest_apple_keys.add(str(entry["appleKey"]))
+            if kind == "plural":
+                if ak not in base_plurals:
+                    violations.append(f"manifest plural '{ak}' missing from values/strings.xml")
+            else:
+                if ak not in base_strings:
+                    violations.append(f"manifest string '{ak}' missing from values/strings.xml")
+
+    xc_path = _resolve_upstream_xcstrings(REPO_ROOT)
+    if xc_path is not None:
+        xc_doc = json.loads(xc_path.read_text(encoding="utf-8"))
+        base_values_lower = {v.lower() for v in base_strings.values()}
+        for raw_key in sorted((xc_doc.get("strings") or {}).keys()):
+            if not raw_key or not any(ch.isalpha() for ch in raw_key):
+                continue
+            if raw_key in manifest_apple_keys:
+                continue
+            if raw_key.lower() in base_values_lower:
+                continue
+            violations.append(f"upstream Localizable.xcstrings key missing in catalog: {raw_key!r}")
+
     if violations:
         print("\n".join(violations[:40]), file=sys.stderr)
         return 1
-    print(f"PASS verify_localization_coverage ({len(base_strings)} strings, {len(base_plurals)} plurals x {len(REQUIRED_DIRS)} locales)")
+
+    metrics = measure_usage_metrics(REPO_ROOT)
+    print(
+        f"PASS verify_localization_coverage ({len(base_strings)} strings, {len(base_plurals)} plurals x {len(REQUIRED_DIRS)} locales; "
+        f"unusedKeys={metrics['unusedKeys']}, hardcodedLiterals={metrics['hardcodedLiterals']})"
+    )
     return 0
 
 

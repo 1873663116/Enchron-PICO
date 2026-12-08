@@ -27,7 +27,7 @@ def main() -> int:
         if rel_posix == "scripts/rules/verify_no_private_literals.py":
             continue
         skip_rfc1918 = (
-            rel_posix.startswith("app/src/main/res/values")
+            rel_posix.startswith("core/design-system/src/main/res/values")
             or rel_posix == "config/localization_manifest.json"
             or "test" in rel.parts
         )

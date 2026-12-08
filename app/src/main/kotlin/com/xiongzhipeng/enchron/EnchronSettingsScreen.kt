@@ -1,5 +1,6 @@
 package com.xiongzhipeng.enchron
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -54,6 +56,7 @@ import com.xiongzhipeng.enchron.designsystem.EnchronSettingSliderRow
 import com.xiongzhipeng.enchron.designsystem.EnchronSettingSwitchRow
 import com.xiongzhipeng.enchron.designsystem.EnchronTransitions
 import com.xiongzhipeng.enchron.designsystem.EnchronVibrant
+import com.xiongzhipeng.enchron.designsystem.R
 import com.xiongzhipeng.enchron.designsystem.enchronContentPane
 import com.xiongzhipeng.enchron.designsystem.enchronVerticalScroll
 import com.xiongzhipeng.enchron.gamestreaming.MoonlightCodecPreference
@@ -62,21 +65,21 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class SettingsCategory(
-    val title: String,
+    @StringRes val titleRes: Int,
     val icon: EnchronIcon
 ) {
-    GENERAL("General", EnchronIcons.SettingsFilled),
-    PLAYBACK("Playback Behavior", EnchronIcons.PlayCircleFilled),
-    MOONLIGHT("Moonlight", EnchronIcons.BrandMoonlight),
-    STORAGE("Storage & Privacy", EnchronIcons.StorageDriveFilled),
-    DEVELOPER("Developer", EnchronIcons.DeveloperToolsFilled),
-    ABOUT("About", EnchronIcons.InfoFilled)
+    GENERAL(R.string.str_general_c910d4, EnchronIcons.SettingsFilled),
+    PLAYBACK(R.string.str_playback_behavior_908dcc, EnchronIcons.PlayCircleFilled),
+    MOONLIGHT(R.string.str_moonlight_791916, EnchronIcons.BrandMoonlight),
+    STORAGE(R.string.str_storage_privacy_547547, EnchronIcons.StorageDriveFilled),
+    DEVELOPER(R.string.str_developer_3fb7b3, EnchronIcons.DeveloperToolsFilled),
+    ABOUT(R.string.str_about_4efca0, EnchronIcons.InfoFilled)
 }
 
-private enum class LicenseGroup(val title: String) {
-    THIS_APP("This App"),
-    LINKED("Linked Into The App"),
-    BUILD_TOOLING("Used While Building")
+private enum class LicenseGroup(@StringRes val titleRes: Int) {
+    THIS_APP(R.string.str_this_app_054d12),
+    LINKED(R.string.str_linked_into_the_app_7744e3),
+    BUILD_TOOLING(R.string.str_used_while_building_bc8d11)
 }
 
 private data class OpenSourceLicenseItem(
@@ -232,7 +235,7 @@ fun EnchronSettingsScreen(
                     )
                 ) {
                     Text(
-                        text = "Settings",
+                        text = stringResource(R.string.str_settings_74a883),
                         style = PicoTheme.typography.titleLarge,
                         color = EnchronVibrant.primaryText,
                         maxLines = 1
@@ -258,7 +261,7 @@ fun EnchronSettingsScreen(
                             .clickable { selectedCategory = category }
                             .semantics { testTag = "SettingsCategory_${category.name}" }
                     ) {
-                        Text(text = category.title, maxLines = 1)
+                        Text(text = stringResource(category.titleRes), maxLines = 1)
                     }
                 }
             }
@@ -273,7 +276,7 @@ fun EnchronSettingsScreen(
             TitleBar(
                 title = {
                     Text(
-                        text = selectedCategory.title,
+                        text = stringResource(selectedCategory.titleRes),
                         style = PicoTheme.typography.titleLarge,
                         color = EnchronVibrant.primaryText
                     )
@@ -323,37 +326,37 @@ fun EnchronSettingsScreen(
 private fun GeneralSettingsPane(graph: EnchronAppGraph) {
     val prefs by graph.preferences.collectAsState()
     EnchronSettingGroup(
-        title = "Media Library Tabs",
-        footer = "Select which remote media libraries appear in the top spatial TabBar. Changes take effect immediately."
+        title = stringResource(R.string.str_media_library_tabs_231422),
+        footer = stringResource(R.string.str_select_the_remote_media_libraries_to_show_in_fc42f0)
     ) {
         TabVisibilityRow(
             icon = EnchronIcons.BrandEmby,
-            title = "Emby",
+            title = stringResource(R.string.str_emby_745833),
             enabled = prefs.showEmbyTab,
             onToggle = { graph.updatePreferences { it.copy(showEmbyTab = !it.showEmbyTab) } }
         )
         TabVisibilityRow(
             icon = EnchronIcons.BrandPlex,
-            title = "Plex",
+            title = stringResource(R.string.str_plex_f9624f),
             enabled = prefs.showPlexTab,
             onToggle = { graph.updatePreferences { it.copy(showPlexTab = !it.showPlexTab) } }
         )
         TabVisibilityRow(
             icon = EnchronIcons.BrandJellyfin,
-            title = "Jellyfin",
+            title = stringResource(R.string.str_jellyfin_8e03b3),
             enabled = prefs.showJellyfinTab,
             onToggle = { graph.updatePreferences { it.copy(showJellyfinTab = !it.showJellyfinTab) } }
         )
     }
 
     EnchronSettingGroup(
-        title = "Game Streaming",
-        footer = "Requires a Sunshine or GameStream-compatible host on your local network."
+        title = stringResource(R.string.pico_game_streaming),
+        footer = stringResource(R.string.str_sunshine_gamestream_46d023)
     ) {
         EnchronSettingSwitchRow(
             icon = EnchronIcons.BrandMoonlight,
-            title = "Moonlight",
-            subtitle = "Show Moonlight tab in the top spatial TabBar",
+            title = stringResource(R.string.str_moonlight_791916),
+            subtitle = stringResource(R.string.pico_show_moonlight_tab),
             checked = prefs.moonlightEnabled,
             onCheckedChange = { enabled ->
                 graph.updatePreferences { it.copy(moonlightEnabled = enabled) }
@@ -377,7 +380,7 @@ private fun TabVisibilityRow(
         if (enabled) {
             EnchronIconView(
                 icon = EnchronIcons.Check,
-                contentDescription = "Enabled",
+                contentDescription = stringResource(R.string.str_selected_57fd7a),
                 tint = EnchronVibrant.headlineText,
                 modifier = Modifier.size(DesignTokens.ButtonIcon.standardArtwork)
             )
@@ -390,27 +393,42 @@ private fun PlaybackSettingsPane(graph: EnchronAppGraph) {
     val prefs by graph.preferences.collectAsState()
     val allSpeedPresets = listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 3.0f, 5.0f)
     val holdSpeedPresets = allSpeedPresets.filter { it != 1.0f }
+    val resumeOptions = listOf(
+        ResumePlaybackPolicy.ASK_EVERY_TIME to stringResource(R.string.str_ask_every_time_139250),
+        ResumePlaybackPolicy.ALWAYS_RESUME to stringResource(R.string.str_always_resume_82f250),
+        ResumePlaybackPolicy.ALWAYS_START_OVER to stringResource(R.string.str_always_start_over_9deab3)
+    )
+    val endOptions = listOf(
+        PlaybackEndBehavior.REPLAY to stringResource(R.string.str_replay_c8dae6),
+        PlaybackEndBehavior.PLAY_NEXT to stringResource(R.string.str_play_next_3391e4)
+    )
+    val autoHideOptions = listOf(
+        5 to stringResource(R.string.str_k_5_seconds_8935a6),
+        8 to stringResource(R.string.str_k_8_seconds_ab595e),
+        15 to stringResource(R.string.str_k_15_seconds_b2f572),
+        0 to stringResource(R.string.str_never_6300ef)
+    )
 
-    EnchronSettingGroup(title = "Playback Behavior") {
+    EnchronSettingGroup(title = stringResource(R.string.str_playback_behavior_908dcc)) {
         EnchronSettingMenuRow(
             icon = EnchronIcons.PlayCircleOutline,
-            title = "Resume Playback",
-            currentLabel = prefs.resumePolicy.label,
-            options = ResumePlaybackPolicy.entries.map { it to it.label },
+            title = stringResource(R.string.str_resume_playback_f4e7e3),
+            currentLabel = resumeOptions.firstOrNull { it.first == prefs.resumePolicy }?.second ?: prefs.resumePolicy.label,
+            options = resumeOptions,
             selectedOption = prefs.resumePolicy,
             onSelect = { policy -> graph.updatePreferences { it.copy(resumePolicy = policy) } }
         )
         EnchronSettingMenuRow(
             icon = EnchronIcons.TrackNext,
-            title = "When Playback Ends",
-            currentLabel = prefs.endBehavior.label,
-            options = PlaybackEndBehavior.entries.map { it to it.label },
+            title = stringResource(R.string.str_when_playback_ends_53d1e1),
+            currentLabel = endOptions.firstOrNull { it.first == prefs.endBehavior }?.second ?: prefs.endBehavior.label,
+            options = endOptions,
             selectedOption = prefs.endBehavior,
             onSelect = { behavior -> graph.updatePreferences { it.copy(endBehavior = behavior) } }
         )
         EnchronSettingMenuRow(
             icon = EnchronIcons.Speed,
-            title = "Default Speed",
+            title = stringResource(R.string.str_default_speed_ae8f31),
             currentLabel = formatSpeedLabel(prefs.defaultSpeed),
             options = allSpeedPresets.map { it to formatSpeedLabel(it) },
             selectedOption = prefs.defaultSpeed,
@@ -421,16 +439,17 @@ private fun PlaybackSettingsPane(graph: EnchronAppGraph) {
         )
         EnchronSettingMenuRow(
             icon = EnchronIcons.Timer,
-            title = "Auto-Hide Controls",
-            currentLabel = if (prefs.autoHideSeconds == 0) "Never" else "${prefs.autoHideSeconds} Seconds",
-            options = listOf(5 to "5 Seconds", 8 to "8 Seconds", 15 to "15 Seconds", 0 to "Never"),
+            title = stringResource(R.string.str_auto_hide_playback_controls_5ef0fa),
+            currentLabel = autoHideOptions.firstOrNull { it.first == prefs.autoHideSeconds }?.second
+                ?: stringResource(R.string.str_never_6300ef),
+            options = autoHideOptions,
             selectedOption = prefs.autoHideSeconds,
             onSelect = { sec -> graph.updatePreferences { it.copy(autoHideSeconds = sec) } }
         )
         EnchronSettingSwitchRow(
             icon = EnchronIcons.AppearanceMode,
-            title = "Lower Ambient Brightness",
-            subtitle = "Dim passthrough surroundings while watching video without altering video luminance.",
+            title = stringResource(R.string.str_lower_ambient_brightness_34d702),
+            subtitle = stringResource(R.string.str_darken_the_room_around_the_player_window_and_db23da),
             checked = prefs.lowerAmbientBrightness,
             onCheckedChange = { enabled ->
                 graph.updatePreferences { it.copy(lowerAmbientBrightness = enabled) }
@@ -438,10 +457,10 @@ private fun PlaybackSettingsPane(graph: EnchronAppGraph) {
         )
     }
 
-    EnchronSettingGroup(title = "Playback Shortcuts") {
+    EnchronSettingGroup(title = stringResource(R.string.str_playback_shortcuts_f0f54b)) {
         EnchronSettingSwitchRow(
             icon = EnchronIcons.HandPinch,
-            title = "Enable Playback Shortcuts",
+            title = stringResource(R.string.pico_enable_playback_shortcuts),
             checked = prefs.playbackShortcutsEnabled,
             onCheckedChange = { enabled ->
                 graph.updatePreferences { it.copy(playbackShortcutsEnabled = enabled) }
@@ -450,16 +469,28 @@ private fun PlaybackSettingsPane(graph: EnchronAppGraph) {
         if (prefs.playbackShortcutsEnabled) {
             EnchronSettingMenuRow(
                 icon = EnchronIcons.Speed,
-                title = "Hold playback speed",
+                title = stringResource(R.string.str_hold_playback_speed_a2bc7a),
                 currentLabel = formatSpeedLabel(prefs.holdPlaybackSpeed),
                 options = holdSpeedPresets.map { it to formatSpeedLabel(it) },
                 selectedOption = prefs.holdPlaybackSpeed,
                 onSelect = { speed -> graph.updatePreferences { it.copy(holdPlaybackSpeed = speed) } }
             )
-            ShortcutLegendRow(gesture = "Long press video", action = "Temporary speed boost")
-            ShortcutLegendRow(gesture = "Double-tap left side", action = "Rewind 10s")
-            ShortcutLegendRow(gesture = "Double-tap right side", action = "Forward 10s")
-            ShortcutLegendRow(gesture = "Double-tap center", action = "Play / Pause")
+            ShortcutLegendRow(
+                gesture = stringResource(R.string.str_pinch_and_hold_7d50b9),
+                action = stringResource(R.string.str_play_at_the_set_speed_9d29b1)
+            )
+            ShortcutLegendRow(
+                gesture = stringResource(R.string.str_pinch_and_drag_left_or_right_3c67c4),
+                action = stringResource(R.string.str_adjust_playback_position_bb65a5)
+            )
+            ShortcutLegendRow(
+                gesture = stringResource(R.string.str_double_tap_the_video_d92fed),
+                action = stringResource(R.string.str_play_or_pause_a78afa)
+            )
+            ShortcutLegendRow(
+                gesture = stringResource(R.string.str_double_tap_the_playback_progress_bar_cbfdb4),
+                action = stringResource(R.string.str_open_the_precise_timeline_a13be3)
+            )
         }
     }
 }
@@ -488,10 +519,10 @@ private fun MoonlightSettingsPane(graph: EnchronAppGraph) {
     val currentResLabel = resolutionOptions.firstOrNull { it.first == currentRes }?.second
         ?: "${settings.width} × ${settings.height}"
 
-    EnchronSettingGroup(title = "Video Stream") {
+    EnchronSettingGroup(title = stringResource(R.string.pico_video_stream)) {
         EnchronSettingMenuRow(
             icon = EnchronIcons.Resolution,
-            title = "Resolution",
+            title = stringResource(R.string.pico_resolution),
             currentLabel = currentResLabel,
             options = resolutionOptions,
             selectedOption = currentRes,
@@ -501,7 +532,7 @@ private fun MoonlightSettingsPane(graph: EnchronAppGraph) {
         )
         EnchronSettingMenuRow(
             icon = EnchronIcons.Speed,
-            title = "Frame Rate",
+            title = stringResource(R.string.str_entry_f9404b),
             currentLabel = "${settings.fps} fps",
             options = listOf(60 to "60 fps", 90 to "90 fps", 120 to "120 fps"),
             selectedOption = settings.fps,
@@ -511,7 +542,7 @@ private fun MoonlightSettingsPane(graph: EnchronAppGraph) {
         )
         EnchronSettingSliderRow(
             icon = EnchronIcons.Sliders,
-            title = "Video Bitrate",
+            title = stringResource(R.string.str_entry_339543),
             valueLabel = "${settings.bitrateKbps / 1000} Mbps",
             value = (settings.bitrateKbps / 1000f).coerceIn(5f, 150f),
             valueRange = 5f..150f,
@@ -523,7 +554,7 @@ private fun MoonlightSettingsPane(graph: EnchronAppGraph) {
         )
         EnchronSettingMenuRow(
             icon = EnchronIcons.VideoFile,
-            title = "Video Codec",
+            title = stringResource(R.string.str_entry_1111e6),
             currentLabel = settings.codecPreference.name,
             options = MoonlightCodecPreference.entries.map { it to it.name },
             selectedOption = settings.codecPreference,
@@ -533,8 +564,8 @@ private fun MoonlightSettingsPane(graph: EnchronAppGraph) {
         )
         EnchronSettingSwitchRow(
             icon = EnchronIcons.LightMode,
-            title = "HDR",
-            subtitle = "Request 10-bit Rec.2020 HDR when supported by the host.",
+            title = stringResource(R.string.pico_hdr),
+            subtitle = stringResource(R.string.str_hdr_hdr_hdr_hdr_h_264_52a844),
             checked = settings.enableHdr,
             onCheckedChange = { hdr ->
                 graph.moonlightCoordinator.updateSettings(settings.copy(enableHdr = hdr))
@@ -542,11 +573,11 @@ private fun MoonlightSettingsPane(graph: EnchronAppGraph) {
         )
     }
 
-    EnchronSettingGroup(title = "Audio & Host") {
+    EnchronSettingGroup(title = stringResource(R.string.pico_audio_and_host)) {
         EnchronSettingSwitchRow(
             icon = EnchronIcons.SurroundAudio,
-            title = "5.1 Surround Audio",
-            subtitle = "Request multi-channel surround encoding from Sunshine.",
+            title = stringResource(R.string.str_k_5_1_c61913),
+            subtitle = stringResource(R.string.str_entry_b709ab),
             checked = settings.enableSurroundAudio,
             onCheckedChange = { surround ->
                 graph.moonlightCoordinator.updateSettings(settings.copy(enableSurroundAudio = surround))
@@ -567,12 +598,15 @@ private fun StorageSettingsPane(graph: EnchronAppGraph) {
     val artworkKb = storageReport.artworkCacheBytes / 1024L
     val indexKb = storageReport.containerIndexBytes / 1024L
     val historyCount = storageReport.viewingProgressCount
+    val clearedText = "✓ ${stringResource(R.string.str_cleared_15f3a2)}"
+    val clearText = stringResource(R.string.str_clear_83b12c)
+    val clearAllText = stringResource(R.string.str_clear_all_ddceb7)
 
-    EnchronSettingGroup(title = "Local Storage & Cache") {
+    EnchronSettingGroup(title = stringResource(R.string.str_local_storage_b99e56)) {
         EnchronSettingRow(
             icon = EnchronIcons.PhotoStack,
-            title = "Artwork Cache",
-            subtitle = "$artworkKb KB on disk"
+            title = stringResource(R.string.str_artwork_cache_2e5aa0),
+            subtitle = stringResource(R.string.pico_kb_on_disk, artworkKb)
         ) {
             Button(
                 onClick = {
@@ -586,13 +620,13 @@ private fun StorageSettingsPane(graph: EnchronAppGraph) {
                 size = ButtonDefaults.Small,
                 colors = EnchronButtonStyles.neutral()
             ) {
-                Text(text = if (artworkCleared) "✓ Cleared" else "Clear")
+                Text(text = if (artworkCleared) clearedText else clearText)
             }
         }
         EnchronSettingRow(
             icon = EnchronIcons.StorageDriveFilled,
-            title = "Container Index Cache",
-            subtitle = "$indexKb KB on disk"
+            title = stringResource(R.string.str_container_index_cache_1ca18f),
+            subtitle = stringResource(R.string.pico_kb_on_disk, indexKb)
         ) {
             Button(
                 onClick = {
@@ -606,13 +640,13 @@ private fun StorageSettingsPane(graph: EnchronAppGraph) {
                 size = ButtonDefaults.Small,
                 colors = EnchronButtonStyles.neutral()
             ) {
-                Text(text = if (indexCleared) "✓ Cleared" else "Clear")
+                Text(text = if (indexCleared) clearedText else clearText)
             }
         }
         EnchronSettingRow(
             icon = EnchronIcons.History,
-            title = "Playback Progress",
-            subtitle = "$historyCount saved entries"
+            title = stringResource(R.string.str_playback_progress_ed76e1),
+            subtitle = stringResource(R.string.pico_saved_entries, historyCount)
         ) {
             Button(
                 onClick = {
@@ -626,35 +660,35 @@ private fun StorageSettingsPane(graph: EnchronAppGraph) {
                 size = ButtonDefaults.Small,
                 colors = EnchronButtonStyles.destructive()
             ) {
-                Text(text = if (progressCleared) "✓ Cleared" else "Clear All")
+                Text(text = if (progressCleared) clearedText else clearAllText)
             }
         }
     }
 
-    EnchronSettingGroup(title = "Privacy") {
+    EnchronSettingGroup(title = stringResource(R.string.pico_privacy)) {
         EnchronSettingRow(
             icon = EnchronIcons.PrivacyHand,
-            title = "Privacy Notice",
+            title = stringResource(R.string.str_privacy_notice_840b0e),
             onClick = { privacyExpanded = !privacyExpanded }
         ) {
             Text(
-                text = if (privacyExpanded) "Hide" else "Show",
+                text = stringResource(if (privacyExpanded) R.string.pico_hide else R.string.pico_show),
                 style = PicoTheme.typography.bodySmall,
                 color = EnchronVibrant.secondaryText
             )
         }
         if (privacyExpanded) {
             EnchronSettingRow(
-                title = "Local Media & Credentials",
-                subtitle = "Server addresses, access tokens, and viewing history remain stored locally on this headset."
+                title = stringResource(R.string.pico_local_media_credentials),
+                subtitle = stringResource(R.string.pico_local_media_credentials_desc)
             )
             EnchronSettingRow(
-                title = "Network Connections",
-                subtitle = "Connections are made only to media servers, network shares, and streaming hosts you explicitly add."
+                title = stringResource(R.string.pico_network_connections),
+                subtitle = stringResource(R.string.pico_network_connections_desc)
             )
             EnchronSettingRow(
-                title = "No Analytics",
-                subtitle = "Enchron does not collect telemetry, crash analytics, or viewing profiles."
+                title = stringResource(R.string.pico_no_analytics),
+                subtitle = stringResource(R.string.pico_no_analytics_desc)
             )
         }
     }
@@ -678,11 +712,11 @@ private fun DeveloperSettingsPane(graph: EnchronAppGraph) {
         }
     }
 
-    EnchronSettingGroup(title = "Diagnostics Overlay") {
+    EnchronSettingGroup(title = stringResource(R.string.pico_diagnostics_overlay)) {
         EnchronSettingSwitchRow(
             icon = EnchronIcons.Speed,
-            title = "Performance Overlay",
-            subtitle = "Show real-time codec, frame timing, and dropped frame readout above the player.",
+            title = stringResource(R.string.str_performance_overlay_7fa0dc),
+            subtitle = stringResource(R.string.pico_performance_overlay_desc),
             checked = prefs.developerOverlayEnabled,
             onCheckedChange = { enabled ->
                 graph.updatePreferences { it.copy(developerOverlayEnabled = enabled) }
@@ -690,8 +724,8 @@ private fun DeveloperSettingsPane(graph: EnchronAppGraph) {
         )
         EnchronSettingSwitchRow(
             icon = EnchronIcons.ListView,
-            title = "Detailed Metrics",
-            subtitle = "Include packet queue depth and audio clock drift.",
+            title = stringResource(R.string.str_detailed_metrics_46b3a6),
+            subtitle = stringResource(R.string.pico_detailed_metrics_desc),
             checked = prefs.developerDetailedMetrics,
             onCheckedChange = { enabled ->
                 graph.updatePreferences { it.copy(developerDetailedMetrics = enabled) }
@@ -700,7 +734,7 @@ private fun DeveloperSettingsPane(graph: EnchronAppGraph) {
     }
 
     EnchronSettingGroup(
-        title = "Native Media Runtime",
+        title = stringResource(R.string.pico_native_media_runtime),
         modifier = Modifier.semantics { testTag = "NativeRuntimeCard" }
     ) {
         nativeSummary.forEach { (label, value) ->
@@ -727,11 +761,13 @@ private fun AboutSettingsPane(onOpenLicenses: () -> Unit) {
     val versionString = "1.0.0 (PICO OS 6)"
     val supportEmail = "xzp1873663116@icloud.com"
     val discordInvite = "https://discord.gg/UUwFtZSYW"
+    val copiedText = "✓ ${stringResource(R.string.str_copied_8d525e)}"
+    val copyText = stringResource(R.string.str_copy_e21f93)
 
-    EnchronSettingGroup(title = "This App") {
+    EnchronSettingGroup(title = stringResource(R.string.str_this_app_054d12)) {
         EnchronSettingRow(
             icon = EnchronIcons.InfoOutline,
-            title = "Version & Build",
+            title = stringResource(R.string.str_version_build_d5bd9a),
             subtitle = versionString
         ) {
             Button(
@@ -746,12 +782,12 @@ private fun AboutSettingsPane(onOpenLicenses: () -> Unit) {
                 size = ButtonDefaults.Small,
                 colors = EnchronButtonStyles.neutral()
             ) {
-                Text(text = if (versionCopied) "✓ Copied" else "Copy")
+                Text(text = if (versionCopied) copiedText else copyText)
             }
         }
         EnchronSettingRow(
             icon = EnchronIcons.Document,
-            title = "Open-source Licenses",
+            title = stringResource(R.string.str_open_source_licenses_7ba619),
             onClick = onOpenLicenses
         ) {
             Button(
@@ -759,23 +795,23 @@ private fun AboutSettingsPane(onOpenLicenses: () -> Unit) {
                 size = ButtonDefaults.Small,
                 colors = EnchronButtonStyles.neutral()
             ) {
-                Text(text = "View")
+                Text(text = stringResource(R.string.str_view_dcc839))
             }
         }
         EnchronSettingRow(
             icon = EnchronIcons.Help,
-            title = "Support & Feedback",
+            title = stringResource(R.string.str_support_feedback_e3487f),
             onClick = { supportExpanded = !supportExpanded }
         ) {
             Text(
-                text = if (supportExpanded) "Hide" else "Show",
+                text = stringResource(if (supportExpanded) R.string.pico_hide else R.string.pico_show),
                 style = PicoTheme.typography.bodySmall,
                 color = EnchronVibrant.secondaryText
             )
         }
         if (supportExpanded) {
             EnchronSettingRow(
-                title = "Email",
+                title = stringResource(R.string.str_email_969ccb),
                 subtitle = supportEmail
             ) {
                 Button(
@@ -790,11 +826,11 @@ private fun AboutSettingsPane(onOpenLicenses: () -> Unit) {
                     size = ButtonDefaults.Small,
                     colors = EnchronButtonStyles.neutral()
                 ) {
-                    Text(text = if (emailCopied) "✓ Copied" else "Copy")
+                    Text(text = if (emailCopied) copiedText else copyText)
                 }
             }
             EnchronSettingRow(
-                title = "Discord",
+                title = stringResource(R.string.pico_discord),
                 subtitle = discordInvite
             ) {
                 Button(
@@ -809,7 +845,7 @@ private fun AboutSettingsPane(onOpenLicenses: () -> Unit) {
                     size = ButtonDefaults.Small,
                     colors = EnchronButtonStyles.neutral()
                 ) {
-                    Text(text = if (discordCopied) "✓ Copied" else "Copy")
+                    Text(text = if (discordCopied) copiedText else copyText)
                 }
             }
         }
@@ -825,14 +861,14 @@ private fun OpenSourceLicensesSheet(onDismiss: () -> Unit) {
             {
                 EnchronCircleIconButton(
                     icon = EnchronIcons.Back,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.str_back_76900f),
                     onClick = { selectedLicense = null }
                 )
             }
         } else null,
         title = {
             Text(
-                text = selectedLicense?.name ?: "Open-source Licenses",
+                text = selectedLicense?.name ?: stringResource(R.string.str_open_source_licenses_7ba619),
                 style = PicoTheme.typography.titleLarge,
                 color = EnchronVibrant.headlineText
             )
@@ -846,7 +882,7 @@ private fun OpenSourceLicensesSheet(onDismiss: () -> Unit) {
                     onClick = onDismiss,
                     colors = EnchronButtonStyles.neutral()
                 ) {
-                    Text(text = "Done")
+                    Text(text = stringResource(R.string.str_done_11a676))
                 }
             }
         }
@@ -876,7 +912,7 @@ private fun OpenSourceLicensesSheet(onDismiss: () -> Unit) {
                     val items = bundledLicenses.filter { it.group == group }
                     if (items.isNotEmpty()) {
                         Text(
-                            text = group.title,
+                            text = stringResource(group.titleRes),
                             style = PicoTheme.typography.labelLarge,
                             color = EnchronVibrant.secondaryText,
                             modifier = Modifier.padding(top = DesignTokens.Spacing.xs)
