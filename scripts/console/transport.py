@@ -821,7 +821,7 @@ def handle_verb(
                 perf_source = "gfxinfo"
                 live_summary: dict[str, Any] | None = None
                 if not intervals_ms:
-                    seconds = max(2, int(arguments.get("seconds", 2)))
+                    seconds = max(3, int(arguments.get("seconds", 3)))
                     with tempfile.TemporaryDirectory(prefix="pico-live-") as td:
                         report_path = Path(td) / "live.json"
                         live_proc = _run(
