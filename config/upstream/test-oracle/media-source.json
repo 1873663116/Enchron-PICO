@@ -13,238 +13,272 @@
       "upstreamFile": "Tests/MediaSourceTests/BlockSizeStabilityTests.swift",
       "testName": "blockSizeIsStableWithCachedData",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/BlockSizeStabilityTests.kt::blockSizeIsStableWithCachedData"
     },
     {
       "id": "Tests/MediaSourceTests/CapacityProbeLatestTests.swift::planningFollowsLatestProbe",
       "upstreamFile": "Tests/MediaSourceTests/CapacityProbeLatestTests.swift",
       "testName": "planningFollowsLatestProbe",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/CapacityProbeLatestTests.kt::planningFollowsLatestProbe"
     },
     {
       "id": "Tests/MediaSourceTests/CapacityProbeOutlierTests.swift::hotRoundIsDiscarded",
       "upstreamFile": "Tests/MediaSourceTests/CapacityProbeOutlierTests.swift",
       "testName": "hotRoundIsDiscarded",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/CapacityProbeOutlierTests.kt::hotRoundIsDiscarded"
     },
     {
       "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::independentStreamsSurviveRetirement",
       "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
       "testName": "independentStreamsSurviveRetirement",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamLifecycleTests.kt::independentStreamsSurviveRetirement"
     },
     {
       "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::preparationRetiresOnlyOwnedStreams",
       "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
       "testName": "preparationRetiresOnlyOwnedStreams",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamLifecycleTests.kt::preparationRetiresOnlyOwnedStreams"
     },
     {
       "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::backgroundTeardownPermitsImmediateReopen",
       "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
       "testName": "backgroundTeardownPermitsImmediateReopen",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamLifecycleTests.kt::backgroundTeardownPermitsImmediateReopen"
     },
     {
       "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::activeEndpointBundleRefreshesTogether",
       "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
       "testName": "activeEndpointBundleRefreshesTogether",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamLifecycleTests.kt::activeEndpointBundleRefreshesTogether"
     },
     {
       "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::blockSizeAndPrefetchDerivation",
       "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
       "testName": "blockSizeAndPrefetchDerivation",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamLifecycleTests.kt::blockSizeAndPrefetchDerivation"
     },
     {
       "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::capacityAndLatencyProbes",
       "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
       "testName": "capacityAndLatencyProbes",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamLifecycleTests.kt::capacityAndLatencyProbes"
     },
     {
       "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::probeSeparation",
       "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
       "testName": "probeSeparation",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamLifecycleTests.kt::probeSeparation"
     },
     {
       "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::probeEdgeCases",
       "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
       "testName": "probeEdgeCases",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamLifecycleTests.kt::probeEdgeCases"
     },
     {
       "id": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift::pipelineCachingDeduplicationAssemblyAndPrefetch",
       "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamLifecycleTests.swift",
       "testName": "pipelineCachingDeduplicationAssemblyAndPrefetch",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamLifecycleTests.kt::pipelineCachingDeduplicationAssemblyAndPrefetch"
     },
     {
       "id": "Tests/MediaSourceTests/MediaByteStreamSilencePolicyTests.swift::recoverableReadsSucceed",
       "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamSilencePolicyTests.swift",
       "testName": "recoverableReadsSucceed",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamSilencePolicyTests.kt::recoverableReadsSucceed"
     },
     {
       "id": "Tests/MediaSourceTests/MediaByteStreamSilencePolicyTests.swift::stallExhaustionDegradedAndRecovery",
       "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamSilencePolicyTests.swift",
       "testName": "stallExhaustionDegradedAndRecovery",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamSilencePolicyTests.kt::stallExhaustionDegradedAndRecovery"
     },
     {
       "id": "Tests/MediaSourceTests/MediaByteStreamSilencePolicyTests.swift::breakerOpensAndRecoversAfterCooldown",
       "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamSilencePolicyTests.swift",
       "testName": "breakerOpensAndRecoversAfterCooldown",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamSilencePolicyTests.kt::breakerOpensAndRecoversAfterCooldown"
     },
     {
       "id": "Tests/MediaSourceTests/MediaByteStreamSilencePolicyTests.swift::throttleReleasesConsumer",
       "upstreamFile": "Tests/MediaSourceTests/MediaByteStreamSilencePolicyTests.swift",
       "testName": "throttleReleasesConsumer",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamSilencePolicyTests.kt::throttleReleasesConsumer"
     },
     {
       "id": "Tests/MediaSourceTests/MediaSourceDomainContractTests.swift::artworkStoreIdentityAndModificationStamps",
       "upstreamFile": "Tests/MediaSourceTests/MediaSourceDomainContractTests.swift",
       "testName": "artworkStoreIdentityAndModificationStamps",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaSourceDomainContractTests.kt::artworkStoreIdentityAndModificationStamps"
     },
     {
       "id": "Tests/MediaSourceTests/MediaSourceDomainContractTests.swift::containerIndexDebugSnapshotBindsExactRevisionFiles",
       "upstreamFile": "Tests/MediaSourceTests/MediaSourceDomainContractTests.swift",
       "testName": "containerIndexDebugSnapshotBindsExactRevisionFiles",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaSourceDomainContractTests.kt::containerIndexDebugSnapshotBindsExactRevisionFiles"
     },
     {
       "id": "Tests/MediaSourceTests/MediaSourceDomainContractTests.swift::orderingLeaseAndAlphaArtwork",
       "upstreamFile": "Tests/MediaSourceTests/MediaSourceDomainContractTests.swift",
       "testName": "orderingLeaseAndAlphaArtwork",
       "classification": "framework-coupled",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaSourceDomainContractTests.kt::orderingLeaseAndAlphaArtwork"
     },
     {
       "id": "Tests/MediaSourceTests/MediaSourcePreparationTests.swift::preparationLifecycle",
       "upstreamFile": "Tests/MediaSourceTests/MediaSourcePreparationTests.swift",
       "testName": "preparationLifecycle",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaSourcePreparationTests.kt::preparationLifecycle"
     },
     {
       "id": "Tests/MediaSourceTests/MediaSourcePreparationTests.swift::discoveryAccessLifecycle",
       "upstreamFile": "Tests/MediaSourceTests/MediaSourcePreparationTests.swift",
       "testName": "discoveryAccessLifecycle",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaSourcePreparationTests.kt::discoveryAccessLifecycle"
     },
     {
       "id": "Tests/MediaSourceTests/ParameterGridTests.swift::derivedParametersFollowGrid",
       "upstreamFile": "Tests/MediaSourceTests/ParameterGridTests.swift",
       "testName": "derivedParametersFollowGrid",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/ParameterGridTests.kt::derivedParametersFollowGrid"
     },
     {
       "id": "Tests/MediaSourceTests/PipelineRobustnessTests.swift::cacheCapInvalidationAndCancellation",
       "upstreamFile": "Tests/MediaSourceTests/PipelineRobustnessTests.swift",
       "testName": "cacheCapInvalidationAndCancellation",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/PipelineRobustnessTests.kt::cacheCapInvalidationAndCancellation"
     },
     {
       "id": "Tests/MediaSourceTests/PlaybackSourceAccessTests.swift::leaseLifecycleAndOwnership",
       "upstreamFile": "Tests/MediaSourceTests/PlaybackSourceAccessTests.swift",
       "testName": "leaseLifecycleAndOwnership",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/PlaybackSourceAccessTests.kt::leaseLifecycleAndOwnership"
     },
     {
       "id": "Tests/MediaSourceTests/ReadFailureClassificationTests.swift::statusClassification",
       "upstreamFile": "Tests/MediaSourceTests/ReadFailureClassificationTests.swift",
       "testName": "statusClassification",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/ReadFailureClassificationTests.kt::statusClassification"
     },
     {
       "id": "Tests/MediaSourceTests/RemoteAddressScopeTests.swift::scopeOfHost",
       "upstreamFile": "Tests/MediaSourceTests/RemoteAddressScopeTests.swift",
       "testName": "scopeOfHost",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/RemoteAddressScopeTests.kt::scopeOfHost"
     },
     {
       "id": "Tests/MediaSourceTests/RemoteAddressScopeTests.swift::containment",
       "upstreamFile": "Tests/MediaSourceTests/RemoteAddressScopeTests.swift",
       "testName": "containment",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/RemoteAddressScopeTests.kt::containment"
     },
     {
       "id": "Tests/MediaSourceTests/RemoteAddressScopeTests.swift::decision",
       "upstreamFile": "Tests/MediaSourceTests/RemoteAddressScopeTests.swift",
       "testName": "decision",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/RemoteAddressScopeTests.kt::decision"
     },
     {
       "id": "Tests/MediaSourceTests/RemoteAddressScopeTests.swift::authorizationLifecycle",
       "upstreamFile": "Tests/MediaSourceTests/RemoteAddressScopeTests.swift",
       "testName": "authorizationLifecycle",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/RemoteAddressScopeTests.kt::authorizationLifecycle"
     },
     {
       "id": "Tests/MediaSourceTests/RemoteConnectionFailureLocalizedErrorTests.swift::localizedDescriptions",
       "upstreamFile": "Tests/MediaSourceTests/RemoteConnectionFailureLocalizedErrorTests.swift",
       "testName": "localizedDescriptions",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/RemoteConnectionFailureLocalizedErrorTests.kt::localizedDescriptions"
     },
     {
       "id": "Tests/MediaSourceTests/ServerTrustPolicyTests.swift::untrustedCertificateReportingAndApprovalScope",
       "upstreamFile": "Tests/MediaSourceTests/ServerTrustPolicyTests.swift",
       "testName": "untrustedCertificateReportingAndApprovalScope",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/ServerTrustPolicyTests.kt::untrustedCertificateReportingAndApprovalScope"
     },
     {
       "id": "Tests/MediaSourceTests/ThroughputModelTests.swift::demandThroughputReachesBound",
       "upstreamFile": "Tests/MediaSourceTests/ThroughputModelTests.swift",
       "testName": "demandThroughputReachesBound",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/ThroughputModelTests.kt::demandThroughputReachesBound"
     },
     {
       "id": "Tests/MediaSourceTests/TrackPreferenceScopeTests.swift::seriesNameParsing",
       "upstreamFile": "Tests/MediaSourceTests/TrackPreferenceScopeTests.swift",
       "testName": "seriesNameParsing",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/TrackPreferenceScopeTests.kt::seriesNameParsing"
     },
     {
       "id": "Tests/MediaSourceTests/TrackPreferenceScopeTests.swift::preferenceScopeEquality",
       "upstreamFile": "Tests/MediaSourceTests/TrackPreferenceScopeTests.swift",
       "testName": "preferenceScopeEquality",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/TrackPreferenceScopeTests.kt::preferenceScopeEquality"
     }
   ]
 }

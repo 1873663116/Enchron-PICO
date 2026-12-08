@@ -7,6 +7,35 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+
+object ReconnectBackoffPolicy {
+    const val CIRCUIT_BREAKER_THRESHOLD = 3
+    const val MAX_TRANSPORT_RETRIES = 2
+    const val MIN_BACKOFF_SECONDS = 0.001
+    const val MAX_BACKOFF_SECONDS = 5.0
+    const val MIN_COOLDOWN_SECONDS = 0.25
+    const val COOLDOWN_LATENCY_MULTIPLIER = 10.0
+    const val HEDGE_LATENCY_MULTIPLIER = 2.0
+    const val SILENCE_TIMEOUT_LATENCY_MULTIPLIER = 3.0
+
+    fun retryDelaySeconds(latencySeconds: Double, retryAttempt: Int): Double {
+        if (retryAttempt <= 0) return MIN_BACKOFF_SECONDS
+        val scaled = latencySeconds * 2.0.pow((retryAttempt - 1).toDouble())
+        return max(min(scaled, MAX_BACKOFF_SECONDS), MIN_BACKOFF_SECONDS)
+    }
+
+    fun breakerCooldownSeconds(latencySeconds: Double): Double =
+        max(MIN_COOLDOWN_SECONDS, latencySeconds * COOLDOWN_LATENCY_MULTIPLIER)
+
+    fun hedgeDelaySeconds(latencySeconds: Double): Double =
+        max(latencySeconds * HEDGE_LATENCY_MULTIPLIER, MIN_BACKOFF_SECONDS)
+
+    fun silenceTimeoutSeconds(baseTimeoutSeconds: Double, latencySeconds: Double): Double =
+        max(baseTimeoutSeconds, latencySeconds * SILENCE_TIMEOUT_LATENCY_MULTIPLIER)
+}
 
 data class NetworkResiliencePolicy(
     val initialTimeoutMs: Long = 30_000L,
@@ -46,14 +75,21 @@ class ResilientMediaByteSource(
     override fun readAt(offset: Long, buffer: ByteArray, bufferOffset: Int, length: Int): Int {
         if (cancelled.get()) return -1
         var attempt = 0
-        val maxAttempts = 1 + policy.maxRetriesBeforeDegrade
+        val maxAttempts = if (degradedFlag.get()) 1 else 1 + policy.maxRetriesBeforeDegrade
         while (attempt < maxAttempts) {
             if (cancelled.get()) return -1
             try {
                 val got = delegate.readAt(offset, buffer, bufferOffset, length)
                 if (got >= 0) {
                     bytesReadCounter.addAndGet(got.toLong())
+                    if (degradedFlag.compareAndSet(true, false)) {
+                        onTimeoutProfileChanged?.invoke(policy.initialTimeoutMs, false)
+                    }
                     return got
+                }
+            } catch (err: MediaSourceReadFailureException) {
+                if (err.failure != MediaSourceReadFailure.TRANSPORT_INTERRUPTED) {
+                    throw err
                 }
             } catch (_: IOException) {
             }
@@ -141,7 +177,13 @@ class HttpRangeByteSource(
         return try {
             call.execute().use { resp ->
                 if (resp.code == 416) return 0
-                if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} reading range $offset-$end")
+                if (!resp.isSuccessful) {
+                    val classified = MediaSourceReadFailure.fromHttpStatusCode(resp.code)
+                    if (classified != null) {
+                        throw MediaSourceReadFailureException(classified, "HTTP ${resp.code} reading range $offset-$end")
+                    }
+                    throw IOException("HTTP ${resp.code} reading range $offset-$end")
+                }
                 if (resolvedLength == null) {
                     resp.header("Content-Range")?.substringAfter("/")?.toLongOrNull()?.let {
                         resolvedLength = it

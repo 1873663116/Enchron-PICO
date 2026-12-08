@@ -1,0 +1,111 @@
+{
+  "schema": "enchron-pico.golden-vectors@1",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "suite": "media-source",
+  "remoteAddressScope": [
+    { "host": "127.0.0.1", "scope": "LOOPBACK", "keepsCleartextOffThePublicInternet": true },
+    { "host": "127.255.255.254", "scope": "LOOPBACK", "keepsCleartextOffThePublicInternet": true },
+    { "host": "::1", "scope": "LOOPBACK", "keepsCleartextOffThePublicInternet": true },
+    { "ipv4Octets": [10, 0, 0, 0], "scope": "PRIVATE_NETWORK", "keepsCleartextOffThePublicInternet": true },
+    { "ipv4Octets": [10, 255, 255, 255], "scope": "PRIVATE_NETWORK", "keepsCleartextOffThePublicInternet": true },
+    { "ipv4Octets": [172, 16, 0, 0], "scope": "PRIVATE_NETWORK", "keepsCleartextOffThePublicInternet": true },
+    { "ipv4Octets": [172, 31, 255, 255], "scope": "PRIVATE_NETWORK", "keepsCleartextOffThePublicInternet": true },
+    { "ipv4Octets": [192, 168, 0, 0], "scope": "PRIVATE_NETWORK", "keepsCleartextOffThePublicInternet": true },
+    { "ipv4Octets": [192, 168, 5, 28], "scope": "PRIVATE_NETWORK", "keepsCleartextOffThePublicInternet": true },
+    { "host": "fc00::1", "scope": "PRIVATE_NETWORK", "keepsCleartextOffThePublicInternet": true },
+    { "host": "fd7a:115c:a1e0::7301:67a9", "scope": "PRIVATE_NETWORK", "keepsCleartextOffThePublicInternet": true },
+    { "host": "[fd7a:115c:a1e0::7301:67a9]", "scope": "PRIVATE_NETWORK", "keepsCleartextOffThePublicInternet": true },
+    { "host": "fdff::1", "scope": "PRIVATE_NETWORK", "keepsCleartextOffThePublicInternet": true },
+    { "ipv4MappedOctets": [192, 168, 5, 28], "scope": "PRIVATE_NETWORK", "keepsCleartextOffThePublicInternet": true },
+    { "host": "169.254.0.1", "scope": "LINK_LOCAL", "keepsCleartextOffThePublicInternet": true },
+    { "host": "fe80::1", "scope": "LINK_LOCAL", "keepsCleartextOffThePublicInternet": true },
+    { "host": "fe80::1%en0", "scope": "LINK_LOCAL", "keepsCleartextOffThePublicInternet": true },
+    { "host": "febf::1", "scope": "LINK_LOCAL", "keepsCleartextOffThePublicInternet": true },
+    { "host": "100.64.0.0", "scope": "CARRIER_GRADE_NAT", "keepsCleartextOffThePublicInternet": true },
+    { "host": "100.100.100.100", "scope": "CARRIER_GRADE_NAT", "keepsCleartextOffThePublicInternet": true },
+    { "host": "100.127.255.255", "scope": "CARRIER_GRADE_NAT", "keepsCleartextOffThePublicInternet": true },
+    { "host": "mac-mini.local", "scope": "MULTICAST_DNS_NAME", "keepsCleartextOffThePublicInternet": true },
+    { "host": "Mac-mini.LOCAL", "scope": "MULTICAST_DNS_NAME", "keepsCleartextOffThePublicInternet": true },
+    { "host": "mac-mini", "scope": "UNQUALIFIED_NAME", "keepsCleartextOffThePublicInternet": true },
+    { "host": "126.255.255.255", "scope": "PUBLIC_ADDRESS", "keepsCleartextOffThePublicInternet": false },
+    { "host": "128.0.0.0", "scope": "PUBLIC_ADDRESS", "keepsCleartextOffThePublicInternet": false },
+    { "host": "172.15.255.255", "scope": "PUBLIC_ADDRESS", "keepsCleartextOffThePublicInternet": false },
+    { "host": "172.32.0.0", "scope": "PUBLIC_ADDRESS", "keepsCleartextOffThePublicInternet": false },
+    { "host": "192.167.255.255", "scope": "PUBLIC_ADDRESS", "keepsCleartextOffThePublicInternet": false },
+    { "host": "192.169.0.0", "scope": "PUBLIC_ADDRESS", "keepsCleartextOffThePublicInternet": false },
+    { "host": "100.63.255.255", "scope": "PUBLIC_ADDRESS", "keepsCleartextOffThePublicInternet": false },
+    { "host": "100.128.0.0", "scope": "PUBLIC_ADDRESS", "keepsCleartextOffThePublicInternet": false },
+    { "host": "fe00::1", "scope": "PUBLIC_ADDRESS", "keepsCleartextOffThePublicInternet": false },
+    { "host": "fec0::1", "scope": "PUBLIC_ADDRESS", "keepsCleartextOffThePublicInternet": false },
+    { "host": "2001:db8::1", "scope": "PUBLIC_ADDRESS", "keepsCleartextOffThePublicInternet": false },
+    { "host": "::ffff:203.0.113.92", "scope": "PUBLIC_ADDRESS", "keepsCleartextOffThePublicInternet": false },
+    { "host": "203.0.113.92", "scope": "PUBLIC_ADDRESS", "keepsCleartextOffThePublicInternet": false },
+    { "host": "mac-mini.tailnet.example", "scope": "QUALIFIED_NAME", "keepsCleartextOffThePublicInternet": false },
+    { "host": "myserver.duckdns.org", "scope": "QUALIFIED_NAME", "keepsCleartextOffThePublicInternet": false }
+  ],
+  "cleartextExposurePolicy": [
+    { "scheme": "http", "hostOctets": [192, 168, 5, 28], "port": 8096, "decision": "proceed", "askHost": null },
+    { "url": "http://100.100.100.100:8096", "decision": "proceed", "askHost": null },
+    { "url": "http://mac-mini.local:8096", "decision": "proceed", "askHost": null },
+    { "url": "https://203.0.113.92:8096", "decision": "proceed", "askHost": null },
+    { "url": "HTTPS://203.0.113.92:8096", "decision": "proceed", "askHost": null },
+    { "url": "http://203.0.113.92:8096", "decision": "askBeforeSending", "askHost": "203.0.113.92" },
+    { "url": "HTTP://203.0.113.92:8096", "decision": "askBeforeSending", "askHost": "203.0.113.92" },
+    { "url": "http://myserver.duckdns.org", "decision": "askBeforeSending", "askHost": "myserver.duckdns.org" }
+  ],
+  "trackPreferenceScope": {
+    "seriesNameParsing": [
+      { "fileName": "Paper.S01E02.1080p.mkv", "kind": "series", "seriesName": "paper" },
+      { "fileName": "Paper - 03.mkv", "kind": "series", "seriesName": "paper" },
+      { "fileName": "Paper 第05集.mkv", "kind": "series", "seriesName": "paper" },
+      { "fileName": "Paper 1x06.mkv", "kind": "series", "seriesName": "paper" },
+      { "fileName": "[Group] Paper 07 [1080p].mkv", "kind": "series", "seriesName": "paper" },
+      { "fileName": "Paper EP08.mkv", "kind": "series", "seriesName": "paper" },
+      { "fileName": "The Matrix.mkv", "kind": "none", "seriesName": null },
+      { "fileName": "Blade Runner 2049.mkv", "kind": "none", "seriesName": null },
+      { "fileName": "Trailer.1920x1080.mkv", "kind": "none", "seriesName": null },
+      { "fileName": "01.mkv", "kind": "episodeOnly", "seriesName": null },
+      { "fileName": "E02.mkv", "kind": "episodeOnly", "seriesName": null },
+      { "fileName": "第03集.mkv", "kind": "episodeOnly", "seriesName": null }
+    ]
+  },
+  "readFailureClassification": [
+    { "httpStatusCode": 401, "expected": "ACCESS_DENIED" },
+    { "httpStatusCode": 403, "expected": "ACCESS_DENIED" },
+    { "httpStatusCode": 404, "expected": "RESOURCE_MISSING" },
+    { "httpStatusCode": 410, "expected": "RESOURCE_MISSING" },
+    { "httpStatusCode": 408, "expected": "TRANSPORT_INTERRUPTED" },
+    { "httpStatusCode": 429, "expected": "TRANSPORT_INTERRUPTED" },
+    { "httpStatusCode": 500, "expected": "TRANSPORT_INTERRUPTED" },
+    { "httpStatusCode": 502, "expected": "TRANSPORT_INTERRUPTED" },
+    { "httpStatusCode": 503, "expected": "TRANSPORT_INTERRUPTED" },
+    { "httpStatusCode": 504, "expected": "TRANSPORT_INTERRUPTED" },
+    { "httpStatusCode": 416, "expected": "INVALID_DATA" },
+    { "httpStatusCode": 418, "expected": null }
+  ],
+  "reconnectBackoff": {
+    "circuitBreakerThreshold": 3,
+    "maxTransportRetries": 2,
+    "retryDelays": [
+      { "latencySeconds": 0.1, "attempt": 1, "expectedSeconds": 0.1 },
+      { "latencySeconds": 0.1, "attempt": 2, "expectedSeconds": 0.2 },
+      { "latencySeconds": 0.0001, "attempt": 1, "expectedSeconds": 0.001 },
+      { "latencySeconds": 4.0, "attempt": 2, "expectedSeconds": 5.0 }
+    ],
+    "breakerCooldowns": [
+      { "latencySeconds": 0.01, "expectedSeconds": 0.25 },
+      { "latencySeconds": 0.1, "expectedSeconds": 1.0 },
+      { "latencySeconds": 0.5, "expectedSeconds": 5.0 }
+    ],
+    "hedgeDelays": [
+      { "latencySeconds": 0.0001, "expectedSeconds": 0.001 },
+      { "latencySeconds": 0.1, "expectedSeconds": 0.2 },
+      { "latencySeconds": 0.4, "expectedSeconds": 0.8 }
+    ],
+    "silenceTimeouts": [
+      { "baseTimeoutSeconds": 30.0, "latencySeconds": 0.1, "expectedSeconds": 30.0 },
+      { "baseTimeoutSeconds": 0.25, "latencySeconds": 0.1, "expectedSeconds": 0.3 },
+      { "baseTimeoutSeconds": 0.25, "latencySeconds": 0.5, "expectedSeconds": 1.5 }
+    ]
+  }
+}

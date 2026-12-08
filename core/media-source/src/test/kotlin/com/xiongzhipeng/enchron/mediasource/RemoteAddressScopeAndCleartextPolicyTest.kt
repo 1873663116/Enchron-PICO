@@ -8,16 +8,17 @@ import org.junit.Test
 class RemoteAddressScopeAndCleartextPolicyTest {
     @Test
     fun classifiesLocalAndPublicHosts() {
-        assertEquals(RemoteAddressScope.LOOPBACK, RemoteAddressScope.classify("localhost"))
+        assertEquals(RemoteAddressScope.UNQUALIFIED_NAME, RemoteAddressScope.classify("localhost"))
         assertEquals(RemoteAddressScope.LOOPBACK, RemoteAddressScope.classify("127.0.0.1"))
-        assertEquals(RemoteAddressScope.LOCAL_MDNS, RemoteAddressScope.classify("nas.local"))
-        assertEquals(RemoteAddressScope.BARE_HOSTNAME, RemoteAddressScope.classify("mediaserver"))
+        assertEquals(RemoteAddressScope.MULTICAST_DNS_NAME, RemoteAddressScope.classify("nas.local"))
+        assertEquals(RemoteAddressScope.UNQUALIFIED_NAME, RemoteAddressScope.classify("mediaserver"))
         assertEquals(RemoteAddressScope.CARRIER_GRADE_NAT, RemoteAddressScope.classify("100.64.0.1"))
         assertEquals(RemoteAddressScope.LINK_LOCAL, RemoteAddressScope.classify("169.254.1.1"))
-        assertEquals(RemoteAddressScope.PUBLIC_INTERNET, RemoteAddressScope.classify("media.example.com"))
-        assertEquals(RemoteAddressScope.PUBLIC_INTERNET, RemoteAddressScope.classify("198.51.100.10"))
+        assertEquals(RemoteAddressScope.QUALIFIED_NAME, RemoteAddressScope.classify("media.example.com"))
+        assertEquals(RemoteAddressScope.PUBLIC_ADDRESS, RemoteAddressScope.classify("198.51.100.10"))
         assertTrue(RemoteAddressScope.CARRIER_GRADE_NAT.keepsCleartextOffThePublicInternet)
-        assertFalse(RemoteAddressScope.PUBLIC_INTERNET.keepsCleartextOffThePublicInternet)
+        assertFalse(RemoteAddressScope.PUBLIC_ADDRESS.keepsCleartextOffThePublicInternet)
+        assertFalse(RemoteAddressScope.QUALIFIED_NAME.keepsCleartextOffThePublicInternet)
     }
 
     @Test

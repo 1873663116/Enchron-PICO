@@ -13,70 +13,80 @@
       "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift",
       "testName": "requestSourceMatrix",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamConformanceTests.kt::requestSourceMatrix"
     },
     {
       "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift::zeroLengthHintRemainsNonAuthoritative",
       "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift",
       "testName": "zeroLengthHintRemainsNonAuthoritative",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamConformanceTests.kt::zeroLengthHintRemainsNonAuthoritative"
     },
     {
       "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift::openRangeDoesNotStopAtFirstResponseBody",
       "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift",
       "testName": "openRangeDoesNotStopAtFirstResponseBody",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamConformanceTests.kt::openRangeDoesNotStopAtFirstResponseBody"
     },
     {
       "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift::paddedOutOfBoundsReadIsRejected",
       "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift",
       "testName": "paddedOutOfBoundsReadIsRejected",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamConformanceTests.kt::paddedOutOfBoundsReadIsRejected"
     },
     {
       "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift::truncatedRangeFailsTheTransfer",
       "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift",
       "testName": "truncatedRangeFailsTheTransfer",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamConformanceTests.kt::truncatedRangeFailsTheTransfer"
     },
     {
       "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift::headUsesOnlyPreviouslyObservedSourceLength",
       "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift",
       "testName": "headUsesOnlyPreviouslyObservedSourceLength",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamConformanceTests.kt::headUsesOnlyPreviouslyObservedSourceLength"
     },
     {
       "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift::registrationPreservesBufferDepth",
       "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamConformanceTests.swift",
       "testName": "registrationPreservesBufferDepth",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamConformanceTests.kt::registrationPreservesBufferDepth"
     },
     {
       "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamContainerIndexDiagnosticsTests.swift::distinguishesFirstAndSecondOpenRanges",
       "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamContainerIndexDiagnosticsTests.swift",
       "testName": "distinguishesFirstAndSecondOpenRanges",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamContainerIndexDiagnosticsTests.kt::distinguishesFirstAndSecondOpenRanges"
     },
     {
       "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamListenerTests.swift::aRegistrationAfterTheListenerDiedServesFromANewListener",
       "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamListenerTests.swift",
       "testName": "aRegistrationAfterTheListenerDiedServesFromANewListener",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamListenerTests.kt::aRegistrationAfterTheListenerDiedServesFromANewListener"
     },
     {
       "id": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamReleaseTests.swift::releasingTheHandleCancelsAnUnansweredRead",
       "upstreamFile": "Tests/MediaByteStreamConformance/Tests/MediaByteStreamConformanceTests/MediaByteStreamReleaseTests.swift",
       "testName": "releasingTheHandleCancelsAnUnansweredRead",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "core/media-source/src/test/kotlin/com/xiongzhipeng/enchron/mediasource/MediaByteStreamReleaseTests.kt::releasingTheHandleCancelsAnUnansweredRead"
     }
   ]
 }
