@@ -93,6 +93,43 @@ class VerifyUpstreamParityTests(unittest.TestCase):
             violations = parity.verify_manifest(repo, mpath, up)
             self.assertTrue(any(v.startswith("missing-diff-reason:") for v in violations))
 
+    def test_workflow_roots_and_companion_manifests_validated(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, up, mpath, manifest = self._fixture(Path(tmp))
+            _write(repo / "formal/spec.tla", "---- MODULE spec ----\n====\n")
+            _write(repo / "config/upstream/ledger.json", "{\"schema\": \"test\"}\n")
+            manifest["workflowRoots"] = ["formal"]
+            manifest["companionManifests"] = ["config/upstream/ledger.json"]
+            _write(mpath, json.dumps(manifest, indent=2) + "\n")
+            self.assertEqual(parity.verify_manifest(repo, mpath, up), [])
+
+            manifest["companionManifests"].append("config/upstream/missing.json")
+            _write(mpath, json.dumps(manifest, indent=2) + "\n")
+            violations = parity.verify_manifest(repo, mpath, up)
+            self.assertTrue(any("missing-companion-manifest:" in v for v in violations))
+
+    def test_at_manifest_commit_ignores_newer_upstream_head_drift(self) -> None:
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, up, mpath, manifest = self._fixture(Path(tmp))
+            subprocess.run(["git", "init", "-q"], cwd=up, check=True)
+            subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=up, check=True)
+            subprocess.run(["git", "config", "user.name", "t"], cwd=up, check=True)
+            subprocess.run(["git", "add", "."], cwd=up, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=up, check=True)
+            base_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=up, text=True).strip()
+            manifest["upstreamCommit"] = base_sha
+            _write(mpath, json.dumps(manifest, indent=2) + "\n")
+
+            _write(up / "Scripts/regression/core/a.py", "x = 999\n")
+            subprocess.run(["git", "add", "."], cwd=up, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "newer"], cwd=up, check=True)
+
+            self.assertEqual(parity.verify_manifest(repo, mpath, up, mode="at-manifest-commit"), [])
+            head_viols = parity.verify_manifest(repo, mpath, up, mode="against-head")
+            self.assertTrue(any(v.startswith("upstream-drift:") for v in head_viols))
+
 
 if __name__ == "__main__":
     unittest.main()

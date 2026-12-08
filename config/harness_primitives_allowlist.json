@@ -10,6 +10,7 @@
     "scripts/regression/final_artifacts.py",
     "scripts/console/static_tier.py",
     "scripts/console/build_tier.py",
-    "scripts/console/merge_gate.py"
+    "scripts/console/merge_gate.py",
+    "scripts/console/upstream_common.py"
   ]
 }

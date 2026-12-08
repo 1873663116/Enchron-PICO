@@ -1,0 +1,13 @@
+{
+  "schema": "enchron-pico.upstream-ratchet@1",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "maxGapOpenBySuite": {},
+  "maxDeferredOrNaByCategory": {
+    "apple-framework": 0,
+    "v1.1-deferred": 0,
+    "hardware-deferred": 0
+  },
+  "maxUnusedLocalizationKeys": 445,
+  "maxHardcodedUiStringLiterals": 250,
+  "maxAbsentSurfaces": 0
+}

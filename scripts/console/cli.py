@@ -41,6 +41,8 @@ from report import (
 )
 import static_tier
 import transport
+import upstream_dashboard
+import upstream_snapshot
 
 
 def _profile(root: Path, machine_name: str | None):
@@ -290,6 +292,16 @@ def build_parser() -> argparse.ArgumentParser:
     ct_audit = ct_sub.add_parser("audit")
     ct_audit.add_argument("--runtime", action="store_true")
 
+    up = sub.add_parser("upstream")
+    up_sub = up.add_subparsers(dest="upstream_cmd", required=True)
+    up_snap = up_sub.add_parser("snapshot")
+    up_snap.add_argument("--json", action="store_true", dest="sub_json")
+    up_snap.add_argument("--upstream-root", type=Path, default=None)
+    up_dash = up_sub.add_parser("dashboard")
+    up_dash.add_argument("--check", action="store_true")
+    up_dash.add_argument("--json", action="store_true", dest="sub_json")
+    up_dash.add_argument("--upstream-root", type=Path, default=None)
+
     return parser
 
 
@@ -380,6 +392,17 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_evidence_pack(root, args, args.as_json)
     if args.cmd == "contract":
         return _cmd_contract(root, args, args.as_json)
+    if args.cmd == "upstream":
+        use_json = bool(args.as_json or getattr(args, "sub_json", False))
+        up_root = getattr(args, "upstream_root", None)
+        if args.upstream_cmd == "snapshot":
+            doc = upstream_snapshot.collect_snapshot(root, up_root)
+            _emit(doc, upstream_snapshot.render_snapshot(doc), use_json)
+            return EXIT_OK
+        if args.upstream_cmd == "dashboard":
+            rc, payload, md = upstream_dashboard.build_dashboard(root, up_root, check_mode=args.check)
+            _emit(payload, md.rstrip("\n"), use_json)
+            return EXIT_OK if rc == 0 else EXIT_TERMINAL
     return EXIT_ENGINE
 
 

@@ -105,7 +105,7 @@
       "mutations": [
         {
           "kind": "append",
-          "path": "scripts/regression/core/digest.py",
+          "path": "regression/facts/runtime-no-human-or-wearer.md",
           "content": "\nMUTATED = True\n"
         }
       ],

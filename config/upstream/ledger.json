@@ -1,0 +1,14 @@
+{
+  "schema": "enchron-pico.upstream-ledger@1",
+  "state": "SYNCED",
+  "promotedCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "updatedAt": "2026-12-08T09:45:00Z",
+  "history": [
+    {
+      "commit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+      "action": "anchor",
+      "at": "2026-12-08T09:45:00Z",
+      "note": "Phase 0 initial anchor to upstream Enchron main"
+    }
+  ]
+}
