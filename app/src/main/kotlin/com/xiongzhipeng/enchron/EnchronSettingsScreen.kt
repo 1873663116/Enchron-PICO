@@ -563,8 +563,10 @@ private fun StorageSettingsPane(graph: EnchronAppGraph) {
     var progressCleared by remember { mutableStateOf(false) }
     var privacyExpanded by rememberSaveable { mutableStateOf(false) }
 
-    val artworkKb = graph.artworkStore.totalDiskBytes() / 1024L
-    val historyCount = graph.playbackRuntime.viewingStateStore.allRecords().size
+    var storageReport by remember { mutableStateOf(graph.storageManager.report()) }
+    val artworkKb = storageReport.artworkCacheBytes / 1024L
+    val indexKb = storageReport.containerIndexBytes / 1024L
+    val historyCount = storageReport.viewingProgressCount
 
     EnchronSettingGroup(title = "Local Storage & Cache") {
         EnchronSettingRow(
@@ -574,7 +576,7 @@ private fun StorageSettingsPane(graph: EnchronAppGraph) {
         ) {
             Button(
                 onClick = {
-                    graph.artworkStore.clear()
+                    storageReport = graph.storageManager.clearArtworkCache()
                     artworkCleared = true
                     scope.launch {
                         delay(1_200L)
@@ -590,10 +592,11 @@ private fun StorageSettingsPane(graph: EnchronAppGraph) {
         EnchronSettingRow(
             icon = EnchronIcons.StorageDriveFilled,
             title = "Container Index Cache",
-            subtitle = "Cached container metadata and seek indices"
+            subtitle = "$indexKb KB on disk"
         ) {
             Button(
                 onClick = {
+                    storageReport = graph.storageManager.clearContainerIndexCache()
                     indexCleared = true
                     scope.launch {
                         delay(1_200L)
@@ -613,7 +616,7 @@ private fun StorageSettingsPane(graph: EnchronAppGraph) {
         ) {
             Button(
                 onClick = {
-                    graph.playbackRuntime.viewingStateStore.clear()
+                    storageReport = graph.storageManager.clearViewingProgress()
                     progressCleared = true
                     scope.launch {
                         delay(1_200L)

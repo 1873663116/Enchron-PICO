@@ -43,16 +43,26 @@ data class SunshineLaunchResult(
 )
 
 object WakeOnLanPacket {
-    fun buildMagicPacket(macAddress: String): ByteArray {
+    val WOL_PORTS: List<Int> = listOf(9, 47_009, 47_998, 47_999, 48_000, 48_002, 48_010)
+
+    fun magicPacketOrNull(macAddress: String): ByteArray? {
         val hex = macAddress.replace(":", "").replace("-", "").trim()
-        require(hex.length == 12) { "Invalid MAC address: $macAddress" }
-        val macBytes = ByteArray(6) { i -> hex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
+        if (hex.length != 12) return null
+        val macBytes = ByteArray(6)
+        for (i in 0 until 6) {
+            val parsed = hex.substring(i * 2, i * 2 + 2).toIntOrNull(16) ?: return null
+            macBytes[i] = parsed.toByte()
+        }
         val packet = ByteArray(6 + 16 * 6)
         for (i in 0 until 6) packet[i] = 0xFF.toByte()
         for (rep in 0 until 16) {
             System.arraycopy(macBytes, 0, packet, 6 + rep * 6, 6)
         }
         return packet
+    }
+
+    fun buildMagicPacket(macAddress: String): ByteArray {
+        return magicPacketOrNull(macAddress) ?: throw IllegalArgumentException("Invalid MAC address: $macAddress")
     }
 
     fun send(macAddress: String, broadcastHost: String = "255.255.255.255", port: Int = 9): Boolean {
@@ -65,6 +75,25 @@ object WakeOnLanPacket {
             }
             true
         }.getOrDefault(false)
+    }
+
+    fun sendToHosts(hosts: List<String>, macAddress: String): Int {
+        val payload = magicPacketOrNull(macAddress) ?: return 0
+        var delivered = 0
+        for (host in hosts) {
+            for (port in WOL_PORTS) {
+                val ok = runCatching {
+                    DatagramSocket().use { sock ->
+                        sock.broadcast = true
+                        val pkt = DatagramPacket(payload, payload.size, InetAddress.getByName(host), port)
+                        sock.send(pkt)
+                    }
+                    true
+                }.getOrDefault(false)
+                if (ok) delivered++
+            }
+        }
+        return delivered
     }
 }
 

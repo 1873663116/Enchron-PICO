@@ -6,105 +6,121 @@
   "upstreamDirs": [
     "Tests/EnchronAppLogicTests"
   ],
-  "picoLocalTests": [],
+  "picoLocalTests": [
+    "app/src/test/kotlin/com/xiongzhipeng/enchron/PreferencesPersistenceTest.kt::testAppGoldenVectorsMatchProductionLogic"
+  ],
   "tests": [
     {
       "id": "Tests/EnchronAppLogicTests/PreferencesPersistenceTests.swift::testRoundTripDefaultsAndMigration",
       "upstreamFile": "Tests/EnchronAppLogicTests/PreferencesPersistenceTests.swift",
       "testName": "testRoundTripDefaultsAndMigration",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "app/src/test/kotlin/com/xiongzhipeng/enchron/PreferencesPersistenceTest.kt::testRoundTripDefaultsAndMigration"
     },
     {
       "id": "Tests/EnchronAppLogicTests/PreferencesPersistenceTests.swift::testBoundaryValuesForShortcutsHoldSpeedAndMediaLibraryTabs",
       "upstreamFile": "Tests/EnchronAppLogicTests/PreferencesPersistenceTests.swift",
       "testName": "testBoundaryValuesForShortcutsHoldSpeedAndMediaLibraryTabs",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "app/src/test/kotlin/com/xiongzhipeng/enchron/PreferencesPersistenceTest.kt::testBoundaryValuesForShortcutsHoldSpeedAndMediaLibraryTabs"
     },
     {
       "id": "Tests/EnchronAppLogicTests/PreferencesPersistenceTests.swift::testSettingsSyncTabSubsetsAndWindowVisibility",
       "upstreamFile": "Tests/EnchronAppLogicTests/PreferencesPersistenceTests.swift",
       "testName": "testSettingsSyncTabSubsetsAndWindowVisibility",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "app/src/test/kotlin/com/xiongzhipeng/enchron/PreferencesPersistenceTest.kt::testSettingsSyncTabSubsetsAndWindowVisibility"
     },
     {
       "id": "Tests/EnchronAppLogicTests/Streaming/StreamAbsoluteCursorTests.swift::testCursorOriginMotionAccumulationClampingResetAndEmptyPicture",
       "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamAbsoluteCursorTests.swift",
       "testName": "testCursorOriginMotionAccumulationClampingResetAndEmptyPicture",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/game-streaming/src/test/kotlin/com/xiongzhipeng/enchron/gamestreaming/StreamLogicParityTest.kt::testCursorOriginMotionAccumulationClampingResetAndEmptyPicture"
     },
     {
       "id": "Tests/EnchronAppLogicTests/Streaming/StreamAddressPlanTests.swift::testAddressPlanOrderingAndWakeOnLanMagicPacket",
       "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamAddressPlanTests.swift",
       "testName": "testAddressPlanOrderingAndWakeOnLanMagicPacket",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/game-streaming/src/test/kotlin/com/xiongzhipeng/enchron/gamestreaming/StreamLogicParityTest.kt::testAddressPlanOrderingAndWakeOnLanMagicPacket"
     },
     {
       "id": "Tests/EnchronAppLogicTests/Streaming/StreamAudioChannelLayoutTests.swift::testChannelLayoutTagsAndSurroundDownmix",
       "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamAudioChannelLayoutTests.swift",
       "testName": "testChannelLayoutTagsAndSurroundDownmix",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/game-streaming/src/test/kotlin/com/xiongzhipeng/enchron/gamestreaming/StreamLogicParityTest.kt::testChannelLayoutTagsAndSurroundDownmix"
     },
     {
       "id": "Tests/EnchronAppLogicTests/Streaming/StreamCapabilityTests.swift::testHostCapabilitiesResolutionBudgetNetworkPlanAndFailureCopy",
       "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamCapabilityTests.swift",
       "testName": "testHostCapabilitiesResolutionBudgetNetworkPlanAndFailureCopy",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/game-streaming/src/test/kotlin/com/xiongzhipeng/enchron/gamestreaming/StreamLogicParityTest.kt::testHostCapabilitiesResolutionBudgetNetworkPlanAndFailureCopy"
     },
     {
       "id": "Tests/EnchronAppLogicTests/Streaming/StreamDebugInjectionTests.swift::testDebugInjectionParsing",
       "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamDebugInjectionTests.swift",
       "testName": "testDebugInjectionParsing",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/game-streaming/src/test/kotlin/com/xiongzhipeng/enchron/gamestreaming/StreamLogicParityTest.kt::testDebugInjectionParsing"
     },
     {
       "id": "Tests/EnchronAppLogicTests/Streaming/StreamGamepadMappingTests.swift::testButtonFlagsSwapAxesAndEmulatedCombos",
       "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamGamepadMappingTests.swift",
       "testName": "testButtonFlagsSwapAxesAndEmulatedCombos",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/game-streaming/src/test/kotlin/com/xiongzhipeng/enchron/gamestreaming/StreamLogicParityTest.kt::testButtonFlagsSwapAxesAndEmulatedCombos"
     },
     {
       "id": "Tests/EnchronAppLogicTests/Streaming/StreamMouseMotionTests.swift::testDirectionAccumulationRemainderAndZero",
       "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamMouseMotionTests.swift",
       "testName": "testDirectionAccumulationRemainderAndZero",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/game-streaming/src/test/kotlin/com/xiongzhipeng/enchron/gamestreaming/StreamLogicParityTest.kt::testDirectionAccumulationRemainderAndZero"
     },
     {
       "id": "Tests/EnchronAppLogicTests/Streaming/StreamOptionsCompatibilityTests.swift::testLegacyDecodingAndMigration",
       "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamOptionsCompatibilityTests.swift",
       "testName": "testLegacyDecodingAndMigration",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/game-streaming/src/test/kotlin/com/xiongzhipeng/enchron/gamestreaming/StreamLogicParityTest.kt::testLegacyDecodingAndMigration"
     },
     {
       "id": "Tests/EnchronAppLogicTests/Streaming/StreamOptionsCompatibilityTests.swift::testDefaultsCustomResolutionAudioAndRoundTrip",
       "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamOptionsCompatibilityTests.swift",
       "testName": "testDefaultsCustomResolutionAudioAndRoundTrip",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/game-streaming/src/test/kotlin/com/xiongzhipeng/enchron/gamestreaming/StreamLogicParityTest.kt::testDefaultsCustomResolutionAudioAndRoundTrip"
     },
     {
       "id": "Tests/EnchronAppLogicTests/Streaming/StreamScrollAccumulatorTests.swift::testScrollAccumulationDirectionsWholeAndCancellation",
       "upstreamFile": "Tests/EnchronAppLogicTests/Streaming/StreamScrollAccumulatorTests.swift",
       "testName": "testScrollAccumulationDirectionsWholeAndCancellation",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "feature/game-streaming/src/test/kotlin/com/xiongzhipeng/enchron/gamestreaming/StreamLogicParityTest.kt::testScrollAccumulationDirectionsWholeAndCancellation"
     },
     {
       "id": "Tests/EnchronAppLogicTests/UnmetCapabilityRuntimeTests.swift::unmetCapabilityAndOverviewRuntime",
       "upstreamFile": "Tests/EnchronAppLogicTests/UnmetCapabilityRuntimeTests.swift",
       "testName": "unmetCapabilityAndOverviewRuntime",
       "classification": "pure-domain",
-      "status": "gap-open"
+      "status": "covered-jvm",
+      "downstreamTarget": "app/src/test/kotlin/com/xiongzhipeng/enchron/AppCoordinationParityTest.kt::unmetCapabilityAndOverviewRuntime"
     }
   ]
 }

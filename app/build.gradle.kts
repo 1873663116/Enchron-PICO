@@ -79,6 +79,8 @@ dependencies {
     implementation(libs.spatial.ui.tracking)
 
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp)
+    testImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }
