@@ -111,11 +111,11 @@ object GamepadFlagMapper {
 
     fun normalizeStick(axisValue: Float, deadzone: Float = 0.08f): Short {
         if (abs(axisValue) < deadzone) return 0
-        return (axisValue.coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+        return StreamGamepadMapping.axisValue(axisValue.coerceIn(-1f, 1f))
     }
 
     fun normalizeTrigger(axisValue: Float): Byte {
-        return (axisValue.coerceIn(0f, 1f) * 255f).roundToInt().toByte()
+        return StreamGamepadMapping.triggerByte(axisValue.coerceIn(0f, 1f)).toByte()
     }
 }
 

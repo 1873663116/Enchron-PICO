@@ -130,14 +130,47 @@ class EnchronAppGraph(
 ) {
     val storageDir: File = File(appContext.filesDir, "enchron_state").apply { mkdirs() }
     val artworkStore: ArtworkStore = ArtworkStore(File(appContext.cacheDir, "enchron_artwork"))
+    val containerIndexDir: File = File(appContext.cacheDir, "enchron_container_index").apply { mkdirs() }
+    val preferencesStore: EnchronPreferencesStore = EnchronPreferencesStore(
+        kv = JsonFileKeyValueStore(File(storageDir, "preferences.json")),
+        isDebugBuild = BuildConfig.DEBUG
+    )
+    val modalPresentationCoordinator: AppModalPresentationCoordinator = AppModalPresentationCoordinator()
+    val connectionSecurityPrompt: ConnectionSecurityPrompt = ConnectionSecurityPrompt(modalPresentationCoordinator)
     val credentialStore: EncryptedCredentialStore = EncryptedCredentialStore(File(storageDir, "credentials.enc"))
     val pinStore: CertificatePinStore = CertificatePinStore(File(storageDir, "certificate_pins.json"))
     val cleartextPolicy: CleartextExposurePolicy = CleartextExposurePolicy()
     val playbackRuntime: PlaybackRuntime = PlaybackRuntime(context = appContext, storageDir = storageDir)
+    val storageManager: AppStorageManager = AppStorageManager(
+        artworkStore = artworkStore,
+        containerIndexDirectory = containerIndexDir,
+        viewingStateStore = playbackRuntime.viewingStateStore
+    )
+    val certificateChangePlaybackBoundary: ServerCertificateChangePlaybackBoundary =
+        ServerCertificateChangePlaybackBoundary(
+            hasActivePlayback = { playbackRuntime.uiState.value.isActive },
+            isPlaybackPlaying = {
+                val st = playbackRuntime.uiState.value
+                st.isActive && st.pipeline.status.name == "RUNNING"
+            },
+            pausePlayback = { playbackRuntime.pause() },
+            setUserVisibleIssue = { issue ->
+                if (issue != null) {
+                    playbackRuntime.reportIssue(issue)
+                }
+            },
+            recordDiagnostic = {}
+        )
     val trustPolicy: ServerTrustPolicy = ServerTrustPolicy(
         pinStore = pinStore,
         onCertificateChanged = { host, prev, obs ->
-            playbackRuntime.reportServerCertificateChanged(host, prev, obs)
+            certificateChangePlaybackBoundary.receive(
+                ServerCertificateChange(
+                    address = host,
+                    previousFingerprint = prev,
+                    currentFingerprint = obs
+                )
+            )
         }
     )
     val filesController: FilesBrowsingController = FilesBrowsingController(
@@ -174,29 +207,42 @@ class EnchronAppGraph(
     private val _selectedTab = MutableStateFlow(EnchronPrimaryTab.FILES)
     val selectedTab: StateFlow<EnchronPrimaryTab> = _selectedTab.asStateFlow()
 
-    private val _preferences = MutableStateFlow(EnchronAppPreferences())
+    private val _preferences = MutableStateFlow(preferencesStore.loadPreferences())
     val preferences: StateFlow<EnchronAppPreferences> = _preferences.asStateFlow()
 
+    init {
+        val loaded = _preferences.value
+        playbackRuntime.setAutoHideSeconds(loaded.autoHideSeconds)
+        playbackRuntime.setPlaybackShortcutsEnabled(loaded.playbackShortcutsEnabled)
+    }
+
     fun selectTab(tab: EnchronPrimaryTab) {
-        _selectedTab.value = tab
+        val prefs = _preferences.value
+        val visibility = MediaLibraryTabVisibility(
+            emby = prefs.showEmbyTab,
+            plex = prefs.showPlexTab,
+            jellyfin = prefs.showJellyfinTab
+        )
+        _selectedTab.value = tab.contentDestination(visibility, prefs.moonlightEnabled)
     }
 
     fun updatePreferences(transform: (EnchronAppPreferences) -> EnchronAppPreferences) {
-        _preferences.update(transform)
+        _preferences.update { prev ->
+            val updated = transform(prev)
+            updated.copy(
+                holdPlaybackSpeed = HoldPlaybackSpeedPolicy.normalizeFloat(updated.holdPlaybackSpeed)
+            )
+        }
         val current = _preferences.value
+        preferencesStore.savePreferences(current)
         playbackRuntime.setAutoHideSeconds(current.autoHideSeconds)
         playbackRuntime.setPlaybackShortcutsEnabled(current.playbackShortcutsEnabled)
-        val activeTab = _selectedTab.value
-        val tabHidden = when (activeTab) {
-            EnchronPrimaryTab.EMBY -> !current.showEmbyTab
-            EnchronPrimaryTab.PLEX -> !current.showPlexTab
-            EnchronPrimaryTab.JELLYFIN -> !current.showJellyfinTab
-            EnchronPrimaryTab.MOONLIGHT -> !current.moonlightEnabled
-            else -> false
-        }
-        if (tabHidden) {
-            _selectedTab.value = EnchronPrimaryTab.FILES
-        }
+        val visibility = MediaLibraryTabVisibility(
+            emby = current.showEmbyTab,
+            plex = current.showPlexTab,
+            jellyfin = current.showJellyfinTab
+        )
+        _selectedTab.value = _selectedTab.value.contentDestination(visibility, current.moonlightEnabled)
     }
 
     fun coldRestartPlayback() {
@@ -206,6 +252,7 @@ class EnchronAppGraph(
 
     fun resetPlaybackCache() {
         playbackRuntime.resetCleanState()
+        storageManager.clearContainerIndexCache()
         containerCoordinator.closePlayerWindowToBrowse()
     }
 
@@ -219,7 +266,9 @@ class EnchronAppGraph(
             pinStore.clear()
             credentialStore.clearAll()
         }
-        artworkStore.clear()
+        storageManager.clearArtworkCache()
+        storageManager.clearContainerIndexCache()
+        preferencesStore.clear()
         _preferences.value = EnchronAppPreferences()
         _selectedTab.value = EnchronPrimaryTab.FILES
         containerCoordinator.closePlayerWindowToBrowse()

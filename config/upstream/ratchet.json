@@ -10,13 +10,13 @@
     "playback-presentation": 56,
     "media-source": 0,
     "media-byte-stream": 0,
-    "app-logic": 14,
-    "app": 89,
+    "app-logic": 0,
+    "app": 0,
     "app-ui": 0
   },
   "maxDeferredOrNaByCategory": {
-    "apple-framework": 52,
-    "v1.1-deferred": 0,
+    "apple-framework": 89,
+    "v1.1-deferred": 1,
     "hardware-deferred": 0
   },
   "maxUnusedLocalizationKeys": 445,

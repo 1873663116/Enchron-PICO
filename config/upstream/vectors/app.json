@@ -1,0 +1,103 @@
+{
+  "schema": "enchron-pico.golden-vectors@1",
+  "upstreamCommit": "bc0d2ebb02bb541317c79b9ed6469797125aca7d",
+  "suite": "app",
+  "vectors": {
+    "issueSingleSlotPrecedence": [
+      {
+        "name": "certificate_changed_blocks_active_failure",
+        "current": "ServerCertificateChanged",
+        "incoming": "ActivePlaybackFailure",
+        "expectedWinner": "ServerCertificateChanged",
+        "locksPlaybackUntilStopped": true
+      },
+      {
+        "name": "certificate_changed_blocks_capability_unavailable",
+        "current": "ServerCertificateChanged",
+        "incoming": "CapabilityUnavailable",
+        "expectedWinner": "ServerCertificateChanged",
+        "locksPlaybackUntilStopped": true
+      },
+      {
+        "name": "capability_unavailable_beats_active_failure",
+        "current": "CapabilityUnavailable",
+        "incoming": "ActivePlaybackFailure",
+        "expectedWinner": "CapabilityUnavailable",
+        "locksPlaybackUntilStopped": false
+      },
+      {
+        "name": "capability_unavailable_beats_media_opening_failed",
+        "current": "MediaOpeningFailed",
+        "incoming": "CapabilityUnavailable",
+        "expectedWinner": "CapabilityUnavailable",
+        "locksPlaybackUntilStopped": false
+      },
+      {
+        "name": "media_opening_failed_beats_source_unavailable",
+        "current": "SourceUnavailable",
+        "incoming": "MediaOpeningFailed",
+        "expectedWinner": "MediaOpeningFailed",
+        "locksPlaybackUntilStopped": false
+      },
+      {
+        "name": "certificate_changed_replaces_capability_unavailable",
+        "current": "CapabilityUnavailable",
+        "incoming": "ServerCertificateChanged",
+        "expectedWinner": "ServerCertificateChanged",
+        "locksPlaybackUntilStopped": true
+      }
+    ],
+    "settingsDefaults": {
+      "resumePolicy": "ASK_EVERY_TIME",
+      "endBehavior": "REPLAY",
+      "defaultSpeed": 1.0,
+      "autoHideSeconds": 8,
+      "lowerAmbientBrightness": true,
+      "playbackShortcutsEnabled": true,
+      "holdPlaybackSpeed": 2.0,
+      "showEmbyTab": true,
+      "showPlexTab": true,
+      "showJellyfinTab": true,
+      "moonlightEnabled": false
+    },
+    "holdPlaybackSpeedNormalization": [
+      { "input": -1.0, "expected": 0.25 },
+      { "input": 0.0, "expected": 0.25 },
+      { "input": 0.25, "expected": 0.25 },
+      { "input": 0.5, "expected": 0.5 },
+      { "input": 0.75, "expected": 0.75 },
+      { "input": 0.99, "expected": 0.99 },
+      { "input": 1.0, "expected": 2.0 },
+      { "input": 1.01, "expected": 1.01 },
+      { "input": 1.25, "expected": 1.25 },
+      { "input": 1.5, "expected": 1.5 },
+      { "input": 1.75, "expected": 1.75 },
+      { "input": 2.0, "expected": 2.0 },
+      { "input": 2.37, "expected": 2.37 },
+      { "input": 3.0, "expected": 3.0 },
+      { "input": 5.0, "expected": 5.0 },
+      { "input": 100.0, "expected": 5.0 }
+    ],
+    "navigationTabRouting": [
+      { "emby": false, "plex": false, "jellyfin": false, "requested": "EMBY", "expected": "FILES" },
+      { "emby": false, "plex": false, "jellyfin": false, "requested": "PLEX", "expected": "FILES" },
+      { "emby": false, "plex": false, "jellyfin": false, "requested": "JELLYFIN", "expected": "FILES" },
+      { "emby": false, "plex": false, "jellyfin": false, "requested": "SETTINGS", "expected": "SETTINGS" },
+      { "emby": false, "plex": false, "jellyfin": false, "requested": "ENVIRONMENTS", "expected": "ENVIRONMENTS" },
+      { "emby": true, "plex": false, "jellyfin": true, "requested": "EMBY", "expected": "EMBY" },
+      { "emby": true, "plex": false, "jellyfin": true, "requested": "PLEX", "expected": "FILES" },
+      { "emby": true, "plex": false, "jellyfin": true, "requested": "JELLYFIN", "expected": "JELLYFIN" },
+      { "emby": true, "plex": true, "jellyfin": true, "requested": "FILES", "expected": "FILES" }
+    ],
+    "browserWindowVisibility": [
+      { "isMainWindow": true, "isBrowsing": true, "isCompact": false, "expectedTabBar": "AUTOMATIC", "expectedSystemOverlays": "AUTOMATIC" },
+      { "isMainWindow": true, "isBrowsing": true, "isCompact": true, "expectedTabBar": "HIDDEN", "expectedSystemOverlays": "AUTOMATIC" },
+      { "isMainWindow": true, "isBrowsing": false, "isCompact": false, "expectedTabBar": "HIDDEN", "expectedSystemOverlays": "HIDDEN" }
+    ],
+    "storageClearingIsolation": [
+      { "action": "clearArtworkCache", "artworkBytesAfter": 0, "indexBytesPositiveAfter": true, "viewingCountAfter": 2 },
+      { "action": "clearContainerIndexCache", "artworkBytesAfter": 0, "indexBytesPositiveAfter": false, "viewingCountAfter": 2 },
+      { "action": "clearViewingProgress", "artworkBytesAfter": 0, "indexBytesPositiveAfter": false, "viewingCountAfter": 0 }
+    ]
+  }
+}
