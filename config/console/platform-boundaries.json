@@ -1,0 +1,26 @@
+{
+  "schema": "enchron-pico.platform-boundaries@1",
+  "boundaries": [
+    {
+      "id": "boundary:android-saf-system-picker",
+      "scenario": "scenario:library-management:files-picker-import-route",
+      "category": "os-cross-package-boundary",
+      "reason": "Android SAF system document picker (ACTION_OPEN_DOCUMENT_TREE) runs outside package com.xiongzhipeng.enchron.debug; pico-cli interact --package cannot automate external system picker UI.",
+      "compensatingVerification": "UI trigger button reachability via pico-cli + JVM/host import pipeline unit tests."
+    },
+    {
+      "id": "boundary:physical-hdr-dv-display",
+      "scenario": "scenario:dynamic-range-interpretation:dolby-vision-profile-matrix",
+      "category": "physical-display-hardware",
+      "reason": "Optical HDR10/HLG/Dolby Vision luminance and tonemapping require physical PICO Space Pro HDR display hardware.",
+      "compensatingVerification": "Native FFmpeg color/DV signaling unit tests + MediaCodec HDR configuration tests + physical headset manual sign-off."
+    },
+    {
+      "id": "boundary:moonlight-gpu-hardware-encoder",
+      "scenario": "scenario:game-streaming:real-sunshine-video-stream",
+      "category": "external-gpu-host-hardware",
+      "reason": "Default emulator gate has no external NVIDIA/Sunshine GPU host encoding real-time game video.",
+      "compensatingVerification": "Host-side protocol-accurate MockMoonlightServer covers pairing, app list, options, session initiation, and error recovery; optional --real-services track validates real LAN Sunshine."
+    }
+  ]
+}

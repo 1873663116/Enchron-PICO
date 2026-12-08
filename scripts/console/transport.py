@@ -452,26 +452,54 @@ def handle_verb(
     try:
         with device_lock(serial):
             if verb == "ensure-session":
+                import target_binding
+
                 apk = arguments.get("apkPath")
+                verify_sha = bool(arguments.get("verifySha256", False))
                 verify_interact = bool(arguments.get("verifyInteract", False))
-                need_install = False
-                apk_stamp = ""
-                if apk:
-                    apk_path = Path(str(apk))
-                    if not apk_path.is_file():
-                        return attach_failure("contract-mismatch", f"apk does not exist: {apk}")
-                    st = apk_path.stat()
-                    apk_stamp = f"{st.st_size}:{st.st_mtime_ns}"
-                    chk = _run(
-                        [
-                            "adb", "-s", serial, "shell",
-                            f"pm path {DEBUG_PACKAGE} >/dev/null 2>&1 && cat /data/local/tmp/.enchron_apk_stamp 2>/dev/null || true",
-                        ],
-                        timeout_seconds=15.0,
-                        env=env,
-                    )
-                    need_install = chk.stdout.strip() != apk_stamp
-                if not need_install:
+                binding_info: dict[str, Any] | None = None
+                if apk or verify_sha:
+                    class _AdbTargetOps:
+                        def read_installed_sha256(self, target_serial: str, pkg: str, marker_path: str) -> str:
+                            p = _run(
+                                [
+                                    "adb", "-s", target_serial, "shell",
+                                    f"pm path {shlex.quote(pkg)} >/dev/null 2>&1 && cat {shlex.quote(marker_path)} 2>/dev/null || true",
+                                ],
+                                timeout_seconds=15.0,
+                                env=env,
+                            )
+                            return p.stdout.strip() if p.returncode == 0 else ""
+
+                        def install_apk(self, target_serial: str, path_obj: Path) -> tuple[bool, str]:
+                            p = _run(["adb", "-s", target_serial, "install", "-r", "-d", str(path_obj)], timeout_seconds=180.0, env=env)
+                            return p.returncode == 0, (p.stderr or p.stdout).strip()
+
+                        def write_installed_sha256(self, target_serial: str, marker_path: str, sha_hex: str) -> bool:
+                            p = _run(
+                                ["adb", "-s", target_serial, "shell", f"printf '%s' {shlex.quote(sha_hex)} > {shlex.quote(marker_path)}"],
+                                timeout_seconds=15.0,
+                                env=env,
+                            )
+                            return p.returncode == 0
+
+                        def read_device_model(self, target_serial: str) -> str:
+                            p = _run(["adb", "-s", target_serial, "shell", "getprop", "ro.product.model"], timeout_seconds=10.0, env=env)
+                            return p.stdout.strip() if p.returncode == 0 else ""
+
+                    try:
+                        binding = target_binding.bind_and_verify_target(
+                            REPOSITORY_ROOT,
+                            serial,
+                            _AdbTargetOps(),
+                            apk_path=apk,
+                            package=DEBUG_PACKAGE,
+                            auto_install=True,
+                        )
+                        binding_info = binding.to_dict()
+                    except target_binding.TargetBindingError as exc:
+                        return attach_failure(exc.kind, str(exc), extra_payload=exc.evidence)
+                if not binding_info or not binding_info.get("reinstalled"):
                     try:
                         ping = _probe_http_with_retry(serial, env, "ping", timeout_seconds=3.0)
                         if ping.get("commandResult", {}).get("ok") is True:
@@ -480,24 +508,12 @@ def handle_verb(
                                     "serial": serial,
                                     "package": DEBUG_PACKAGE,
                                     "fastPath": True,
+                                    "binding": binding_info,
                                     "probe": ping,
                                 }
                             )
                     except Exception:
                         pass
-                if need_install and apk:
-                    inst = _run(
-                        ["adb", "-s", serial, "install", "-r", "-d", str(apk)],
-                        timeout_seconds=timeout_seconds,
-                        env=env,
-                    )
-                    if inst.returncode != 0:
-                        return attach_failure("runner-crashed", f"apk install failed: {inst.stderr.strip() or inst.stdout.strip()}")
-                    _run(
-                        ["adb", "-s", serial, "shell", f"printf '%s' {shlex.quote(apk_stamp)} > /data/local/tmp/.enchron_apk_stamp"],
-                        timeout_seconds=10.0,
-                        env=env,
-                    )
                 launch = _run(
                     ["adb", "-s", serial, "shell", "monkey", "-p", DEBUG_PACKAGE, "-c", "android.intent.category.LAUNCHER", "1"],
                     timeout_seconds=20.0,
@@ -507,7 +523,10 @@ def handle_verb(
                     launch = _run(["pico-cli", "app", "launch", DEBUG_PACKAGE, "-d", serial], timeout_seconds=30.0, env=env)
                     if launch.returncode != 0:
                         return attach_failure("app-not-running", f"app launch failed: {launch.stderr.strip() or launch.stdout.strip()}")
-                return _wait_ready(serial, env, deadline_seconds=min(timeout_seconds, 60.0), verify_interact=verify_interact)
+                ready_resp = _wait_ready(serial, env, deadline_seconds=min(timeout_seconds, 60.0), verify_interact=verify_interact)
+                if ready_resp.get("success") and binding_info:
+                    ready_resp["payload"]["binding"] = binding_info
+                return ready_resp
 
             if verb in ("halt-session", "halt", "terminate", "stop"):
                 _run(["pico-cli", "app", "stop", DEBUG_PACKAGE, "-d", serial], timeout_seconds=15.0, env=env)
@@ -567,7 +586,11 @@ def handle_verb(
 
             if verb in ("tap", "doubleTap", "press", "tapFirstMatch", "tapAnyOf"):
                 cmd = ["pico-cli", "interact", "act", "-d", serial, "--package", DEBUG_PACKAGE, "--action", "click", "--format", "json"]
-                if arguments.get("identifier"):
+                if arguments.get("component"):
+                    cmd.extend(["--project", str(REPOSITORY_ROOT), "--contract", ".pico/accessibility/contract.json", "--component", str(arguments["component"])])
+                elif arguments.get("semanticId"):
+                    cmd.extend(["--semantic-id", str(arguments["semanticId"])])
+                elif arguments.get("identifier"):
                     cmd.extend(["--semantic-id", str(arguments["identifier"])])
                 elif arguments.get("node"):
                     cmd.extend(["--node", str(arguments["node"])])
@@ -580,7 +603,9 @@ def handle_verb(
                     if isinstance(ids, list) and ids:
                         cmd.extend(["--semantic-id", str(ids[0])])
                 else:
-                    return attach_failure("contract-mismatch", f"{verb} requires identifier, node, label, or text")
+                    return attach_failure("contract-mismatch", f"{verb} requires component, semanticId, identifier, node, label, or text")
+                if arguments.get("role"):
+                    cmd.extend(["--role", str(arguments["role"])])
                 proc = _run(cmd, timeout_seconds=timeout_seconds, env=env)
                 parsed = _parse_json_stdout(proc.stdout)
                 if proc.returncode != 0 or parsed is None:
@@ -589,6 +614,139 @@ def handle_verb(
                         f"interact act failed (rc={proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()[:300]}",
                     )
                 return ok_response(parsed)
+
+            if verb == "interact-batch":
+                actions_list = arguments.get("actions")
+                if not isinstance(actions_list, list) or not actions_list:
+                    return attach_failure("contract-mismatch", "interact-batch requires a non-empty actions list")
+                cmd = [
+                    "pico-cli", "interact", "batch",
+                    "-d", serial,
+                    "--package", DEBUG_PACKAGE,
+                    "--project", str(REPOSITORY_ROOT),
+                    "--contract", ".pico/accessibility/contract.json",
+                    "--actions", json.dumps(actions_list, ensure_ascii=False),
+                    "--compact",
+                    "--format", "json",
+                ]
+                if arguments.get("timeoutMs") is not None:
+                    cmd.extend(["--timeout-ms", str(int(arguments["timeoutMs"]))])
+                if arguments.get("refresh"):
+                    cmd.extend(["--refresh", str(arguments["refresh"])])
+                if arguments.get("reuseTargets"):
+                    cmd.append("--reuse-targets")
+                proc = _run(cmd, timeout_seconds=timeout_seconds, env=env)
+                parsed = _parse_json_stdout(proc.stdout)
+                if proc.returncode != 0 or parsed is None:
+                    return attach_failure(
+                        "assertion-mismatch",
+                        f"interact batch failed (rc={proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()[:300]}",
+                    )
+                return ok_response(parsed)
+
+            if verb == "camera":
+                cam_action = str(arguments.get("action") or "get")
+                cmd = ["pico-cli", "camera", cam_action, "-d", serial, "--format", "json"]
+                if cam_action == "move":
+                    for flag, key in (("--yaw", "yaw"), ("--pitch", "pitch"), ("--roll", "roll"), ("--x", "x"), ("--y", "y"), ("--z", "z"), ("--dx", "dx"), ("--dy", "dy"), ("--dz", "dz")):
+                        if arguments.get(key) is not None:
+                            cmd.extend([flag, str(arguments[key])])
+                proc = _run(cmd, timeout_seconds=timeout_seconds, env=env)
+                parsed = _parse_json_stdout(proc.stdout) or {"raw": proc.stdout.strip()}
+                if proc.returncode != 0:
+                    return attach_failure(
+                        "runner-crashed",
+                        f"pico-cli camera {cam_action} failed (rc={proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()[:300]}",
+                    )
+                return ok_response(parsed)
+
+            if verb == "perf-trace":
+                perf_action = str(arguments.get("action") or "gfxinfo")
+                if perf_action == "spatial-trace":
+                    seconds = int(arguments.get("seconds", 3))
+                    cmd = ["pico-cli", "perf", "spatial-trace", "-d", serial, "--duration", str(seconds), "--format", "json"]
+                    proc = _run(cmd, timeout_seconds=max(timeout_seconds, seconds + 30.0), env=env)
+                    parsed = _parse_json_stdout(proc.stdout)
+                    if proc.returncode == 0 and parsed is not None:
+                        return ok_response(parsed)
+                proc = _run(
+                    ["adb", "-s", serial, "shell", "dumpsys", "gfxinfo", DEBUG_PACKAGE, "framestats"],
+                    timeout_seconds=15.0,
+                    env=env,
+                )
+                intervals_ms: list[float] = []
+                if proc.returncode == 0:
+                    in_profile = False
+                    prev_vsync: int | None = None
+                    for line in proc.stdout.splitlines():
+                        s = line.strip()
+                        if s == "---PROFILEDATA---":
+                            in_profile = not in_profile
+                            prev_vsync = None
+                            continue
+                        if not in_profile or not s or s.startswith("Flags"):
+                            continue
+                        cols = s.split(",")
+                        if len(cols) >= 3:
+                            try:
+                                vsync_ns = int(cols[1])
+                                if prev_vsync is not None and vsync_ns > prev_vsync:
+                                    dt_ms = (vsync_ns - prev_vsync) / 1_000_000.0
+                                    if 1.0 <= dt_ms <= 2000.0:
+                                        intervals_ms.append(round(dt_ms, 3))
+                                prev_vsync = vsync_ns
+                            except ValueError:
+                                continue
+                mem_proc = _run(
+                    ["adb", "-s", serial, "shell", "dumpsys", "meminfo", DEBUG_PACKAGE],
+                    timeout_seconds=15.0,
+                    env=env,
+                )
+                rss_mb: float | None = None
+                if mem_proc.returncode == 0:
+                    for line in mem_proc.stdout.splitlines():
+                        if "TOTAL PSS:" in line or "TOTAL:" in line:
+                            parts = line.split()
+                            for token in parts:
+                                if token.isdigit():
+                                    rss_mb = round(int(token) / 1024.0, 2)
+                                    break
+                            if rss_mb is not None:
+                                break
+                return ok_response(
+                    {
+                        "source": "gfxinfo",
+                        "frameIntervalsMs": intervals_ms,
+                        "sampleCount": len(intervals_ms),
+                        "totalPssMb": rss_mb,
+                    }
+                )
+
+            if verb == "runtime-audit":
+                rc, parsed, text = run_accessibility_contract(REPOSITORY_ROOT, "audit", runtime=True)
+                if rc != 0:
+                    return attach_failure("assertion-mismatch", f"runtime accessibility audit failed: {text[:300]}", extra_payload=parsed)
+                return ok_response(parsed)
+
+            if verb == "set-locale":
+                locale_tag = str(arguments.get("locale") or "en")
+                locale_prop = locale_tag.replace("_", "-")
+                _run(
+                    ["adb", "-s", serial, "shell", "settings", "put", "system", "system_locales", locale_prop],
+                    timeout_seconds=15.0,
+                    env=env,
+                )
+                _run(
+                    ["adb", "-s", serial, "shell", "setprop", "persist.sys.locale", locale_prop],
+                    timeout_seconds=15.0,
+                    env=env,
+                )
+                _run(
+                    ["adb", "-s", serial, "shell", "cmd", "locale", "set-app-locales", DEBUG_PACKAGE, "--locales", locale_prop],
+                    timeout_seconds=15.0,
+                    env=env,
+                )
+                return ok_response({"locale": locale_tag, "applied": True})
 
             if verb in ("typeText", "replaceText"):
                 node_id = arguments.get("node")

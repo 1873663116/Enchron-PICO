@@ -19,7 +19,9 @@ from harness.failures import InstrumentFault
 from harness.waits import wait_for
 import known
 from model import Plan, Report, Step, StepOutcome, TerminalOutcome
+import oracles
 import reuse
+from selector_resolver import SelectorRegistry
 import transport
 from report import (
     EXIT_ENGINE,
@@ -91,6 +93,16 @@ def _transport_verb_and_args(step: Step, args: dict[str, Any]) -> tuple[str, dic
         return "remote-preflight-faults", args
     if step.verb == "app.relaunch":
         return "relaunch", {}
+    if step.verb == "device.camera":
+        return "camera", args
+    if step.verb == "device.interact-batch":
+        return "interact-batch", args
+    if step.verb == "device.perf-trace":
+        return "perf-trace", args
+    if step.verb == "device.runtime-audit":
+        return "runtime-audit", {}
+    if step.verb == "device.set-locale":
+        return "set-locale", args
     return "app-command", {"verb": "snapshot", "arguments": args}
 
 
@@ -119,6 +131,16 @@ def execute_plan(
     outcomes: list[StepOutcome] = []
     captured: dict[str, Any] = {}
     last_payload: dict[str, Any] = {}
+    last_snapshot: dict[str, Any] = {}
+    prev_snapshot: dict[str, Any] = {}
+    last_probe: dict[str, Any] = {}
+    prev_probe: dict[str, Any] = {}
+    frame_history: list[str] = []
+    perf_intervals_history: list[float] = []
+    rss_history_mb: list[float] = []
+    active_locale = "en"
+    selector_registry = SelectorRegistry(root)
+    oracle_verdicts: list[oracles.OracleVerdict] = []
     guardrail_aborted = False
     engine_fault = False
     started_at = datetime.datetime.now(datetime.timezone.utc)
@@ -126,12 +148,78 @@ def execute_plan(
     for step in plan.steps:
         step_start = datetime.datetime.now(datetime.timezone.utc)
         resolved_args = _resolve_refs(dict(step.args), captured)
+        if step.verb == "device.command":
+            resolved_args = selector_registry.resolve_runtime_args(resolved_args, locale=active_locale)
+        elif step.verb == "device.interact-batch" and isinstance(resolved_args.get("actions"), list):
+            resolved_args["actions"] = [
+                selector_registry.resolve_runtime_args(item, locale=active_locale) if isinstance(item, dict) else item
+                for item in resolved_args["actions"]
+            ]
         ok = True
         detail = "ok"
         step_payload: dict[str, Any] = {}
         try:
             supervisor.before(step.verb, last_payload if last_payload else None)
-            if step.verb == "device.await":
+            if step.verb == "device.assert-oracle":
+                kind = str(resolved_args.get("kind") or "")
+                verdict_obj: oracles.OracleVerdict | None = None
+                if kind == "visual.non-black":
+                    path_str = str(resolved_args.get("afterFrame") or (frame_history[-1] if frame_history else ""))
+                    if not path_str or not Path(path_str).is_file():
+                        verdict_obj = oracles.OracleVerdict(kind, "Indeterminate", "no captured PNG frame available")
+                    else:
+                        verdict_obj = oracles.evaluate_visual_non_black(Path(path_str).read_bytes())
+                elif kind in ("visual.motion", "visual.subtitle-roi", "visual.camera-6dof-delta"):
+                    before_str = str(resolved_args.get("beforeFrame") or (frame_history[-2] if len(frame_history) >= 2 else ""))
+                    after_str = str(resolved_args.get("afterFrame") or (frame_history[-1] if len(frame_history) >= 1 else ""))
+                    if not before_str or not after_str or not Path(before_str).is_file() or not Path(after_str).is_file():
+                        verdict_obj = oracles.OracleVerdict(kind, "Indeterminate", "need two captured PNG frames")
+                    else:
+                        b_bytes, a_bytes = Path(before_str).read_bytes(), Path(after_str).read_bytes()
+                        min_d = float(resolved_args.get("minDelta", 0.004 if kind == "visual.motion" else (0.008 if kind == "visual.subtitle-roi" else 0.015)))
+                        if kind == "visual.motion":
+                            verdict_obj = oracles.evaluate_visual_motion(b_bytes, a_bytes, min_delta=min_d)
+                        elif kind == "visual.subtitle-roi":
+                            verdict_obj = oracles.evaluate_visual_subtitle_roi(
+                                b_bytes, a_bytes, expect_visible=bool(resolved_args.get("expectVisible", True)), min_delta=min_d
+                            )
+                        else:
+                            verdict_obj = oracles.evaluate_visual_camera_delta(b_bytes, a_bytes, min_delta=min_d)
+                elif kind == "audio.pcm":
+                    verdict_obj = oracles.evaluate_audio_pcm(
+                        last_probe or last_payload,
+                        expect_audible=bool(resolved_args.get("expectAudible", True)),
+                        expected_channels=resolved_args.get("expectedChannels"),
+                        max_av_drift_ms=float(resolved_args.get("maxAvDriftMs", oracles.DEFAULT_MAX_AV_DRIFT_MS)),
+                    )
+                elif kind == "semantics.hygiene":
+                    verdict_obj = oracles.evaluate_semantics_hygiene(
+                        last_snapshot or last_payload,
+                        probe_payload=last_probe or None,
+                        expected_issue_code=str(resolved_args.get("expectedIssueCode") or ""),
+                    )
+                elif kind == "transition.invariants":
+                    verdict_obj = oracles.evaluate_transition_invariants(
+                        prev_probe,
+                        last_probe or last_payload,
+                        expect_presentation=resolved_args.get("expectPresentation"),
+                        expect_failure_rollback=bool(resolved_args.get("expectFailureRollback", False)),
+                    )
+                elif kind == "perf.smoothness":
+                    verdict_obj = oracles.evaluate_smoothness_and_jank(
+                        perf_intervals_history,
+                        nominal_fps=float(resolved_args.get("nominalFps", 60.0)),
+                        rss_samples_mb=rss_history_mb,
+                    )
+                if verdict_obj is None:
+                    ok = False
+                    detail = f"unsupported oracle kind: {kind!r}"
+                else:
+                    oracle_verdicts.append(verdict_obj)
+                    step_payload = verdict_obj.to_dict()
+                    ok = verdict_obj.ok
+                    detail = verdict_obj.summary
+            elif step.verb == "device.await":
                 probe_name = str(resolved_args.get("probe") or "playbackProbe")
                 field_path = str(resolved_args.get("field") or "")
                 target_val = resolved_args.get("equals")
@@ -223,6 +311,38 @@ def execute_plan(
         )
         if step_payload:
             last_payload = step_payload
+            if step.verb == "device.snapshot":
+                prev_snapshot = last_snapshot
+                last_snapshot = step_payload
+            elif step.verb in ("device.probe", "device.await", "device.app-command", "device.viewing-storage"):
+                prev_probe = last_probe
+                last_probe = step_payload
+            elif step.verb == "device.capture-frames":
+                for fpath in step_payload.get("frames") or []:
+                    if isinstance(fpath, str):
+                        frame_history.append(fpath)
+            elif step.verb == "device.perf-trace":
+                for dt in step_payload.get("frameIntervalsMs") or []:
+                    if isinstance(dt, (int, float)):
+                        perf_intervals_history.append(float(dt))
+                if isinstance(step_payload.get("totalPssMb"), (int, float)):
+                    rss_history_mb.append(float(step_payload["totalPssMb"]))
+            elif step.verb == "device.set-locale" and ok:
+                active_locale = str(step_payload.get("locale") or active_locale)
+        if not ok and not (guardrail_aborted or engine_fault):
+            oracles.write_failure_bundle(
+                evidence_dir / "failure-bundle",
+                unit=plan.unit,
+                step_index=step.index,
+                step_verb=step.verb,
+                diagnosis=detail,
+                repro_command=f"python3 scripts/pico_console.py run {plan.unit.split('#')[0]} --tier {plan.tier}",
+                oracles=oracle_verdicts,
+                before_snapshot=prev_snapshot or None,
+                after_snapshot=last_snapshot or None,
+                probe_payload=last_probe or None,
+                frame_paths=frame_history[-4:],
+            )
         if guardrail_aborted or engine_fault:
             break
 

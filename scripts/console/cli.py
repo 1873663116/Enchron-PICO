@@ -254,7 +254,9 @@ def build_parser() -> argparse.ArgumentParser:
     tier.add_argument("name", choices=["static", "build", "unit", "e2e"])
     tier.add_argument("--code-only", action="store_true")
     tier.add_argument("--gate", action="store_true")
+    tier.add_argument("--smoke", action="store_true")
     tier.add_argument("--full", action="store_true")
+    tier.add_argument("--real-services", action="store_true", dest="real_services")
 
     mg = sub.add_parser("merge")
     mg.add_argument("action", choices=["check"])

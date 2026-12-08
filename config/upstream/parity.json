@@ -1453,6 +1453,26 @@
       "reason": "Executes preparation setup sequences via PICO native operation adapter. Retained PICO-local after upstream removal."
     },
     {
+      "path": "scripts/console/oracles.py",
+      "category": "platform-local",
+      "reason": "PICO-native 4D multi-modal oracles (visual pixels, 6DoF camera delta, audio PCM, smoothness/jank, transition invariants) and failure-bundle packager."
+    },
+    {
+      "path": "scripts/console/selector_resolver.py",
+      "category": "platform-local",
+      "reason": "PICO-native dual-track strongly typed selector registry (2D R.string across 8 locales + 3D Accessibility Contract semanticId/component)."
+    },
+    {
+      "path": "scripts/console/target_binding.py",
+      "category": "platform-local",
+      "reason": "PICO-native ADB target binding and APK SHA256 fingerprint verification."
+    },
+    {
+      "path": "scripts/console/tests/test_pico_e2e_infrastructure.py",
+      "category": "platform-local",
+      "reason": "PICO-native E2E infrastructure meta-tests verifying multi-modal oracles, compile-time gates, SHA256 target binding, and faultable services."
+    },
+    {
       "path": "scripts/verification/run_emulator_baseline.py",
       "category": "platform-local",
       "reason": "PICO emulator baseline & M3 canary runner routed strictly through console engine and harness.ControllerClient."

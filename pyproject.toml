@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "enchron-console"
+version = "0.1.0"
+description = "Enchron-PICO native E2E test control plane and verification CLI"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+enchron-console = "scripts.console.cli:main"
+
+[tool.setuptools]
+packages = ["scripts", "scripts.console", "scripts.services", "scripts.rules"]

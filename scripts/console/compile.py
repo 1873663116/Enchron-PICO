@@ -19,9 +19,51 @@ from model import (
     TIER_ORDER,
 )
 from vocab import VERBS, verb_or_none
+from selector_resolver import SelectorRegistry
 
 
-MEDIA_PROVIDERS = frozenset({"emby"})
+MEDIA_PROVIDERS = frozenset({"emby", "plex", "jellyfin", "webdav", "smb", "moonlight"})
+
+USER_JOURNEY_ROLES = frozenset({"journey", "user-journey", "chaos", "fault"})
+STRICT_SELECTOR_ROLES = frozenset({"journey", "user-journey", "chaos", "fault", "control", "audit"})
+
+SELECTOR_REQUIRING_ACTIONS = frozenset({"tap", "doubleTap", "press", "typeText", "replaceText"})
+SELECTOR_ARG_KEYS = frozenset(
+    {
+        "stringKey",
+        "component",
+        "semanticId",
+        "node",
+        "identifier",
+        "identifierPrefix",
+        "identifiers",
+        "label",
+        "labelPrefix",
+        "text",
+        "normalizedX",
+    }
+)
+
+FORBIDDEN_USER_JOURNEY_APP_COMMANDS = frozenset(
+    {
+        "playLocal",
+        "playMedia",
+        "enterImmersive",
+        "exitImmersive",
+        "selectSubtitle",
+        "selectAudioTrack",
+        "setPictureFormat",
+        "seek",
+        "seekNormalized",
+        "toggleControls",
+        "selectMenuItem",
+        "selectTab",
+        "addWebDavSource",
+        "connectWebDAV",
+        "addExternalSubtitle",
+        "setStereoLayout",
+    }
+)
 
 GUARDRAIL_SET = (
     Guardrail(kind="unexpected-dialog", response="abort"),
@@ -60,9 +102,11 @@ def plan_digest(
 
 
 class Compiler:
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, *, strict_all: bool = False) -> None:
         self.root = root
+        self.strict_all = strict_all
         self.references = load_feature_references(root)
+        self.selectors = SelectorRegistry(root)
 
     def compile(
         self, unit: Unit, tier: str, machine: MachineProfile
@@ -136,6 +180,19 @@ class Compiler:
         transport = self._transport(steps, machine, errors)
         if transport == "pico-transport" and not machine.has("emulator"):
             errors.append(("C015", "plan resolves to pico-transport without emulator capability"))
+        if unit.role in USER_JOURNEY_ROLES or self.strict_all:
+            has_oracle = (
+                unit.terminal.kind == "assert"
+                or any(s.expect is not None for s in steps)
+                or any(s.verb == "device.assert-oracle" for s in steps)
+            )
+            if unit.layer == 3 and not has_oracle:
+                errors.append(
+                    (
+                        "C023",
+                        f"unit {unit.identifier} (role={unit.role}) has no oracle or expectation; artifact-only pass is forbidden",
+                    )
+                )
         if errors:
             return None, errors
         teardown_steps = self._teardown_steps(unit, tier, errors)
@@ -202,6 +259,51 @@ class Compiler:
                         (
                             "C005",
                             f"{verb_name} takes {', '.join(allowed)} for {name}",
+                        )
+                    )
+            for sel_err in self.selectors.validate_selector_args(args):
+                errors.append(("C021", f"action {index} ({verb_name}): {sel_err}"))
+            if verb_name == "device.interact-batch" and isinstance(args.get("actions"), list):
+                for b_idx, item in enumerate(args["actions"]):
+                    if isinstance(item, dict):
+                        for sel_err in self.selectors.validate_selector_args(item):
+                            errors.append(("C021", f"action {index} batch[{b_idx}]: {sel_err}"))
+            if verb_name == "device.command" and args.get("action") in SELECTOR_REQUIRING_ACTIONS:
+                if (unit.role in STRICT_SELECTOR_ROLES or self.strict_all) and not any(
+                    args.get(k) not in (None, "", []) for k in SELECTOR_ARG_KEYS
+                ):
+                    errors.append(
+                        (
+                            "C020",
+                            f"action {index} ({verb_name} action={args.get('action')}) has no selector (requires stringKey, component, semanticId, label, text, identifier, or node)",
+                        )
+                    )
+            if unit.role in USER_JOURNEY_ROLES:
+                if verb_name == "device.app-command":
+                    rpc_verb = str(args.get("verb") or "")
+                    if rpc_verb in FORBIDDEN_USER_JOURNEY_APP_COMMANDS:
+                        errors.append(
+                            (
+                                "C022",
+                                f"action {index} calls forbidden action-backdoor RPC {rpc_verb!r} inside user journey (role={unit.role}); use pico-cli interact or camera instead",
+                            )
+                        )
+                elif verb_name == "device.app-commands":
+                    for call in args.get("calls") or []:
+                        if isinstance(call, dict):
+                            rpc_verb = str(call.get("verb") or "")
+                            if rpc_verb in FORBIDDEN_USER_JOURNEY_APP_COMMANDS:
+                                errors.append(
+                                    (
+                                        "C022",
+                                        f"action {index} calls forbidden action-backdoor RPC {rpc_verb!r} inside user journey (role={unit.role})",
+                                    )
+                                )
+                elif verb_name == "device.set-stereo-layout":
+                    errors.append(
+                        (
+                            "C022",
+                            f"action {index} uses forbidden action-backdoor verb {verb_name!r} inside user journey (role={unit.role})",
                         )
                     )
             expect = None
