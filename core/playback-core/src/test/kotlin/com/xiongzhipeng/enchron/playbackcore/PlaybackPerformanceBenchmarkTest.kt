@@ -188,4 +188,156 @@ class PlaybackPerformanceBenchmarkTest {
         assertEquals("Long background caption", at52[0].text)
         assertEquals("Later line", at52[1].text)
     }
+
+    @Test
+    fun benchmarkMeasuredHotPathSpeedupsBeforeVsAfter() {
+        val samples = 7
+        val warmup = 5
+
+        fun medianMs(block: () -> Double): Pair<Double, Double> {
+            var checksum = 0.0
+            repeat(warmup) { checksum += block() }
+            val runs = DoubleArray(samples)
+            for (i in 0 until samples) {
+                val t0 = System.nanoTime()
+                checksum += block()
+                runs[i] = (System.nanoTime() - t0) / 1_000_000.0
+            }
+            runs.sort()
+            return runs[samples / 2] to checksum
+        }
+
+        val signal = makeSignal(512)
+        val (specBeforeMs, specBeforeSum) = medianMs {
+            var s = 0.0
+            repeat(400) {
+                val b = referenceSpectrum(signal)
+                s += b[0] + b[b.lastIndex]
+            }
+            s
+        }
+        val (specAfterMs, specAfterSum) = medianMs {
+            var s = 0.0
+            repeat(400) {
+                val b = AudioSpectrumAnalyzer.analyze(signal)
+                s += b[0] + b[b.lastIndex]
+            }
+            s
+        }
+        val specSpeedup = specBeforeMs / specAfterMs.coerceAtLeast(1e-6)
+        assertTrue("spectrum checksums should match closely", abs(specBeforeSum - specAfterSum) < 0.05)
+
+        val unobservedStore = PlaybackDiagnosticsStore()
+        val observedStore = PlaybackDiagnosticsStore()
+        var eagerCount = 0
+        observedStore.addEventObserver { eagerCount += 1 }
+        val (diagBeforeMs, diagBeforeSum) = medianMs {
+            var s = 0.0
+            for (frame in 0 until 6_000) {
+                val ev = observedStore.emit(
+                    mediaSessionID = "bench-session",
+                    node = PlaybackNode.RENDERER_INPUT_COORDINATION,
+                    kind = "playbackDelivery.stage.video.enqueueImmediately.returned",
+                    details = mapOf(
+                        "frame" to frame.toString(),
+                        "pts" to (frame / 60.0).toString(),
+                        "stage" to "enqueueImmediately"
+                    )
+                )
+                s += (ev?.sequenceNumber ?: 0L).toDouble()
+            }
+            s
+        }
+        val (diagAfterMs, diagAfterSum) = medianMs {
+            var s = 0.0
+            for (frame in 0 until 6_000) {
+                val ev = unobservedStore.emitIfObserved(
+                    mediaSessionID = "bench-session",
+                    node = PlaybackNode.RENDERER_INPUT_COORDINATION,
+                    kind = "playbackDelivery.stage.video.enqueueImmediately.returned"
+                ) {
+                    mapOf(
+                        "frame" to frame.toString(),
+                        "pts" to (frame / 60.0).toString(),
+                        "stage" to "enqueueImmediately"
+                    )
+                }
+                if (ev == null) s += 1.0
+            }
+            s
+        }
+        val diagSpeedup = diagBeforeMs / diagAfterMs.coerceAtLeast(1e-6)
+        assertTrue(eagerCount > 0 && diagBeforeSum > 0.0 && diagAfterSum > 0.0)
+
+        val cues = (0 until 1_000).map { idx ->
+            PlaybackSubtitleCue(
+                id = "c$idx",
+                trackID = "sub:1",
+                startSeconds = idx * 2.0,
+                endSeconds = idx * 2.0 + 1.5,
+                text = "Subtitle cue #$idx"
+            )
+        }
+        val prefixMax = SubtitleCueIndex.buildPrefixMaxEnds(cues)
+        val (subBeforeMs, subBeforeSum) = medianMs {
+            var hits = 0.0
+            for (tick in 0 until 5_000) {
+                val t = (tick % 2_000) * 1.0 + 0.5
+                hits += cues.filter { t >= it.startSeconds && t < it.endSeconds }.size
+            }
+            hits
+        }
+        val (subAfterMs, subAfterSum) = medianMs {
+            var hits = 0.0
+            for (tick in 0 until 5_000) {
+                val t = (tick % 2_000) * 1.0 + 0.5
+                hits += SubtitleCueIndex.activeCues(cues, prefixMax, t).size
+            }
+            hits
+        }
+        val subSpeedup = subBeforeMs / subAfterMs.coerceAtLeast(1e-6)
+        assertEquals(subBeforeSum, subAfterSum, 1e-6)
+
+        val (heapBeforeMs, heapBeforeSum) = medianMs {
+            val list = ArrayList<Double>(256)
+            var total = 0.0
+            for (frame in 0 until 6_000) {
+                val pts = frame / 60.0
+                list.add(pts + 0.5)
+                list.removeAll { it <= pts }
+                list.sort()
+                total += list.size
+            }
+            total
+        }
+        val (heapAfterMs, heapAfterSum) = medianMs {
+            val heap = RendererFramesInFlight(64)
+            var total = 0.0
+            for (frame in 0 until 6_000) {
+                val pts = frame / 60.0
+                heap.record(pts + 0.5)
+                total += heap.count(pts)
+            }
+            total
+        }
+        val heapSpeedup = heapBeforeMs / heapAfterMs.coerceAtLeast(1e-6)
+        assertEquals(heapBeforeSum, heapAfterSum, 1e-6)
+
+        println(
+            "JVM_BENCH_SPECTRUM before_ms=${"%.3f".format(specBeforeMs)} after_ms=${"%.3f".format(specAfterMs)} speedup=${"%.1f".format(specSpeedup)}x"
+        )
+        println(
+            "JVM_BENCH_DIAG_UNOBSERVED before_ms=${"%.3f".format(diagBeforeMs)} after_ms=${"%.4f".format(diagAfterMs)} speedup=${"%.1f".format(diagSpeedup)}x"
+        )
+        println(
+            "JVM_BENCH_SUBTITLE_INDEX before_ms=${"%.3f".format(subBeforeMs)} after_ms=${"%.3f".format(subAfterMs)} speedup=${"%.1f".format(subSpeedup)}x"
+        )
+        println(
+            "JVM_BENCH_INFLIGHT_HEAP before_ms=${"%.3f".format(heapBeforeMs)} after_ms=${"%.3f".format(heapAfterMs)} speedup=${"%.1f".format(heapSpeedup)}x"
+        )
+        assertTrue("spectrum speedup should exceed 5x (was ${specSpeedup}x)", specSpeedup > 5.0)
+        assertTrue("unobserved diagnostics speedup should exceed 4x (was ${diagSpeedup}x)", diagSpeedup > 4.0)
+        assertTrue("subtitle binary search speedup should exceed 3x (was ${subSpeedup}x)", subSpeedup > 3.0)
+        assertTrue("in-flight min-heap speedup should exceed 1.5x (was ${heapSpeedup}x)", heapSpeedup > 1.5)
+    }
 }

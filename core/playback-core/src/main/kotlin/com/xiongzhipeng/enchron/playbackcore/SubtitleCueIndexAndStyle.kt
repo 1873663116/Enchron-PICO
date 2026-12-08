@@ -64,16 +64,48 @@ object SubtitleCueIndex {
         prefixMaxEnds: DoubleArray,
         timeSeconds: Double
     ): List<PlaybackSubtitleCue> {
-        val range = activeCueRange(sortedCues, prefixMaxEnds, timeSeconds)
-        if (range.isEmpty()) return emptyList()
-        val result = ArrayList<PlaybackSubtitleCue>(range.last - range.first + 1)
-        for (index in range) {
-            val cue = sortedCues[index]
-            if (timeSeconds >= cue.startSeconds && timeSeconds < cue.endSeconds) {
-                result.add(cue)
+        val size = sortedCues.size
+        if (size == 0 || size != prefixMaxEnds.size || !timeSeconds.isFinite()) return emptyList()
+        var low = 0
+        var high = size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (sortedCues[mid].startSeconds <= timeSeconds) {
+                low = mid + 1
+            } else {
+                high = mid
             }
         }
-        return result
+        val upperBound = low
+        if (upperBound <= 0) return emptyList()
+        low = 0
+        high = upperBound
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (prefixMaxEnds[mid] <= timeSeconds) {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        if (low >= upperBound) return emptyList()
+        var first: PlaybackSubtitleCue? = null
+        var result: ArrayList<PlaybackSubtitleCue>? = null
+        for (index in low until upperBound) {
+            val cue = sortedCues[index]
+            if (timeSeconds >= cue.startSeconds && timeSeconds < cue.endSeconds) {
+                if (first == null) {
+                    first = cue
+                } else {
+                    if (result == null) {
+                        result = ArrayList(upperBound - index + 1)
+                        result.add(first)
+                    }
+                    result.add(cue)
+                }
+            }
+        }
+        return result ?: if (first != null) listOf(first) else emptyList()
     }
 
     fun activeText(

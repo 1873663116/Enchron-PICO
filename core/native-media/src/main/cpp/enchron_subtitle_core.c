@@ -27,6 +27,10 @@ struct EnchronAssRenderer {
     int last_min_y;
     int last_max_x;
     int last_max_y;
+    int valid_interval_ready;
+    int64_t valid_interval_start_ms;
+    int64_t valid_interval_end_ms;
+    const uint8_t *last_rgba_dst;
     char fallback_font_path[512];
 };
 
@@ -205,6 +209,96 @@ static void clear_rgba_rect(uint8_t *dst, int stride_px, int min_x, int min_y, i
     }
 }
 
+static void ass_invalidate_cache(EnchronAssRenderer *r) {
+    if (!r) {
+        return;
+    }
+    r->valid_interval_ready = 0;
+    r->valid_interval_start_ms = 0;
+    r->valid_interval_end_ms = 0;
+    r->last_rgba_dst = NULL;
+}
+
+static bool ass_event_has_time_animation(const ASS_Event *ev) {
+    if (!ev) {
+        return false;
+    }
+    if (ev->Effect && ev->Effect[0] != '\0') {
+        return true;
+    }
+    const char *p = ev->Text;
+    if (!p) {
+        return false;
+    }
+    bool in_tag = false;
+    while (*p) {
+        if (*p == '{') {
+            in_tag = true;
+            p++;
+            continue;
+        }
+        if (*p == '}') {
+            in_tag = false;
+            p++;
+            continue;
+        }
+        if (in_tag && *p == '\\') {
+            p++;
+            char c = (char)tolower((unsigned char)*p);
+            if (c == 'k') {
+                return true;
+            }
+            if (c == 't' && (p[1] == '(' || p[1] == ' ' || p[1] == '\t' || p[1] == '\\' || p[1] == '}')) {
+                return true;
+            }
+            if (strncasecmp(p, "move", 4) == 0 && (p[4] == '(' || p[4] == ' ' || p[4] == '\t')) {
+                return true;
+            }
+            if (strncasecmp(p, "fad", 3) == 0 &&
+                (p[3] == '(' || tolower((unsigned char)p[3]) == 'e' || p[3] == ' ' || p[3] == '\t')) {
+                return true;
+            }
+            continue;
+        }
+        p++;
+    }
+    return false;
+}
+
+static void ass_compute_static_interval(EnchronAssRenderer *r, int64_t time_ms) {
+    r->valid_interval_ready = 0;
+    if (!r || !r->track) {
+        return;
+    }
+    int64_t lo = INT64_MIN;
+    int64_t hi = INT64_MAX;
+    for (int i = 0; i < r->track->n_events; ++i) {
+        const ASS_Event *ev = &r->track->events[i];
+        int64_t start = (int64_t)ev->Start;
+        int64_t dur = (int64_t)ev->Duration;
+        if (dur <= 0) {
+            continue;
+        }
+        int64_t end = start + dur;
+        if (start <= time_ms && time_ms < end) {
+            if (ass_event_has_time_animation(ev)) {
+                return;
+            }
+            if (start > lo) lo = start;
+            if (end < hi) hi = end;
+        } else if (end <= time_ms) {
+            if (end > lo) lo = end;
+        } else {
+            if (start < hi) hi = start;
+        }
+    }
+    if (lo <= time_ms && time_ms < hi) {
+        r->valid_interval_start_ms = lo;
+        r->valid_interval_end_ms = hi;
+        r->valid_interval_ready = 1;
+    }
+}
+
 EnchronAssRenderer *enchron_ass_create(
     int width,
     int height,
@@ -254,6 +348,7 @@ void enchron_ass_add_font(EnchronAssRenderer *r, const char *name, const uint8_t
     }
     ass_add_font(r->library, name, (const char *)data, (int)len);
     refresh_ass_fonts(r);
+    ass_invalidate_cache(r);
 }
 
 void enchron_ass_load_external_script(EnchronAssRenderer *r, const char *format, const uint8_t *data, size_t len) {
@@ -275,6 +370,7 @@ void enchron_ass_load_external_script(EnchronAssRenderer *r, const char *format,
         ingest_srt_or_vtt_text(r->track, (const char *)data, len);
     }
     r->last_has_frame = 0;
+    ass_invalidate_cache(r);
 }
 
 void enchron_ass_ingest_packet(
@@ -312,12 +408,14 @@ void enchron_ass_ingest_packet(
     } else {
         ass_process_chunk(r->track, (char *)data, (int)len, (long long)start_ms, (long long)dur_ms);
     }
+    ass_invalidate_cache(r);
 }
 
 void enchron_ass_flush_events(EnchronAssRenderer *r) {
     if (r && r->track) {
         ass_flush_events(r->track);
         r->last_has_frame = 0;
+        ass_invalidate_cache(r);
     }
 }
 
@@ -335,6 +433,26 @@ int enchron_ass_render_frame(
     if (rgba_cap < needed) {
         return -2;
     }
+    if (r->valid_interval_ready &&
+        r->last_rgba_dst == rgba_dst &&
+        time_ms >= r->valid_interval_start_ms &&
+        time_ms < r->valid_interval_end_ms) {
+        EnchronAssFrameInfo cached;
+        memset(&cached, 0, sizeof(cached));
+        cached.detect_change = 0;
+        cached.canvas_width = r->width;
+        cached.canvas_height = r->height;
+        if (r->last_has_frame) {
+            cached.has_frame = 1;
+            cached.content_x = r->last_min_x;
+            cached.content_y = r->last_min_y;
+            cached.content_width = r->last_max_x - r->last_min_x;
+            cached.content_height = r->last_max_y - r->last_min_y;
+        }
+        *info_out = cached;
+        return cached.has_frame;
+    }
+    bool same_dst = (r->last_rgba_dst == rgba_dst);
     int detect_change = 0;
     ASS_Image *img = ass_render_frame(r->renderer, r->track, (long long)time_ms, &detect_change);
     EnchronAssFrameInfo info;
@@ -343,24 +461,27 @@ int enchron_ass_render_frame(
     info.canvas_width = r->width;
     info.canvas_height = r->height;
     if (!img) {
-        if (r->last_has_frame) {
+        if (r->last_has_frame && same_dst) {
             clear_rgba_rect(rgba_dst, r->width, r->last_min_x, r->last_min_y, r->last_max_x, r->last_max_y);
-            r->last_has_frame = 0;
-            r->last_min_x = r->last_min_y = r->last_max_x = r->last_max_y = 0;
         }
+        r->last_has_frame = 0;
+        r->last_min_x = r->last_min_y = r->last_max_x = r->last_max_y = 0;
+        r->last_rgba_dst = rgba_dst;
+        ass_compute_static_interval(r, time_ms);
         *info_out = info;
         return 0;
     }
-    if (detect_change == 0 && r->last_has_frame) {
+    if (detect_change == 0 && r->last_has_frame && same_dst) {
         info.has_frame = 1;
         info.content_x = r->last_min_x;
         info.content_y = r->last_min_y;
         info.content_width = r->last_max_x - r->last_min_x;
         info.content_height = r->last_max_y - r->last_min_y;
+        ass_compute_static_interval(r, time_ms);
         *info_out = info;
         return 1;
     }
-    if (r->last_has_frame) {
+    if (r->last_has_frame && same_dst) {
         clear_rgba_rect(rgba_dst, r->width, r->last_min_x, r->last_min_y, r->last_max_x, r->last_max_y);
     } else {
         int img_min_x = r->width, img_min_y = r->height, img_max_x = 0, img_max_y = 0;
@@ -437,6 +558,8 @@ int enchron_ass_render_frame(
         r->last_has_frame = 0;
         r->last_min_x = r->last_min_y = r->last_max_x = r->last_max_y = 0;
     }
+    r->last_rgba_dst = rgba_dst;
+    ass_compute_static_interval(r, time_ms);
     *info_out = info;
     return info.has_frame;
 }

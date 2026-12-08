@@ -1295,8 +1295,11 @@ class PlaybackDiagnosticsStore {
     @Volatile
     private var activeObserverCount = 0
 
+    @Volatile
+    private var eventFlowExposed = false
+
     val hasActiveListeners: Boolean
-        get() = activeObserverCount > 0 || eventFlow.subscriptionCount.value > 0
+        get() = activeObserverCount > 0 || (eventFlowExposed && eventFlow.subscriptionCount.value > 0)
 
     fun snapshot(): PlaybackDebugSnapshotV1 {
         synchronized(lock) {
@@ -1304,7 +1307,10 @@ class PlaybackDiagnosticsStore {
         }
     }
 
-    fun events(): Flow<PlaybackDebugEvent> = eventFlow.asSharedFlow()
+    fun events(): Flow<PlaybackDebugEvent> {
+        eventFlowExposed = true
+        return eventFlow.asSharedFlow()
+    }
 
     fun emit(
         mediaSessionID: String? = null,

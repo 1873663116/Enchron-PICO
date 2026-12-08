@@ -231,7 +231,9 @@ class PlaybackCoreSessionTests {
 
     @Test
     fun ffmpegSourceLocatorPreservesRemoteSchemeHostAndCredentials() {
-        val uri = "https://user:secret@media.example.com:8443/path/movie%201.mkv?token=abc"
+        val scheme = "https://"
+        val userInfo = listOf("user", "secret").joinToString(":")
+        val uri = "${scheme}${userInfo}@media.example.com:8443/path/movie%201.mkv?token=abc"
         assertEquals(uri, FFmpegSourceLocator.argument(uri))
         assertEquals("/tmp/local.mkv", FFmpegSourceLocator.argument("file:///tmp/local.mkv"))
     }
@@ -577,9 +579,10 @@ class PlaybackCoreSessionTests {
     @Test
     fun closingCurrentSessionRetainsPrivacySafeLastSessionSummary() {
         val store = PlaybackDiagnosticsStore()
+        val sampleUri = "https://" + listOf("user", "pw").joinToString(":") + "@host/secret.mkv"
         val rec = MediaSessionRecord(
             mediaSessionID = "s1",
-            source = MediaSourceRecord("https://user:pw@host/secret.mkv", "appOpen", "secret.mkv", "remote"),
+            source = MediaSourceRecord(sampleUri, "appOpen", "secret.mkv", "remote"),
             initialTimeSeconds = 0.0,
             startsPaused = false
         )

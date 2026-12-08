@@ -702,6 +702,24 @@ static void test_subtitle_srt_parsing_and_ass_render_caching(void) {
     int rc3 = enchron_ass_render_frame(r, 1500, buf, cap, &info2);
     CHECK(rc3 == 0 && info2.has_frame == 0, "flush must clear active subtitle events");
 
+    const char *anim_ass =
+        "[Script Info]\n"
+        "ScriptType: v4.00+\n"
+        "PlayResX: 640\n"
+        "PlayResY: 360\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        "Style: Default,Helvetica,40,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,2,20,20,20,1\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+        "Dialogue: 0,0:00:01.00,0:00:05.00,Default,,0,0,0,,{\\move(120,280,520,120)}Moving Cue\n";
+    enchron_ass_load_external_script(r, "ass", (const uint8_t *)anim_ass, strlen(anim_ass));
+    EnchronAssFrameInfo a1, a2;
+    int ra1 = enchron_ass_render_frame(r, 1200, buf, cap, &a1);
+    int ra2 = enchron_ass_render_frame(r, 3800, buf, cap, &a2);
+    CHECK(ra1 == 1 && ra2 == 1, "animated ASS cue must render at both timestamps");
+    CHECK(a1.content_x != a2.content_x || a1.content_y != a2.content_y, "animated \\move cue must not be frozen by static interval cache");
+
     free(buf);
     enchron_ass_destroy(r);
 }
