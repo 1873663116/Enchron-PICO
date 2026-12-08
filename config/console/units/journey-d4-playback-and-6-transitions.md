@@ -302,6 +302,15 @@
       }
     },
     {
+      "verb": "device.await",
+      "args": {
+        "probe": "playbackProbe",
+        "field": "playback.surfaceOwner",
+        "equals": "WINDOW",
+        "timeoutMs": 3000
+      }
+    },
+    {
       "verb": "device.probe",
       "args": {
         "probe": "playbackProbe"

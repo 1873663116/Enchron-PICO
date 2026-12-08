@@ -1132,8 +1132,9 @@ def handle_verb(
                 if arguments.get("requireSpatial") and not spatial:
                     return attach_failure("contract-mismatch", "spatial capture requires spatial=true")
                 frames: list[str] = []
+                base_idx = len(list(out_dir.glob("frame-*.png")))
                 for idx in range(count):
-                    out_file = out_dir / f"frame-{idx:03d}.png"
+                    out_file = out_dir / f"frame-{base_idx + idx:03d}.png"
                     cmd = ["pico-cli", "capture", "screenshot", "-d", serial, "--out", str(out_file), "--replace", "--format", "json"]
                     if spatial:
                         cmd.extend(["--spatial", "--size", size])

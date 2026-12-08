@@ -222,6 +222,7 @@ def write_journey_units(units_dir: Path, features_dir: Path) -> list[str]:
                     {"verb": "device.assert-oracle", "args": {"kind": "transition.invariants"}},
                     {"verb": "device.app-command", "args": {"verb": "exitImmersive", "arguments": {}}},
                     {"verb": "device.app-command", "args": {"verb": "setPictureFormat", "arguments": {"projection": "RECTANGULAR", "packing": "MONO"}}},
+                    {"verb": "device.await", "args": {"probe": "playbackProbe", "field": "playback.surfaceOwner", "equals": "WINDOW", "timeoutMs": 3000}},
                     {"verb": "device.probe", "args": {"probe": "playbackProbe"}},
                     {"verb": "device.assert-oracle", "args": {"kind": "transition.invariants", "expectPresentation": "WINDOW"}},
                     {"verb": "device.app-command", "args": {"verb": "stopPlayback", "arguments": {}}},
