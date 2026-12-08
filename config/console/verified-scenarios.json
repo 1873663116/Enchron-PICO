@@ -1,6 +1,10 @@
 [
+  "scenario:format-coverage:signalled-media-classification",
+  "scenario:issue-surface-behavior:source-failure-guidance-matrix",
   "scenario:local-media-lifecycle:clean-flat-playback-main-gate",
   "scenario:local-media-lifecycle:clean-start-position-zero",
+  "scenario:local-media-lifecycle:subtitle-switch-and-off",
+  "scenario:projection-and-stereo:panorama-coverage-angle",
   "scenario:viewing-state-and-storage:exit-saves-position",
   "scenario:webdav-source-lifecycle:webdav-browse-and-open"
 ]
