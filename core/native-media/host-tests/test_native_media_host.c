@@ -724,10 +724,246 @@ static void test_subtitle_srt_parsing_and_ass_render_caching(void) {
     enchron_ass_destroy(r);
 }
 
+static uint64_t fnv1a_rgba_hash(const uint8_t *buf, size_t len) {
+    uint64_t h = 14695981039346656037ULL;
+    for (size_t i = 0; i < len; ++i) {
+        h ^= (uint64_t)buf[i];
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
+static size_t count_opaque_pixels_outside(
+    const uint8_t *buf,
+    int w,
+    int h,
+    int x0,
+    int y0,
+    int x1,
+    int y1
+) {
+    size_t count = 0;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            if (x >= x0 && x < x1 && y >= y0 && y < y1) continue;
+            if (buf[((size_t)y * (size_t)w + (size_t)x) * 4U + 3U] != 0) {
+                count++;
+            }
+        }
+    }
+    return count;
+}
+
+static void test_subtitle_cjk_ideographic_all_text_formats(void) {
+    const int W = 640;
+    const int H = 360;
+    const size_t cap = (size_t)W * (size_t)H * 4U;
+    uint8_t *buf = (uint8_t *)calloc(1, cap);
+    CHECK(buf != NULL, "alloc rgba buffer failed");
+
+    EnchronAssRenderer *r_srt = enchron_ass_create(W, H, NULL, 0, NULL);
+    CHECK(r_srt != NULL, "create SRT renderer failed");
+    const char *srt_bom =
+        "\xEF\xBB\xBF"
+        "1\r\n"
+        "00:00:01,000 --> 00:00:03,000\r\n"
+        "<i>\xE4\xBD\xA0\xE5\xA5\xBD\xE4\xB8\x96\xE7\x95\x8C</i> &amp; \xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\r\n\r\n"
+        "2\r\n"
+        "00:00:04,000 --> 00:00:06,000\r\n"
+        "<i>\xE5\xA4\xA9\xE5\x9C\xB0\xE7\x8E\x84\xE9\xBB\x84</i> &amp; \xED\x95\x9C\xEA\xB5\xAD\xEC\x96\xB4\r\n\r\n";
+    enchron_ass_load_external_script(r_srt, "srt", (const uint8_t *)srt_bom, strlen(srt_bom));
+    EnchronAssFrameInfo info1, info2;
+    CHECK(enchron_ass_render_frame(r_srt, 1500, buf, cap, &info1) == 1 && info1.content_width > 20, "SRT CJK cue 1 must render");
+    uint64_t srt_hash_1 = fnv1a_rgba_hash(buf, cap);
+    CHECK(enchron_ass_render_frame(r_srt, 4500, buf, cap, &info2) == 1 && info2.content_width > 20, "SRT CJK cue 2 must render");
+    uint64_t srt_hash_2 = fnv1a_rgba_hash(buf, cap);
+    CHECK(srt_hash_1 != srt_hash_2, "SRT distinct equal-length CJK strings must not render identical tofu glyphs");
+    enchron_ass_destroy(r_srt);
+
+    EnchronAssRenderer *r_vtt = enchron_ass_create(W, H, NULL, 0, NULL);
+    CHECK(r_vtt != NULL, "create VTT renderer failed");
+    const char *vtt_script =
+        "\xEF\xBB\xBF"
+        "WEBVTT\n\n"
+        "NOTE\n"
+        "00:00.100 --> 00:00.900\n"
+        "Should not render\n\n"
+        "STYLE\n"
+        "::cue { color: white; }\n\n"
+        "00:01.000 --> 00:03.000\n"
+        "<c.zh>\xE4\xBD\xA0\xE5\xA5\xBD\xE4\xB8\x96\xE7\x95\x8C</c>\n\n"
+        "00:04.000 --> 00:06.000\n"
+        "<v speaker>\xE5\xA4\xA9\xE5\x9C\xB0\xE7\x8E\x84\xE9\xBB\x84</v>\n\n";
+    enchron_ass_load_external_script(r_vtt, "vtt", (const uint8_t *)vtt_script, strlen(vtt_script));
+    EnchronAssFrameInfo v0, v1, v2;
+    CHECK(enchron_ass_render_frame(r_vtt, 500, buf, cap, &v0) == 0 && v0.has_frame == 0, "WebVTT NOTE block must be skipped");
+    CHECK(enchron_ass_render_frame(r_vtt, 1500, buf, cap, &v1) == 1 && v1.content_width > 20, "WebVTT CJK cue 1 must render");
+    uint64_t vtt_hash_1 = fnv1a_rgba_hash(buf, cap);
+    CHECK(enchron_ass_render_frame(r_vtt, 4500, buf, cap, &v2) == 1 && v2.content_width > 20, "WebVTT CJK cue 2 must render");
+    uint64_t vtt_hash_2 = fnv1a_rgba_hash(buf, cap);
+    CHECK(vtt_hash_1 != vtt_hash_2, "WebVTT distinct equal-length CJK strings must not render identical tofu glyphs");
+    enchron_ass_destroy(r_vtt);
+
+    EnchronAssRenderer *r_ass = enchron_ass_create(W, H, NULL, 0, NULL);
+    CHECK(r_ass != NULL, "create ASS renderer failed");
+    const char *ass_script =
+        "\xEF\xBB\xBF"
+        "[Script Info]\n"
+        "ScriptType: v4.00+\n"
+        "PlayResX: 640\n"
+        "PlayResY: 360\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        "Style: Default,Microsoft YaHei,36,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,2,20,20,20,1\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+        "Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,\xE4\xBD\xA0\xE5\xA5\xBD\xE4\xB8\x96\xE7\x95\x8C\n"
+        "Dialogue: 0,0:00:04.00,0:00:06.00,Default,,0,0,0,,\xE5\xA4\xA9\xE5\x9C\xB0\xE7\x8E\x84\xE9\xBB\x84\n";
+    enchron_ass_load_external_script(r_ass, "ass", (const uint8_t *)ass_script, strlen(ass_script));
+    EnchronAssFrameInfo a1, a2;
+    CHECK(enchron_ass_render_frame(r_ass, 1500, buf, cap, &a1) == 1 && a1.content_width > 20, "ASS CJK cue 1 with missing font fallback must render");
+    uint64_t ass_hash_1 = fnv1a_rgba_hash(buf, cap);
+    CHECK(enchron_ass_render_frame(r_ass, 4500, buf, cap, &a2) == 1 && a2.content_width > 20, "ASS CJK cue 2 with missing font fallback must render");
+    uint64_t ass_hash_2 = fnv1a_rgba_hash(buf, cap);
+    CHECK(ass_hash_1 != ass_hash_2, "ASS distinct CJK strings must produce distinct non-tofu glyph bitmaps");
+    enchron_ass_destroy(r_ass);
+
+    EnchronAssRenderer *r_ssa = enchron_ass_create(W, H, NULL, 0, NULL);
+    CHECK(r_ssa != NULL, "create SSA renderer failed");
+    const char *ssa_script =
+        "[Script Info]\n"
+        "ScriptType: v4.00\n"
+        "PlayResX: 640\n"
+        "PlayResY: 360\n"
+        "[V4 Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, TertiaryColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, AlphaLevel, Encoding\n"
+        "Style: Default,SimHei,36,16777215,65535,65535,0,0,0,1,2,0,2,20,20,20,0,1\n"
+        "[Events]\n"
+        "Format: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+        "Dialogue: Marked=0,0:00:01.00,0:00:03.00,Default,,0,0,0,,\xE7\xB9\x81\xE9\xAB\x94\xE4\xB8\xAD\xE6\x96\x87\n"
+        "Dialogue: Marked=0,0:00:04.00,0:00:06.00,Default,,0,0,0,,\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\xE5\xAD\x97\n";
+    enchron_ass_load_external_script(r_ssa, "ssa", (const uint8_t *)ssa_script, strlen(ssa_script));
+    EnchronAssFrameInfo s1, s2;
+    CHECK(enchron_ass_render_frame(r_ssa, 1500, buf, cap, &s1) == 1 && s1.content_width > 20, "SSA CJK cue 1 must render");
+    uint64_t ssa_hash_1 = fnv1a_rgba_hash(buf, cap);
+    CHECK(enchron_ass_render_frame(r_ssa, 4500, buf, cap, &s2) == 1 && s2.content_width > 20, "SSA CJK cue 2 must render");
+    uint64_t ssa_hash_2 = fnv1a_rgba_hash(buf, cap);
+    CHECK(ssa_hash_1 != ssa_hash_2, "SSA distinct CJK strings must produce distinct non-tofu glyph bitmaps");
+    enchron_ass_destroy(r_ssa);
+
+    const char *emb_hdr =
+        "[Script Info]\n"
+        "ScriptType: v4.00+\n"
+        "PlayResX: 640\n"
+        "PlayResY: 360\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        "Style: Default,SimSun,36,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,2,20,20,20,1\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+    EnchronAssRenderer *r_emb = enchron_ass_create(W, H, (const uint8_t *)emb_hdr, strlen(emb_hdr), NULL);
+    CHECK(r_emb != NULL, "create embedded ASS renderer failed");
+    const char *chunk1 = "1,0,Default,,0,0,0,,\xE4\xBD\xA0\xE5\xA5\xBD\xE4\xB8\x96\xE7\x95\x8C";
+    const char *chunk2 = "2,0,Default,,0,0,0,,\xE5\xA4\xA9\xE5\x9C\xB0\xE7\x8E\x84\xE9\xBB\x84";
+    enchron_ass_ingest_packet(r_emb, (const uint8_t *)chunk1, strlen(chunk1), 1000000LL, 2000000LL, false);
+    enchron_ass_ingest_packet(r_emb, (const uint8_t *)chunk2, strlen(chunk2), 4000000LL, 2000000LL, false);
+    EnchronAssFrameInfo e1, e2;
+    CHECK(enchron_ass_render_frame(r_emb, 1500, buf, cap, &e1) == 1 && e1.content_width > 20, "embedded ASS chunk 1 must render");
+    uint64_t emb_hash_1 = fnv1a_rgba_hash(buf, cap);
+    CHECK(enchron_ass_render_frame(r_emb, 4500, buf, cap, &e2) == 1 && e2.content_width > 20, "embedded ASS chunk 2 must render");
+    uint64_t emb_hash_2 = fnv1a_rgba_hash(buf, cap);
+    CHECK(emb_hash_1 != emb_hash_2, "embedded ASS distinct CJK chunks must produce distinct non-tofu glyph bitmaps");
+
+    EnchronAssRenderer *r_plain = enchron_ass_create(W, H, NULL, 0, NULL);
+    CHECK(r_plain != NULL, "create plain packet renderer failed");
+    const char *dup_pkt = "\xE4\xBD\xA0\xE5\xA5\xBD\xE4\xB8\x96\xE7\x95\x8C";
+    enchron_ass_ingest_packet(r_plain, (const uint8_t *)dup_pkt, strlen(dup_pkt), 1000000LL, 2000000LL, true);
+    EnchronAssFrameInfo p_once, p_twice;
+    CHECK(enchron_ass_render_frame(r_plain, 1500, buf, cap, &p_once) == 1, "single plain cue must render");
+    uint64_t plain_once_hash = fnv1a_rgba_hash(buf, cap);
+    enchron_ass_ingest_packet(r_plain, (const uint8_t *)dup_pkt, strlen(dup_pkt), 1000000LL, 2000000LL, true);
+    CHECK(enchron_ass_render_frame(r_plain, 1500, buf, cap, &p_twice) == 1, "duplicate plain cue must render");
+    uint64_t plain_twice_hash = fnv1a_rgba_hash(buf, cap);
+    CHECK(plain_once_hash == plain_twice_hash && p_once.content_height == p_twice.content_height, "duplicate plain-text subtitle packets must be deduplicated");
+    enchron_ass_flush_events(r_plain);
+
+    const char *wide_pkt = "AAAAAAAAAAAAAAAAAAAA Wide Track One Subtitle AAAAAAAAAAAAAAAAAAAA";
+    enchron_ass_ingest_packet(r_plain, (const uint8_t *)wide_pkt, strlen(wide_pkt), 1000000LL, 2000000LL, true);
+    EnchronAssFrameInfo p_wide;
+    CHECK(enchron_ass_render_frame(r_plain, 1500, buf, cap, &p_wide) == 1, "wide plain cue must render");
+    enchron_ass_destroy(r_plain);
+
+    EnchronAssRenderer *r_switched = enchron_ass_create(W, H, NULL, 0, NULL);
+    CHECK(r_switched != NULL, "create switched track renderer failed");
+    const char *narrow_pkt = "\xE5\xAD\x97";
+    enchron_ass_ingest_packet(r_switched, (const uint8_t *)narrow_pkt, strlen(narrow_pkt), 1000000LL, 2000000LL, true);
+    EnchronAssFrameInfo p_narrow;
+    CHECK(enchron_ass_render_frame(r_switched, 1500, buf, cap, &p_narrow) == 1, "narrow switched cue must render");
+    CHECK(p_narrow.content_width < p_wide.content_width, "narrow cue must be narrower than previous track cue");
+    size_t leaked = count_opaque_pixels_outside(
+        buf,
+        W,
+        H,
+        p_narrow.content_x,
+        p_narrow.content_y,
+        p_narrow.content_x + p_narrow.content_width,
+        p_narrow.content_y + p_narrow.content_height
+    );
+    CHECK(leaked == 0, "switching subtitle renderer on reused rgba buffer must leave zero ghost pixels");
+
+    enchron_ass_destroy(r_switched);
+    enchron_ass_destroy(r_emb);
+    free(buf);
+}
+
 static void test_bitmap_subtitle_pgs_decoder_lifecycle(void) {
-    EnchronBitmapDecoder *d = enchron_bitmap_sub_create((int)AV_CODEC_ID_HDMV_PGS_SUBTITLE, NULL, 0, 1920, 1080);
-    CHECK(d != NULL, "failed to create PGS bitmap subtitle decoder");
-    enchron_bitmap_sub_destroy(d);
+    EnchronBitmapDecoder *pgs = enchron_bitmap_sub_create((int)AV_CODEC_ID_HDMV_PGS_SUBTITLE, NULL, 0, 1280, 720);
+    CHECK(pgs != NULL, "failed to create PGS bitmap subtitle decoder");
+    EnchronBitmapDecoder *dvd = enchron_bitmap_sub_create((int)AV_CODEC_ID_DVD_SUBTITLE, NULL, 0, 1280, 720);
+    CHECK(dvd != NULL, "failed to create DVD VobSub bitmap subtitle decoder");
+    EnchronBitmapDecoder *dvb = enchron_bitmap_sub_create((int)AV_CODEC_ID_DVB_SUBTITLE, NULL, 0, 1280, 720);
+    CHECK(dvb != NULL, "failed to create DVB bitmap subtitle decoder");
+
+    uint8_t pgs_display_set[] = {
+        0x16, 0x00, 0x13,
+        0x07, 0x80, 0x04, 0x38, 0x10, 0x00, 0x01, 0x80, 0x00, 0x00, 0x01,
+        0x00, 0x00, 0x00, 0x00, 0x03, 0x20, 0x03, 0x84,
+        0x17, 0x00, 0x0A,
+        0x01, 0x00, 0x03, 0x20, 0x03, 0x84, 0x00, 0xA0, 0x00, 0x28,
+        0x14, 0x00, 0x07,
+        0x00, 0x00, 0x01, 0xEB, 0x80, 0x80, 0xFF,
+        0x15, 0x00, 0x23,
+        0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x1C, 0x00, 0xA0, 0x00, 0x04,
+        0x00, 0xC0, 0xA0, 0x01, 0x00, 0x00,
+        0x00, 0xC0, 0xA0, 0x01, 0x00, 0x00,
+        0x00, 0xC0, 0xA0, 0x01, 0x00, 0x00,
+        0x00, 0xC0, 0xA0, 0x01, 0x00, 0x00,
+        0x80, 0x00, 0x00
+    };
+    size_t cap = 1280U * 720U * 4U;
+    uint8_t *rgba = (uint8_t *)calloc(1, cap);
+    CHECK(rgba != NULL, "alloc bitmap rgba failed");
+
+    EnchronBitmapFrameInfo binfo;
+    int rc = enchron_bitmap_sub_decode(pgs, pgs_display_set, sizeof(pgs_display_set), 2000000LL, 0, rgba, cap, &binfo);
+    CHECK(rc == 1 && binfo.event_code == 1, "1080p PGS display set must decode as visible frame on 720p canvas");
+    CHECK(binfo.content_width > 50 && binfo.content_height > 0, "scaled PGS bitmap must have visible content");
+    CHECK(binfo.content_y >= 580 && binfo.content_y + binfo.content_height <= 720, "1080p PGS y=900 must scale proportionally onto 720p canvas without clipping");
+    CHECK(binfo.start_ms == 2000 && binfo.end_ms >= binfo.start_ms, "PGS timestamps must not overflow");
+
+    uint8_t pgs_clear_set[] = {
+        0x16, 0x00, 0x0B,
+        0x07, 0x80, 0x04, 0x38, 0x10, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00,
+        0x80, 0x00, 0x00
+    };
+    EnchronBitmapFrameInfo cinfo;
+    int crc = enchron_bitmap_sub_decode(pgs, pgs_clear_set, sizeof(pgs_clear_set), 5000000LL, 0, rgba, cap, &cinfo);
+    CHECK(crc == 2 && cinfo.event_code == 2, "PGS clear display set must emit clear event_code=2");
+
+    free(rgba);
+    enchron_bitmap_sub_destroy(dvb);
+    enchron_bitmap_sub_destroy(dvd);
+    enchron_bitmap_sub_destroy(pgs);
 }
 
 typedef struct MemFileCtx {
@@ -877,6 +1113,7 @@ int main(int argc, char **argv) {
     run_case("test_bluray_encrypted_disc_rejected_even_when_playlist_readable", test_bluray_encrypted_disc_rejected_even_when_playlist_readable);
     run_case("test_bluray_malformed_bdmv_index_reported_as_corrupt", test_bluray_malformed_bdmv_index_reported_as_corrupt);
     run_case("test_subtitle_srt_parsing_and_ass_render_caching", test_subtitle_srt_parsing_and_ass_render_caching);
+    run_case("test_subtitle_cjk_ideographic_all_text_formats", test_subtitle_cjk_ideographic_all_text_formats);
     run_case("test_bitmap_subtitle_pgs_decoder_lifecycle", test_bitmap_subtitle_pgs_decoder_lifecycle);
     run_case("test_ffmpeg_probe_demux_audio_seek_and_custom_io", test_ffmpeg_probe_demux_audio_seek_and_custom_io);
 

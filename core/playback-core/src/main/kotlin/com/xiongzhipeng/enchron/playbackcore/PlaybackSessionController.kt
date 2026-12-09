@@ -92,8 +92,10 @@ class PlaybackSessionController(
 
     private data class ExternalSubtitleEntry(
         val id: String,
+        val streamIndex: Int,
         val name: String,
         val format: String,
+        val language: String,
         val bytes: ByteArray
     )
 
@@ -334,7 +336,7 @@ class PlaybackSessionController(
             session.releaseStream(prevStream, subtitleStreamToken)
             subtitleStreamToken = 0L
         }
-        if (streamIndex == null || streamIndex < 0) {
+        if (streamIndex == null || streamIndex == -1) {
             val outcome = subtitleScheduler.clearSelection()
             _subtitleFrame.value = null
             updateSnapshot {
@@ -346,7 +348,32 @@ class PlaybackSessionController(
             }
             return outcome
         }
-        if (session == null || probe == null) {
+        if (streamIndex <= -100) {
+            val external = externalSubtitles.firstOrNull { it.streamIndex == streamIndex }
+                ?: return SubtitleTrackOutcome.UNSUPPORTED
+            val configuredOutcome = subtitleScheduler.configureExternalTrack(
+                trackId = external.id,
+                format = external.format,
+                scriptBytes = external.bytes,
+                languageHint = external.language
+            )
+            if (configuredOutcome == SubtitleTrackOutcome.UNSUPPORTED) {
+                return configuredOutcome
+            }
+            val clockMs = audioOutput.currentClockUs() / 1000L
+            val evaluated = subtitleScheduler.evaluateAt(clockMs)
+            _subtitleFrame.value = evaluated
+            val finalOutcome = subtitleScheduler.outcome()
+            updateSnapshot {
+                it.copy(
+                    selectedSubtitleStreamIndex = streamIndex,
+                    subtitleOutcome = finalOutcome,
+                    activeSubtitleChangeId = evaluated?.changeId ?: 0L
+                )
+            }
+            return finalOutcome
+        }
+        if (streamIndex < 0 || session == null || probe == null) {
             return SubtitleTrackOutcome.NOT_SELECTED
         }
         val stream = probe.subtitleStreams.firstOrNull { it.index == streamIndex }
@@ -359,12 +386,16 @@ class PlaybackSessionController(
         val outcome = if (stream.isBitmapSubtitle) {
             subtitleScheduler.configureBitmapTrack("stream:$streamIndex", stream.codecId, extradata)
         } else {
-            val isPlain = stream.codecName != "ass" && stream.codecName != "ssa"
+            val isAssLike = stream.codecName.equals("ass", ignoreCase = true) ||
+                stream.codecName.equals("ssa", ignoreCase = true)
+            val isMovText = stream.codecName.equals("mov_text", ignoreCase = true)
             subtitleScheduler.configureAssTrack(
                 trackId = "stream:$streamIndex",
-                headerBytes = if (isPlain) null else extradata,
+                headerBytes = if (isAssLike) extradata else null,
                 fonts = fonts,
-                plainTextPackets = isPlain
+                plainTextPackets = !isAssLike,
+                movTextPackets = isMovText,
+                languageHint = stream.language
             )
         }
         val minPtsUs = minPtsUsOverride ?: audioOutput.currentClockUs()
@@ -404,15 +435,36 @@ class PlaybackSessionController(
         return finalOutcome
     }
 
-    fun addExternalSubtitle(name: String, format: String, bytes: ByteArray): SubtitleTrackOutcome {
-        val entry = ExternalSubtitleEntry("ext:${externalSubtitles.size}", name, format, bytes)
+    fun addExternalSubtitle(
+        name: String,
+        format: String,
+        bytes: ByteArray,
+        language: String = "und"
+    ): SubtitleTrackOutcome {
+        val session = ffmpegSession
+        val prevStream = _snapshot.value.selectedSubtitleStreamIndex
+        if (session != null && prevStream >= 0 && subtitleStreamToken != 0L) {
+            session.releaseStream(prevStream, subtitleStreamToken)
+            subtitleStreamToken = 0L
+        }
+        val streamIndex = -100 - (externalSubtitles.size + 1)
+        val entry = ExternalSubtitleEntry("ext:${externalSubtitles.size}", streamIndex, name, format, language, bytes)
         externalSubtitles.add(entry)
-        val outcome = subtitleScheduler.configureExternalTrack(entry.id, format, bytes)
+        val configuredOutcome = subtitleScheduler.configureExternalTrack(
+            trackId = entry.id,
+            format = format,
+            scriptBytes = bytes,
+            languageHint = language
+        )
+        val clockMs = audioOutput.currentClockUs() / 1000L
+        val evaluated = if (configuredOutcome == SubtitleTrackOutcome.UNSUPPORTED) null else subtitleScheduler.evaluateAt(clockMs)
+        _subtitleFrame.value = evaluated
+        val finalOutcome = if (configuredOutcome == SubtitleTrackOutcome.UNSUPPORTED) configuredOutcome else subtitleScheduler.outcome()
         val descriptor = PlaybackTrackDescriptor(
-            streamIndex = -100 - externalSubtitles.size,
+            streamIndex = streamIndex,
             kind = PlaybackTrackKind.SUBTITLE,
             codecName = format.lowercase(),
-            language = "und",
+            language = language,
             title = name,
             isExternal = true,
             externalId = entry.id
@@ -420,11 +472,12 @@ class PlaybackSessionController(
         updateSnapshot { snap ->
             snap.copy(
                 selectedSubtitleStreamIndex = descriptor.streamIndex,
-                subtitleOutcome = outcome,
+                subtitleOutcome = finalOutcome,
+                activeSubtitleChangeId = evaluated?.changeId ?: 0L,
                 metadata = snap.metadata.copy(subtitleTracks = snap.metadata.subtitleTracks + descriptor)
             )
         }
-        return outcome
+        return finalOutcome
     }
 
     fun setPictureFormatOverride(overrideFormat: VideoPictureFormat) {

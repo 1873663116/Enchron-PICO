@@ -1301,7 +1301,7 @@ private fun NativePlaybackOptionsMenu(
                         }
                         MenuItem(
                             title = { Text(text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_off_ca7981)) },
-                            trailingIcon = if (state.pipeline.selectedSubtitleStreamIndex < 0) {
+                            trailingIcon = if (state.pipeline.selectedSubtitleStreamIndex == -1) {
                                 {
                                     EnchronIconView(
                                         icon = EnchronIcons.Check,

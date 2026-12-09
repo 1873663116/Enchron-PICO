@@ -297,7 +297,7 @@ object DebugProbeServer {
             }
             "selectSubtitle" -> {
                 val idx = params["streamIndex"]?.toIntOrNull()
-                val outcome = graph.playbackRuntime.selectSubtitleTrack(if (idx == null || idx < 0) null else idx)
+                val outcome = graph.playbackRuntime.selectSubtitleTrack(if (idx == null || idx == -1) null else idx)
                 out.put("ok", true)
                 out.put("subtitleOutcome", outcome.name)
             }

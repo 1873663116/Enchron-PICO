@@ -364,7 +364,7 @@ class PlaybackRuntime(
                 scopeKey = item.seriesScopeKey,
                 language = track?.language,
                 title = track?.title,
-                disabled = streamIndex == null || streamIndex < 0,
+                disabled = streamIndex == null || streamIndex == -1,
                 isExternal = track?.isExternal
             )
         }
@@ -919,7 +919,12 @@ class PlaybackRuntime(
                 val bytes = runCatching { candidate.loader() }.getOrNull() ?: return@forEach
                 if (_uiState.value.currentItem?.id != itemId) return@launch
                 val beforeIds = controller.snapshot.value.metadata.subtitleTracks.map { it.streamIndex }.toSet()
-                controller.addExternalSubtitle(candidate.name, candidate.format, bytes)
+                controller.addExternalSubtitle(
+                    name = candidate.name,
+                    format = candidate.format,
+                    bytes = bytes,
+                    language = candidate.language?.takeIf { it.isNotBlank() } ?: "und"
+                )
                 val afterTracks = controller.snapshot.value.metadata.subtitleTracks
                 val added = afterTracks.firstOrNull { it.streamIndex !in beforeIds }
                 if (added != null && candidate.serverStreamIndex != null) {
