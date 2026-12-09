@@ -325,7 +325,13 @@ class PlaybackSessionController(
         if (streamIndex == null || streamIndex < 0) {
             val outcome = subtitleScheduler.clearSelection()
             _subtitleFrame.value = null
-            updateSnapshot { it.copy(selectedSubtitleStreamIndex = -1, subtitleOutcome = outcome) }
+            updateSnapshot {
+                it.copy(
+                    selectedSubtitleStreamIndex = -1,
+                    subtitleOutcome = outcome,
+                    activeSubtitleChangeId = 0L
+                )
+            }
             return outcome
         }
         if (session == null || probe == null) {

@@ -11,7 +11,10 @@
     "journey-d5-moonlight-lifecycle",
     "journey-d6-environments-settings-3locales",
     "journey-chaos-50step-full-app",
-    "journey-full-8-locales"
+    "journey-full-8-locales",
+    "full-codec-matrix-containers-codecs-subtitles",
+    "full-memory-slope-transition-stress",
+    "full-fault-recovery-matrix"
   ]
 }
 ---

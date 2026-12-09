@@ -9,6 +9,7 @@ import com.pico.spatial.core.ecs.resource.ShaderGraphMaterial
 import com.pico.spatial.core.math.Vector3
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
 import java.util.logging.Logger
+import kotlin.coroutines.cancellation.CancellationException
 
 data class LoadedTidalScene(
     val bundle: AssetBundle,
@@ -105,6 +106,10 @@ data class LoadedTidalScene(
     }
 
     override fun close() {
+        runCatching { rootEntity.removeFromParent() }
+        runCatching { rootEntity.destroy(true) }
+        runCatching { bundle.releaseModel(TidalEnvironmentDescriptor.sceneEntryPath) }
+        runCatching { bundle.releaseModel(TidalEnvironmentDescriptor.LEGACY_SCENE_ENTRY_PATH) }
         runCatching { bundle.close() }
     }
 }
@@ -119,22 +124,63 @@ object TidalSceneLoader {
                 runCatching { bundle.close() }
                 return null
             }
-            applyPlacement(root)
-            val runtime = runCatching { TidalEnvironmentRuntime.make(root) }.getOrNull()
-            val screenHeight = TidalEnvironmentDescriptor.defaultScreenHeightMeters
-            val center = Vector3(
-                0f,
-                TidalEnvironmentDescriptor.screenRestPose.positionMeters.y,
-                -TidalEnvironmentDescriptor.defaultDistanceMeters
-            )
-            LoadedTidalScene(
-                bundle = bundle,
-                rootEntity = root,
-                runtime = runtime,
-                screenCenterMeters = center,
-                screenHeightMeters = screenHeight
-            ).also { it.applyAppearance(initialAppearance) }
+            buildLoadedScene(bundle, root, initialAppearance)
         }.getOrNull()
+    }
+
+    suspend fun loadSuspend(initialAppearance: EnvironmentAppearance = EnvironmentAppearance.DARK): LoadedTidalScene? {
+        var bundle: AssetBundle? = null
+        var root: Entity? = null
+        return try {
+            val loadedBundle = AssetBundle.load(TidalEnvironmentDescriptor.bundleAssetName, LoadType.FROM_ASSETS)
+            bundle = loadedBundle
+            val loadedRoot = loadRootEntitySuspend(loadedBundle) ?: run {
+                cleanupPartial(loadedBundle, null)
+                return null
+            }
+            root = loadedRoot
+            buildLoadedScene(loadedBundle, loadedRoot, initialAppearance)
+        } catch (cancelled: CancellationException) {
+            cleanupPartial(bundle, root)
+            throw cancelled
+        } catch (_: Throwable) {
+            cleanupPartial(bundle, root)
+            null
+        }
+    }
+
+    private fun buildLoadedScene(
+        bundle: AssetBundle,
+        root: Entity,
+        initialAppearance: EnvironmentAppearance
+    ): LoadedTidalScene {
+        applyPlacement(root)
+        val runtime = runCatching { TidalEnvironmentRuntime.make(root) }.getOrNull()
+        val screenHeight = TidalEnvironmentDescriptor.defaultScreenHeightMeters
+        val center = Vector3(
+            0f,
+            TidalEnvironmentDescriptor.screenRestPose.positionMeters.y,
+            -TidalEnvironmentDescriptor.defaultDistanceMeters
+        )
+        return LoadedTidalScene(
+            bundle = bundle,
+            rootEntity = root,
+            runtime = runtime,
+            screenCenterMeters = center,
+            screenHeightMeters = screenHeight
+        ).also { it.applyAppearance(initialAppearance) }
+    }
+
+    private fun cleanupPartial(bundle: AssetBundle?, root: Entity?) {
+        root?.let {
+            runCatching { it.removeFromParent() }
+            runCatching { it.destroy(true) }
+        }
+        bundle?.let {
+            runCatching { it.releaseModel(TidalEnvironmentDescriptor.sceneEntryPath) }
+            runCatching { it.releaseModel(TidalEnvironmentDescriptor.LEGACY_SCENE_ENTRY_PATH) }
+            runCatching { it.close() }
+        }
     }
 
     private fun loadRootEntity(bundle: AssetBundle): Entity? {
@@ -142,6 +188,25 @@ object TidalSceneLoader {
         if (primary != null) return primary
         logger.warning("SkyPool entry '${TidalEnvironmentDescriptor.sceneEntryPath}' missing, falling back to legacy entry")
         return runCatching { Entity.load(TidalEnvironmentDescriptor.LEGACY_SCENE_ENTRY_PATH, bundle) }.getOrNull()
+    }
+
+    private suspend fun loadRootEntitySuspend(bundle: AssetBundle): Entity? {
+        val primary = try {
+            Entity.loadSuspend(TidalEnvironmentDescriptor.sceneEntryPath, bundle)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            null
+        }
+        if (primary != null) return primary
+        logger.warning("SkyPool entry '${TidalEnvironmentDescriptor.sceneEntryPath}' missing, falling back to legacy entry")
+        return try {
+            Entity.loadSuspend(TidalEnvironmentDescriptor.LEGACY_SCENE_ENTRY_PATH, bundle)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     internal fun applyPlacement(root: Entity) {

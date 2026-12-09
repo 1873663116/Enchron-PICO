@@ -34,7 +34,7 @@
         "provider": "moonlight",
         "action": "start",
         "recipe": "healthy",
-        "paired": false
+        "paired": true
       },
       "capture": {
         "port": "mlPort"
@@ -56,11 +56,114 @@
       }
     },
     {
+      "verb": "device.await",
+      "args": {
+        "probe": "playbackProbe",
+        "field": "preferences.moonlightEnabled",
+        "equals": true,
+        "timeoutMs": 3000
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
+        "stringKey": "str:str_files_abc7e9",
+        "role": "Button"
+      }
+    },
+    {
       "verb": "device.command",
       "args": {
         "action": "tap",
         "stringKey": "str:str_moonlight_791916",
         "role": "Button"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
+        "stringKey": "str:str_entry_03c9fc",
+        "role": "Button"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "typeText",
+        "stringKey": "str:pico_host_ip_or_domain",
+        "index": 0,
+        "text": "127.0.0.1"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "replaceText",
+        "stringKey": "str:pico_http_port_placeholder",
+        "index": 1,
+        "text": "99999"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
+        "stringKey": "str:str_connect_1a2303",
+        "role": "Button"
+      }
+    },
+    {
+      "verb": "device.probe",
+      "args": {
+        "probe": "playbackProbe"
+      },
+      "expect": {
+        "path": "moonlight.hostsCount",
+        "equals": 0
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "replaceText",
+        "stringKey": "str:pico_http_port_placeholder",
+        "index": 1,
+        "text": "$mlPort"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
+        "stringKey": "str:str_connect_1a2303",
+        "role": "Button"
+      }
+    },
+    {
+      "verb": "device.await",
+      "args": {
+        "probe": "playbackProbe",
+        "field": "moonlight.hostsCount",
+        "equals": 1,
+        "timeoutMs": 5000
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
+        "label": "MockSunshineHost"
+      }
+    },
+    {
+      "verb": "device.await",
+      "args": {
+        "probe": "playbackProbe",
+        "field": "moonlight.appsCount",
+        "equals": 2,
+        "timeoutMs": 6000
       }
     },
     {
@@ -109,6 +212,6 @@
 }
 ---
 
-# Domain 5 Journey: Moonlight Tab Enablement, Host Add Validation and MockSunshine Probe
+# Domain 5 Journey: Moonlight Tab Enablement, Stream Settings, Host Add and mTLS App List
 
 Aligned with `promise:moonlight-streaming:c01 / coverage-authority:domain5`.

@@ -128,9 +128,8 @@ class Compiler:
         for index, precondition in enumerate(unit.preconditions):
             provider = precondition.get("provider")
             if precondition["kind"] == "media-server" and provider not in MEDIA_PROVIDERS:
-                findings.append(
+                errors.append(
                     (
-                        identifier,
                         "C016",
                         f"precondition {index} names provider {provider!r}; the closed set is "
                         + ", ".join(sorted(MEDIA_PROVIDERS)),
@@ -556,9 +555,8 @@ def check_all(
         for index, precondition in enumerate(unit.preconditions):
             provider = precondition.get("provider")
             if precondition["kind"] == "media-server" and provider not in MEDIA_PROVIDERS:
-                findings.append(
+                errors.append(
                     (
-                        identifier,
                         "C016",
                         f"precondition {index} names provider {provider!r}; the closed set is "
                         + ", ".join(sorted(MEDIA_PROVIDERS)),

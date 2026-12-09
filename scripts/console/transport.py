@@ -620,10 +620,14 @@ def handle_verb(
             if verb in ("relaunch", "activate"):
                 if verb == "relaunch":
                     _run(["pico-cli", "app", "stop", DEBUG_PACKAGE, "-d", serial], timeout_seconds=15.0, env=env)
+                    time.sleep(0.3)
                 launch = _run(["pico-cli", "app", "launch", DEBUG_PACKAGE, "-d", serial], timeout_seconds=30.0, env=env)
                 if launch.returncode != 0:
                     return attach_failure("app-not-running", f"app launch failed: {launch.stderr.strip() or launch.stdout.strip()}")
-                return _wait_ready(serial, env, deadline_seconds=min(timeout_seconds, 60.0))
+                ready_resp = _wait_ready(serial, env, deadline_seconds=min(timeout_seconds, 60.0))
+                if ready_resp.get("success"):
+                    _wait_interact_ready(serial, env, deadline_seconds=8.0)
+                return ready_resp
 
             if verb in ("snapshot", "accessibility-inspect"):
                 extra: list[str] = []
@@ -642,7 +646,7 @@ def handle_verb(
                     _invalidate_device_caches(serial)
                     return attach_failure("app-not-running", f"DebugProbeServer unreachable: {exc}")
                 cmd_res = snap.get("commandResult", {})
-                if cmd_res.get("ok") is False:
+                if cmd_res.get("ok") is False and not bool(app_args.get("expectFailure")):
                     return attach_failure(
                         "assertion-mismatch",
                         str(cmd_res.get("error") or f"app-command {app_verb} returned ok=false"),
@@ -692,7 +696,16 @@ def handle_verb(
                     cmd.extend(["--role", str(arguments["role"])])
                 proc = _run(cmd, timeout_seconds=timeout_seconds, env=env)
                 parsed = _parse_json_stdout(proc.stdout)
-                if proc.returncode == 0 and parsed is not None and parsed.get("tool_status") != "FAILED":
+                parsed_data = parsed.get("data") if isinstance(parsed, dict) and isinstance(parsed.get("data"), dict) else parsed
+                act_ok = (
+                    proc.returncode == 0
+                    and isinstance(parsed, dict)
+                    and parsed.get("tool_status") != "FAILED"
+                    and isinstance(parsed_data, dict)
+                    and parsed_data.get("performed") is not False
+                    and not parsed_data.get("failure")
+                )
+                if act_ok:
                     return ok_response(parsed)
                 q = _interact_query(serial, env, timeout_seconds=15.0)
                 if q.get("success"):
@@ -720,7 +733,16 @@ def handle_verb(
                             env=env,
                         )
                         parsed2 = _parse_json_stdout(p2.stdout)
-                        if p2.returncode == 0 and parsed2 is not None and parsed2.get("tool_status") != "FAILED":
+                        parsed2_data = parsed2.get("data") if isinstance(parsed2, dict) and isinstance(parsed2.get("data"), dict) else parsed2
+                        act2_ok = (
+                            p2.returncode == 0
+                            and isinstance(parsed2, dict)
+                            and parsed2.get("tool_status") != "FAILED"
+                            and isinstance(parsed2_data, dict)
+                            and parsed2_data.get("performed") is not False
+                            and not parsed2_data.get("failure")
+                        )
+                        if act2_ok:
                             return ok_response(parsed2)
                 return attach_failure(
                     "assertion-mismatch",
@@ -893,6 +915,7 @@ def handle_verb(
                     if launch.returncode != 0:
                         return attach_failure("app-not-running", f"app relaunch for locale {locale_tag} failed")
                     _wait_ready(serial, env, deadline_seconds=30.0)
+                    _wait_interact_ready(serial, env, deadline_seconds=8.0)
                 return ok_response({"locale": locale_tag, "applied": True})
 
             if verb == "mock-service":
@@ -904,12 +927,19 @@ def handle_verb(
                 pool = _get_mock_pool(arguments.get("mediaSource"), env)
                 if action == "stop":
                     if provider == "all":
+                        for svc_item in list(pool._services.values()):
+                            _run(["adb", "-s", serial, "reverse", "--remove", f"tcp:{svc_item.port}"], timeout_seconds=10.0, env=env)
+                            if getattr(svc_item, "https_port", None):
+                                _run(["adb", "-s", serial, "reverse", "--remove", f"tcp:{svc_item.https_port}"], timeout_seconds=10.0, env=env)
                         pool.stop_all()
                         return ok_response({"provider": "all", "stopped": True})
                     svc = pool.get(provider)
                     if svc is not None:
                         _run(["adb", "-s", serial, "reverse", "--remove", f"tcp:{svc.port}"], timeout_seconds=10.0, env=env)
+                        if getattr(svc, "https_port", None):
+                            _run(["adb", "-s", serial, "reverse", "--remove", f"tcp:{svc.https_port}"], timeout_seconds=10.0, env=env)
                         svc.stop()
+                        pool._services.pop(provider, None)
                     return ok_response({"provider": provider, "stopped": True})
                 if action == "start":
                     svc = pool.start(provider, recipe=recipe, paired=paired)
@@ -920,6 +950,14 @@ def handle_verb(
                     )
                     if rev.returncode != 0:
                         return attach_failure("runner-crashed", f"adb reverse tcp:{svc.port} failed: {rev.stderr.strip()}")
+                    if getattr(svc, "https_port", None):
+                        rev_tls = _run(
+                            ["adb", "-s", serial, "reverse", f"tcp:{svc.https_port}", f"tcp:{svc.https_port}"],
+                            timeout_seconds=15.0,
+                            env=env,
+                        )
+                        if rev_tls.returncode != 0:
+                            return attach_failure("runner-crashed", f"adb reverse tcp:{svc.https_port} failed: {rev_tls.stderr.strip()}")
                     scheme = "smb" if provider == "smb" else "http"
                     url = f"{scheme}://127.0.0.1:{svc.port}"
                     return ok_response(
@@ -927,6 +965,7 @@ def handle_verb(
                             "provider": provider,
                             "host": "127.0.0.1",
                             "port": svc.port,
+                            "httpsPort": getattr(svc, "https_port", None),
                             "url": url,
                             "recipe": recipe,
                             "credentials": svc.credentials,

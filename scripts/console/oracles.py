@@ -442,6 +442,7 @@ def _percentile(sorted_vals: Sequence[float], pct: float) -> float:
 def evaluate_smoothness_and_jank(
     frame_intervals_ms: Sequence[float],
     *,
+    interval_windows_ms: Sequence[Sequence[float]] | None = None,
     nominal_fps: float = 60.0,
     consecutive_drop_limit: int = DEFAULT_CONSECUTIVE_DROP_LIMIT,
     spike_multiple: float = DEFAULT_SPIKE_FRAME_MULTIPLE,
@@ -465,19 +466,23 @@ def evaluate_smoothness_and_jank(
     drop_threshold_ms = target_frame_ms * 1.5
     spike_threshold_ms = target_frame_ms * spike_multiple
 
+    windows: Sequence[Sequence[float]] = (
+        interval_windows_ms if interval_windows_ms else (frame_intervals_ms,)
+    )
     max_consecutive_drops = 0
-    cur_drops = 0
     spike_count = 0
-    for dt in frame_intervals_ms:
-        if dt > spike_threshold_ms:
-            spike_count += 1
-        if dt > drop_threshold_ms:
-            approx_dropped = max(1, int(round(dt / target_frame_ms)) - 1)
-            cur_drops += approx_dropped
-            if cur_drops > max_consecutive_drops:
-                max_consecutive_drops = cur_drops
-        else:
-            cur_drops = 0
+    for window in windows:
+        cur_drops = 0
+        for dt in window:
+            if dt > spike_threshold_ms:
+                spike_count += 1
+            if dt > drop_threshold_ms:
+                approx_dropped = max(1, int(round(dt / target_frame_ms)) - 1)
+                cur_drops += approx_dropped
+                if cur_drops > max_consecutive_drops:
+                    max_consecutive_drops = cur_drops
+            else:
+                cur_drops = 0
 
     sorted_dt = sorted(float(x) for x in frame_intervals_ms)
     p50_ms = _percentile(sorted_dt, 0.50)

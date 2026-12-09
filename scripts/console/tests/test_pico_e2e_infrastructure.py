@@ -148,6 +148,14 @@ class TestPicoE2EInfrastructure(unittest.TestCase):
         self.assertEqual(verdict_leak.status, "Violated")
         self.assertTrue(any("monotonic-memory-leak" in v for v in verdict_leak.violations))
 
+        split_windows = [[27.0, 28.5], [33.0, 17.0], [16.7, 16.8]]
+        flat_split = [dt for w in split_windows for dt in w]
+        verdict_windowed = oracles.evaluate_smoothness_and_jank(
+            flat_split, interval_windows_ms=split_windows, nominal_fps=60.0
+        )
+        self.assertEqual(verdict_windowed.status, "Satisfied")
+        self.assertEqual(verdict_windowed.metrics["maxConsecutiveDrops"], 2)
+
     def test_selector_registry_resolves_8_locales_and_3d_contract(self) -> None:
         reg = SelectorRegistry(REPO_ROOT)
         self.assertGreater(len(reg.string_keys), 400)

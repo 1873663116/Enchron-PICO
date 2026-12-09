@@ -9,6 +9,7 @@ from scripts.services.mock_emby_jellyfin_server import start_mock_media_browser_
 from scripts.services.mock_moonlight_server import start_mock_moonlight_server
 from scripts.services.mock_plex_server import start_mock_plex_server
 from scripts.services.mock_smb_server import MockSmbFaultServer, start_mock_smb_server
+import shutil
 import threading
 
 
@@ -20,6 +21,7 @@ class ManagedMockService:
     server: Any
     state: Any
     credentials: dict[str, str]
+    https_port: int | None = None
 
     def set_recipe(self, recipe: str, delay_ms: int = 0) -> dict[str, Any]:
         self.state.set_recipe(recipe, delay_ms=delay_ms)
@@ -29,6 +31,16 @@ class ManagedMockService:
         if isinstance(self.server, MockSmbFaultServer):
             self.server.shutdown()
         else:
+            https_srv = getattr(self.server, "https_server", None)
+            if https_srv is not None:
+                try:
+                    https_srv.shutdown()
+                    https_srv.server_close()
+                except Exception:
+                    pass
+            cert_dir = getattr(self.server, "tls_cert_dir", None)
+            if cert_dir is not None:
+                shutil.rmtree(cert_dir, ignore_errors=True)
             try:
                 self.server.shutdown()
                 self.server.server_close()
@@ -86,6 +98,7 @@ class HostMockServicePool:
         elif normalized == "moonlight":
             srv, _, state = start_mock_moonlight_server(paired=paired)
             state.set_recipe(recipe)
+            https_srv = getattr(srv, "https_server", None)
             svc = ManagedMockService(
                 kind="moonlight",
                 host="127.0.0.1",
@@ -93,6 +106,7 @@ class HostMockServicePool:
                 server=srv,
                 state=state,
                 credentials={},
+                https_port=int(https_srv.server_address[1]) if https_srv is not None else None,
             )
         elif normalized == "smb":
             srv = start_mock_smb_server()

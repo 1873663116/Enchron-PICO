@@ -132,6 +132,7 @@ fun PlayerWindowScreen(
         } else if (!useSpatialRig) {
             FlatWindowVideoSurface(
                 runtime = runtime,
+                state = state,
                 aspectRatio = safeAspect,
                 subtitleFrame = subtitleFrame,
                 modifier = Modifier.align(Alignment.Center)
@@ -200,7 +201,10 @@ fun PlayerWindowScreen(
                         onSelectAudio = { runtime.selectAudioTrack(it) },
                         onSelectSubtitle = { runtime.selectSubtitleTrack(it) },
                         onSetRate = { runtime.setPlaybackRate(it) },
-                        onSelectEpisode = { runtime.selectQueueIndex(it) }
+                        onSelectEpisode = { runtime.selectQueueIndex(it) },
+                        onPopupVisibilityChanged = { open ->
+                            runtime.openMenu(if (open) PlayerMenuRoute.ROOT else PlayerMenuRoute.NONE)
+                        }
                     )
                 }
             }
@@ -245,15 +249,27 @@ fun PlayerWindowScreen(
 @Composable
 private fun FlatWindowVideoSurface(
     runtime: PlaybackRuntime,
+    state: PlaybackUiState,
     aspectRatio: Float,
     subtitleFrame: SubtitleOverlayFrame?,
     modifier: Modifier = Modifier
 ) {
+    var holderSurface by remember { mutableStateOf<android.view.Surface?>(null) }
+
     DisposableEffect(runtime) {
         RenderDiagnostics.lastRenderPath = "flat"
         runtime.attachSpatialAudioEntity(null)
         onDispose {
+            holderSurface = null
             runtime.detachSurface(SurfaceOwnerKind.WINDOW)
+        }
+    }
+
+    LaunchedEffect(state.presentation, state.pipeline.surfaceOwner, holderSurface) {
+        val surface = holderSurface ?: return@LaunchedEffect
+        if (!state.presentation.usesImmersiveStage && state.pipeline.surfaceOwner != SurfaceOwnerKind.WINDOW) {
+            runtime.attachSurface(SurfaceOwnerKind.WINDOW, surface)
+            runtime.attachSpatialAudioEntity(null)
         }
     }
 
@@ -278,12 +294,14 @@ private fun FlatWindowVideoSurface(
                 SurfaceView(context).apply {
                     holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(holder: SurfaceHolder) {
+                            holderSurface = holder.surface
                             runtime.attachSurface(SurfaceOwnerKind.WINDOW, holder.surface)
                         }
 
                         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
 
                         override fun surfaceDestroyed(holder: SurfaceHolder) {
+                            holderSurface = null
                             runtime.detachSurface(SurfaceOwnerKind.WINDOW, holder.surface)
                         }
                     })
@@ -373,15 +391,28 @@ private fun SpatialWindowVideoSurface(
         }
     }
 
+    var acquiredSurface by remember(rig) { mutableStateOf<android.view.Surface?>(null) }
+
     DisposableEffect(rig) {
         val acquired = rig.acquireSurface()
+        acquiredSurface = acquired
         acquired?.let { surface ->
             runtime.attachSurface(SurfaceOwnerKind.WINDOW, surface)
         }
         runtime.attachSpatialAudioEntity(rig.screenEntity)
+        if (runtime.uiState.value.controlsVisible) runtime.summonControls()
         onDispose {
+            acquiredSurface = null
             runtime.detachSurface(SurfaceOwnerKind.WINDOW, acquired)
             rig.close()
+        }
+    }
+
+    LaunchedEffect(state.presentation, state.pipeline.surfaceOwner, acquiredSurface) {
+        val surface = acquiredSurface ?: return@LaunchedEffect
+        if (!state.presentation.usesImmersiveStage && state.pipeline.surfaceOwner != SurfaceOwnerKind.WINDOW) {
+            runtime.attachSurface(SurfaceOwnerKind.WINDOW, surface)
+            runtime.attachSpatialAudioEntity(rig.screenEntity)
         }
     }
 
@@ -507,6 +538,7 @@ fun ImmersiveCinemaStage(
             runtime.attachSurface(SurfaceOwnerKind.STAGE, surface)
         }
         runtime.attachSpatialAudioEntity(rig.screenEntity)
+        if (runtime.uiState.value.controlsVisible) runtime.summonControls()
         onDispose {
             runtime.detachSurface(SurfaceOwnerKind.STAGE, acquired)
             rig.close()

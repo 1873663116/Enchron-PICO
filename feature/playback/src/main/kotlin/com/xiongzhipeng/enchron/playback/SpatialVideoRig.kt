@@ -39,6 +39,12 @@ import com.xiongzhipeng.enchron.scene.tidal.LoadedTidalScene
 import com.xiongzhipeng.enchron.scene.tidal.TidalEnvironmentDescriptor
 import com.xiongzhipeng.enchron.scene.tidal.TidalSceneLoader
 import java.nio.ByteBuffer
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -89,9 +95,12 @@ class SpatialVideoRig(
     private var videoMesh: MeshResource? = null
     private var subtitleMesh: MeshResource? = null
     private var portalApertureMesh: MeshResource? = null
+    private var portalMaterial: PortalMaterial? = null
     private var quietRoomScene: LoadedQuietRoomScene? = null
     private var tidalScene: LoadedTidalScene? = null
     private var activeEnvironment: CinemaEnvironmentId? = null
+    @Volatile
+    private var closed: Boolean = false
     private var lastSubtitleChangeId: Long = -1L
     private var stagedScreenWidthMeters: Float = 0f
     private var frameChoreographer: Choreographer? = null
@@ -195,7 +204,10 @@ class SpatialVideoRig(
         )
         portalApertureMesh?.let { runCatching { it.close() } }
         portalApertureMesh = apertureMesh
-        aperture.components.set(ModelComponent(apertureMesh, PortalMaterial()))
+        portalMaterial?.let { runCatching { it.close() } }
+        val pMat = PortalMaterial()
+        portalMaterial = pMat
+        aperture.components.set(ModelComponent(apertureMesh, pMat))
         aperture.components.set(PortalComponent(world, true, true, true, false))
         val apertureZ = centerOffset.z + DesignTokens.Window.playerPortalDepthMeters
         setEntityPosition(aperture, centerOffset.x, centerOffset.y, apertureZ)
@@ -207,7 +219,7 @@ class SpatialVideoRig(
         RenderDiagnostics.lastRenderPath = "panorama-${spanDegrees.toInt()}"
     }
 
-    fun configureForImmersiveStage(
+    suspend fun configureForImmersiveStage(
         presentation: PlaybackPresentation,
         environment: CinemaEnvironmentId,
         appearance: EnvironmentAppearance,
@@ -219,6 +231,7 @@ class SpatialVideoRig(
         stageViewerHeightMeters: Float = 0f,
         stageElevationDegrees: Float = 0f
     ) {
+        if (closed) return
         if (presentation == PlaybackPresentation.PANORAMA || pictureFormat.projectionKind.isPanoramic) {
             clearSceneAttachments()
             val spanDegrees = pictureFormat.horizontalFieldOfViewDegrees.toFloat().coerceIn(30f, 360f)
@@ -241,31 +254,34 @@ class SpatialVideoRig(
             activeEnvironment = environment
             when (environment) {
                 CinemaEnvironmentId.QUIET_ROOM -> {
-                    val loaded = QuietRoomSceneLoader.load()
+                    val loaded = loadSceneSerialized { QuietRoomSceneLoader.loadSuspend() }
                     if (loaded != null) {
                         quietRoomScene = loaded
                         rootEntity.addChild(loaded.rootEntity)
                         loaded.updateReflectionParameters(reflectionLod, reflectionGain)
                     }
+                    if (closed) return
                     addBalancedStageLight(intensity = 0.75f)
                 }
                 CinemaEnvironmentId.TIDAL -> {
-                    val loaded = TidalSceneLoader.load(appearance)
+                    val loaded = loadSceneSerialized { TidalSceneLoader.loadSuspend(appearance) }
                     if (loaded != null) {
                         tidalScene = loaded
                         rootEntity.addChild(loaded.rootEntity)
                         loaded.updateReflectionParameters(reflectionLod, reflectionGain)
                         startFrameLoop()
                     }
+                    if (closed) return
                     addBalancedStageLight(intensity = 0.70f)
                 }
                 CinemaEnvironmentId.OCEAN -> {
-                    val loaded = QuietRoomSceneLoader.load()
+                    val loaded = loadSceneSerialized { QuietRoomSceneLoader.loadSuspend() }
                     if (loaded != null) {
                         quietRoomScene = loaded
                         rootEntity.addChild(loaded.rootEntity)
                         loaded.updateReflectionParameters(reflectionLod, reflectionGain)
                     }
+                    if (closed) return
                     addBalancedStageLight(intensity = if (appearance == EnvironmentAppearance.DARK) 0.50f else 0.90f)
                 }
             }
@@ -274,6 +290,7 @@ class SpatialVideoRig(
             tidalScene?.applyAppearance(appearance)
             tidalScene?.updateReflectionParameters(reflectionLod, reflectionGain)
         }
+        if (closed) return
 
         val stage = stageSceneFor(environment)
         if (stage != null) {
@@ -610,24 +627,51 @@ class SpatialVideoRig(
             it.close()
         }
         tidalScene = null
-        stageLightEntity?.let { runCatching { it.removeFromParent() } }
+        stageLightEntity?.let {
+            runCatching { it.removeFromParent() }
+            runCatching { it.destroy(true) }
+        }
         stageLightEntity = null
-        portalApertureEntity?.let { runCatching { it.removeFromParent() } }
+        portalApertureEntity?.let {
+            runCatching { it.removeFromParent() }
+            runCatching { it.destroy(true) }
+        }
         portalApertureEntity = null
         portalApertureMesh?.let { runCatching { it.close() } }
         portalApertureMesh = null
+        portalMaterial?.let { runCatching { it.close() } }
+        portalMaterial = null
         portalWorldEntity?.let { world ->
             if (screenEntity.getParent() === world) {
                 runCatching { screenEntity.removeFromParent() }
                 runCatching { rootEntity.addChild(screenEntity) }
             }
             runCatching { world.removeFromParent() }
+            runCatching { world.destroy(true) }
         }
         portalWorldEntity = null
         activeEnvironment = null
+        StagePoseMetrics.values = emptyMap()
+    }
+
+    private suspend fun <T : AutoCloseable> loadSceneSerialized(loader: suspend () -> T?): T? {
+        return sceneLoadMutex.withLock {
+            if (closed || !currentCoroutineContext().isActive) return@withLock null
+            val loaded = withContext(NonCancellable) { loader() }
+            if (closed || !currentCoroutineContext().isActive) {
+                loaded?.let { runCatching { it.close() } }
+                return@withLock null
+            }
+            loaded
+        }
+    }
+
+    companion object {
+        private val sceneLoadMutex = Mutex()
     }
 
     override fun close() {
+        closed = true
         clearSceneAttachments()
         videoMesh?.let { runCatching { it.close() } }
         videoMesh = null
@@ -635,8 +679,20 @@ class SpatialVideoRig(
         subtitleMesh = null
         portalApertureMesh?.let { runCatching { it.close() } }
         portalApertureMesh = null
-        lastSubtitleTexture?.close()
+        portalMaterial?.let { runCatching { it.close() } }
+        portalMaterial = null
+        lastSubtitleTexture?.let { runCatching { it.close() } }
         lastSubtitleTexture = null
+        subtitleMaterial?.let { runCatching { it.close() } }
+        subtitleMaterial = null
+        videoMaterial?.let { runCatching { it.close() } }
+        videoMaterial = null
+        runCatching { subtitleEntity.removeFromParent() }
+        runCatching { subtitleEntity.destroy(true) }
+        runCatching { screenEntity.removeFromParent() }
+        runCatching { screenEntity.destroy(true) }
+        runCatching { rootEntity.removeFromParent() }
+        runCatching { rootEntity.destroy(true) }
         runCatching { surfaceRenderTexture.close() }
     }
 }

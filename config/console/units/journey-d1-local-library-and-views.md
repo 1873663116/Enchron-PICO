@@ -91,10 +91,76 @@
       }
     },
     {
+      "verb": "device.await",
+      "args": {
+        "probe": "playbackProbe",
+        "field": "library.folderCount",
+        "equals": 1,
+        "timeoutMs": 3000
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
+        "stringKey": "str:str_manage_media_library_402065",
+        "role": "Button"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
+        "stringKey": "str:str_new_library_folder_91ffb2"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "typeText",
+        "stringKey": "str:str_folder_name_14d34e",
+        "index": 0,
+        "text": "E2E_Beta"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
+        "stringKey": "str:str_create_475949",
+        "role": "Button"
+      }
+    },
+    {
+      "verb": "device.await",
+      "args": {
+        "probe": "playbackProbe",
+        "field": "library.folderCount",
+        "equals": 2,
+        "timeoutMs": 3000
+      }
+    },
+    {
       "verb": "device.command",
       "args": {
         "action": "tap",
         "stringKey": "str:str_search_49c266",
+        "role": "Button"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
+        "stringKey": "str:pico_toggle_sidebar",
+        "role": "Button"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
+        "stringKey": "str:pico_toggle_sidebar",
         "role": "Button"
       }
     },

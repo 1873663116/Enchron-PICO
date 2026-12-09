@@ -56,7 +56,8 @@
     {
       "verb": "device.perf-trace",
       "args": {
-        "action": "gfxinfo"
+        "action": "gfxinfo",
+        "seconds": 3
       }
     },
     {

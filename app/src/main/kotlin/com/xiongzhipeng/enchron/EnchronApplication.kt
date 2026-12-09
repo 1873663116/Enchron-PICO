@@ -198,7 +198,7 @@ class EnchronApplication : Application() {
     }
 
     companion object {
-        const val BROWSE_WINDOW_ID: String = "BrowseWindowContainer"
+        const val BROWSE_WINDOW_ID: String = ""
         const val PLAYER_WINDOW_ID: String = "player_window"
         const val IMMERSIVE_STAGE_ID: String = "immersive_stage"
     }

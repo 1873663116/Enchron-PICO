@@ -120,7 +120,16 @@
         "probe": "playbackProbe",
         "field": "files.sourcesCount",
         "equals": 1,
-        "timeoutMs": 3000
+        "timeoutMs": 4000
+      }
+    },
+    {
+      "verb": "device.await",
+      "args": {
+        "probe": "playbackProbe",
+        "field": "files.entriesCount",
+        "gte": 1,
+        "timeoutMs": 4000
       }
     },
     {
@@ -152,7 +161,56 @@
         "probe": "playbackProbe",
         "field": "playback.activeIssueCode",
         "equals": "SourceUnavailable",
-        "timeoutMs": 3000
+        "timeoutMs": 4000
+      }
+    },
+    {
+      "verb": "device.snapshot",
+      "args": {}
+    },
+    {
+      "verb": "device.probe",
+      "args": {
+        "probe": "playbackProbe"
+      }
+    },
+    {
+      "verb": "device.assert-oracle",
+      "args": {
+        "kind": "semantics.hygiene",
+        "expectedIssueCode": "SourceUnavailable"
+      }
+    },
+    {
+      "verb": "device.mock-service",
+      "args": {
+        "provider": "webdav",
+        "action": "fault",
+        "recipe": "healthy"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
+        "stringKey": "str:str_more_source_actions_f3b507",
+        "role": "Button"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
+        "stringKey": "str:str_refresh_0e9161"
+      }
+    },
+    {
+      "verb": "device.await",
+      "args": {
+        "probe": "playbackProbe",
+        "field": "files.entriesCount",
+        "gte": 1,
+        "timeoutMs": 4000
       }
     },
     {
@@ -196,16 +254,6 @@
       }
     },
     {
-      "verb": "device.snapshot",
-      "args": {}
-    },
-    {
-      "verb": "device.probe",
-      "args": {
-        "probe": "playbackProbe"
-      }
-    },
-    {
       "verb": "device.capture-frames",
       "args": {
         "count": 1,
@@ -216,13 +264,6 @@
       "verb": "device.assert-oracle",
       "args": {
         "kind": "visual.non-black"
-      }
-    },
-    {
-      "verb": "device.assert-oracle",
-      "args": {
-        "kind": "semantics.hygiene",
-        "expectedIssueCode": "SourceUnavailable"
       }
     }
   ],

@@ -3,11 +3,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
+import ssl
+import subprocess
+import tempfile
 import threading
 import time
 import urllib.parse
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 
 
@@ -177,14 +182,55 @@ class MockMoonlightHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown-post"})
 
 
+def _generate_self_signed_tls(cert_dir: Path) -> tuple[Path, Path]:
+    cert_dir.mkdir(parents=True, exist_ok=True)
+    cert = cert_dir / "moonlight.crt"
+    key = cert_dir / "moonlight.key"
+    subprocess.run(
+        [
+            "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+            "-keyout", str(key), "-out", str(cert),
+            "-days", "1", "-subj", "/CN=127.0.0.1",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return cert, key
+
+
 def start_mock_moonlight_server(
     host: str = "127.0.0.1",
     port: int = 0,
-    https_port: int = 47984,
+    https_port: int = 0,
     paired: bool = False,
 ) -> tuple[MockMoonlightServer, threading.Thread, MockMoonlightState]:
-    state = MockMoonlightState(https_port=https_port, paired=paired)
+    state = MockMoonlightState(https_port=https_port or 47984, paired=paired)
+    https_srv: MockMoonlightServer | None = None
+    cert_dir: Path | None = None
+    try:
+        cert_dir = Path(tempfile.mkdtemp(prefix="enchron-mock-ml-tls-"))
+        cert_path, key_path = _generate_self_signed_tls(cert_dir)
+        https_srv = MockMoonlightServer((host, https_port), state)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(certfile=str(cert_path), keyfile=str(key_path))
+        ctx.verify_mode = ssl.CERT_NONE
+        https_srv.socket = ctx.wrap_socket(https_srv.socket, server_side=True)
+        state.https_port = int(https_srv.server_address[1])
+        threading.Thread(target=https_srv.serve_forever, daemon=True).start()
+    except Exception:
+        if https_srv is not None:
+            try:
+                https_srv.server_close()
+            except Exception:
+                pass
+            https_srv = None
+        if cert_dir is not None:
+            shutil.rmtree(cert_dir, ignore_errors=True)
+            cert_dir = None
+
     srv = MockMoonlightServer((host, port), state)
+    srv.https_server = https_srv  # type: ignore[attr-defined]
+    srv.tls_cert_dir = cert_dir  # type: ignore[attr-defined]
     thread = threading.Thread(target=srv.serve_forever, daemon=True)
     thread.start()
     return srv, thread, state

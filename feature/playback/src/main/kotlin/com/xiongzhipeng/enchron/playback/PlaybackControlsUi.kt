@@ -240,12 +240,17 @@ fun PlayerTopChromeBar(
     onSelectSubtitle: (Int?) -> Unit,
     onSetRate: (Float) -> Unit,
     onSelectEpisode: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPopupVisibilityChanged: (Boolean) -> Unit = {}
 ) {
     var showEnvPopup by remember { mutableStateOf(false) }
     var showFormatPopup by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     val isPanoramic = state.pipeline.pictureFormat.projectionKind.isPanoramic
+
+    LaunchedEffect(showEnvPopup, showFormatPopup, showMoreMenu) {
+        onPopupVisibilityChanged(showEnvPopup || showFormatPopup || showMoreMenu)
+    }
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -258,7 +263,7 @@ fun PlayerTopChromeBar(
         ) {
             EnchronFloatingGlassCircleButton(
                 icon = EnchronIcons.Back,
-                contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_back_76900f),
+                contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_close_7d9eb7),
                 tag = "PlaybackCloseButton",
                 onClick = onClosePlayback
             )

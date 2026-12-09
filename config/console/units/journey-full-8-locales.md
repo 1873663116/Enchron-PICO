@@ -47,8 +47,32 @@
       "verb": "device.command",
       "args": {
         "action": "tap",
+        "stringKey": "str:str_environments_07437c",
+        "role": "Button"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
         "stringKey": "str:str_files_abc7e9",
         "role": "Button"
+      }
+    },
+    {
+      "verb": "device.snapshot",
+      "args": {}
+    },
+    {
+      "verb": "device.probe",
+      "args": {
+        "probe": "playbackProbe"
+      }
+    },
+    {
+      "verb": "device.assert-oracle",
+      "args": {
+        "kind": "semantics.hygiene"
       }
     },
     {
@@ -70,8 +94,32 @@
       "verb": "device.command",
       "args": {
         "action": "tap",
+        "stringKey": "str:str_environments_07437c",
+        "role": "Button"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
         "stringKey": "str:str_files_abc7e9",
         "role": "Button"
+      }
+    },
+    {
+      "verb": "device.snapshot",
+      "args": {}
+    },
+    {
+      "verb": "device.probe",
+      "args": {
+        "probe": "playbackProbe"
+      }
+    },
+    {
+      "verb": "device.assert-oracle",
+      "args": {
+        "kind": "semantics.hygiene"
       }
     },
     {
@@ -93,8 +141,32 @@
       "verb": "device.command",
       "args": {
         "action": "tap",
+        "stringKey": "str:str_environments_07437c",
+        "role": "Button"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
         "stringKey": "str:str_files_abc7e9",
         "role": "Button"
+      }
+    },
+    {
+      "verb": "device.snapshot",
+      "args": {}
+    },
+    {
+      "verb": "device.probe",
+      "args": {
+        "probe": "playbackProbe"
+      }
+    },
+    {
+      "verb": "device.assert-oracle",
+      "args": {
+        "kind": "semantics.hygiene"
       }
     },
     {
@@ -116,8 +188,32 @@
       "verb": "device.command",
       "args": {
         "action": "tap",
+        "stringKey": "str:str_environments_07437c",
+        "role": "Button"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
         "stringKey": "str:str_files_abc7e9",
         "role": "Button"
+      }
+    },
+    {
+      "verb": "device.snapshot",
+      "args": {}
+    },
+    {
+      "verb": "device.probe",
+      "args": {
+        "probe": "playbackProbe"
+      }
+    },
+    {
+      "verb": "device.assert-oracle",
+      "args": {
+        "kind": "semantics.hygiene"
       }
     },
     {
@@ -139,8 +235,32 @@
       "verb": "device.command",
       "args": {
         "action": "tap",
+        "stringKey": "str:str_environments_07437c",
+        "role": "Button"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
         "stringKey": "str:str_files_abc7e9",
         "role": "Button"
+      }
+    },
+    {
+      "verb": "device.snapshot",
+      "args": {}
+    },
+    {
+      "verb": "device.probe",
+      "args": {
+        "probe": "playbackProbe"
+      }
+    },
+    {
+      "verb": "device.assert-oracle",
+      "args": {
+        "kind": "semantics.hygiene"
       }
     },
     {
@@ -162,8 +282,32 @@
       "verb": "device.command",
       "args": {
         "action": "tap",
+        "stringKey": "str:str_environments_07437c",
+        "role": "Button"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
         "stringKey": "str:str_files_abc7e9",
         "role": "Button"
+      }
+    },
+    {
+      "verb": "device.snapshot",
+      "args": {}
+    },
+    {
+      "verb": "device.probe",
+      "args": {
+        "probe": "playbackProbe"
+      }
+    },
+    {
+      "verb": "device.assert-oracle",
+      "args": {
+        "kind": "semantics.hygiene"
       }
     },
     {
@@ -185,8 +329,32 @@
       "verb": "device.command",
       "args": {
         "action": "tap",
+        "stringKey": "str:str_environments_07437c",
+        "role": "Button"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
         "stringKey": "str:str_files_abc7e9",
         "role": "Button"
+      }
+    },
+    {
+      "verb": "device.snapshot",
+      "args": {}
+    },
+    {
+      "verb": "device.probe",
+      "args": {
+        "probe": "playbackProbe"
+      }
+    },
+    {
+      "verb": "device.assert-oracle",
+      "args": {
+        "kind": "semantics.hygiene"
       }
     },
     {
@@ -208,15 +376,16 @@
       "verb": "device.command",
       "args": {
         "action": "tap",
-        "stringKey": "str:str_files_abc7e9",
+        "stringKey": "str:str_environments_07437c",
         "role": "Button"
       }
     },
     {
-      "verb": "device.set-locale",
+      "verb": "device.command",
       "args": {
-        "locale": "en",
-        "relaunch": true
+        "action": "tap",
+        "stringKey": "str:str_files_abc7e9",
+        "role": "Button"
       }
     },
     {
@@ -230,6 +399,19 @@
       }
     },
     {
+      "verb": "device.assert-oracle",
+      "args": {
+        "kind": "semantics.hygiene"
+      }
+    },
+    {
+      "verb": "device.set-locale",
+      "args": {
+        "locale": "en",
+        "relaunch": true
+      }
+    },
+    {
       "verb": "device.capture-frames",
       "args": {
         "count": 1,
@@ -240,12 +422,6 @@
       "verb": "device.assert-oracle",
       "args": {
         "kind": "visual.non-black"
-      }
-    },
-    {
-      "verb": "device.assert-oracle",
-      "args": {
-        "kind": "semantics.hygiene"
       }
     }
   ],
@@ -265,6 +441,6 @@
 }
 ---
 
-# Full Tier Journey: All 8 Locales Runtime Switching and Addressing Verification
+# Full Tier Journey: All 8 Locales Runtime Switching, Multi-Tab Sweep and Hygiene Verification
 
 Aligned with `coverage-authority:all-8-locales`.

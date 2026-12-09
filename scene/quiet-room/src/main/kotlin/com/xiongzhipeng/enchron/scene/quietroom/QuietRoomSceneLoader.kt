@@ -7,6 +7,7 @@ import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.AssetBundle
 import com.pico.spatial.core.ecs.resource.ShaderGraphMaterial
 import com.pico.spatial.core.math.Vector3
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.sqrt
 
 data class QuietRoomScreenGeometry(
@@ -134,6 +135,10 @@ data class LoadedQuietRoomScene(
     }
 
     override fun close() {
+        glowMaterials = null
+        runCatching { rootEntity.removeFromParent() }
+        runCatching { rootEntity.destroy(true) }
+        runCatching { bundle.releaseModel(QuietRoomEnvironmentDescriptor.sceneEntryPath) }
         runCatching { bundle.close() }
     }
 }
@@ -316,19 +321,55 @@ object QuietRoomSceneLoader {
         return runCatching {
             val bundle = AssetBundle.load(QuietRoomEnvironmentDescriptor.bundleAssetName, LoadType.FROM_ASSETS)
             val root = Entity.load(QuietRoomEnvironmentDescriptor.sceneEntryPath, bundle)
-            val screen = measureScreen(root, QuietRoomEnvironmentDescriptor.authoringScreenEntity)
-                ?: return@runCatching null
-            val floorOffsetY = layerOffsetYInRoot(root, QuietRoomEnvironmentDescriptor.floorGroupEntity) ?: -0.75f
-            val ceilingOffsetY = layerOffsetYInRoot(root, QuietRoomEnvironmentDescriptor.ceilingGroupEntity) ?: 7.75f
-            val glowBaseline = readGlowBaseline(root, screen)
-            LoadedQuietRoomScene(
-                bundle = bundle,
-                rootEntity = root,
-                screen = screen,
-                floorOffsetY = floorOffsetY,
-                ceilingOffsetY = ceilingOffsetY,
-                glowBaseline = glowBaseline
-            )
+            buildLoadedScene(bundle, root)
         }.getOrNull()
+    }
+
+    suspend fun loadSuspend(): LoadedQuietRoomScene? {
+        var bundle: AssetBundle? = null
+        var root: Entity? = null
+        return try {
+            val loadedBundle = AssetBundle.load(QuietRoomEnvironmentDescriptor.bundleAssetName, LoadType.FROM_ASSETS)
+            bundle = loadedBundle
+            val loadedRoot = Entity.loadSuspend(QuietRoomEnvironmentDescriptor.sceneEntryPath, loadedBundle)
+            root = loadedRoot
+            buildLoadedScene(loadedBundle, loadedRoot)
+        } catch (cancelled: CancellationException) {
+            cleanupPartial(bundle, root)
+            throw cancelled
+        } catch (_: Throwable) {
+            cleanupPartial(bundle, root)
+            null
+        }
+    }
+
+    private fun buildLoadedScene(bundle: AssetBundle, root: Entity): LoadedQuietRoomScene? {
+        val screen = measureScreen(root, QuietRoomEnvironmentDescriptor.authoringScreenEntity)
+        if (screen == null) {
+            cleanupPartial(bundle, root)
+            return null
+        }
+        val floorOffsetY = layerOffsetYInRoot(root, QuietRoomEnvironmentDescriptor.floorGroupEntity) ?: -0.75f
+        val ceilingOffsetY = layerOffsetYInRoot(root, QuietRoomEnvironmentDescriptor.ceilingGroupEntity) ?: 7.75f
+        val glowBaseline = readGlowBaseline(root, screen)
+        return LoadedQuietRoomScene(
+            bundle = bundle,
+            rootEntity = root,
+            screen = screen,
+            floorOffsetY = floorOffsetY,
+            ceilingOffsetY = ceilingOffsetY,
+            glowBaseline = glowBaseline
+        )
+    }
+
+    private fun cleanupPartial(bundle: AssetBundle?, root: Entity?) {
+        root?.let {
+            runCatching { it.removeFromParent() }
+            runCatching { it.destroy(true) }
+        }
+        bundle?.let {
+            runCatching { it.releaseModel(QuietRoomEnvironmentDescriptor.sceneEntryPath) }
+            runCatching { it.close() }
+        }
     }
 }

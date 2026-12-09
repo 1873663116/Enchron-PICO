@@ -37,11 +37,41 @@
       }
     },
     {
+      "verb": "device.capture-frames",
+      "args": {
+        "count": 1,
+        "intervalMs": 200
+      }
+    },
+    {
       "verb": "device.command",
       "args": {
         "action": "tap",
         "stringKey": "str:str_dark_mode_df8c7c",
         "role": "Button"
+      }
+    },
+    {
+      "verb": "device.await",
+      "args": {
+        "probe": "playbackProbe",
+        "field": "preferences.tidalAppearance",
+        "equals": "DARK",
+        "timeoutMs": 3000
+      }
+    },
+    {
+      "verb": "device.capture-frames",
+      "args": {
+        "count": 1,
+        "intervalMs": 200
+      }
+    },
+    {
+      "verb": "device.assert-oracle",
+      "args": {
+        "kind": "visual.motion",
+        "minDelta": 0.002
       }
     },
     {
@@ -72,6 +102,13 @@
       "verb": "device.command",
       "args": {
         "action": "tap",
+        "stringKey": "str:str_moonlight_791916"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
         "stringKey": "str:str_playback_behavior_908dcc",
         "role": "Button"
       }
@@ -81,6 +118,14 @@
       "args": {
         "action": "tap",
         "stringKey": "str:str_storage_privacy_547547",
+        "role": "Button"
+      }
+    },
+    {
+      "verb": "device.command",
+      "args": {
+        "action": "tap",
+        "stringKey": "str:str_clear_all_ddceb7",
         "role": "Button"
       }
     },
@@ -98,6 +143,30 @@
         "action": "tap",
         "stringKey": "str:str_about_4efca0",
         "role": "Button"
+      }
+    },
+    {
+      "verb": "app.relaunch",
+      "args": {}
+    },
+    {
+      "verb": "device.probe",
+      "args": {
+        "probe": "playbackProbe"
+      },
+      "expect": {
+        "path": "preferences.tidalAppearance",
+        "equals": "DARK"
+      }
+    },
+    {
+      "verb": "device.probe",
+      "args": {
+        "probe": "playbackProbe"
+      },
+      "expect": {
+        "path": "preferences.moonlightEnabled",
+        "equals": true
       }
     },
     {
@@ -173,7 +242,8 @@
     {
       "verb": "device.perf-trace",
       "args": {
-        "action": "gfxinfo"
+        "action": "gfxinfo",
+        "seconds": 3
       }
     },
     {
@@ -211,6 +281,6 @@
 }
 ---
 
-# Domain 6 Journey: Environments Compact Toggle, Settings Categories and 3-Locale Runtime Sweep
+# Domain 6 Journey: Environments Visual Delta, Settings Persistence Across Relaunch, 3 Locales and Runtime Audit
 
 Aligned with `promise:environments-and-settings:c01 / coverage-authority:domain6`.

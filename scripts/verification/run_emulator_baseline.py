@@ -38,6 +38,9 @@ GATE_JOURNEYS: tuple[tuple[str, str, str], ...] = (
 
 FULL_EXTRA_JOURNEYS: tuple[tuple[str, str, str], ...] = (
     ("journey-full-8-locales", "all-8-locales", "full-8-locales"),
+    ("full-codec-matrix-containers-codecs-subtitles", "codec-matrix", "full-codec-matrix"),
+    ("full-memory-slope-transition-stress", "memory-slope-6x", "full-memory-slope-stress"),
+    ("full-fault-recovery-matrix", "fault-matrix", "full-fault-recovery-matrix"),
 )
 
 CONTROL_CASES: tuple[tuple[str, str, str], ...] = (

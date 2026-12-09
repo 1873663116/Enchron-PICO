@@ -25,7 +25,6 @@ import com.xiongzhipeng.enchron.playback.PlaybackRuntime
 import com.xiongzhipeng.enchron.playback.PlaybackUserVisibleIssue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,7 +33,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
 enum class EnchronPrimaryTab {
     FILES,
@@ -82,54 +84,91 @@ class EnchronContainerCoordinator(
     private val _activeContainer = MutableStateFlow("browse_window")
     val activeContainer: StateFlow<String> = _activeContainer.asStateFlow()
 
-    @Volatile
-    private var transitionJob: Job? = null
+    private val transitionMutex = Mutex()
+    private val transitionEpoch = AtomicLong(0L)
 
-    private fun runTransition(targetContainer: String, block: suspend () -> Unit) {
+    private fun runTransition(targetContainer: String, block: suspend (Long) -> Unit) {
+        val epoch = transitionEpoch.incrementAndGet()
         _activeContainer.value = targetContainer
-        transitionJob?.cancel()
-        transitionJob = mainScope.launch { block() }
+        mainScope.launch {
+            transitionMutex.withLock {
+                block(epoch)
+            }
+        }
     }
 
     fun openPlayerWindow() {
-        runTransition("player_window") {
+        runTransition("player_window") { epoch ->
+            if (transitionEpoch.get() != epoch) return@runTransition
             runCatching { appContext.openWindowContainer(EnchronApplication.PLAYER_WINDOW_ID, EnchronApplication.PLAYER_WINDOW_ID, Bundle()) }
         }
     }
 
+    private fun restoreBrowseWindow() {
+        val restored = runCatching {
+            appContext.restoreWindowContainer(EnchronApplication.BROWSE_WINDOW_ID)
+        }.getOrDefault(false)
+        if (!restored) {
+            runCatching {
+                appContext.openWindowContainer(
+                    EnchronApplication.BROWSE_WINDOW_ID,
+                    EnchronApplication.BROWSE_WINDOW_ID,
+                    Bundle()
+                )
+            }
+        }
+    }
+
     fun closePlayerWindowToBrowse() {
-        runTransition("browse_window") {
-            runCatching { appContext.restoreWindowContainer(EnchronApplication.BROWSE_WINDOW_ID) }
-            delay(100L)
+        runTransition("browse_window") { epoch ->
             runCatching { closeStage() }
             runCatching { appContext.closeWindowContainer(EnchronApplication.PLAYER_WINDOW_ID, EnchronApplication.PLAYER_WINDOW_ID) }
+            delay(150L)
+            if (transitionEpoch.get() != epoch) return@runTransition
+            restoreBrowseWindow()
         }
     }
 
     fun openImmersiveStage(presentation: PlaybackPresentation) {
         val style = if (presentation == PlaybackPresentation.PANORAMA) StageStyle.Full else StageStyle.Progressive
-        runTransition("immersive_stage") {
+        runTransition("immersive_stage") { epoch ->
+            if (transitionEpoch.get() != epoch) return@runTransition
             runCatching { appContext.openStage(EnchronApplication.IMMERSIVE_STAGE_ID, style, Bundle()) }
+            if (transitionEpoch.get() != epoch) return@runTransition
             delay(200L)
+            if (transitionEpoch.get() != epoch) return@runTransition
             runCatching { appContext.minimizeWindowContainer(EnchronApplication.PLAYER_WINDOW_ID, EnchronApplication.PLAYER_WINDOW_ID) }
             runCatching { appContext.minimizeWindowContainer(EnchronApplication.BROWSE_WINDOW_ID) }
         }
     }
 
     fun exitImmersiveStageToPlayerWindow() {
-        runTransition("player_window") {
-            runCatching { appContext.restoreWindowContainer(EnchronApplication.BROWSE_WINDOW_ID) }
-            runCatching { appContext.restoreWindowContainer(EnchronApplication.PLAYER_WINDOW_ID, EnchronApplication.PLAYER_WINDOW_ID) }
-            delay(100L)
+        runTransition("player_window") { epoch ->
             runCatching { closeStage() }
+            delay(250L)
+            if (transitionEpoch.get() != epoch) return@runTransition
+            val restored = runCatching {
+                appContext.restoreWindowContainer(EnchronApplication.PLAYER_WINDOW_ID, EnchronApplication.PLAYER_WINDOW_ID)
+            }.getOrDefault(false)
+            if (!restored) {
+                runCatching {
+                    appContext.openWindowContainer(
+                        EnchronApplication.PLAYER_WINDOW_ID,
+                        EnchronApplication.PLAYER_WINDOW_ID,
+                        Bundle()
+                    )
+                }
+            }
+            restoreBrowseWindow()
         }
     }
 
     fun closeImmersiveStageToBrowse() {
-        runTransition("browse_window") {
-            runCatching { appContext.restoreWindowContainer(EnchronApplication.BROWSE_WINDOW_ID) }
-            delay(100L)
+        runTransition("browse_window") { epoch ->
             runCatching { closeStage() }
+            delay(150L)
+            if (transitionEpoch.get() != epoch) return@runTransition
+            restoreBrowseWindow()
         }
     }
 }

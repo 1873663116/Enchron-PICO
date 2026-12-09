@@ -141,6 +141,7 @@ def execute_plan(
     prev_probe: dict[str, Any] = {}
     frame_history: list[str] = []
     perf_intervals_history: list[float] = []
+    perf_interval_windows: list[list[float]] = []
     rss_history_mb: list[float] = []
     active_locale = "en"
     selector_registry = SelectorRegistry(root)
@@ -212,6 +213,7 @@ def execute_plan(
                 elif kind == "perf.smoothness":
                     verdict_obj = oracles.evaluate_smoothness_and_jank(
                         perf_intervals_history,
+                        interval_windows_ms=perf_interval_windows or None,
                         nominal_fps=float(resolved_args.get("nominalFps", 60.0)),
                         rss_samples_mb=rss_history_mb,
                     )
@@ -227,6 +229,7 @@ def execute_plan(
                 probe_name = str(resolved_args.get("probe") or "playbackProbe")
                 field_path = str(resolved_args.get("field") or "")
                 target_val = resolved_args.get("equals")
+                gte_val = resolved_args.get("gte")
                 mode = str(resolved_args.get("mode") or "equals")
                 timeout_s = max(0.5, float(resolved_args.get("timeoutMs", 2500)) / 1000.0)
                 interval_s = max(0.2, float(resolved_args.get("intervalMs", 400)) / 1000.0)
@@ -241,6 +244,8 @@ def execute_plan(
                     latest_payload.clear()
                     latest_payload.update(p)
                     v = _lookup_path(p, field_path) if field_path else None
+                    if gte_val is not None:
+                        return p if isinstance(v, (int, float)) and v >= gte_val else None
                     if mode == "settle":
                         if target_val is not None:
                             return p if v == target_val else None
@@ -326,9 +331,14 @@ def execute_plan(
                     if isinstance(fpath, str):
                         frame_history.append(fpath)
             elif step.verb == "device.perf-trace":
+                window_dts: list[float] = []
                 for dt in step_payload.get("frameIntervalsMs") or []:
                     if isinstance(dt, (int, float)):
-                        perf_intervals_history.append(float(dt))
+                        val = float(dt)
+                        perf_intervals_history.append(val)
+                        window_dts.append(val)
+                if window_dts:
+                    perf_interval_windows.append(window_dts)
                 if isinstance(step_payload.get("totalPssMb"), (int, float)):
                     rss_history_mb.append(float(step_payload["totalPssMb"]))
             elif step.verb == "device.set-locale" and ok:

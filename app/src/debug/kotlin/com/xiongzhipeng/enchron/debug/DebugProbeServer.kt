@@ -1081,7 +1081,30 @@ object DebugProbeServer {
             srvObj.put("librariesCount", ms.libraries.size)
             srvObj.put("itemsCount", ms.items.size)
             srvObj.put("continueWatchingCount", ms.continueWatching.size)
+            srvObj.put("homeShelvesCount", ms.homeShelves.size)
+            srvObj.put("hasDetailBundle", ms.detailBundle != null || ms.selectedItemDetail != null)
+            srvObj.put("selectedServerId", ms.selectedServerId.orEmpty())
+            srvObj.put("errorMessage", ms.errorMessage.orEmpty())
             root.put("mediaServers", srvObj)
+
+            val libState = graph.libraryController.state.value
+            val libObj = JSONObject()
+            libObj.put("folderCount", libState.snapshot.folders.size)
+            libObj.put("referenceCount", libState.snapshot.entries.size)
+            libObj.put("libraryMode", libState.libraryMode)
+            root.put("library", libObj)
+
+            val prefs = graph.preferences.value
+            val prefsObj = JSONObject()
+            prefsObj.put("moonlightEnabled", prefs.moonlightEnabled)
+            prefsObj.put("defaultSpeed", prefs.defaultSpeed.toDouble())
+            prefsObj.put("resumePolicy", prefs.resumePolicy.name)
+            prefsObj.put("endBehavior", prefs.endBehavior.name)
+            prefsObj.put("defaultEnvironment", prefs.defaultEnvironment.name)
+            prefsObj.put("tidalAppearance", prefs.tidalAppearance.name)
+            prefsObj.put("lowerAmbientBrightness", prefs.lowerAmbientBrightness)
+            prefsObj.put("autoHideSeconds", prefs.autoHideSeconds)
+            root.put("preferences", prefsObj)
 
             val ml = graph.moonlightCoordinator.state.value
             val mlObj = JSONObject()
