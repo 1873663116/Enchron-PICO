@@ -1,9 +1,17 @@
 package com.xiongzhipeng.enchron
 
+import android.app.Activity
+import android.app.Application
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
+import android.os.PowerManager
+import com.pico.spatial.core.container.SpatialContainer
 import com.pico.spatial.ui.platform.containers.StageStyle
-import com.pico.spatial.ui.platform.containers.closeStage
+import com.pico.spatial.ui.platform.containers.closeStage as closePlatformStage
 import com.pico.spatial.ui.platform.containers.closeWindowContainer
 import com.pico.spatial.ui.platform.containers.minimizeWindowContainer
 import com.pico.spatial.ui.platform.containers.openStage
@@ -23,6 +31,8 @@ import com.xiongzhipeng.enchron.mediasource.ServerTrustPolicy
 import com.xiongzhipeng.enchron.playback.PlaybackPresentation
 import com.xiongzhipeng.enchron.playback.PlaybackRuntime
 import com.xiongzhipeng.enchron.playback.PlaybackUserVisibleIssue
+import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineStatus
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,12 +40,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.lang.ref.WeakReference
+import java.util.Collections
+import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 enum class EnchronPrimaryTab {
@@ -77,98 +94,581 @@ data class EnchronAppPreferences(
     val tidalAppearance: EnvironmentAppearance = EnvironmentAppearance.LIGHT
 )
 
+interface SpatialContainerPlatformActions {
+    fun openPlayerWindow()
+    fun minimizeBrowseWindow()
+    fun restoreBrowseWindow(): Boolean
+    fun restoreOrOpenPlayerWindow()
+    fun minimizePlayerWindow()
+    fun closePlayerWindow()
+    suspend fun openStage(style: StageStyle)
+    suspend fun closeStage()
+    fun launchMainBrowseActivity()
+    fun finishActivity(activity: Activity)
+}
+
+class DefaultSpatialContainerPlatformActions(
+    private val appContext: Context,
+    private val browseActivityProvider: () -> Activity? = { null }
+) : SpatialContainerPlatformActions {
+    override fun openPlayerWindow() {
+        runCatching {
+            appContext.openWindowContainer(
+                EnchronApplication.PLAYER_WINDOW_ID,
+                EnchronApplication.PLAYER_WINDOW_ID,
+                Bundle()
+            )
+        }
+    }
+
+    override fun minimizeBrowseWindow() {
+        val minimized = runCatching {
+            appContext.minimizeWindowContainer(EnchronApplication.BROWSE_WINDOW_ID)
+        }.getOrDefault(false)
+        if (!minimized) {
+            if (!setBrowseContainerVisible(false)) {
+                val browseActivity = browseActivityProvider() ?: return
+                runCatching { browseActivity.moveTaskToBack(true) }
+            }
+        }
+    }
+
+    override fun restoreBrowseWindow(): Boolean {
+        val restored = runCatching {
+            appContext.restoreWindowContainer(EnchronApplication.BROWSE_WINDOW_ID)
+        }.getOrDefault(false)
+        if (restored) return true
+        return setBrowseContainerVisible(true)
+    }
+
+    private fun setBrowseContainerVisible(visible: Boolean): Boolean {
+        val activity = browseActivityProvider() ?: return false
+        return runCatching {
+            val mgrClass = Class.forName("com.pico.spatial.core.container.SpatialContainerManager")
+            val method = mgrClass.getMethod(
+                "retrieveSpatialContainer",
+                Activity::class.java,
+                Integer::class.java
+            )
+            val container = method.invoke(null, activity, null) ?: return false
+            val instanceMethod = container.javaClass.getMethod("getContainerInstance\$spatialsdk_core_core")
+            val baseContainer = instanceMethod.invoke(container) ?: return false
+            val setVisibleMethod = baseContainer.javaClass.getMethod(
+                "setVisible",
+                Boolean::class.javaPrimitiveType
+            )
+            setVisibleMethod.invoke(baseContainer, visible)
+            true
+        }.getOrDefault(false)
+    }
+
+    override fun restoreOrOpenPlayerWindow() {
+        val restored = runCatching {
+            appContext.restoreWindowContainer(
+                EnchronApplication.PLAYER_WINDOW_ID,
+                EnchronApplication.PLAYER_WINDOW_ID
+            )
+        }.getOrDefault(false)
+        if (!restored) {
+            openPlayerWindow()
+        }
+    }
+
+    override fun minimizePlayerWindow() {
+        runCatching {
+            appContext.minimizeWindowContainer(
+                EnchronApplication.PLAYER_WINDOW_ID,
+                EnchronApplication.PLAYER_WINDOW_ID
+            )
+        }
+    }
+
+    override fun closePlayerWindow() {
+        runCatching {
+            appContext.closeWindowContainer(
+                EnchronApplication.PLAYER_WINDOW_ID,
+                EnchronApplication.PLAYER_WINDOW_ID
+            )
+        }
+    }
+
+    override suspend fun openStage(style: StageStyle) {
+        runCatching { appContext.openStage(EnchronApplication.IMMERSIVE_STAGE_ID, style, Bundle()) }
+    }
+
+    override suspend fun closeStage() {
+        runCatching { closePlatformStage() }
+    }
+
+    override fun launchMainBrowseActivity() {
+        runCatching {
+            val intent = Intent(appContext, MainWindowActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+            }
+            appContext.startActivity(intent)
+        }
+    }
+
+    override fun finishActivity(activity: Activity) {
+        runCatching {
+            activity.runOnUiThread {
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    activity.finish()
+                }
+            }
+        }
+    }
+}
+
 class EnchronContainerCoordinator(
-    private val appContext: Context
+    private val appContext: Context,
+    private val playbackRuntime: PlaybackRuntime? = null,
+    scopeDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    platformActions: SpatialContainerPlatformActions? = null,
+    private val transitionStepDelayMs: Long = 150L,
+    private val stageTransitionDelayMs: Long = 200L,
+    private val exitStageDelayMs: Long = 250L
 ) {
-    private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainScope = CoroutineScope(SupervisorJob() + scopeDispatcher)
+    private val stateLock = Any()
+    private val _residencyState = MutableStateFlow(AppResidencyState())
+    val residencyState: StateFlow<AppResidencyState> = _residencyState.asStateFlow()
+
     private val _activeContainer = MutableStateFlow("browse_window")
     val activeContainer: StateFlow<String> = _activeContainer.asStateFlow()
 
     private val transitionMutex = Mutex()
     private val transitionEpoch = AtomicLong(0L)
+    private val applicationAttached = AtomicBoolean(false)
+    private val activityRefs = ConcurrentHashMap<ContainerKind, WeakReference<Activity>>()
+    private val activityKinds = Collections.synchronizedMap(WeakHashMap<Activity, ContainerKind>())
+    private val platformActions: SpatialContainerPlatformActions = platformActions
+        ?: DefaultSpatialContainerPlatformActions(appContext) {
+            activityRefs[ContainerKind.BROWSE]?.get()
+        }
 
-    private fun runTransition(targetContainer: String, block: suspend (Long) -> Unit) {
-        val epoch = transitionEpoch.incrementAndGet()
-        _activeContainer.value = targetContainer
-        mainScope.launch {
-            transitionMutex.withLock {
-                block(epoch)
+    @Volatile
+    private var lastStagePresentation: PlaybackPresentation = PlaybackPresentation.DOCKED
+
+    fun attachToApplication(application: Application) {
+        if (!applicationAttached.compareAndSet(false, true)) return
+
+        application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                val kind = resolveContainerKind(activity) ?: return
+                activityRefs[kind] = WeakReference(activity)
+                if (kind == ContainerKind.PLAYER_WINDOW || kind == ContainerKind.IMMERSIVE_STAGE) {
+                    syncFromPlaybackRuntimeIfAvailable()
+                    val current = _residencyState.value
+                    val isOrphan = !current.hasActiveSession &&
+                        (kind == ContainerKind.PLAYER_WINDOW || !current.environmentPreviewOpen)
+                    if (isOrphan) {
+                        dispatch(ResidencyAction.ColdOrphanContainerDetected(kind))
+                    }
+                }
             }
+
+            override fun onActivityStarted(activity: Activity) {
+                val kind = resolveContainerKind(activity) ?: return
+                activityRefs[kind] = WeakReference(activity)
+                if (activity.isChangingConfigurations) return
+                val interactive = isDeviceInteractive()
+                if (interactive) {
+                    if (_residencyState.value.appForeground != AppForegroundState.FOREGROUND) {
+                        dispatch(ResidencyAction.ReturnToForeground(isInteractive = true))
+                    }
+                    val current = _residencyState.value
+                    if (kind == ContainerKind.BROWSE &&
+                        current.phase != AppResidencyPhase.BROWSING &&
+                        current.phase != AppResidencyPhase.CLOSING
+                    ) {
+                        dispatch(ResidencyAction.ContainerStaged(ContainerKind.BROWSE))
+                    }
+                }
+            }
+
+            override fun onActivityResumed(activity: Activity) = Unit
+
+            override fun onActivityPaused(activity: Activity) = Unit
+
+            override fun onActivityStopped(activity: Activity) {
+                if (activity.isChangingConfigurations) return
+                val kind = resolveContainerKind(activity) ?: return
+                dispatch(
+                    ResidencyAction.ContainerUnstagedOrStopped(
+                        kind = kind,
+                        isInteractive = isDeviceInteractive()
+                    )
+                )
+            }
+
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+
+            override fun onActivityDestroyed(activity: Activity) {
+                if (activity.isChangingConfigurations) return
+                val kind = resolveContainerKind(activity) ?: return
+                if (activityRefs[kind]?.get() === activity) {
+                    activityRefs.remove(kind)
+                }
+                dispatch(
+                    ResidencyAction.ContainerDestroyed(
+                        kind = kind,
+                        isFinishing = activity.isFinishing
+                    )
+                )
+            }
+        })
+
+        val screenFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        application.registerReceiver(
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    when (intent?.action) {
+                        Intent.ACTION_SCREEN_OFF -> dispatch(ResidencyAction.ScreenOffLock)
+                        Intent.ACTION_SCREEN_ON -> {
+                            val keyguard = runCatching {
+                                appContext.getSystemService(KeyguardManager::class.java)
+                            }.getOrNull()
+                            if (keyguard?.isKeyguardLocked != true && isDeviceInteractive()) {
+                                dispatch(ResidencyAction.ReturnToForeground(isInteractive = true))
+                            }
+                        }
+                        Intent.ACTION_USER_PRESENT -> dispatch(
+                            ResidencyAction.ReturnToForeground(isInteractive = isDeviceInteractive())
+                        )
+                    }
+                }
+            },
+            screenFilter,
+            Context.RECEIVER_EXPORTED
+        )
+    }
+
+    fun bindContainerActivity(kind: ContainerKind, activity: Activity) {
+        activityRefs[kind] = WeakReference(activity)
+        activityKinds[activity] = kind
+    }
+
+    fun resolveContainerKind(activity: Activity): ContainerKind? {
+        if (activity is MainWindowActivity) return ContainerKind.BROWSE
+        activityKinds[activity]?.let { return it }
+        val containerName = runCatching {
+            val mgrClass = Class.forName("com.pico.spatial.core.container.SpatialContainerManager")
+            val method = mgrClass.getMethod(
+                "retrieveSpatialContainer",
+                Activity::class.java,
+                Integer::class.java
+            )
+            (method.invoke(null, activity, null) as? SpatialContainer)?.name
+        }.getOrNull() ?: extractContainerNameFromIntent(activity.intent)
+        return when (containerName) {
+            EnchronApplication.BROWSE_WINDOW_ID -> ContainerKind.BROWSE
+            EnchronApplication.PLAYER_WINDOW_ID -> ContainerKind.PLAYER_WINDOW
+            EnchronApplication.IMMERSIVE_STAGE_ID -> ContainerKind.IMMERSIVE_STAGE
+            else -> null
+        }?.also { activityKinds[activity] = it }
+    }
+
+    private fun extractContainerNameFromIntent(intent: Intent?): String? {
+        if (intent == null) return null
+        val bundles = buildList {
+            intent.getBundleExtra("pico_os_params")?.let { add(it) }
+            intent.extras?.let { add(it) }
+            runCatching {
+                val spaceIntentClass = Class.forName("android.content.SpaceIntent")
+                val getExtrasMethod = spaceIntentClass.getMethod("getExtras", Intent::class.java)
+                (getExtrasMethod.invoke(null, intent) as? Bundle)?.let { add(it) }
+            }
+        }
+        for (bundle in bundles) {
+            val stageId = bundle.getString("pico.spatial.stage.id")
+            if (!stageId.isNullOrBlank()) return stageId
+            val windowId = bundle.getString("pico.spatial.windowcontainer.id")
+            if (!windowId.isNullOrBlank()) return windowId
+        }
+        return null
+    }
+
+    fun isDeviceInteractive(): Boolean {
+        val pm = runCatching { appContext.getSystemService(PowerManager::class.java) }.getOrNull()
+        return pm?.isInteractive ?: true
+    }
+
+    fun syncPlaybackStatus(isActive: Boolean, isPlaying: Boolean) {
+        dispatch(ResidencyAction.PlaybackSessionSynced(hasActiveSession = isActive, isPlaying = isPlaying))
+    }
+
+    fun onContainerStaged(kind: ContainerKind) {
+        dispatch(ResidencyAction.ContainerStaged(kind))
+    }
+
+    fun onContainerUnstaged(kind: ContainerKind) {
+        dispatch(
+            ResidencyAction.ContainerUnstagedOrStopped(
+                kind = kind,
+                isInteractive = isDeviceInteractive()
+            )
+        )
+    }
+
+    fun recoverFromOrphanContainer(kind: ContainerKind, activity: Activity?) {
+        if (activity != null) {
+            activityRefs[kind] = WeakReference(activity)
+            if (activity.isFinishing) return
+        }
+        syncFromPlaybackRuntimeIfAvailable()
+        val state = _residencyState.value
+        val isOrphan = state.phase == AppResidencyPhase.BROWSING &&
+            !state.hasActiveSession &&
+            (kind == ContainerKind.PLAYER_WINDOW || !state.environmentPreviewOpen)
+        if (isOrphan && !state.orphanPlayerLaunched) {
+            dispatch(ResidencyAction.ColdOrphanContainerDetected(kind))
+        } else if (state.orphanPlayerLaunched && activity != null) {
+            platformActions.finishActivity(activity)
         }
     }
 
     fun openPlayerWindow() {
-        runTransition("player_window") { epoch ->
-            if (transitionEpoch.get() != epoch) return@runTransition
-            runCatching { appContext.openWindowContainer(EnchronApplication.PLAYER_WINDOW_ID, EnchronApplication.PLAYER_WINDOW_ID, Bundle()) }
-        }
-    }
-
-    private fun restoreBrowseWindow() {
-        val restored = runCatching {
-            appContext.restoreWindowContainer(EnchronApplication.BROWSE_WINDOW_ID)
-        }.getOrDefault(false)
-        if (!restored) {
-            runCatching {
-                appContext.openWindowContainer(
-                    EnchronApplication.BROWSE_WINDOW_ID,
-                    EnchronApplication.BROWSE_WINDOW_ID,
-                    Bundle()
-                )
-            }
-        }
+        syncFromPlaybackRuntimeIfAvailable()
+        dispatch(ResidencyAction.OpenPlaybackWindow)
+        syncPausedStateIfNeeded()
     }
 
     fun closePlayerWindowToBrowse() {
-        runTransition("browse_window") { epoch ->
-            runCatching { closeStage() }
-            runCatching { appContext.closeWindowContainer(EnchronApplication.PLAYER_WINDOW_ID, EnchronApplication.PLAYER_WINDOW_ID) }
-            delay(150L)
-            if (transitionEpoch.get() != epoch) return@runTransition
-            restoreBrowseWindow()
-        }
+        dispatch(ResidencyAction.ClosePlaybackToBrowse)
     }
 
     fun openImmersiveStage(presentation: PlaybackPresentation) {
-        val style = if (presentation == PlaybackPresentation.PANORAMA) StageStyle.Full else StageStyle.Progressive
-        runTransition("immersive_stage") { epoch ->
-            if (transitionEpoch.get() != epoch) return@runTransition
-            runCatching { appContext.openStage(EnchronApplication.IMMERSIVE_STAGE_ID, style, Bundle()) }
-            if (transitionEpoch.get() != epoch) return@runTransition
-            delay(200L)
-            if (transitionEpoch.get() != epoch) return@runTransition
-            runCatching { appContext.minimizeWindowContainer(EnchronApplication.PLAYER_WINDOW_ID, EnchronApplication.PLAYER_WINDOW_ID) }
-            runCatching { appContext.minimizeWindowContainer(EnchronApplication.BROWSE_WINDOW_ID) }
-        }
+        lastStagePresentation = presentation
+        syncFromPlaybackRuntimeIfAvailable()
+        dispatch(ResidencyAction.EnterImmersiveStage, presentation)
+        syncPausedStateIfNeeded()
     }
 
     fun exitImmersiveStageToPlayerWindow() {
-        runTransition("player_window") { epoch ->
-            runCatching { closeStage() }
-            delay(250L)
-            if (transitionEpoch.get() != epoch) return@runTransition
-            val restored = runCatching {
-                appContext.restoreWindowContainer(EnchronApplication.PLAYER_WINDOW_ID, EnchronApplication.PLAYER_WINDOW_ID)
-            }.getOrDefault(false)
-            if (!restored) {
-                runCatching {
-                    appContext.openWindowContainer(
-                        EnchronApplication.PLAYER_WINDOW_ID,
-                        EnchronApplication.PLAYER_WINDOW_ID,
-                        Bundle()
-                    )
-                }
-            }
-            restoreBrowseWindow()
-        }
+        dispatch(ResidencyAction.ExitImmersiveStageToPlayer)
     }
 
     fun closeImmersiveStageToBrowse() {
-        runTransition("browse_window") { epoch ->
-            runCatching { closeStage() }
-            delay(150L)
-            if (transitionEpoch.get() != epoch) return@runTransition
-            restoreBrowseWindow()
+        val state = _residencyState.value
+        if (state.phase == AppResidencyPhase.BROWSING && !state.hasActiveSession) {
+            dispatch(ResidencyAction.CloseEnvironmentPreview)
+        } else {
+            dispatch(ResidencyAction.ClosePlaybackToBrowse)
+        }
+    }
+
+    private fun syncFromPlaybackRuntimeIfAvailable() {
+        val rt = playbackRuntime ?: return
+        val st = rt.uiState.value
+        val isPlaying = st.isActive && (
+            st.externalSession != null ||
+                st.pipeline.status == PlaybackPipelineStatus.RUNNING
+            )
+        dispatch(ResidencyAction.PlaybackSessionSynced(hasActiveSession = st.isActive, isPlaying = isPlaying))
+    }
+
+    private fun syncPausedStateIfNeeded() {
+        val rt = playbackRuntime ?: return
+        val st = rt.uiState.value
+        if (st.isActive && st.externalSession == null && st.pipeline.status == PlaybackPipelineStatus.PAUSED) {
+            dispatch(ResidencyAction.PlaybackSessionSynced(hasActiveSession = true, isPlaying = false))
+        }
+    }
+
+    fun dispatch(
+        action: ResidencyAction,
+        presentation: PlaybackPresentation? = null
+    ): List<ResidencyEffect> {
+        val effects: List<ResidencyEffect>
+        val nextState: AppResidencyState
+        synchronized(stateLock) {
+            val (reduced, emitted) = AppResidencyReducer.reduce(_residencyState.value, action)
+            nextState = reduced
+            effects = emitted
+            _residencyState.value = nextState
+            _activeContainer.value = nextState.activeContainerName
+        }
+        if (effects.isNotEmpty()) {
+            executeEffects(effects, nextState, presentation ?: lastStagePresentation)
+        }
+        return effects
+    }
+
+    private fun executeEffects(
+        effects: List<ResidencyEffect>,
+        targetState: AppResidencyState,
+        presentation: PlaybackPresentation
+    ) {
+        for (effect in effects) {
+            when (effect) {
+                ResidencyEffect.PausePlaybackAndFlushProgress -> {
+                    playbackRuntime?.pause()
+                    playbackRuntime?.flushViewingProgress()
+                }
+                ResidencyEffect.StopPlaybackAndFlushProgress -> {
+                    playbackRuntime?.flushViewingProgress()
+                    playbackRuntime?.stopPlayback()
+                }
+                ResidencyEffect.FlushViewingProgress -> {
+                    playbackRuntime?.flushViewingProgress()
+                }
+                is ResidencyEffect.FinishOrphanContainer -> {
+                    activityRefs.remove(effect.kind)?.get()?.let { act ->
+                        platformActions.finishActivity(act)
+                    }
+                }
+                else -> Unit
+            }
+        }
+
+        val hasSpatialEffects = effects.any {
+            it !is ResidencyEffect.PausePlaybackAndFlushProgress &&
+                it !is ResidencyEffect.StopPlaybackAndFlushProgress &&
+                it !is ResidencyEffect.FlushViewingProgress
+        }
+        if (!hasSpatialEffects) return
+
+        val epoch = transitionEpoch.incrementAndGet()
+        mainScope.launch {
+            transitionMutex.withLock {
+                if (transitionEpoch.get() != epoch) return@withLock
+                executeSpatialEffectsLocked(effects, targetState, presentation, epoch)
+            }
+        }
+    }
+
+    private suspend fun executeSpatialEffectsLocked(
+        effects: List<ResidencyEffect>,
+        targetState: AppResidencyState,
+        presentation: PlaybackPresentation,
+        epoch: Long
+    ) {
+        val hasFinishOrphan = effects.filterIsInstance<ResidencyEffect.FinishOrphanContainer>().firstOrNull()
+        if (hasFinishOrphan != null) {
+            when (hasFinishOrphan.kind) {
+                ContainerKind.PLAYER_WINDOW -> platformActions.closePlayerWindow()
+                ContainerKind.IMMERSIVE_STAGE -> platformActions.closeStage()
+                ContainerKind.BROWSE -> Unit
+            }
+            if (ResidencyEffect.RestoreBrowseWindow in effects) {
+                restoreBrowseOrLaunchMain()
+            }
+            dispatch(ResidencyAction.FinishOrphanStubRecovery)
+            return
+        }
+
+        val hasOpenPlayer = ResidencyEffect.OpenPlayerWindow in effects
+        val hasOpenStage = ResidencyEffect.OpenStage in effects
+        val hasCloseStage = ResidencyEffect.CloseStage in effects
+        val hasClosePlayer = ResidencyEffect.ClosePlayerWindow in effects
+        val hasRestorePlayer = ResidencyEffect.RestoreOrOpenPlayerWindow in effects
+        val hasMinimizePlayer = ResidencyEffect.MinimizePlayerWindow in effects
+        val hasMinimizeBrowse = ResidencyEffect.MinimizeBrowseWindow in effects
+        val hasRestoreBrowse = ResidencyEffect.RestoreBrowseWindow in effects
+
+        if (hasCloseStage && !hasOpenStage) {
+            platformActions.closeStage()
+        }
+        if (hasClosePlayer) {
+            platformActions.closePlayerWindow()
+        }
+
+        if (hasOpenPlayer) {
+            platformActions.openPlayerWindow()
+            if (hasMinimizeBrowse) {
+                if (transitionStepDelayMs > 0L) delay(transitionStepDelayMs)
+                if (transitionEpoch.get() != epoch) return
+                platformActions.minimizeBrowseWindow()
+            }
+            if (targetState.internalTransition != InternalTransitionKind.NONE &&
+                targetState.internalTransition != InternalTransitionKind.CLOSING_TO_BROWSE
+            ) {
+                dispatch(ResidencyAction.CompleteInternalTransition)
+            }
+            return
+        }
+
+        if (hasOpenStage) {
+            val style = if (presentation == PlaybackPresentation.PANORAMA) StageStyle.Full else StageStyle.Progressive
+            platformActions.openStage(style)
+            if (hasMinimizePlayer || hasMinimizeBrowse) {
+                if (stageTransitionDelayMs > 0L) delay(stageTransitionDelayMs)
+                if (transitionEpoch.get() != epoch) return
+                if (hasMinimizePlayer) {
+                    platformActions.minimizePlayerWindow()
+                }
+                if (hasMinimizeBrowse) {
+                    platformActions.minimizeBrowseWindow()
+                }
+            }
+            if (targetState.internalTransition != InternalTransitionKind.NONE &&
+                targetState.internalTransition != InternalTransitionKind.CLOSING_TO_BROWSE
+            ) {
+                dispatch(ResidencyAction.CompleteInternalTransition)
+            }
+            return
+        }
+
+        if (hasCloseStage && hasRestorePlayer) {
+            if (exitStageDelayMs > 0L) delay(exitStageDelayMs)
+            if (transitionEpoch.get() != epoch) return
+            platformActions.restoreOrOpenPlayerWindow()
+            if (transitionStepDelayMs > 0L) {
+                delay(transitionStepDelayMs)
+                if (transitionEpoch.get() != epoch) return
+            }
+            if (targetState.internalTransition != InternalTransitionKind.NONE &&
+                targetState.internalTransition != InternalTransitionKind.CLOSING_TO_BROWSE
+            ) {
+                dispatch(ResidencyAction.CompleteInternalTransition)
+            }
+            return
+        }
+
+        if (hasRestoreBrowse) {
+            if (targetState.appForeground == AppForegroundState.FOREGROUND) {
+                if (hasCloseStage || hasClosePlayer) {
+                    if (transitionStepDelayMs > 0L) delay(transitionStepDelayMs)
+                    if (transitionEpoch.get() != epoch) return
+                }
+                restoreBrowseOrLaunchMain()
+            }
+            if (targetState.phase == AppResidencyPhase.CLOSING ||
+                targetState.internalTransition == InternalTransitionKind.CLOSING_TO_BROWSE
+            ) {
+                dispatch(ResidencyAction.CompleteClosingToBrowse)
+            }
+            return
+        }
+
+        if (hasRestorePlayer) {
+            platformActions.restoreOrOpenPlayerWindow()
+            if (hasMinimizeBrowse) {
+                if (transitionStepDelayMs > 0L) delay(transitionStepDelayMs)
+                if (transitionEpoch.get() != epoch) return
+                platformActions.minimizeBrowseWindow()
+            }
+            return
+        }
+
+        if (hasMinimizeBrowse) {
+            platformActions.minimizeBrowseWindow()
+        }
+    }
+
+    private fun restoreBrowseOrLaunchMain() {
+        val restored = platformActions.restoreBrowseWindow()
+        if (!restored) {
+            platformActions.launchMainBrowseActivity()
         }
     }
 }
@@ -269,7 +769,8 @@ class EnchronAppGraph(
         context = appContext,
         storageDir = storageDir
     )
-    val containerCoordinator: EnchronContainerCoordinator = EnchronContainerCoordinator(appContext)
+    val containerCoordinator: EnchronContainerCoordinator = EnchronContainerCoordinator(appContext, playbackRuntime)
+    private val graphScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _selectedTab = MutableStateFlow(EnchronPrimaryTab.FILES)
     val selectedTab: StateFlow<EnchronPrimaryTab> = _selectedTab.asStateFlow()
@@ -281,6 +782,21 @@ class EnchronAppGraph(
         val loaded = _preferences.value
         playbackRuntime.setAutoHideSeconds(loaded.autoHideSeconds)
         playbackRuntime.setPlaybackShortcutsEnabled(loaded.playbackShortcutsEnabled)
+        playbackRuntime.setHoldPlaybackSpeed(loaded.holdPlaybackSpeed)
+        graphScope.launch {
+            playbackRuntime.uiState
+                .map { st ->
+                    val isPlaying = st.isActive && (
+                        st.externalSession != null ||
+                            st.pipeline.status == PlaybackPipelineStatus.RUNNING
+                        )
+                    st.isActive to isPlaying
+                }
+                .distinctUntilChanged()
+                .collect { (isActive, isPlaying) ->
+                    containerCoordinator.syncPlaybackStatus(isActive = isActive, isPlaying = isPlaying)
+                }
+        }
     }
 
     fun selectTab(tab: EnchronPrimaryTab) {
@@ -304,6 +820,7 @@ class EnchronAppGraph(
         preferencesStore.savePreferences(current)
         playbackRuntime.setAutoHideSeconds(current.autoHideSeconds)
         playbackRuntime.setPlaybackShortcutsEnabled(current.playbackShortcutsEnabled)
+        playbackRuntime.setHoldPlaybackSpeed(current.holdPlaybackSpeed)
         val visibility = MediaLibraryTabVisibility(
             emby = current.showEmbyTab,
             plex = current.showPlexTab,

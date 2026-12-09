@@ -229,6 +229,145 @@ fun SurfaceSeekFeedbackBadge(
 }
 
 @Composable
+fun PlaybackSurfaceSeekFeedbackOverlay(
+    preview: PlaybackSurfaceGesturePreview,
+    modifier: Modifier = Modifier
+) {
+    val originLabel = formatSurfaceSeekOrigin(preview.originSeconds)
+    val deltaLabel = PlaybackSurfaceSeekFeedbackGeometry.signedOffset(preview.offsetSeconds)
+    val range = preview.lowerReachableOffsetSeconds..preview.upperReachableOffsetSeconds
+    val minorTicks = remember(preview.lowerReachableOffsetSeconds, preview.upperReachableOffsetSeconds) {
+        PlaybackSurfaceSeekFeedbackGeometry.ticks(range, 5.0)
+    }
+    val majorTickSet = remember(preview.lowerReachableOffsetSeconds, preview.upperReachableOffsetSeconds) {
+        PlaybackSurfaceSeekFeedbackGeometry.ticks(range, 10.0).map { kotlin.math.round(it).toInt() }.toSet()
+    }
+
+    Column(
+        modifier = modifier
+            .width(DesignTokens.SurfaceSeekFeedback.width)
+            .clip(DesignTokens.SurfaceSeekFeedback.cardShape)
+            .background(DesignTokens.Surface.hudBackdrop)
+            .padding(horizontal = DesignTokens.Spacing.lg, vertical = DesignTokens.Spacing.md)
+            .semantics { testTag = "PlayerUI-surface-seek-ruler" },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = originLabel,
+                color = DesignTokens.SurfaceSeekFeedback.labelColor,
+                style = PicoTheme.typography.titleMedium,
+                fontFamily = FontFamily.Monospace
+            )
+            Text(
+                text = deltaLabel,
+                color = DesignTokens.SurfaceSeekFeedback.labelColor,
+                style = PicoTheme.typography.titleMedium,
+                fontFamily = FontFamily.Monospace
+            )
+        }
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(DesignTokens.SurfaceSeekFeedback.rulerHeight)
+        ) {
+            val midY = size.height * 0.5f
+            val scaleX = size.width / PlaybackSurfaceSeekFeedbackGeometry.WIDTH.toFloat()
+            val tickW = DesignTokens.SurfaceSeekFeedback.tickWidth.toPx()
+            val majorH = DesignTokens.SurfaceSeekFeedback.majorTickHeight.toPx()
+            val minorH = DesignTokens.SurfaceSeekFeedback.minorTickHeight.toPx()
+            val originW = DesignTokens.SurfaceSeekFeedback.originIndicatorWidth.toPx()
+            val originH = DesignTokens.SurfaceSeekFeedback.originIndicatorHeight.toPx()
+
+            fun xFor(offsetSec: Double): Float =
+                (PlaybackSurfaceSeekFeedbackGeometry.position(offsetSec, preview.offsetSeconds).toFloat() * scaleX)
+                    .coerceIn(0f, size.width)
+
+            val railStart = xFor(preview.lowerReachableOffsetSeconds)
+            val railEnd = xFor(preview.upperReachableOffsetSeconds)
+            if (railEnd > railStart) {
+                drawRect(
+                    color = DesignTokens.SurfaceSeekFeedback.railColor,
+                    topLeft = Offset(railStart, midY - tickW * 0.5f),
+                    size = Size(railEnd - railStart, tickW)
+                )
+            }
+            val originX = xFor(0.0)
+            val targetX = xFor(preview.offsetSeconds)
+            val activeStart = minOf(originX, targetX)
+            val activeEnd = maxOf(originX, targetX)
+            if (activeEnd > activeStart) {
+                drawRect(
+                    color = DesignTokens.SurfaceSeekFeedback.activeRangeColor,
+                    topLeft = Offset(activeStart, midY - tickW * 0.5f),
+                    size = Size(activeEnd - activeStart, tickW)
+                )
+            }
+            for (tickSec in minorTicks) {
+                val x = xFor(tickSec)
+                val isMajor = kotlin.math.round(tickSec).toInt() in majorTickSet
+                val h = if (isMajor) majorH else minorH
+                val color = if (isMajor) {
+                    DesignTokens.SurfaceSeekFeedback.majorTickColor
+                } else {
+                    DesignTokens.SurfaceSeekFeedback.minorTickColor
+                }
+                drawRect(
+                    color = color,
+                    topLeft = Offset(x - tickW * 0.5f, midY - h * 0.5f),
+                    size = Size(tickW, h)
+                )
+            }
+            drawRect(
+                color = DesignTokens.SurfaceSeekFeedback.majorTickColor,
+                topLeft = Offset(originX - tickW * 0.5f, midY - majorH * 0.5f),
+                size = Size(tickW, majorH)
+            )
+            drawRect(
+                color = DesignTokens.SurfaceSeekFeedback.activeRangeColor,
+                topLeft = Offset(targetX - originW * 0.5f, midY - originH * 0.5f),
+                size = Size(originW, originH)
+            )
+        }
+    }
+}
+
+@Composable
+fun PlaybackSurfaceHoldSpeedBadge(
+    speed: Float,
+    modifier: Modifier = Modifier
+) {
+    val label = formatRateLabel(speed)
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(DesignTokens.Surface.hudBackdrop)
+            .padding(horizontal = DesignTokens.Spacing.lg, vertical = DesignTokens.Spacing.sm)
+            .semantics { testTag = "PlayerUI-surface-hold-speed" },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = DesignTokens.Surface.selectionHeaderText,
+            style = PicoTheme.typography.titleMedium,
+            fontFamily = FontFamily.Monospace
+        )
+    }
+}
+
+private fun formatSurfaceSeekOrigin(seconds: Double): String {
+    val totalSec = seconds.toLong().coerceAtLeast(0L)
+    val h = totalSec / 3600L
+    val m = (totalSec % 3600L) / 60L
+    val s = totalSec % 60L
+    return if (h > 0L) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}
+
+@Composable
 fun PlayerTopChromeBar(
     state: PlaybackUiState,
     onClosePlayback: () -> Unit,
@@ -609,7 +748,8 @@ fun WindowPlaybackBottomDeck(
     onTogglePrecisionTimeline: () -> Unit,
     onClosePlayback: () -> Unit,
     onDismissIssue: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPrecisionSeekTo: (Long) -> Unit = onSeekTo
 ) {
     var mediaInfoExpanded by remember(state.controlsVisible) { mutableStateOf(false) }
     val isPlaying = state.pipeline.status == PlaybackPipelineStatus.RUNNING
@@ -641,7 +781,7 @@ fun WindowPlaybackBottomDeck(
                         onClose = onTogglePrecisionTimeline,
                         onTogglePlayPause = onTogglePlayPause,
                         onStepFrames = onStepFrames,
-                        onSeekTo = onSeekTo,
+                        onSeekTo = onPrecisionSeekTo,
                         embedInOuterShell = true
                     )
                 }
@@ -743,7 +883,8 @@ fun PlaybackControlOverlay(
     onExitImmersive: () -> Unit,
     onClosePlayback: () -> Unit,
     onDismissIssue: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPrecisionSeekTo: (Long) -> Unit = onSeekTo
 ) {
     var mediaInfoExpanded by remember(state.controlsVisible) { mutableStateOf(false) }
     var placementExpanded by remember(state.controlsVisible) { mutableStateOf(false) }
@@ -780,7 +921,7 @@ fun PlaybackControlOverlay(
                         onClose = onTogglePrecisionTimeline,
                         onTogglePlayPause = onTogglePlayPause,
                         onStepFrames = onStepFrames,
-                        onSeekTo = onSeekTo,
+                        onSeekTo = onPrecisionSeekTo,
                         embedInOuterShell = true
                     )
                 }

@@ -1328,7 +1328,27 @@ fun EnchronPrecisionTimeline(
     val liveSec = (positionUs / 1_000_000.0).coerceIn(0.0, totalSec)
     var isDraggingTimeline by remember { mutableStateOf(false) }
     var dragSec by remember { mutableStateOf(liveSec) }
-    val currentSec = if (isDraggingTimeline) dragSec.coerceIn(0.0, totalSec) else liveSec
+    var pendingSeekSec by remember { mutableStateOf<Double?>(null) }
+
+    LaunchedEffect(liveSec, pendingSeekSec) {
+        val pending = pendingSeekSec ?: return@LaunchedEffect
+        if (abs(liveSec - pending) <= 0.25) {
+            pendingSeekSec = null
+        }
+    }
+
+    LaunchedEffect(pendingSeekSec) {
+        if (pendingSeekSec != null) {
+            delay(1500L)
+            pendingSeekSec = null
+        }
+    }
+
+    val currentSec = when {
+        isDraggingTimeline -> dragSec
+        pendingSeekSec != null -> pendingSeekSec!!
+        else -> liveSec
+    }.coerceIn(0.0, totalSec)
 
     val availableTimelineWidthDp = DesignTokens.Layout.expandedPlayerControlsContentWidth.value
     val minDpPerSec = max(
@@ -1353,7 +1373,7 @@ fun EnchronPrecisionTimeline(
     val density = LocalDensity.current
     val pixelsPerSecond = clampedDpPerSec * density.density
     val latestTotalSec by rememberUpdatedState(totalSec)
-    val latestLiveSec by rememberUpdatedState(liveSec)
+    val latestCurrentSec by rememberUpdatedState(currentSec)
     val latestPixelsPerSecond by rememberUpdatedState(pixelsPerSecond)
     val latestOnSeekTo by rememberUpdatedState(onSeekTo)
 
@@ -1480,18 +1500,20 @@ fun EnchronPrecisionTimeline(
                     .pointerInput(Unit) {
                         detectHorizontalDragGestures(
                             onDragStart = {
-                                dragSec = latestLiveSec
+                                dragSec = latestCurrentSec
+                                pendingSeekSec = null
                                 isDraggingTimeline = true
                             },
                             onHorizontalDrag = { change, dragAmount ->
                                 change.consume()
                                 val pps = latestPixelsPerSecond.coerceAtLeast(0.04f)
-                                val nextSec = (dragSec - dragAmount / pps).coerceIn(0.0, latestTotalSec)
-                                dragSec = nextSec
-                                latestOnSeekTo((nextSec * 1_000_000.0).toLong())
+                                dragSec = (dragSec - dragAmount / pps).coerceIn(0.0, latestTotalSec)
                             },
                             onDragEnd = {
+                                val committed = dragSec.coerceIn(0.0, latestTotalSec)
+                                pendingSeekSec = committed
                                 isDraggingTimeline = false
+                                latestOnSeekTo((committed * 1_000_000.0).toLong())
                             },
                             onDragCancel = {
                                 isDraggingTimeline = false

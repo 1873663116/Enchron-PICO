@@ -611,6 +611,7 @@ object DesignTokens {
         val thumbDiameter: Dp = trackHeight
         val inactiveScale: Float = inactiveTrackHeight.value / trackHeight.value
         val thumbGrabWidth: Dp = Interactive.large
+        val doubleTapMaxDistance: Dp = 72.dp
         val tapDragThreshold: Dp = 6.dp
         val watchedEdgeHeight: Dp = 3.dp
         val hitHeight: Dp = Interactive.regular
@@ -680,5 +681,23 @@ object DesignTokens {
             Color(0.340f, 0.274f, 0.128f),
             Color(0.192f, 0.158f, 0.348f)
         )
+    }
+
+    object SurfaceSeekFeedback {
+        val width: Dp = 320.dp
+        val rulerHeight: Dp = 28.dp
+        val majorTickHeight: Dp = 18.dp
+        val minorTickHeight: Dp = 10.dp
+        val tickWidth: Dp = 2.dp
+        val originIndicatorWidth: Dp = 3.dp
+        val originIndicatorHeight: Dp = 24.dp
+        val cardShape: RoundedCornerShape = ShapeToken.element
+        val immersivePanelWidthDp: Dp = 440.dp
+        val immersivePanelHeightDp: Dp = 140.dp
+        val labelColor: Color = Color.White
+        val minorTickColor: Color = Color.White.copy(alpha = 0.45f)
+        val majorTickColor: Color = Color.White.copy(alpha = 0.85f)
+        val activeRangeColor: Color = Color.White
+        val railColor: Color = Color.White.copy(alpha = 0.25f)
     }
 }

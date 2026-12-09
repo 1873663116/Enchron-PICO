@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 fun interface PresentationTransitionObserver {
     fun onTransition(fromPresentation: String, toPresentation: String, stage: String, detail: String)
@@ -53,6 +55,105 @@ class PlaybackRuntime(
     private var autoHideJob: Job? = null
     private var activeSurface: Surface? = null
     private var activeOwner: SurfaceOwnerKind = SurfaceOwnerKind.NONE
+    private val surfaceGestureLock = Any()
+    private val surfaceGestureGeneration = AtomicLong(1L)
+    private var surfaceGestureTimerJob: Job? = null
+    private val surfaceGestureClock: () -> Double = { System.nanoTime() / 1_000_000_000.0 }
+    private val surfaceGestureRuntimeHost = object : GestureControllerRuntimeHost {
+        override val observationGeneration: Long
+            get() = surfaceGestureGeneration.get()
+        override val isStreamingPlayback: Boolean
+            get() = _uiState.value.externalSession != null
+        override val productLifecycle: PlaybackProductLifecycle
+            get() = when (_uiState.value.pipeline.status) {
+                PlaybackPipelineStatus.RUNNING -> PlaybackProductLifecycle.PLAYING
+                PlaybackPipelineStatus.PAUSED -> PlaybackProductLifecycle.PAUSED
+                PlaybackPipelineStatus.PREPARING,
+                PlaybackPipelineStatus.STARVED,
+                PlaybackPipelineStatus.FLUSHING -> PlaybackProductLifecycle.LOADING
+                PlaybackPipelineStatus.FAILED -> PlaybackProductLifecycle.FAILED
+                PlaybackPipelineStatus.IDLE, PlaybackPipelineStatus.STOPPED -> PlaybackProductLifecycle.IDLE
+            }
+        override val playbackPosition: PlaybackPosition
+            get() {
+                val snap = _uiState.value.pipeline
+                return PlaybackPosition(
+                    seconds = (snap.positionUs / 1_000_000.0).coerceAtLeast(0.0),
+                    duration = (snap.durationUs / 1_000_000.0).coerceAtLeast(0.0)
+                )
+            }
+        override val currentPlaybackRate: Double
+            get() = _uiState.value.pipeline.playbackRate.toDouble()
+        override val surfaceTransportIsSettled: Boolean
+            get() {
+                val status = _uiState.value.pipeline.status
+                return status == PlaybackPipelineStatus.RUNNING || status == PlaybackPipelineStatus.PAUSED
+            }
+
+        override fun togglePlaybackFromSurfaceGesture() {
+            if (_uiState.value.isPlaybackLocked) return
+            controller.togglePlayPause()
+            syncPipelineSnapshot()
+        }
+
+        override fun setRateFromSurfaceGesture(rate: Double) {
+            controller.setPlaybackRate(rate.toFloat())
+            syncPipelineSnapshot()
+        }
+
+        override fun setSurfaceGestureSeekPreviewActive(active: Boolean) {
+            if (!active) {
+                _uiState.update { it.copy(surfaceGesturePreview = null) }
+            }
+        }
+
+        override fun seekFromSurfaceGesture(targetSeconds: Double, wasPlaying: Boolean) {
+            if (_uiState.value.isPlaybackLocked) return
+            val targetUs = (targetSeconds * 1_000_000.0).toLong().coerceAtLeast(0L)
+            controller.seek(targetUs, pauseAfterSeek = !wasPlaying)
+            syncPipelineSnapshot()
+        }
+
+        override fun discardSurfaceTransportIntent() {
+            surfaceGestureTimerJob?.cancel()
+            surfaceGestureTimerJob = null
+        }
+    }
+    private val surfaceGestureSessionHost = object : GestureControllerSessionHost {
+        override val playbackPresentation: PlaybackPresentation
+            get() = _uiState.value.presentation
+        override val playbackShortcutsEnabled: Boolean
+            get() = _uiState.value.playbackShortcutsEnabled
+        override val presentationTransition: PlaybackPresentationTransition?
+            get() = null
+        override val showControls: Boolean
+            get() = _uiState.value.controlsVisible
+        override val holdPlaybackSpeed: Double
+            get() = _uiState.value.holdPlaybackSpeed.toDouble()
+        override val windowSecondaryMenuIsPresented: Boolean
+            get() = _uiState.value.activeMenu != PlayerMenuRoute.NONE
+
+        override fun toggleControlsFromSurfaceGesture() {
+            val current = _uiState.value
+            if (current.controlsVisible && current.activeMenu != PlayerMenuRoute.NONE) {
+                openMenu(PlayerMenuRoute.NONE)
+                return
+            }
+            if (current.controlsVisible) {
+                if (!current.isPlaybackLocked) {
+                    hideControls()
+                }
+            } else {
+                _uiState.update { it.copy(controlsVisible = true) }
+                scheduleControlsAutoHide()
+            }
+        }
+    }
+    private val surfaceGestureController = PlaybackSurfaceGestureController(
+        runtime = surfaceGestureRuntimeHost,
+        session = surfaceGestureSessionHost,
+        clockSeconds = surfaceGestureClock
+    )
 
     init {
         scope.launch {
@@ -91,6 +192,8 @@ class PlaybackRuntime(
         preferredPresentation: PlaybackPresentation? = null
     ): Boolean {
         if (items.isEmpty() || startIndex !in items.indices) return false
+        surfaceGestureGeneration.incrementAndGet()
+        cancelSurfaceGesture()
         endExternalVideoSessionInternal()
         val item = items[startIndex]
         val savedResume = viewingStateStore.get(item.id)?.takeIf { !it.watched }?.positionUs ?: 0L
@@ -217,15 +320,34 @@ class PlaybackRuntime(
         syncPipelineSnapshot()
     }
 
+    fun flushViewingProgress() {
+        val item = _uiState.value.currentItem ?: return
+        val snap = controller.snapshot.value
+        if (snap.durationUs > 0L && snap.positionUs > 0L) {
+            viewingStateStore.recordProgress(item.id, snap.positionUs, snap.durationUs)
+            item.onPlaybackProgress?.invoke(snap.positionUs, snap.durationUs, true)
+        }
+    }
+
     fun pause() {
         controller.pause()
         syncPipelineSnapshot()
+        flushViewingProgress()
     }
 
     fun seekTo(targetUs: Long): Boolean {
         if (_uiState.value.isPlaybackLocked) return false
-        summonControls()
-        val ok = controller.seek(targetUs)
+        if (!_uiState.value.precisionTimelineExpanded) {
+            summonControls()
+        }
+        val ok = controller.seek(targetUs, pauseAfterSeek = false)
+        syncPipelineSnapshot()
+        return ok
+    }
+
+    fun seekPrecisionTo(targetUs: Long): Boolean {
+        if (_uiState.value.isPlaybackLocked) return false
+        val ok = controller.seek(targetUs, pauseAfterSeek = true)
         syncPipelineSnapshot()
         return ok
     }
@@ -318,6 +440,7 @@ class PlaybackRuntime(
     }
 
     fun enterImmersive(environment: CinemaEnvironmentId? = null): PlaybackPresentation {
+        cancelSurfaceGesture()
         val cur = _uiState.value
         val target = cur.presentation.enterImmersiveTarget() ?: cur.presentation
         val chosenEnv = environment ?: cur.environment
@@ -338,6 +461,7 @@ class PlaybackRuntime(
     }
 
     fun exitImmersive(): PlaybackPresentation {
+        cancelSurfaceGesture()
         val cur = _uiState.value
         val target = cur.presentation.exitImmersiveTarget() ?: PlaybackPresentation.WINDOW
         _uiState.value = cur.copy(
@@ -394,6 +518,85 @@ class PlaybackRuntime(
             playbackShortcutsEnabled = enabled,
             precisionTimelineExpanded = if (enabled) _uiState.value.precisionTimelineExpanded else false
         )
+        if (!enabled) {
+            cancelSurfaceGesture()
+        }
+    }
+
+    fun setHoldPlaybackSpeed(speed: Float) {
+        _uiState.value = _uiState.value.copy(
+            holdPlaybackSpeed = speed.coerceIn(0.25f, 5.0f)
+        )
+    }
+
+    fun beginSurfaceGesture(owner: UUID): Boolean {
+        val current = _uiState.value
+        if (current.presentation == PlaybackPresentation.DOCKED && current.externalSession != null) {
+            return false
+        }
+        return synchronized(surfaceGestureLock) {
+            val accepted = surfaceGestureController.begin(owner)
+            syncSurfaceGestureStateLocked()
+            accepted
+        }
+    }
+
+    fun updateSurfaceGesture(horizontalTranslation: Double, verticalTranslation: Double = 0.0, owner: UUID) {
+        synchronized(surfaceGestureLock) {
+            surfaceGestureController.update(horizontalTranslation, verticalTranslation, owner)
+            syncSurfaceGestureStateLocked()
+        }
+    }
+
+    fun endSurfaceGesture(owner: UUID) {
+        synchronized(surfaceGestureLock) {
+            surfaceGestureController.end(owner)
+            syncSurfaceGestureStateLocked()
+        }
+    }
+
+    fun cancelSurfaceGesture(owner: UUID) {
+        synchronized(surfaceGestureLock) {
+            surfaceGestureController.cancel(owner)
+            syncSurfaceGestureStateLocked()
+        }
+    }
+
+    fun cancelSurfaceGesture() {
+        synchronized(surfaceGestureLock) {
+            surfaceGestureController.cancel()
+            syncSurfaceGestureStateLocked()
+        }
+    }
+
+    private fun advanceSurfaceGestureToNow() {
+        synchronized(surfaceGestureLock) {
+            surfaceGestureController.advanceToNow()
+            syncSurfaceGestureStateLocked()
+        }
+    }
+
+    private fun syncSurfaceGestureStateLocked() {
+        val preview = surfaceGestureController.preview
+        val phase = surfaceGestureController.phase
+        _uiState.update { cur ->
+            if (cur.surfaceGesturePreview == preview && cur.surfaceGesturePhase == phase) {
+                cur
+            } else {
+                cur.copy(surfaceGesturePreview = preview, surfaceGesturePhase = phase)
+            }
+        }
+        surfaceGestureTimerJob?.cancel()
+        val deadline = surfaceGestureController.deadlineSeconds
+        if (deadline != null) {
+            val remainingMs = ((deadline - surfaceGestureClock()) * 1000.0).toLong().coerceAtLeast(1L)
+            surfaceGestureTimerJob = scope.launch {
+                delay(remainingMs)
+                advanceSurfaceGestureToNow()
+            }
+        } else {
+            surfaceGestureTimerJob = null
+        }
     }
 
     fun setAppearance(appearance: EnvironmentAppearance) {
@@ -408,6 +611,7 @@ class PlaybackRuntime(
     }
 
     fun summonControls() {
+        cancelSurfaceGesture()
         _uiState.value = _uiState.value.copy(controlsVisible = true)
         scheduleControlsAutoHide()
     }
@@ -444,8 +648,12 @@ class PlaybackRuntime(
     }
 
     fun togglePrecisionTimeline() {
-        val next = !_uiState.value.precisionTimelineExpanded
-        _uiState.value = _uiState.value.copy(
+        val current = _uiState.value
+        val next = !current.precisionTimelineExpanded
+        if (next && !current.playbackShortcutsEnabled) {
+            return
+        }
+        _uiState.value = current.copy(
             controlsVisible = true,
             precisionTimelineExpanded = next,
             activeMenu = PlayerMenuRoute.NONE
@@ -486,8 +694,12 @@ class PlaybackRuntime(
         }
     }
 
-    fun attachSpatialAudioEntity(entity: Entity?) {
-        controller.attachSpatialAudioTarget(entity)
+    fun attachSpatialAudioEntity(entity: Entity?, activityContext: Context? = null) {
+        controller.attachSpatialAudioTarget(entity, activityContext)
+    }
+
+    fun detachSpatialAudioEntity(entity: Entity) {
+        controller.detachSpatialAudioTarget(entity)
     }
 
     fun reportServerCertificateChanged(host: String, previousFingerprint: String, observedFingerprint: String) {
@@ -522,7 +734,10 @@ class PlaybackRuntime(
     }
 
     fun stopPlayback() {
+        surfaceGestureGeneration.incrementAndGet()
+        cancelSurfaceGesture()
         autoHideJob?.cancel()
+        flushViewingProgress()
         endExternalVideoSessionInternal()
         controller.stop()
         val snap = controller.snapshot.value
@@ -534,6 +749,8 @@ class PlaybackRuntime(
                 presentation = PlaybackPresentation.WINDOW,
                 controlsVisible = true,
                 precisionTimelineExpanded = false,
+                surfaceGesturePreview = null,
+                surfaceGesturePhase = PlaybackSurfaceGesturePhase.IDLE,
                 activeMenu = PlayerMenuRoute.NONE,
                 externalSession = null,
                 activeIssue = null,
@@ -543,11 +760,18 @@ class PlaybackRuntime(
     }
 
     fun resetCleanState() {
+        val preservedAutoHide = _uiState.value.autoHideSeconds
+        val preservedShortcuts = _uiState.value.playbackShortcutsEnabled
+        val preservedHoldSpeed = _uiState.value.holdPlaybackSpeed
         stopPlayback()
         viewingStateStore.clear()
         trackPreferenceStore.clear()
         formatPreferenceStore.clear()
-        _uiState.value = PlaybackUiState()
+        _uiState.value = PlaybackUiState(
+            autoHideSeconds = preservedAutoHide,
+            playbackShortcutsEnabled = preservedShortcuts,
+            holdPlaybackSpeed = preservedHoldSpeed
+        )
     }
 
     private fun applySeriesTrackPreferences(item: PlaybackQueueItem) {

@@ -1,5 +1,6 @@
 package com.xiongzhipeng.enchron
 
+import android.app.Activity
 import android.app.Application
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -34,6 +36,9 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.pico.spatial.core.container.SpatialContainerStateEvent
+import com.pico.spatial.core.container.SpatialContainerStateObserver
+import com.pico.spatial.core.container.SpatialContainerStateOwner
 import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.ButtonDefaults
 import com.pico.spatial.ui.design.LocalContentColor
@@ -50,6 +55,7 @@ import com.pico.spatial.ui.foundation.dsl.Stage
 import com.pico.spatial.ui.foundation.dsl.WindowContainer
 import com.pico.spatial.ui.foundation.dsl.WindowContainerSize
 import com.pico.spatial.ui.foundation.dsl.launch
+import com.pico.spatial.ui.platform.LocalSpatialContainerStateOwner
 import com.pico.spatial.ui.platform.ViewPoint
 import com.pico.spatial.ui.platform.resize.ContainerResizeRestriction
 import com.pico.spatial.ui.platform.resize.ContainerResizeType
@@ -93,16 +99,23 @@ class EnchronApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         val graph = EnchronAppGraph.get(this)
+        graph.containerCoordinator.attachToApplication(this)
         launch {
             DefaultWindowContainer {
+                ObserveSpatialContainerResidency(ContainerKind.BROWSE, graph.containerCoordinator)
+                val residencyState by graph.containerCoordinator.residencyState.collectAsState()
                 EnchronTheme(artworkStore = graph.artworkStore) {
-                    EnchronBrowseShell(
-                        graph = graph,
-                        modifier = Modifier.windowConstraints(
-                            minWidth = DesignTokens.Window.minWidth,
-                            minHeight = DesignTokens.Window.minHeight
+                    if (residencyState.browseVisible) {
+                        EnchronBrowseShell(
+                            graph = graph,
+                            modifier = Modifier.windowConstraints(
+                                minWidth = DesignTokens.Window.minWidth,
+                                minHeight = DesignTokens.Window.minHeight
+                            )
                         )
-                    )
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
                 }
             }
             WindowContainer(
@@ -115,92 +128,178 @@ class EnchronApplication : Application() {
                 resizeType = ContainerResizeType.Automatic,
                 defaultResizeRestriction = ContainerResizeRestriction.UniformResizable
             ) {
+                ObserveSpatialContainerResidency(ContainerKind.PLAYER_WINDOW, graph.containerCoordinator)
                 EnchronTheme(artworkStore = graph.artworkStore) {
+                    val residencyState by graph.containerCoordinator.residencyState.collectAsState()
                     val prefs by graph.preferences.collectAsState()
                     val playbackState by graph.playbackRuntime.uiState.collectAsState()
-                    val geometryPolicy = remember(
-                        playbackState.presentation,
-                        playbackState.pipeline.metadata.width,
-                        playbackState.pipeline.metadata.height,
-                        playbackState.pipeline.pictureFormat.viewPackingKind,
-                        playbackState.pipeline.pictureFormat.aspectRatioOverride,
-                        playbackState.externalSession
+                    val activity = LocalContext.current as? Activity
+                    val isOrphan = remember(activity, residencyState.orphanPlayerLaunched) {
+                        residencyState.orphanPlayerLaunched ||
+                            (!playbackState.isActive && !residencyState.hasActiveSession)
+                    }
+                    if (isOrphan) {
+                        LaunchedEffect(isOrphan, residencyState.orphanPlayerLaunched) {
+                            graph.containerCoordinator.recoverFromOrphanContainer(
+                                ContainerKind.PLAYER_WINDOW,
+                                activity
+                            )
+                        }
+                        Box(modifier = Modifier.fillMaxSize())
+                    } else if (residencyState.phase == AppResidencyPhase.CLOSING ||
+                        (!playbackState.isActive && !residencyState.hasActiveSession)
                     ) {
-                        WindowPlaybackGeometryPolicy.resolveForUiState(playbackState)
-                    }
-                    val context = LocalContext.current
-                    val density = LocalDensity.current
-                    val targetWidthPx = remember(geometryPolicy.defaultWidthDp, density) {
-                        with(density) { geometryPolicy.defaultWidthDp.dp.roundToPx() }
-                    }
-                    val targetHeightPx = remember(geometryPolicy.defaultHeightDp, density) {
-                        with(density) { geometryPolicy.defaultHeightDp.dp.roundToPx() }
-                    }
-                    LaunchedEffect(playbackState.isActive, targetWidthPx, targetHeightPx) {
-                        if (playbackState.isActive && targetWidthPx > 0 && targetHeightPx > 0) {
-                            val resized = runCatching {
-                                SpatialContainerUtils.resizeCurrentWindowContainer(
-                                    context,
-                                    targetWidthPx,
-                                    targetHeightPx
-                                )
-                            }.getOrDefault(false)
-                            if (!resized) {
-                                delay(120L)
-                                runCatching {
+                        Box(modifier = Modifier.fillMaxSize())
+                    } else {
+                        val geometryPolicy = remember(
+                            playbackState.presentation,
+                            playbackState.pipeline.metadata.width,
+                            playbackState.pipeline.metadata.height,
+                            playbackState.pipeline.pictureFormat.viewPackingKind,
+                            playbackState.pipeline.pictureFormat.aspectRatioOverride,
+                            playbackState.externalSession
+                        ) {
+                            WindowPlaybackGeometryPolicy.resolveForUiState(playbackState)
+                        }
+                        val context = LocalContext.current
+                        val density = LocalDensity.current
+                        val targetWidthPx = remember(geometryPolicy.defaultWidthDp, density) {
+                            with(density) { geometryPolicy.defaultWidthDp.dp.roundToPx() }
+                        }
+                        val targetHeightPx = remember(geometryPolicy.defaultHeightDp, density) {
+                            with(density) { geometryPolicy.defaultHeightDp.dp.roundToPx() }
+                        }
+                        LaunchedEffect(playbackState.isActive, targetWidthPx, targetHeightPx) {
+                            if (playbackState.isActive && targetWidthPx > 0 && targetHeightPx > 0) {
+                                val resized = runCatching {
                                     SpatialContainerUtils.resizeCurrentWindowContainer(
                                         context,
                                         targetWidthPx,
                                         targetHeightPx
                                     )
+                                }.getOrDefault(false)
+                                if (!resized) {
+                                    delay(120L)
+                                    runCatching {
+                                        SpatialContainerUtils.resizeCurrentWindowContainer(
+                                            context,
+                                            targetWidthPx,
+                                            targetHeightPx
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                    PlayerWindowScreen(
-                        runtime = graph.playbackRuntime,
-                        developerStatsEnabled = prefs.developerOverlayEnabled,
-                        onEnterImmersiveStage = {
-                            val target = graph.playbackRuntime.uiState.value.presentation
-                            graph.containerCoordinator.openImmersiveStage(target)
-                        },
-                        onClosePlayerWindow = {
-                            graph.containerCoordinator.closePlayerWindowToBrowse()
-                        },
-                        modifier = Modifier.windowConstraints(
-                            minWidth = geometryPolicy.minimumWidthDp.dp,
-                            minHeight = geometryPolicy.minimumHeightDp.dp,
-                            maxWidth = Dp.Infinity,
-                            maxHeight = Dp.Infinity
+                        PlayerWindowScreen(
+                            runtime = graph.playbackRuntime,
+                            developerStatsEnabled = prefs.developerOverlayEnabled,
+                            onEnterImmersiveStage = {
+                                val target = graph.playbackRuntime.uiState.value.presentation
+                                graph.containerCoordinator.openImmersiveStage(target)
+                            },
+                            onClosePlayerWindow = {
+                                graph.containerCoordinator.closePlayerWindowToBrowse()
+                            },
+                            modifier = Modifier.windowConstraints(
+                                minWidth = geometryPolicy.minimumWidthDp.dp,
+                                minHeight = geometryPolicy.minimumHeightDp.dp,
+                                maxWidth = Dp.Infinity,
+                                maxHeight = Dp.Infinity
+                            )
                         )
-                    )
+                    }
                 }
             }
             Stage(
                 id = IMMERSIVE_STAGE_ID,
                 immersion = Immersion(100, 0, 100)
             ) {
+                ObserveSpatialContainerResidency(ContainerKind.IMMERSIVE_STAGE, graph.containerCoordinator)
                 EnchronTheme(artworkStore = graph.artworkStore) {
+                    val residencyState by graph.containerCoordinator.residencyState.collectAsState()
                     val prefs by graph.preferences.collectAsState()
-                    ImmersiveCinemaStage(
-                        runtime = graph.playbackRuntime,
-                        developerStatsEnabled = prefs.developerOverlayEnabled,
-                        onExitImmersiveStage = {
-                            graph.containerCoordinator.exitImmersiveStageToPlayerWindow()
-                        },
-                        onClosePlayback = {
-                            graph.containerCoordinator.closePlayerWindowToBrowse()
+                    val playbackState by graph.playbackRuntime.uiState.collectAsState()
+                    val activity = LocalContext.current as? Activity
+                    val isOrphan = remember(activity, residencyState.orphanPlayerLaunched) {
+                        residencyState.orphanPlayerLaunched ||
+                            (!playbackState.isActive &&
+                                !residencyState.hasActiveSession &&
+                                !residencyState.environmentPreviewOpen)
+                    }
+                    if (isOrphan) {
+                        LaunchedEffect(isOrphan, residencyState.orphanPlayerLaunched) {
+                            graph.containerCoordinator.recoverFromOrphanContainer(
+                                ContainerKind.IMMERSIVE_STAGE,
+                                activity
+                            )
                         }
-                    )
+                        Box(modifier = Modifier.fillMaxSize())
+                    } else if (residencyState.phase == AppResidencyPhase.CLOSING ||
+                        (!playbackState.isActive &&
+                            !residencyState.hasActiveSession &&
+                            !residencyState.environmentPreviewOpen)
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize())
+                    } else {
+                        ImmersiveCinemaStage(
+                            runtime = graph.playbackRuntime,
+                            developerStatsEnabled = prefs.developerOverlayEnabled,
+                            onExitImmersiveStage = {
+                                graph.containerCoordinator.exitImmersiveStageToPlayerWindow()
+                            },
+                            onClosePlayback = {
+                                graph.containerCoordinator.closeImmersiveStageToBrowse()
+                            }
+                        )
+                    }
                 }
             }
         }
     }
 
     companion object {
-        const val BROWSE_WINDOW_ID: String = ""
+        const val BROWSE_WINDOW_ID: String = "BrowseWindowContainer"
         const val PLAYER_WINDOW_ID: String = "player_window"
         const val IMMERSIVE_STAGE_ID: String = "immersive_stage"
+    }
+}
+
+@Composable
+private fun ObserveSpatialContainerResidency(
+    kind: ContainerKind,
+    coordinator: EnchronContainerCoordinator
+) {
+    val stateOwner = LocalSpatialContainerStateOwner.current
+    val activity = LocalContext.current as? Activity
+    DisposableEffect(stateOwner, kind, coordinator, activity) {
+        if (activity != null) {
+            coordinator.bindContainerActivity(kind, activity)
+        }
+        var hasBeenStaged = false
+        val observer = object : SpatialContainerStateObserver {
+            override fun onStateChanged(
+                owner: SpatialContainerStateOwner,
+                event: SpatialContainerStateEvent
+            ) {
+                when (event) {
+                    SpatialContainerStateEvent.ON_STAGED -> {
+                        hasBeenStaged = true
+                        coordinator.onContainerStaged(kind)
+                    }
+                    SpatialContainerStateEvent.ON_UNSTAGED -> {
+                        if (hasBeenStaged) {
+                            hasBeenStaged = false
+                            coordinator.onContainerUnstaged(kind)
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+        stateOwner.stateObservable.addObserver(observer)
+        onDispose {
+            stateOwner.stateObservable.removeObserver(observer)
+        }
     }
 }
 
@@ -223,7 +322,7 @@ private fun EnchronBrowseShell(
 ) {
     val selectedTab by graph.selectedTab.collectAsState()
     val preferences by graph.preferences.collectAsState()
-    val activeContainer by graph.containerCoordinator.activeContainer.collectAsState()
+    val residencyState by graph.containerCoordinator.residencyState.collectAsState()
     val securityQuestion by graph.connectionSecurityPrompt.questionFlow.collectAsState()
     val layoutDirection = LocalLayoutDirection.current
     val isRtl = remember(layoutDirection) { layoutDirection == LayoutDirection.Rtl }
@@ -341,7 +440,7 @@ private fun EnchronBrowseShell(
                 }
             }
 
-            if (activeContainer == "browse_window" && !(selectedTab == EnchronPrimaryTab.ENVIRONMENTS && environmentsCompact)) {
+            if (residencyState.browseVisible && !(selectedTab == EnchronPrimaryTab.ENVIRONMENTS && environmentsCompact)) {
                 val resolvedTabs = visibleTabs.map { spec -> spec to stringResource(spec.labelRes) }
                 TabBar(
                     followViewpoints = setOf(ViewPoint.Front, if (isRtl) ViewPoint.Right else ViewPoint.Left)
@@ -641,7 +740,10 @@ private fun EnvironmentsGalleryScreen(
                 .semantics { testTag = "EnvironmentsCompactScreen" },
             contentAlignment = Alignment.BottomCenter
         ) {
-            val isEnvironmentOpen = graph.containerCoordinator.activeContainer.collectAsState().value == "immersive_stage"
+            val residencyState by graph.containerCoordinator.residencyState.collectAsState()
+            val isEnvironmentOpen = residencyState.environmentPreviewOpen ||
+                residencyState.phase == AppResidencyPhase.PLAYING_STAGE ||
+                residencyState.phase == AppResidencyPhase.PAUSED_STAGE
             EnchronEnvironmentMiniControls(
                 isDarkAppearance = isDark,
                 isEnvironmentOpen = isEnvironmentOpen,

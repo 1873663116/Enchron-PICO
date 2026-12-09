@@ -7,8 +7,10 @@ import android.database.Cursor
 import android.net.Uri
 import android.util.Log
 import com.xiongzhipeng.enchron.BuildConfig
+import com.xiongzhipeng.enchron.ContainerKind
 import com.xiongzhipeng.enchron.EnchronAppGraph
 import com.xiongzhipeng.enchron.EnchronPrimaryTab
+import com.xiongzhipeng.enchron.ResidencyAction
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
 import com.xiongzhipeng.enchron.gamestreaming.MoonlightAppEntry
@@ -952,6 +954,91 @@ object DebugProbeServer {
                     out.put("error", auth.exceptionOrNull()?.message ?: "auth failed")
                 }
             }
+            "simulateScreenOff" -> {
+                graph.containerCoordinator.dispatch(ResidencyAction.ScreenOffLock)
+                out.put("ok", true)
+            }
+            "simulateUserPresent" -> {
+                graph.containerCoordinator.dispatch(ResidencyAction.ReturnToForeground(isInteractive = true))
+                out.put("ok", true)
+            }
+            "simulatePlayerWindowBackground" -> {
+                graph.containerCoordinator.dispatch(
+                    ResidencyAction.ContainerUnstagedOrStopped(
+                        kind = ContainerKind.PLAYER_WINDOW,
+                        isInteractive = true
+                    )
+                )
+                out.put("ok", true)
+            }
+            "simulateStageHomeExit" -> {
+                graph.containerCoordinator.dispatch(
+                    ResidencyAction.ContainerUnstagedOrStopped(
+                        kind = ContainerKind.IMMERSIVE_STAGE,
+                        isInteractive = true
+                    )
+                )
+                out.put("ok", true)
+            }
+            "simulatePlayerWindowClose" -> {
+                graph.containerCoordinator.dispatch(
+                    ResidencyAction.ContainerDestroyed(
+                        kind = ContainerKind.PLAYER_WINDOW,
+                        isFinishing = true
+                    )
+                )
+                out.put("ok", true)
+            }
+            "simulateOrphanStubRecovery" -> {
+                graph.containerCoordinator.dispatch(
+                    ResidencyAction.ColdOrphanContainerDetected(ContainerKind.PLAYER_WINDOW)
+                )
+                out.put("ok", true)
+            }
+            "surfaceGesture" -> {
+                val action = params["action"]?.lowercase() ?: "tap"
+                val owner = java.util.UUID.randomUUID()
+                when (action) {
+                    "tap" -> {
+                        graph.playbackRuntime.beginSurfaceGesture(owner)
+                        graph.playbackRuntime.endSurfaceGesture(owner)
+                    }
+                    "doubletap" -> {
+                        graph.playbackRuntime.beginSurfaceGesture(owner)
+                        graph.playbackRuntime.endSurfaceGesture(owner)
+                        Thread.sleep(60L)
+                        graph.playbackRuntime.beginSurfaceGesture(owner)
+                        graph.playbackRuntime.endSurfaceGesture(owner)
+                    }
+                    "hold" -> {
+                        val holdMs = params["holdMs"]?.toLongOrNull()?.coerceIn(400L, 3000L) ?: 450L
+                        val release = params["release"]?.toBooleanStrictOrNull() ?: true
+                        graph.playbackRuntime.beginSurfaceGesture(owner)
+                        Thread.sleep(holdMs)
+                        out.put("phaseDuringHold", graph.playbackRuntime.uiState.value.surfaceGesturePhase.name)
+                        out.put("rateDuringHold", graph.playbackRuntime.currentPipelineSnapshot().playbackRate.toDouble())
+                        if (release) {
+                            graph.playbackRuntime.endSurfaceGesture(owner)
+                        }
+                    }
+                    "drag" -> {
+                        val dx = params["dx"]?.toDoubleOrNull() ?: 300.0
+                        val dy = params["dy"]?.toDoubleOrNull() ?: 0.0
+                        val release = params["release"]?.toBooleanStrictOrNull() ?: true
+                        graph.playbackRuntime.beginSurfaceGesture(owner)
+                        graph.playbackRuntime.updateSurfaceGesture(dx, dy, owner)
+                        val preview = graph.playbackRuntime.uiState.value.surfaceGesturePreview
+                        out.put("previewOriginSeconds", preview?.originSeconds ?: -1.0)
+                        out.put("previewTargetSeconds", preview?.targetSeconds ?: -1.0)
+                        out.put("previewOffsetSeconds", preview?.offsetSeconds ?: 0.0)
+                        if (release) {
+                            graph.playbackRuntime.endSurfaceGesture(owner)
+                        }
+                    }
+                    "cancel" -> graph.playbackRuntime.cancelSurfaceGesture()
+                }
+                out.put("ok", true)
+            }
             else -> {
                 out.put("ok", false)
                 out.put("error", "Unknown verb: $verb")
@@ -1005,6 +1092,10 @@ object DebugProbeServer {
             pbObj.put("reflectionLod", pb.reflectionLod.toDouble())
             pbObj.put("reflectionGain", pb.reflectionGain.toDouble())
             pbObj.put("controlsVisible", pb.controlsVisible)
+            pbObj.put("playbackShortcutsEnabled", pb.playbackShortcutsEnabled)
+            pbObj.put("holdPlaybackSpeed", pb.holdPlaybackSpeed.toDouble())
+            pbObj.put("surfaceGesturePhase", pb.surfaceGesturePhase.name)
+            pbObj.put("surfaceGesturePreviewOffset", pb.surfaceGesturePreview?.offsetSeconds ?: 0.0)
             pbObj.put("precisionTimelineExpanded", pb.precisionTimelineExpanded)
             pbObj.put("activeMenu", pb.activeMenu.name)
             pbObj.put("isPlaybackLocked", pb.isPlaybackLocked)
@@ -1143,6 +1234,20 @@ object DebugProbeServer {
             root.put("viewingStateCount", graph.playbackRuntime.viewingStateStore.allRecords().size)
             root.put("audioMeter", DebugAudioPcmMeter.snapshot())
             root.put("transitionTrace", DebugTransitionTraceRing.snapshot())
+
+            val res = graph.containerCoordinator.residencyState.value
+            val resObj = JSONObject()
+            resObj.put("phase", res.phase.name)
+            resObj.put("appForeground", res.appForeground.name)
+            resObj.put("browseVisible", res.browseVisible)
+            resObj.put("playerWindowAlive", res.playerWindowAlive)
+            resObj.put("stageAlive", res.stageAlive)
+            resObj.put("environmentPreviewOpen", res.environmentPreviewOpen)
+            resObj.put("audioActive", res.audioActive)
+            resObj.put("internalTransition", res.internalTransition.name)
+            resObj.put("hasActiveSession", res.hasActiveSession)
+            resObj.put("orphanBlockedCount", res.orphanBlockedCount)
+            root.put("residency", resObj)
         }
         return root
     }

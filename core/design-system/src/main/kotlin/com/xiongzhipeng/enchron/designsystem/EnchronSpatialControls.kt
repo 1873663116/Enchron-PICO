@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,7 +80,9 @@ import com.pico.spatial.ui.design.windows.SpatialPopup
 import com.pico.spatial.ui.design.windows.popup.HorizontalPlacement
 import com.pico.spatial.ui.design.windows.popup.VerticalPlacement
 import com.pico.spatial.ui.foundation.customscoll.rememberSpatialScrollBehavior
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -531,6 +534,35 @@ fun EnchronSecondaryPopup(
     }
 }
 
+object PlaybackProgressGestureMath {
+    fun fractionForX(
+        x: Float,
+        widthPx: Float,
+        thumbDiameterPx: Float
+    ): Float {
+        val travel = (widthPx - thumbDiameterPx).coerceAtLeast(1f)
+        return ((x - thumbDiameterPx * 0.5f) / travel).coerceIn(0f, 1f)
+    }
+
+    fun isDoubleTap(
+        nowMs: Long,
+        lastTapTimeMs: Long,
+        downX: Float,
+        lastTapX: Float,
+        doubleTapTimeoutMs: Long,
+        maxDistancePx: Float
+    ): Boolean {
+        if (lastTapTimeMs <= 0L || lastTapX.isNaN()) {
+            return false
+        }
+        val elapsed = nowMs - lastTapTimeMs
+        if (elapsed < 0L || elapsed > doubleTapTimeoutMs) {
+            return false
+        }
+        return abs(downX - lastTapX) <= maxDistancePx
+    }
+}
+
 @Composable
 fun EnchronPlaybackProgressBar(
     positionUs: Long,
@@ -548,6 +580,8 @@ fun EnchronPlaybackProgressBar(
     val tapDragThresholdPx = with(density) { DesignTokens.ProgressBar.tapDragThreshold.toPx() }
     val thumbDiameterPx = with(density) { DesignTokens.ProgressBar.thumbDiameter.toPx() }
     val thumbGrabHalfPx = with(density) { (DesignTokens.ProgressBar.thumbGrabWidth * 0.5f).toPx() }
+    val doubleTapMaxDistPx = max(thumbGrabHalfPx, with(density) { DesignTokens.ProgressBar.doubleTapMaxDistance.toPx() })
+    val gestureScope = rememberCoroutineScope()
     val hoverGroup = rememberEnchronGazeHoverGroup()
 
     var isDragging by remember { mutableStateOf(false) }
@@ -596,9 +630,12 @@ fun EnchronPlaybackProgressBar(
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 var lastTapTimeMs = 0L
+                var lastTapX = Float.NaN
+                var pendingSingleTapJob: Job? = null
                 val effectiveSlop = max(tapDragThresholdPx, viewConfiguration.touchSlop * 0.5f)
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
                     val pointerId = down.id
                     val downPos = down.position
                     val travelAtDown = (size.width.toFloat() - thumbDiameterPx).coerceAtLeast(1f)
@@ -613,21 +650,44 @@ fun EnchronPlaybackProgressBar(
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                             if (!change.pressed) {
+                                change.consume()
                                 break
                             }
                             val dx = change.positionChange().x
                             if (!dragStarted) {
                                 preSlopDx += dx
-                                if (startedOnThumb && abs(preSlopDx) >= effectiveSlop) {
+                                if (abs(preSlopDx) >= effectiveSlop) {
+                                    pendingSingleTapJob?.cancel()
+                                    pendingSingleTapJob = null
+                                    lastTapTimeMs = 0L
+                                    lastTapX = Float.NaN
                                     dragStarted = true
                                     isDragging = true
-                                    dragFraction = workingFraction
                                     change.consume()
+                                    val travel = (size.width.toFloat() - thumbDiameterPx).coerceAtLeast(1f)
+                                    workingFraction = if (startedOnThumb) {
+                                        (workingFraction + preSlopDx * SPATIAL_SCRUB_GAIN / travel).coerceIn(0f, 1f)
+                                    } else {
+                                        PlaybackProgressGestureMath.fractionForX(
+                                            x = change.position.x,
+                                            widthPx = size.width.toFloat(),
+                                            thumbDiameterPx = thumbDiameterPx
+                                        )
+                                    }
+                                    dragFraction = workingFraction
                                 }
                             } else {
                                 change.consume()
                                 val travel = (size.width.toFloat() - thumbDiameterPx).coerceAtLeast(1f)
-                                workingFraction = (workingFraction + dx * SPATIAL_SCRUB_GAIN / travel).coerceIn(0f, 1f)
+                                workingFraction = if (startedOnThumb) {
+                                    (workingFraction + dx * SPATIAL_SCRUB_GAIN / travel).coerceIn(0f, 1f)
+                                } else {
+                                    PlaybackProgressGestureMath.fractionForX(
+                                        x = change.position.x,
+                                        widthPx = size.width.toFloat(),
+                                        thumbDiameterPx = thumbDiameterPx
+                                    )
+                                }
                                 dragFraction = workingFraction
                             }
                         }
@@ -641,18 +701,52 @@ fun EnchronPlaybackProgressBar(
                         val committed = workingFraction.coerceIn(0f, 1f)
                         pendingSeekTarget = committed
                         latestOnSeekCommit((committed * latestDurationUs.toDouble()).toLong())
-                    } else if (abs(preSlopDx) < effectiveSlop) {
+                    } else if (!latestShortcutsEnabled) {
+                        pendingSingleTapJob?.cancel()
+                        pendingSingleTapJob = null
+                        lastTapTimeMs = 0L
+                        lastTapX = Float.NaN
+                        val target = PlaybackProgressGestureMath.fractionForX(
+                            x = downPos.x,
+                            widthPx = size.width.toFloat(),
+                            thumbDiameterPx = thumbDiameterPx
+                        )
+                        dragFraction = target
+                        pendingSeekTarget = target
+                        latestOnSeekCommit((target * latestDurationUs.toDouble()).toLong())
+                    } else {
                         val now = System.currentTimeMillis()
-                        if (latestShortcutsEnabled && now - lastTapTimeMs <= viewConfiguration.doubleTapTimeoutMillis) {
+                        if (PlaybackProgressGestureMath.isDoubleTap(
+                                nowMs = now,
+                                lastTapTimeMs = lastTapTimeMs,
+                                downX = downPos.x,
+                                lastTapX = lastTapX,
+                                doubleTapTimeoutMs = viewConfiguration.doubleTapTimeoutMillis,
+                                maxDistancePx = doubleTapMaxDistPx
+                            )
+                        ) {
+                            pendingSingleTapJob?.cancel()
+                            pendingSingleTapJob = null
                             lastTapTimeMs = 0L
+                            lastTapX = Float.NaN
                             latestOnDoubleTap()
                         } else {
                             lastTapTimeMs = now
-                            val travel = (size.width.toFloat() - thumbDiameterPx).coerceAtLeast(1f)
-                            val target = ((downPos.x - thumbDiameterPx * 0.5f) / travel).coerceIn(0f, 1f)
-                            dragFraction = target
-                            pendingSeekTarget = target
-                            latestOnSeekCommit((target * latestDurationUs.toDouble()).toLong())
+                            lastTapX = downPos.x
+                            val target = PlaybackProgressGestureMath.fractionForX(
+                                x = downPos.x,
+                                widthPx = size.width.toFloat(),
+                                thumbDiameterPx = thumbDiameterPx
+                            )
+                            pendingSingleTapJob?.cancel()
+                            pendingSingleTapJob = gestureScope.launch {
+                                delay(viewConfiguration.doubleTapTimeoutMillis)
+                                lastTapTimeMs = 0L
+                                lastTapX = Float.NaN
+                                dragFraction = target
+                                pendingSeekTarget = target
+                                latestOnSeekCommit((target * latestDurationUs.toDouble()).toLong())
+                            }
                         }
                     }
                 }

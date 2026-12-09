@@ -1,6 +1,8 @@
 package com.xiongzhipeng.enchron.playbackcore
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTimestamp
@@ -73,6 +75,7 @@ class AudioTrackClockOutput : AutoCloseable {
     private var channelCount: Int = 2
     private var framesWritten: Long = 0L
     private var firstAudioPtsUs: Long = Long.MIN_VALUE
+    private var activeEpoch: Long = 0L
     private var muted: Boolean = false
     private var volume: Float = 1.0f
     private var rate: Float = 1.0f
@@ -88,6 +91,7 @@ class AudioTrackClockOutput : AutoCloseable {
     ): Boolean {
         synchronized(lock) {
             releaseTrackLocked()
+            activeEpoch = 0L
             sampleRate = outputSampleRate.coerceIn(8000, 192000)
             channelCount = when {
                 outputChannels >= 8 -> 8
@@ -123,20 +127,21 @@ class AudioTrackClockOutput : AutoCloseable {
             if (lowLatency) {
                 builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             }
+            val activityContext = resolveActivityContext(containerContext)
             val ext = runCatching {
                 SpatialAudioTrackExtension().also { extension ->
                     when {
                         spatialEntity != null -> extension.attachToEntityWithBuilder(spatialEntity, builder)
-                        containerContext != null -> extension.attachToContainerWithBuilder(containerContext, builder)
+                        activityContext != null -> extension.attachToContainerWithBuilder(activityContext, builder)
                     }
                 }
             }.getOrNull()
             val track = runCatching { builder.build() }.getOrNull() ?: return false
-            if (ext != null) {
+            if (ext != null && (spatialEntity != null || activityContext != null)) {
                 runCatching {
                     when {
                         spatialEntity != null -> ext.attachToEntityWithAudioTrack(spatialEntity, track)
-                        containerContext != null -> ext.attachToContainerWithAudioTrack(containerContext, track)
+                        activityContext != null -> ext.attachToContainerWithAudioTrack(activityContext, track)
                     }
                     ext.enableSpatialAudio(true, track)
                 }
@@ -153,22 +158,43 @@ class AudioTrackClockOutput : AutoCloseable {
     fun attachSpatialTarget(entity: Entity?, containerContext: Context?) {
         synchronized(lock) {
             val track = audioTrack ?: return
+            val activityContext = resolveActivityContext(containerContext)
+            if (entity == null && activityContext == null) {
+                return
+            }
             val ext = spatialExtension ?: runCatching { SpatialAudioTrackExtension() }.getOrNull() ?: return
             spatialExtension = ext
             runCatching {
                 when {
                     entity != null -> ext.attachToEntityWithAudioTrack(entity, track)
-                    containerContext != null -> ext.attachToContainerWithAudioTrack(containerContext, track)
+                    activityContext != null -> ext.attachToContainerWithAudioTrack(activityContext, track)
                 }
                 ext.enableSpatialAudio(true, track)
             }
         }
     }
 
-    fun writeFloatPcm(directBuffer: ByteBuffer, byteCount: Int, ptsUs: Long): Int {
+    private fun resolveActivityContext(context: Context?): Activity? {
+        var current = context
+        while (current is ContextWrapper) {
+            if (current is Activity) {
+                return current
+            }
+            current = current.baseContext
+        }
+        return current as? Activity
+    }
+
+    fun writeFloatPcm(
+        directBuffer: ByteBuffer,
+        byteCount: Int,
+        ptsUs: Long,
+        epoch: Long = Long.MAX_VALUE
+    ): Int {
         val track: AudioTrack
         val channels: Int
         synchronized(lock) {
+            if (epoch < activeEpoch) return 0
             track = audioTrack ?: return 0
             if (byteCount <= 0) return 0
             if (firstAudioPtsUs == Long.MIN_VALUE && ptsUs >= 0L) {
@@ -191,10 +217,11 @@ class AudioTrackClockOutput : AutoCloseable {
         if (written > 0 && channels > 0) {
             pcmObserver?.onPcmWritten(floatArr, written, sampleRate, channels)
             synchronized(lock) {
-                framesWritten += (written / channels)
-                if (audioTrack === track) {
-                    refreshHardwareClockLocked(track)
+                if (epoch < activeEpoch || audioTrack !== track) {
+                    return written
                 }
+                framesWritten += (written / channels)
+                refreshHardwareClockLocked(track)
             }
         }
         return written
@@ -232,8 +259,11 @@ class AudioTrackClockOutput : AutoCloseable {
         }
     }
 
-    fun flushForSeek(targetUs: Long, keepPaused: Boolean) {
+    fun flushForSeek(targetUs: Long, keepPaused: Boolean, epoch: Long = activeEpoch) {
         synchronized(lock) {
+            if (epoch > activeEpoch) {
+                activeEpoch = epoch
+            }
             runCatching {
                 audioTrack?.pause()
                 audioTrack?.flush()

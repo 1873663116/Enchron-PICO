@@ -228,4 +228,67 @@ class PlaybackPipelineCoreTest {
             )
         )
     }
+
+    @Test
+    fun videoPacketDeliveryPolicyPumpsAndFiltersPausedSeekFrames() {
+        assertTrue(
+            VideoPacketDeliveryPolicy.shouldPumpVideo(
+                isPaused = false,
+                stepFrameCredit = 0L,
+                pausedSeekPending = false
+            )
+        )
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldPumpVideo(
+                isPaused = true,
+                stepFrameCredit = 0L,
+                pausedSeekPending = false
+            )
+        )
+        assertTrue(
+            VideoPacketDeliveryPolicy.shouldPumpVideo(
+                isPaused = true,
+                stepFrameCredit = 1L,
+                pausedSeekPending = false
+            )
+        )
+        assertTrue(
+            VideoPacketDeliveryPolicy.shouldPumpVideo(
+                isPaused = true,
+                stepFrameCredit = 0L,
+                pausedSeekPending = true
+            )
+        )
+
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldSkipFrameForPausedSeek(
+                framePtsUs = 0L,
+                targetUs = Long.MIN_VALUE
+            )
+        )
+        assertTrue(
+            VideoPacketDeliveryPolicy.shouldSkipFrameForPausedSeek(
+                framePtsUs = 979_999L,
+                targetUs = 1_000_000L
+            )
+        )
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldSkipFrameForPausedSeek(
+                framePtsUs = 980_000L,
+                targetUs = 1_000_000L
+            )
+        )
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldSkipFrameForPausedSeek(
+                framePtsUs = 1_000_000L,
+                targetUs = 1_000_000L
+            )
+        )
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldSkipFrameForPausedSeek(
+                framePtsUs = 0L,
+                targetUs = 10_000L
+            )
+        )
+    }
 }

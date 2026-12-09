@@ -12,6 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
+import java.util.UUID
 
 class PlaybackRuntimeTest {
     @Test
@@ -262,5 +263,41 @@ class PlaybackRuntimeTest {
         )
         assertEquals(6, panels360.size)
         assertTrue(panels360.any { it.name == "back" && it.position.z > 0f })
+    }
+
+    @Test
+    fun surfaceGestureControllerDrivesControlsAndRespectsShortcutSettingsAcrossModes() {
+        val runtime = PlaybackRuntime()
+        runtime.setHoldPlaybackSpeed(3.0f)
+        assertEquals(3.0f, runtime.uiState.value.holdPlaybackSpeed, 1e-4f)
+
+        runtime.setPlaybackShortcutsEnabled(false)
+        runtime.togglePrecisionTimeline()
+        assertFalse(runtime.uiState.value.precisionTimelineExpanded)
+
+        val owner = UUID.randomUUID()
+        assertTrue(runtime.uiState.value.controlsVisible)
+        assertTrue(runtime.beginSurfaceGesture(owner))
+        runtime.endSurfaceGesture(owner)
+        assertFalse(runtime.uiState.value.controlsVisible)
+
+        assertTrue(runtime.beginSurfaceGesture(owner))
+        runtime.endSurfaceGesture(owner)
+        assertTrue(runtime.uiState.value.controlsVisible)
+
+        runtime.setPlaybackShortcutsEnabled(true)
+        runtime.togglePrecisionTimeline()
+        assertTrue(runtime.uiState.value.precisionTimelineExpanded)
+
+        runtime.hideControls()
+        assertFalse(runtime.uiState.value.controlsVisible)
+        assertTrue(runtime.beginSurfaceGesture(owner))
+        runtime.endSurfaceGesture(owner)
+        assertFalse(runtime.uiState.value.controlsVisible)
+        assertEquals(PlaybackSurfaceGesturePhase.WAITING_FOR_SECOND_TAP, runtime.uiState.value.surfaceGesturePhase)
+
+        Thread.sleep(420L)
+        assertTrue(runtime.uiState.value.controlsVisible)
+        assertEquals(PlaybackSurfaceGesturePhase.IDLE, runtime.uiState.value.surfaceGesturePhase)
     }
 }

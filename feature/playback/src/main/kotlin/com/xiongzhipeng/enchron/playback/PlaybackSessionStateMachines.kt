@@ -707,9 +707,19 @@ interface GestureControllerRuntimeHost {
     fun discardSurfaceTransportIntent()
 }
 
+interface GestureControllerSessionHost {
+    val playbackPresentation: PlaybackPresentation
+    val playbackShortcutsEnabled: Boolean
+    val presentationTransition: PlaybackPresentationTransition?
+    val showControls: Boolean
+    val holdPlaybackSpeed: Double
+    val windowSecondaryMenuIsPresented: Boolean
+    fun toggleControlsFromSurfaceGesture()
+}
+
 class PlaybackSurfaceGestureController(
     private val runtime: GestureControllerRuntimeHost,
-    private val session: PlaybackSessionModel,
+    private val session: GestureControllerSessionHost,
     private val clockSeconds: () -> Double = { System.nanoTime() / 1_000_000_000.0 }
 ) {
     var preview: PlaybackSurfaceGesturePreview? = null
@@ -718,6 +728,8 @@ class PlaybackSurfaceGestureController(
         private set
     var originalPlaybackRate: Double? = null
         private set
+    val deadlineSeconds: Double?
+        get() = state.deadline
 
     private var inputOwner: UUID? = null
     private val state = PlaybackSurfaceGestureState()
@@ -763,7 +775,7 @@ class PlaybackSurfaceGestureController(
 
     fun tap() {
         cancel()
-        session.toggleControlsFromPlaybackSurface()
+        session.toggleControlsFromSurfaceGesture()
     }
 
     fun cancel(owner: UUID) {
@@ -804,10 +816,10 @@ class PlaybackSurfaceGestureController(
     private fun apply(effects: List<PlaybackSurfaceGestureEffect>) {
         for (effect in effects) {
             when (effect) {
-                PlaybackSurfaceGestureEffect.ToggleControls -> session.toggleControlsFromPlaybackSurface()
+                PlaybackSurfaceGestureEffect.ToggleControls -> session.toggleControlsFromSurfaceGesture()
                 PlaybackSurfaceGestureEffect.DismissControls -> {
                     if (session.showControls || session.windowSecondaryMenuIsPresented) {
-                        session.toggleControlsFromPlaybackSurface()
+                        session.toggleControlsFromSurfaceGesture()
                     }
                 }
                 PlaybackSurfaceGestureEffect.TogglePlayback -> {

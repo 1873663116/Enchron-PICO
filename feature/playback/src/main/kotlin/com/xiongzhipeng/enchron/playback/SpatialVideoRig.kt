@@ -116,6 +116,7 @@ class SpatialVideoRig(
     @Volatile
     private var closed: Boolean = false
     private var lastSubtitleChangeId: Long = -1L
+    private var pendingSubtitleFrame: SubtitleOverlayFrame? = null
     private var stagedScreenWidthMeters: Float = 0f
     private var frameChoreographer: Choreographer? = null
     private var lastFrameNanos: Long = 0L
@@ -150,12 +151,14 @@ class SpatialVideoRig(
         widthMeters: Float,
         heightMeters: Float,
         pictureFormat: VideoPictureFormat,
+        cornerRadiusMeters: Float = DesignTokens.Window.windowCornerRadiusMeters,
         centerOffset: Vector3 = Vector3(0f, 0f, 0f)
     ) {
         clearSceneAttachments()
         val safeW = widthMeters.coerceIn(0.05f, 4.0f)
         val safeH = heightMeters.coerceIn(0.05f, 2.4f)
-        val mesh = MeshResource.createVideoPanel(safeW, safeH, 0f)
+        val safeCornerRadius = cornerRadiusMeters.coerceIn(0f, minOf(safeW, safeH) * 0.25f)
+        val mesh = MeshResource.createVideoPanel(safeW, safeH, safeCornerRadius)
         attachVideoMesh(mesh, pictureFormat, enableBlurReflection = false)
         val surfaceZ = centerOffset.z + DesignTokens.Window.playerFlatDepthMeters
         setEntityPosition(screenEntity, centerOffset.x, centerOffset.y, surfaceZ)
@@ -547,6 +550,7 @@ class SpatialVideoRig(
     }
 
     fun updateSubtitleOverlay(frame: SubtitleOverlayFrame?) {
+        pendingSubtitleFrame = frame
         val mat = subtitleMaterial ?: return
         if (frame == null) {
             if (lastSubtitleChangeId != 0L) {
@@ -634,10 +638,17 @@ class SpatialVideoRig(
             runCatching { previousMesh.close() }
         }
         val mc = ModelComponent(mesh, mat)
-        mc.isVisible = false
+        mc.isVisible = lastSubtitleTexture != null && lastSubtitleChangeId > 0L
         subtitleEntity.components.set(mc)
         setEntityPosition(subtitleEntity, x, y, z)
-        rootEntity.addChild(subtitleEntity)
+        if (subtitleEntity.getParent() !== rootEntity) {
+            runCatching { subtitleEntity.removeFromParent() }
+            rootEntity.addChild(subtitleEntity)
+        }
+        val pending = pendingSubtitleFrame
+        if (pending != null && pending.changeId != lastSubtitleChangeId) {
+            updateSubtitleOverlay(pending)
+        }
     }
 
     private fun addBalancedStageLight(intensity: Float) {

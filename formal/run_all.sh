@@ -11,6 +11,7 @@ SPECS=(
   PlaybackPipeline
   SpatialSurfaceOwnership
   PresentationTransitions
+  AppResidencyAndLifecycle
   SourceSecurityAndLibrary
   MoonlightAndPreferences
 )

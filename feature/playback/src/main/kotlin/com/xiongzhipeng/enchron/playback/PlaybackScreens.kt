@@ -1,18 +1,15 @@
 package com.xiongzhipeng.enchron.playback
 
-import android.graphics.Bitmap
-import android.view.SurfaceHolder
-import android.view.SurfaceView
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,9 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -39,7 +34,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.viewinterop.AndroidView
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.AccessibilityComponent
 import com.pico.spatial.core.ecs.AttachmentPanelComponent
@@ -50,9 +44,10 @@ import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.foundation.content.setAccessibilityActions
 import com.pico.spatial.ui.foundation.gesture.TargetEntity
-import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
+import com.pico.spatial.ui.foundation.gesture.detectSpatialPointerEvent
 import com.pico.spatial.ui.foundation.geometry.DpOffset3D
 import com.pico.spatial.ui.foundation.geometry.NormalizedPoint3D
+import com.pico.spatial.ui.geometry.Offset3D
 import com.pico.spatial.ui.foundation.layout.depth
 import com.pico.spatial.ui.foundation.layout.offset
 import com.pico.spatial.ui.foundation.window.Augment
@@ -62,9 +57,8 @@ import com.xiongzhipeng.enchron.designsystem.EnchronTransitions
 import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineStatus
 import com.xiongzhipeng.enchron.playbackcore.SubtitleOverlayFrame
 import com.xiongzhipeng.enchron.playbackcore.SurfaceOwnerKind
-import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
 import kotlinx.coroutines.delay
-import java.nio.ByteBuffer
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.cos
@@ -81,9 +75,7 @@ fun PlayerWindowScreen(
 ) {
     val state by runtime.uiState.collectAsState()
     val subtitleFrame by runtime.subtitleFrame.collectAsState()
-    val useSpatialRig = state.presentation == PlaybackPresentation.PORTAL ||
-        state.pipeline.pictureFormat.projectionKind.isPanoramic ||
-        state.pipeline.pictureFormat.viewPackingKind != VideoViewPackingKind.MONO
+    val localContext = LocalContext.current
     val geometryPolicy = remember(
         state.presentation,
         state.pipeline.metadata.width,
@@ -116,11 +108,17 @@ fun PlayerWindowScreen(
                 RenderDiagnostics.lastContainerWidthPx = size.width
                 RenderDiagnostics.lastContainerHeightPx = size.height
             }
-            .clickable(
-                interactionSource = tapInteraction,
-                indication = null
-            ) {
-                runtime.toggleControls()
+            .let { base ->
+                if (isAudioOnly) {
+                    base.clickable(
+                        interactionSource = tapInteraction,
+                        indication = null
+                    ) {
+                        runtime.toggleControls()
+                    }
+                } else {
+                    base.enchronWindowSurfaceGesture(runtime = runtime)
+                }
             }
             .semantics {
                 testTagsAsResourceId = true
@@ -128,16 +126,12 @@ fun PlayerWindowScreen(
             }
     ) {
         if (isAudioOnly) {
+            DisposableEffect(runtime, localContext) {
+                runtime.attachSpatialAudioEntity(null, localContext)
+                onDispose { }
+            }
             AudioSpectrumVisualizer(
                 isPlaying = state.pipeline.status == PlaybackPipelineStatus.RUNNING,
-                modifier = Modifier.align(Alignment.Center)
-            )
-        } else if (!useSpatialRig) {
-            FlatWindowVideoSurface(
-                runtime = runtime,
-                state = state,
-                aspectRatio = safeAspect,
-                subtitleFrame = subtitleFrame,
                 modifier = Modifier.align(Alignment.Center)
             )
         } else {
@@ -151,7 +145,18 @@ fun PlayerWindowScreen(
         }
 
         val activeSeekDelta = seekFeedbackSeconds
-        if (activeSeekDelta != null) {
+        val activeSurfacePreview = state.surfaceGesturePreview
+        if (activeSurfacePreview != null) {
+            PlaybackSurfaceSeekFeedbackOverlay(
+                preview = activeSurfacePreview,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        } else if (state.surfaceGesturePhase == PlaybackSurfaceGesturePhase.HOLDING) {
+            PlaybackSurfaceHoldSpeedBadge(
+                speed = state.pipeline.playbackRate,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = DesignTokens.Spacing.xxxl)
+            )
+        } else if (activeSeekDelta != null) {
             SurfaceSeekFeedbackBadge(
                 deltaSeconds = activeSeekDelta,
                 modifier = Modifier.align(Alignment.Center)
@@ -242,83 +247,10 @@ fun PlayerWindowScreen(
                         runtime.stopPlayback()
                         onClosePlayerWindow()
                     },
-                    onDismissIssue = { runtime.dismissIssue() }
+                    onDismissIssue = { runtime.dismissIssue() },
+                    onPrecisionSeekTo = { runtime.seekPrecisionTo(it) }
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun FlatWindowVideoSurface(
-    runtime: PlaybackRuntime,
-    state: PlaybackUiState,
-    aspectRatio: Float,
-    subtitleFrame: SubtitleOverlayFrame?,
-    modifier: Modifier = Modifier
-) {
-    var holderSurface by remember { mutableStateOf<android.view.Surface?>(null) }
-
-    DisposableEffect(runtime) {
-        RenderDiagnostics.lastRenderPath = "flat"
-        runtime.attachSpatialAudioEntity(null)
-        onDispose {
-            holderSurface = null
-            runtime.detachSurface(SurfaceOwnerKind.WINDOW)
-        }
-    }
-
-    LaunchedEffect(state.presentation, state.pipeline.surfaceOwner, holderSurface) {
-        val surface = holderSurface ?: return@LaunchedEffect
-        if (!state.presentation.usesImmersiveStage && state.pipeline.surfaceOwner != SurfaceOwnerKind.WINDOW) {
-            runtime.attachSurface(SurfaceOwnerKind.WINDOW, surface)
-            runtime.attachSpatialAudioEntity(null)
-        }
-    }
-
-    val subtitleBitmap = remember(subtitleFrame?.changeId) {
-        subtitleFrame?.let { frame ->
-            runCatching {
-                val bmp = Bitmap.createBitmap(frame.canvasWidth, frame.canvasHeight, Bitmap.Config.ARGB_8888)
-                bmp.copyPixelsFromBuffer(ByteBuffer.wrap(frame.rgbaBytes))
-                bmp.asImageBitmap()
-            }.getOrNull()
-        }
-    }
-
-    Box(
-        modifier = modifier
-            .aspectRatio(aspectRatio)
-            .fillMaxSize()
-    ) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { context ->
-                SurfaceView(context).apply {
-                    holder.addCallback(object : SurfaceHolder.Callback {
-                        override fun surfaceCreated(holder: SurfaceHolder) {
-                            holderSurface = holder.surface
-                            runtime.attachSurface(SurfaceOwnerKind.WINDOW, holder.surface)
-                        }
-
-                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
-
-                        override fun surfaceDestroyed(holder: SurfaceHolder) {
-                            holderSurface = null
-                            runtime.detachSurface(SurfaceOwnerKind.WINDOW, holder.surface)
-                        }
-                    })
-                }
-            }
-        )
-
-        if (subtitleBitmap != null) {
-            Image(
-                bitmap = subtitleBitmap,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
-            )
         }
     }
 }
@@ -332,6 +264,7 @@ private fun SpatialWindowVideoSurface(
     modifier: Modifier = Modifier
 ) {
     val rig = remember { SpatialVideoRig() }
+    val localContext = LocalContext.current
     val density = LocalDensity.current
     var containerSizePx by remember { mutableStateOf(IntSize.Zero) }
     var spatialContent by remember { mutableStateOf<SpatialViewContent?>(null) }
@@ -340,7 +273,8 @@ private fun SpatialWindowVideoSurface(
     var measuredCornerRadiusMeters by remember { mutableStateOf(DesignTokens.Window.windowCornerRadiusMeters) }
     var dragYawRadians by remember { mutableFloatStateOf(0f) }
     var dragPitchRadians by remember { mutableFloatStateOf(0f) }
-    val dragRotationEnabled = state.pipeline.pictureFormat.projectionKind.isPanoramic
+    val dragRotationEnabled = state.pipeline.pictureFormat.projectionKind.isPanoramic &&
+        (!state.playbackShortcutsEnabled || state.controlsVisible)
 
     fun syncPhysicalMetrics(content: SpatialViewContent, sizePx: IntSize) {
         if (sizePx.width <= 0 || sizePx.height <= 0) return
@@ -396,26 +330,27 @@ private fun SpatialWindowVideoSurface(
 
     var acquiredSurface by remember(rig) { mutableStateOf<android.view.Surface?>(null) }
 
-    DisposableEffect(rig) {
+    DisposableEffect(rig, localContext) {
         val acquired = rig.acquireSurface()
         acquiredSurface = acquired
         acquired?.let { surface ->
             runtime.attachSurface(SurfaceOwnerKind.WINDOW, surface)
         }
-        runtime.attachSpatialAudioEntity(rig.screenEntity)
+        runtime.attachSpatialAudioEntity(rig.screenEntity, localContext)
         if (runtime.uiState.value.controlsVisible) runtime.summonControls()
         onDispose {
             acquiredSurface = null
+            runtime.detachSpatialAudioEntity(rig.screenEntity)
             runtime.detachSurface(SurfaceOwnerKind.WINDOW, acquired)
             rig.close()
         }
     }
 
-    LaunchedEffect(state.presentation, state.pipeline.surfaceOwner, acquiredSurface) {
+    LaunchedEffect(state.presentation, state.pipeline.surfaceOwner, acquiredSurface, localContext) {
         val surface = acquiredSurface ?: return@LaunchedEffect
         if (!state.presentation.usesImmersiveStage && state.pipeline.surfaceOwner != SurfaceOwnerKind.WINDOW) {
             runtime.attachSurface(SurfaceOwnerKind.WINDOW, surface)
-            runtime.attachSpatialAudioEntity(rig.screenEntity)
+            runtime.attachSpatialAudioEntity(rig.screenEntity, localContext)
         }
     }
 
@@ -433,6 +368,7 @@ private fun SpatialWindowVideoSurface(
         measuredCornerRadiusMeters,
         containerSizePx
     ) {
+        if (state.presentation.usesImmersiveStage) return@LaunchedEffect
         val bounds = measuredMeters ?: return@LaunchedEffect
         val fit = WindowSurfaceFit.fit(
             availableWidthMeters = bounds.first,
@@ -456,6 +392,7 @@ private fun SpatialWindowVideoSurface(
                 widthMeters = fit.widthMeters,
                 heightMeters = fit.heightMeters,
                 pictureFormat = state.pipeline.pictureFormat,
+                cornerRadiusMeters = measuredCornerRadiusMeters,
                 centerOffset = measuredCenterOffset
             )
         }
@@ -526,6 +463,7 @@ fun ImmersiveCinemaStage(
     val state by runtime.uiState.collectAsState()
     val subtitleFrame by runtime.subtitleFrame.collectAsState()
     val rig = remember { SpatialVideoRig() }
+    val localContext = LocalContext.current
     var seekFeedbackSeconds by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(seekFeedbackSeconds) {
@@ -535,14 +473,15 @@ fun ImmersiveCinemaStage(
         }
     }
 
-    DisposableEffect(rig) {
+    DisposableEffect(rig, localContext) {
         val acquired = rig.acquireSurface()
         acquired?.let { surface ->
             runtime.attachSurface(SurfaceOwnerKind.STAGE, surface)
         }
-        runtime.attachSpatialAudioEntity(rig.screenEntity)
+        runtime.attachSpatialAudioEntity(rig.screenEntity, localContext)
         if (runtime.uiState.value.controlsVisible) runtime.summonControls()
         onDispose {
+            runtime.detachSpatialAudioEntity(rig.screenEntity)
             runtime.detachSurface(SurfaceOwnerKind.STAGE, acquired)
             rig.close()
         }
@@ -562,6 +501,7 @@ fun ImmersiveCinemaStage(
         state.dockedElevationDegrees,
         isStreamingPlayback
     ) {
+        if (!state.presentation.usesImmersiveStage) return@LaunchedEffect
         rig.configureForImmersiveStage(
             presentation = state.presentation,
             environment = state.environment,
@@ -581,13 +521,20 @@ fun ImmersiveCinemaStage(
         rig.updateSubtitleOverlay(subtitleFrame)
     }
 
-    val context = LocalContext.current
     val density = LocalDensity.current
     val immersivePanelSizePx = remember(density) {
         with(density) {
             IntSize(
                 DesignTokens.Window.immersivePanelWidthDp.roundToPx(),
                 DesignTokens.Window.immersivePanelHeightDp.roundToPx()
+            )
+        }
+    }
+    val immersiveSeekFeedbackSizePx = remember(density) {
+        with(density) {
+            IntSize(
+                DesignTokens.SurfaceSeekFeedback.immersivePanelWidthDp.roundToPx(),
+                DesignTokens.SurfaceSeekFeedback.immersivePanelHeightDp.roundToPx()
             )
         }
     }
@@ -603,15 +550,29 @@ fun ImmersiveCinemaStage(
         SpatialView(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(context, rig) {
-                    detectSpatialTapGesture(
-                        context = context,
-                        targetedToEntity = TargetEntity.hit(rig.interactionRootEntity)
-                    ) {
-                        runtime.handleImmersiveSurfaceTap()
-                    }
-                },
+                .enchronImmersiveSurfaceGesture(
+                    context = localContext,
+                    targetEntity = rig.interactionRootEntity,
+                    runtime = runtime
+                ),
             attachments = {
+                AttachmentPanel(
+                    id = IMMERSIVE_SEEK_FEEDBACK_PANEL_ID,
+                    size = immersiveSeekFeedbackSizePx,
+                    alignment = AttachmentPanelComponent.Alignment.CENTER
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val activePreview = state.surfaceGesturePreview
+                        if (activePreview != null) {
+                            PlaybackSurfaceSeekFeedbackOverlay(preview = activePreview)
+                        } else if (state.surfaceGesturePhase == PlaybackSurfaceGesturePhase.HOLDING) {
+                            PlaybackSurfaceHoldSpeedBadge(speed = state.pipeline.playbackRate)
+                        }
+                    }
+                }
                 AttachmentPanel(
                     id = IMMERSIVE_CONTROLS_PANEL_ID,
                     size = immersivePanelSizePx,
@@ -667,7 +628,8 @@ fun ImmersiveCinemaStage(
                                         runtime.stopPlayback()
                                         onClosePlayback()
                                     },
-                                    onDismissIssue = { runtime.dismissIssue() }
+                                    onDismissIssue = { runtime.dismissIssue() },
+                                    onPrecisionSeekTo = { runtime.seekPrecisionTo(it) }
                                 )
                             }
                         }
@@ -676,6 +638,16 @@ fun ImmersiveCinemaStage(
             },
             initial = { content, attachments ->
                 content.addEntity(rig.rootEntity)
+                attachments.entity(IMMERSIVE_SEEK_FEEDBACK_PANEL_ID)?.let { feedbackEntity ->
+                    feedbackEntity.components.set(
+                        TransformComponent().apply {
+                            setPosition(Vector3(0f, 1.55f, -1.60f))
+                        }
+                    )
+                    if (state.surfaceGesturePreview != null || state.surfaceGesturePhase == PlaybackSurfaceGesturePhase.HOLDING) {
+                        content.addEntity(feedbackEntity)
+                    }
+                }
                 attachments.entity(IMMERSIVE_CONTROLS_PANEL_ID)?.let { panelEntity ->
                     panelEntity.components.set(
                         TransformComponent().apply {
@@ -711,6 +683,15 @@ fun ImmersiveCinemaStage(
                 }
             },
             update = { content, attachments ->
+                attachments.entity(IMMERSIVE_SEEK_FEEDBACK_PANEL_ID)?.let { feedbackEntity ->
+                    val showFeedback = state.surfaceGesturePreview != null ||
+                        state.surfaceGesturePhase == PlaybackSurfaceGesturePhase.HOLDING
+                    if (showFeedback && !feedbackEntity.hasParent()) {
+                        content.addEntity(feedbackEntity)
+                    } else if (!showFeedback && feedbackEntity.hasParent()) {
+                        feedbackEntity.removeFromParent()
+                    }
+                }
                 attachments.entity(IMMERSIVE_CONTROLS_PANEL_ID)?.let { panelEntity ->
                     val shouldShow = state.controlsVisible || developerStatsEnabled
                     panelEntity.components.set(
@@ -727,6 +708,119 @@ fun ImmersiveCinemaStage(
                 }
             }
         )
+    }
+}
+
+private fun Modifier.enchronWindowSurfaceGesture(
+    runtime: PlaybackRuntime
+): Modifier = pointerInput(runtime) {
+    val owner = UUID.randomUUID()
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = true)
+        val pointerId = down.id
+        val startPos = down.position
+        if (!runtime.beginSurfaceGesture(owner)) {
+            return@awaitEachGesture
+        }
+        val scale = PlaybackSurfaceSeekTravel.WINDOW_WIDTH / size.width.toDouble().coerceAtLeast(1.0)
+        var finished = false
+        try {
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                if (!change.pressed) {
+                    if (change.isConsumed) {
+                        runtime.cancelSurfaceGesture(owner)
+                    } else {
+                        runtime.endSurfaceGesture(owner)
+                    }
+                    finished = true
+                    break
+                }
+                if (change.isConsumed) {
+                    runtime.cancelSurfaceGesture(owner)
+                    finished = true
+                    break
+                }
+                val dx = (change.position.x - startPos.x).toDouble() * scale
+                val dy = (change.position.y - startPos.y).toDouble() * scale
+                runtime.updateSurfaceGesture(dx, dy, owner)
+            }
+        } finally {
+            if (!finished) {
+                runtime.cancelSurfaceGesture(owner)
+            }
+        }
+    }
+}
+
+private fun Modifier.enchronImmersiveSurfaceGesture(
+    context: android.content.Context,
+    targetEntity: com.pico.spatial.core.ecs.Entity,
+    runtime: PlaybackRuntime
+): Modifier = pointerInput(context, targetEntity, runtime) {
+    val owner = UUID.randomUUID()
+    var activePointerId: Long? = null
+    var startDevicePos: Offset3D = Offset3D.Zero
+    var startHitPos: Offset3D = Offset3D.Zero
+    var startScreenX = 0f
+    var startScreenY = 0f
+
+    detectSpatialPointerEvent(
+        context = context,
+        targetedToEntity = TargetEntity.hit(targetEntity)
+    ) { pointers ->
+        if (pointers.isEmpty()) {
+            if (activePointerId != null) {
+                runtime.cancelSurfaceGesture(owner)
+                activePointerId = null
+            }
+            return@detectSpatialPointerEvent false
+        }
+        val currentId = activePointerId
+        if (currentId == null) {
+            val down = pointers.firstOrNull { it.isDownEvent() } ?: return@detectSpatialPointerEvent false
+            if (!runtime.beginSurfaceGesture(owner)) {
+                return@detectSpatialPointerEvent false
+            }
+            activePointerId = down.pointerId.value
+            startDevicePos = down.inputDevicePose.rawPosition
+            startHitPos = down.position3D
+            startScreenX = down.x
+            startScreenY = down.y
+            return@detectSpatialPointerEvent true
+        }
+        val tracked = pointers.firstOrNull { it.pointerId.value == currentId }
+        if (tracked == null) {
+            runtime.cancelSurfaceGesture(owner)
+            activePointerId = null
+            return@detectSpatialPointerEvent false
+        }
+        if (tracked.isUpEvent() || !tracked.pressed) {
+            runtime.endSurfaceGesture(owner)
+            activePointerId = null
+            return@detectSpatialPointerEvent true
+        }
+        val devDx = (tracked.inputDevicePose.rawPosition.x - startDevicePos.x).toDouble()
+        val devDy = (tracked.inputDevicePose.rawPosition.y - startDevicePos.y).toDouble()
+        val hitDx = (tracked.position3D.x - startHitPos.x).toDouble()
+        val hitDy = (tracked.position3D.y - startHitPos.y).toDouble()
+        val (h, v) = when {
+            abs(devDx) > 1e-4 || abs(devDy) > 1e-4 -> {
+                val scale = PlaybackSurfaceSeekTravel.IMMERSIVE_WIDTH / 0.70
+                (devDx * scale) to (devDy * scale)
+            }
+            abs(hitDx) > 1e-4 || abs(hitDy) > 1e-4 -> {
+                val scale = PlaybackSurfaceSeekTravel.IMMERSIVE_WIDTH / 4.0
+                (hitDx * scale) to (hitDy * scale)
+            }
+            else -> {
+                val scale = PlaybackSurfaceSeekTravel.IMMERSIVE_WIDTH / size.width.toDouble().coerceAtLeast(1.0)
+                ((tracked.x - startScreenX).toDouble() * scale) to ((tracked.y - startScreenY).toDouble() * scale)
+            }
+        }
+        runtime.updateSurfaceGesture(h, v, owner)
+        true
     }
 }
 
@@ -752,6 +846,7 @@ private fun Modifier.enchronPanoramicDragRotation(
 }
 
 private const val IMMERSIVE_CONTROLS_PANEL_ID: String = "immersive_controls_panel"
+private const val IMMERSIVE_SEEK_FEEDBACK_PANEL_ID: String = "immersive_seek_feedback_panel"
 private const val IMMERSIVE_CONTROLS_SEMANTIC_ID: String = "enchron_immersive_controls_panel"
 private const val IMMERSIVE_CONTROLS_A11Y_LABEL: String = "Immersive Playback Controls"
 private const val IMMERSIVE_CONTROLS_TOGGLE_ACTION_LABEL: String = "Toggle Playback Controls"

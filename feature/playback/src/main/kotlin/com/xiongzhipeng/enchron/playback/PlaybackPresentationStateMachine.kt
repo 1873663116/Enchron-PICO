@@ -947,11 +947,11 @@ class PlaybackSessionModel(
     val playbackPresentationModel: PlaybackPresentationModel = PlaybackPresentationModel(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val clockSeconds: () -> Double = { System.currentTimeMillis() / 1000.0 }
-) {
+) : GestureControllerSessionHost {
     var cardEnvironment: CinemaEnvironmentId? = null
     val centeredCardEnvironment: CinemaEnvironmentId get() = cardEnvironment ?: playbackPresentationModel.defaultCardEnvironment
-    val playbackPresentation: PlaybackPresentation get() = playbackPresentationModel.presentation
-    val presentationTransition: PlaybackPresentationTransition? get() = playbackPresentationModel.transition
+    override val playbackPresentation: PlaybackPresentation get() = playbackPresentationModel.presentation
+    override val presentationTransition: PlaybackPresentationTransition? get() = playbackPresentationModel.transition
     val environmentContext: EnvironmentContext get() = playbackPresentationModel.environmentContext
     val pendingSpatialPlatformEffect: SpatialPlatformEffectRequest? get() = playbackPresentationModel.pendingSpatialPlatformEffect
     val currentEnvironmentEffect: EnvironmentAppearance get() = playbackPresentationModel.currentEnvironmentEffect
@@ -974,18 +974,18 @@ class PlaybackSessionModel(
     private var presentationTransitionStartedAtSeconds: Double? = null
 
     var controlsAutoHideSeconds: Int = 8
-    var playbackShortcutsEnabled: Boolean = true
-    var holdPlaybackSpeed: Double = 2.0
+    override var playbackShortcutsEnabled: Boolean = true
+    override var holdPlaybackSpeed: Double = 2.0
     var isControlsFocused: Boolean = false
         private set
-    var windowSecondaryMenuIsPresented: Boolean = false
+    override var windowSecondaryMenuIsPresented: Boolean = false
         private set
     var lastControlsInteractionAtSeconds: Double = Double.NEGATIVE_INFINITY
         private set
 
     private var controlsAutoHideJob: Job? = null
 
-    var showControls: Boolean = false
+    override var showControls: Boolean = false
         set(value) {
             if (field == value) return
             field = value
@@ -1119,6 +1119,10 @@ class PlaybackSessionModel(
     fun registerControlsInteraction(atSeconds: Double = clockSeconds()) {
         lastControlsInteractionAtSeconds = atSeconds
         if (showControls) scheduleControlsAutoHide()
+    }
+
+    override fun toggleControlsFromSurfaceGesture() {
+        toggleControlsFromPlaybackSurface()
     }
 
     fun toggleControlsFromPlaybackSurface(atSeconds: Double = clockSeconds()) {
