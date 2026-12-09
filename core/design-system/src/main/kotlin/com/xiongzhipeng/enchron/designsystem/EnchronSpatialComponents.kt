@@ -603,7 +603,11 @@ fun <K, D> LevelContent(
     Box(
         modifier = modifier.graphicsLayer {
             this.alpha = alpha.value
-            compositingStrategy = CompositingStrategy.ModulateAlpha
+            compositingStrategy = if (alpha.value < 0.999f) {
+                CompositingStrategy.ModulateAlpha
+            } else {
+                CompositingStrategy.Auto
+            }
         }
     ) {
         if (displayedPhase == LevelVisualPhase.PLACEHOLDER) {
@@ -2216,6 +2220,9 @@ fun EnchronEnvironmentCarousel(
     val scrollPosition = remember { Animatable(selectedIndex.coerceIn(0, count - 1).toFloat()) }
     var dragTranslationPx by remember { mutableFloatStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
+    var isSettling by remember { mutableStateOf(false) }
+    var motionGeneration by remember { mutableIntStateOf(0) }
+    var settleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     val latestOnSelectIndex by rememberUpdatedState(onSelectIndex)
     val dragActivationPx = with(density) { DesignTokens.Stroke.regular.toPx() * 4f }
@@ -2225,15 +2232,26 @@ fun EnchronEnvironmentCarousel(
         return ((rounded % count) + count) % count
     }
 
-    fun animateToPosition(target: Float) {
-        scope.launch {
-            scrollPosition.animateTo(
-                targetValue = target,
-                animationSpec = spring(dampingRatio = 0.84f, stiffness = 240f)
-            )
-            val normalized = normalizeIndex(target)
-            scrollPosition.snapTo(normalized.toFloat())
-            latestOnSelectIndex(normalized)
+    fun settleToTarget(currentPos: Float, target: Float) {
+        motionGeneration += 1
+        val generation = motionGeneration
+        settleJob?.cancel()
+        settleJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            scrollPosition.snapTo(currentPos)
+            dragTranslationPx = 0f
+            isDragging = false
+            isSettling = true
+            try {
+                scrollPosition.animateTo(
+                    targetValue = target,
+                    animationSpec = spring(dampingRatio = 0.84f, stiffness = 240f)
+                )
+            } finally {
+                if (generation == motionGeneration) {
+                    isSettling = false
+                    latestOnSelectIndex(normalizeIndex(scrollPosition.value))
+                }
+            }
         }
     }
 
@@ -2272,7 +2290,7 @@ fun EnchronEnvironmentCarousel(
         val dragDistancePx = with(density) { carouselMetrics.dragDistance.toPx() }.coerceAtLeast(1f)
 
         val liveScrollPosition = scrollPosition.value + (-dragTranslationPx / dragDistancePx)
-        val maxRenderDistance = if (isDragging || scrollPosition.isRunning) {
+        val maxRenderDistance = if (isDragging || isSettling) {
             DesignTokens.EnvironmentCarousel.motionRenderCardDistance
         } else {
             DesignTokens.EnvironmentCarousel.stableRenderCardDistance
@@ -2337,6 +2355,9 @@ fun EnchronEnvironmentCarousel(
                                     val absY = abs(totalDy)
                                     if (absX > dragActivationPx && absX > absY) {
                                         dragging = true
+                                        motionGeneration += 1
+                                        settleJob?.cancel()
+                                        isSettling = false
                                         isDragging = true
                                         dragTranslationPx = totalDx
                                         change.consume()
@@ -2357,23 +2378,21 @@ fun EnchronEnvironmentCarousel(
                                     actualDelta - DesignTokens.EnvironmentCarousel.maximumPredictedStepLead,
                                     actualDelta + DesignTokens.EnvironmentCarousel.maximumPredictedStepLead
                                 )
-                                val dominant = if (abs(projectedDelta) > abs(actualDelta)) projectedDelta else actualDelta
-                                val bounded = dominant.coerceIn(
+                                val basePos = round(scrollPosition.value)
+                                val currentPos = scrollPosition.value + actualDelta
+                                val deltaFromBase = currentPos - basePos
+                                val projectedFromBase = deltaFromBase + (projectedDelta - actualDelta)
+                                val dominantFromBase = if (abs(projectedFromBase) > abs(deltaFromBase)) projectedFromBase else deltaFromBase
+                                val boundedFromBase = dominantFromBase.coerceIn(
                                     -DesignTokens.EnvironmentCarousel.maximumStepPerGesture,
                                     DesignTokens.EnvironmentCarousel.maximumStepPerGesture
                                 )
-                                var step = round(bounded)
-                                if (step == 0f && abs(bounded) > DesignTokens.EnvironmentCarousel.snapThreshold) {
-                                    step = if (bounded > 0f) 1f else -1f
+                                var targetStep = round(boundedFromBase)
+                                if (targetStep == 0f && abs(boundedFromBase) > DesignTokens.EnvironmentCarousel.snapThreshold) {
+                                    targetStep = if (boundedFromBase > 0f) 1f else -1f
                                 }
-                                val currentPos = scrollPosition.value + actualDelta
-                                val target = scrollPosition.value + step
-                                isDragging = false
-                                dragTranslationPx = 0f
-                                scope.launch {
-                                    scrollPosition.snapTo(currentPos)
-                                    animateToPosition(target)
-                                }
+                                val target = basePos + targetStep
+                                settleToTarget(currentPos = currentPos, target = target)
                             } else {
                                 isDragging = false
                                 dragTranslationPx = 0f
@@ -2384,11 +2403,11 @@ fun EnchronEnvironmentCarousel(
             contentAlignment = Alignment.Center
         ) {
             renderSlots.forEach { slot ->
+                key(slot.key) {
                 val item = items[slot.envIndex]
                 val pos = slot.visualPosition
                 val dist = abs(pos)
                 val xOffsetDp = EnvironmentCarouselMath.xOffsetDp(pos, carouselMetrics).dp
-                val zDepthDp = (EnvironmentCarouselMath.zOffsetDp(pos, carouselMetrics) * 0.35f).dp
                 val cardScale = 1f - dist.coerceIn(0f, 1f) * (1f - DesignTokens.EnvironmentCarousel.sideCardScale)
                 val cardOpacity = EnvironmentCarouselMath.cardOpacity(pos)
                 val detailVis = EnvironmentCarouselMath.detailVisibility(pos)
@@ -2424,11 +2443,13 @@ fun EnchronEnvironmentCarousel(
                     modifier = Modifier
                         .zIndex(DesignTokens.EnvironmentCarousel.zIndexBase - dist * DesignTokens.EnvironmentCarousel.zIndexDistanceStep)
                         .layoutOffset(x = xOffsetDp)
-                        .offset(z = zDepthDp)
                         .width(cardMetrics.width)
                         .height(cardMetrics.height)
-                        .scale(cardScale)
-                        .alpha(cardOpacity)
+                        .graphicsLayer {
+                            scaleX = cardScale
+                            scaleY = cardScale
+                            alpha = cardOpacity
+                        }
                         .clip(DesignTokens.ShapeToken.card)
                         .border(
                             DesignTokens.Stroke.regular,
@@ -2569,6 +2590,7 @@ fun EnchronEnvironmentCarousel(
                             }
                         }
                     }
+                }
                 }
             }
         }
