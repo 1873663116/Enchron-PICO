@@ -381,6 +381,16 @@ class MoonlightStreamCoordinator(
         _state.value = GameStreamingUiState()
     }
 
+    fun reloadPersistedHosts() {
+        cachedIdentity = null
+        hostStore.reload()
+        val restored = hostStore.list()
+        _state.value = _state.value.copy(
+            hosts = restored,
+            selectedHostId = restored.firstOrNull()?.id
+        )
+    }
+
     private fun resolveVideoFormats(settings: MoonlightStreamSettings): Int {
         return when (settings.codecPreference) {
             MoonlightCodecPreference.H264 -> NativeMoonlightClient.VIDEO_FORMAT_H264

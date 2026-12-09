@@ -564,6 +564,15 @@ class MediaServerController(
         _state.value = MediaServerUiState()
     }
 
+    fun reloadPersistedServers() {
+        loadJob?.cancel()
+        synchronized(libraryCache) { libraryCache.clear() }
+        _state.value = MediaServerUiState(
+            sortAlphabetical = _state.value.sortAlphabetical
+        )
+        loadSavedServers()
+    }
+
     private fun loadSavedServers() {
         val f = serversFile ?: return
         if (!f.exists()) return

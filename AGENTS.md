@@ -51,3 +51,4 @@
 - 业务界面不得绕过 `:core:design-system` 中的 `DesignTokens` 使用裸视觉字面量。
 - 诊断探针与测试指令入口全部隔离于 `app/src/debug/`，不得进入 `src/main/` 或 Release 包。
 - 禁止在仓库内硬编码私网 IP、个人账号或本机设备标识。
+- 模拟器部署与非远程源验证必须保留用户已连接的远程源（WebDAV / SMB / Emby / Plex / Jellyfin / Moonlight）：构建部署仅使用覆盖安装（`adb install -r -d`），禁止随意执行 `adb uninstall`、`pm clear` 或传 `keepSources=false` / `clearSources=true`；端到端测试确需清空远程源隔离验证时，必须经由 `scripts/pico_console.py` 或 `transport.preserve_user_sources()` 自动备份、恢复 `files/enchron_state/` 并调用 `reloadSources` 刷新前端状态。

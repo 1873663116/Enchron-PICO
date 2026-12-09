@@ -712,6 +712,32 @@ class FilesBrowsingController(
         _state.value = FilesBrowserUiState()
     }
 
+    fun resetTransientSources() {
+        val current = _state.value
+        val persisted = current.sources.filter { it.kind.isPersistedSource }
+        if (persisted.size == current.sources.size) return
+        val keptIds = persisted.mapTo(HashSet()) { it.id }
+        val nextSelected = current.selectedSourceId?.takeIf { it in keptIds } ?: persisted.firstOrNull()?.id
+        _state.value = current.copy(
+            sources = persisted,
+            selectedSourceId = nextSelected,
+            navigationStack = if (current.selectedSourceId in keptIds) current.navigationStack else emptyList(),
+            forwardStack = if (current.selectedSourceId in keptIds) current.forwardStack else emptyList(),
+            entries = if (current.selectedSourceId in keptIds) current.entries else emptyList(),
+            errorMessage = null
+        )
+    }
+
+    fun reloadPersistedSources() {
+        loadJob?.cancel()
+        synchronized(locationCache) { locationCache.clear() }
+        _state.value = FilesBrowserUiState(
+            sortKey = _state.value.sortKey,
+            sortAscending = _state.value.sortAscending
+        )
+        loadSavedSources()
+    }
+
     private fun loadLocation(src: FileSourceConfig, loc: BrowseLocation, isRefresh: Boolean) {
         loadJob?.cancel()
         val cacheKey = "${src.id}::${loc.path}"

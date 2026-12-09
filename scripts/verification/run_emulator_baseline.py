@@ -20,6 +20,7 @@ import compile as console_compile
 import engine
 import machine
 from report import EXIT_OK, EXIT_TERMINAL, report_payload, write_json
+import transport
 
 SMOKE_JOURNEYS: tuple[tuple[str, str, str], ...] = (
     ("journey-smoke-core-loop", "smoke", "smoke-core-loop"),
@@ -163,36 +164,37 @@ def run_baseline(
     run_canaries = include_canaries and mode != "smoke"
 
     journeys: list[dict[str, Any]] = []
-    for unit_id, case_key, label in selected_journeys:
-        res = _run_case(root, profile, unit_id, case_key)
-        res["label"] = label
-        journeys.append(res)
-        if not as_json:
-            print(f"[journey] {unit_id}#{case_key}: verdict={res.get('verdict')} exit={res.get('exitCode')}")
-
     controls: list[dict[str, Any]] = []
-    for unit_id, case_key, label in selected_controls:
-        res = _run_case(root, profile, unit_id, case_key)
-        res["label"] = label
-        controls.append(res)
-        if not as_json:
-            print(f"[control] {unit_id}#{case_key}: verdict={res.get('verdict')} exit={res.get('exitCode')}")
-
     canaries: list[dict[str, Any]] = []
-    if run_canaries:
-        for unit_id, case_key, subsystem, scenario, desc in CANARY_CASES:
+    with transport.preserve_user_sources(profile.target):
+        for unit_id, case_key, label in selected_journeys:
             res = _run_case(root, profile, unit_id, case_key)
-            bundle_rel = _pack_canary_bundle(root, unit_id, subsystem, scenario, desc, res)
-            res["subsystem"] = subsystem
-            res["alignedScenario"] = scenario
-            res["description"] = desc
-            res["canaryBundle"] = bundle_rel
-            canaries.append(res)
+            res["label"] = label
+            journeys.append(res)
             if not as_json:
-                print(
-                    f"[canary]  {unit_id}#{case_key} ({subsystem}): verdict={res.get('verdict')} "
-                    f"exit={res.get('exitCode')} bundle={bundle_rel}"
-                )
+                print(f"[journey] {unit_id}#{case_key}: verdict={res.get('verdict')} exit={res.get('exitCode')}")
+
+        for unit_id, case_key, label in selected_controls:
+            res = _run_case(root, profile, unit_id, case_key)
+            res["label"] = label
+            controls.append(res)
+            if not as_json:
+                print(f"[control] {unit_id}#{case_key}: verdict={res.get('verdict')} exit={res.get('exitCode')}")
+
+        if run_canaries:
+            for unit_id, case_key, subsystem, scenario, desc in CANARY_CASES:
+                res = _run_case(root, profile, unit_id, case_key)
+                bundle_rel = _pack_canary_bundle(root, unit_id, subsystem, scenario, desc, res)
+                res["subsystem"] = subsystem
+                res["alignedScenario"] = scenario
+                res["description"] = desc
+                res["canaryBundle"] = bundle_rel
+                canaries.append(res)
+                if not as_json:
+                    print(
+                        f"[canary]  {unit_id}#{case_key} ({subsystem}): verdict={res.get('verdict')} "
+                        f"exit={res.get('exitCode')} bundle={bundle_rel}"
+                    )
 
     journeys_ok = all(j.get("exitCode") == EXIT_OK for j in journeys)
     controls_ok = all(c.get("exitCode") == EXIT_OK for c in controls)

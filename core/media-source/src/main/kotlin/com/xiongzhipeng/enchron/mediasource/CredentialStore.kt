@@ -110,6 +110,12 @@ class EncryptedCredentialStore(
     }
 
     @Synchronized
+    fun reload() {
+        map.clear()
+        loadLocked()
+    }
+
+    @Synchronized
     override fun allSourceIds(): Set<String> = map.keys.toSet()
 
     private fun loadLocked() {

@@ -52,7 +52,7 @@ def run_scenarios(host: str, ssh_user: str, ssh_port: int, http_port: int) -> di
         results.append({"scenario": sid, "status": status, "detail": detail})
         print(f"  [{status}] {sid}: {detail}")
 
-    probe_call("resetState")
+    probe_call("resetState", {"keepSources": "false"})
     id_res = probe_call("moonlightGenerateIdentity").get("commandResult", {})
     if not id_res.get("ok"):
         record("scenario_00_client_identity", "FAIL", f"OpenSSL identity generation failed: {id_res}")
@@ -247,7 +247,13 @@ def main() -> int:
     if not args.host:
         print("FAIL: set ENCHRON_SUNSHINE_HOST or pass --host", file=sys.stderr)
         return 2
-    report = run_scenarios(args.host, args.ssh_user, args.ssh_port, args.http_port)
+    console_dir = str(REPO_ROOT / "scripts/console")
+    if console_dir not in sys.path:
+        sys.path.insert(0, console_dir)
+    import transport
+
+    with transport.preserve_user_sources():
+        report = run_scenarios(args.host, args.ssh_user, args.ssh_port, args.http_port)
     if args.out_json:
         args.out_json.parent.mkdir(parents=True, exist_ok=True)
         args.out_json.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

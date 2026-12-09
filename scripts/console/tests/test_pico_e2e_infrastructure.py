@@ -344,6 +344,74 @@ class TestPicoE2EInfrastructure(unittest.TestCase):
             summary = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(summary["schema"], "enchron-pico.failure-bundle@1")
 
+    def test_device_home_preserves_sources_for_non_source_plans_and_restores_nested(self) -> None:
+        from unittest import mock
+        import engine
+        from model import Plan, Step
+        import transport
+
+        playback_plan = Plan(
+            unit="journey-d4-playback-and-6-transitions",
+            tier="e2e",
+            transport="pico-transport",
+            target="emulator-5554",
+            layer=3,
+            requires=frozenset({"python", "emulator"}),
+            steps=(Step(index=1, verb="device.home", args={"clean": True}, expect=None, evidence="home.json"),),
+            terminal=Terminal(kind="exit", path=None, equals=0, schema=None),
+            guardrails=(),
+            evidence=("home.json",),
+            digest="sha256:test-playback",
+        )
+        self.assertFalse(engine.plan_touches_remote_sources(playback_plan))
+        verb, args = engine._transport_verb_and_args(playback_plan.steps[0], {"clean": True}, clear_sources=False)
+        self.assertEqual(verb, "app-command")
+        self.assertEqual(args["verb"], "resetState")
+        self.assertEqual(args["arguments"]["keepSources"], "true")
+
+        source_plan = Plan(
+            unit="journey-d3-media-servers-emby-plex-jellyfin",
+            tier="e2e",
+            transport="pico-transport",
+            target="emulator-5554",
+            layer=3,
+            requires=frozenset({"python", "emulator"}),
+            steps=(Step(index=1, verb="device.home", args={"clean": True}, expect=None, evidence="home.json"),),
+            terminal=Terminal(kind="exit", path=None, equals=0, schema=None),
+            guardrails=(),
+            evidence=("home.json",),
+            digest="sha256:test-sources",
+        )
+        self.assertTrue(engine.plan_touches_remote_sources(source_plan))
+        _, args_clear = engine._transport_verb_and_args(source_plan.steps[0], {"clean": True}, clear_sources=True)
+        self.assertEqual(args_clear["arguments"]["keepSources"], "false")
+
+        saved_snap = {"media_servers.json": b'[{"id":"emby-1"}]', "credentials.enc": b"iv.ct"}
+        snapshots: list[str] = []
+        restores: list[tuple[str, dict[str, bytes] | None]] = []
+
+        with (
+            mock.patch.object(transport, "resolve_device_serial", return_value="emulator-5554"),
+            mock.patch.object(
+                transport,
+                "snapshot_user_sources",
+                side_effect=lambda s, env=None: (snapshots.append(s) or dict(saved_snap)),
+            ),
+            mock.patch.object(
+                transport,
+                "restore_user_sources",
+                side_effect=lambda s, snap, env=None, reload_app=True: (
+                    restores.append((s, snap)) or {"restored": True}
+                ),
+            ),
+        ):
+            with self.assertRaises(RuntimeError):
+                with transport.preserve_user_sources("emulator-5554"):
+                    with transport.preserve_user_sources("emulator-5554"):
+                        raise RuntimeError("boom")
+        self.assertEqual(snapshots, ["emulator-5554"])
+        self.assertEqual(restores, [("emulator-5554", saved_snap)])
+
 
 if __name__ == "__main__":
     unittest.main()

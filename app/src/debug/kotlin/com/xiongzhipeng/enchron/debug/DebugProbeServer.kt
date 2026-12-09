@@ -116,10 +116,23 @@ object DebugProbeServer {
             "ping", "snapshot" -> out.put("ok", true)
             "resetState" -> {
                 resetCounter.incrementAndGet()
-                val keepSources = params["keepSources"]?.toBooleanStrictOrNull() ?: false
-                graph.resetCleanState(keepSources = keepSources)
+                val clearSources = params["clearSources"]?.toBooleanStrictOrNull()
+                val keepSources = when {
+                    clearSources != null -> !clearSources
+                    else -> params["keepSources"]?.toBooleanStrictOrNull() ?: true
+                }
+                val resetLibrary = params["resetLibrary"]?.toBooleanStrictOrNull() ?: !keepSources
+                graph.resetCleanState(keepSources = keepSources, resetLibrary = resetLibrary)
                 out.put("ok", true)
                 out.put("keepSources", keepSources)
+                out.put("resetLibrary", resetLibrary)
+            }
+            "reloadSources" -> {
+                graph.reloadPersistedSources()
+                out.put("ok", true)
+                out.put("fileSourceCount", graph.filesController.state.value.sources.size)
+                out.put("mediaServerCount", graph.mediaServerController.state.value.servers.size)
+                out.put("moonlightHostCount", graph.moonlightCoordinator.state.value.hosts.size)
             }
             "resetPlaybackCache" -> {
                 graph.resetPlaybackCache()
@@ -813,7 +826,7 @@ object DebugProbeServer {
                 out.put("importedDirectoryCount", libraryState.snapshot.importedDirectories.size)
             }
             "clearMediaLibrary" -> {
-                graph.resetCleanState()
+                graph.resetCleanState(keepSources = true, resetLibrary = true)
                 out.put("ok", true)
             }
             "importStagedFiles", "importStagedFolder" -> {

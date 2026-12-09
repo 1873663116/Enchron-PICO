@@ -63,7 +63,72 @@ def _resolve_refs(args: dict[str, Any], captured: dict[str, Any]) -> dict[str, A
     return resolved
 
 
-def _transport_verb_and_args(step: Step, args: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+REMOTE_SOURCE_APP_COMMANDS = frozenset(
+    {
+        "addWebDavSource",
+        "addSmbSource",
+        "connectMediaServer",
+        "embySignIn",
+        "injectCertPin",
+        "simulateCertChanged",
+        "moonlightGenerateIdentity",
+        "moonlightProbeHost",
+        "moonlightPair",
+        "moonlightApps",
+        "moonlightSettings",
+        "moonlightStart",
+        "moonlightDisconnect",
+        "moonlightSendInput",
+    }
+)
+
+REMOTE_SOURCE_UNIT_TOKENS = (
+    "webdav",
+    "smb",
+    "emby",
+    "plex",
+    "jellyfin",
+    "moonlight",
+    "media-server",
+    "chaos",
+    "fault-recovery",
+    "surface-parity",
+    "journey-d2",
+    "journey-d3",
+    "journey-d5",
+    "journey-d6",
+    "journey-smoke",
+)
+
+
+def plan_touches_remote_sources(plan: Plan) -> bool:
+    unit_lower = plan.unit.lower()
+    if any(tok in unit_lower for tok in REMOTE_SOURCE_UNIT_TOKENS):
+        return True
+    for step in plan.steps:
+        if step.verb in (
+            "device.mock-service",
+            "device.connect-source",
+            "device.fault-source",
+            "device.source-facts",
+            "device.chaos",
+        ):
+            return True
+        if step.verb == "device.app-command":
+            rpc_verb = str(step.args.get("verb") or "")
+            if rpc_verb in REMOTE_SOURCE_APP_COMMANDS:
+                return True
+            if rpc_verb == "resetState" and str(step.args.get("arguments", {}).get("keepSources", "")).lower() == "false":
+                return True
+    return False
+
+
+def _transport_verb_and_args(
+    step: Step,
+    args: dict[str, Any],
+    *,
+    clear_sources: bool = False,
+) -> tuple[str, dict[str, Any]]:
     if step.verb == "device.session.ensure":
         return "ensure-session", args
     if step.verb == "device.snapshot":
@@ -84,7 +149,13 @@ def _transport_verb_and_args(step: Step, args: dict[str, Any]) -> tuple[str, dic
     if step.verb == "device.stage-media":
         return "media-push", args
     if step.verb == "device.home":
-        return "app-command", {"verb": "resetState", "arguments": {}}
+        return "app-command", {
+            "verb": "resetState",
+            "arguments": {
+                "keepSources": "false" if clear_sources else "true",
+                "resetLibrary": "true",
+            },
+        }
     if step.verb == "device.set-stereo-layout":
         return "app-command", {"verb": "setStereoLayout", "arguments": {"layout": args.get("layout", "MONO")}}
     if step.verb == "device.connect-source":
@@ -116,6 +187,37 @@ def execute_plan(
     timeout_scale: float = 1.0,
     budgets: BudgetProvider | None = None,
     client: ControllerClient | None = None,
+) -> Report:
+    touches_sources = plan_touches_remote_sources(plan)
+    should_preserve = client is None and plan.transport == "pico-transport" and touches_sources
+    if not should_preserve:
+        return _execute_plan_body(
+            root,
+            plan,
+            timeout_scale=timeout_scale,
+            budgets=budgets,
+            client=client,
+            touches_sources=touches_sources,
+        )
+    with transport.preserve_user_sources(plan.target or None):
+        return _execute_plan_body(
+            root,
+            plan,
+            timeout_scale=timeout_scale,
+            budgets=budgets,
+            client=client,
+            touches_sources=touches_sources,
+        )
+
+
+def _execute_plan_body(
+    root: Path,
+    plan: Plan,
+    timeout_scale: float = 1.0,
+    budgets: BudgetProvider | None = None,
+    client: ControllerClient | None = None,
+    *,
+    touches_sources: bool = False,
 ) -> Report:
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     evidence_dir = root / "TestEvidence/console" / plan.unit / stamp
@@ -270,7 +372,7 @@ def execute_plan(
                     else:
                         raise
             else:
-                t_verb, t_args = _transport_verb_and_args(step, resolved_args)
+                t_verb, t_args = _transport_verb_and_args(step, resolved_args, clear_sources=touches_sources)
                 if step.verb == "device.capture-frames":
                     t_args = dict(t_args)
                     t_args["outputDir"] = str(evidence_dir / "frames")
@@ -364,7 +466,7 @@ def execute_plan(
 
     for td_step in plan.teardown_steps:
         try:
-            td_verb, td_args = _transport_verb_and_args(td_step, dict(td_step.args))
+            td_verb, td_args = _transport_verb_and_args(td_step, dict(td_step.args), clear_sources=touches_sources)
             td_cli = ["--args-json", json.dumps(td_args, ensure_ascii=False)]
             if plan.target and plan.target != "local":
                 td_cli.extend(["--device", plan.target])

@@ -113,6 +113,12 @@ class HostStore(
         backingFile?.delete()
     }
 
+    @Synchronized
+    fun reload() {
+        hosts.clear()
+        load()
+    }
+
     private fun load() {
         val f = backingFile ?: return
         if (!f.exists()) return

@@ -323,11 +323,19 @@ class EnchronAppGraph(
         containerCoordinator.closePlayerWindowToBrowse()
     }
 
-    fun resetCleanState(keepSources: Boolean = false) {
+    fun resetCleanState(
+        keepSources: Boolean = true,
+        resetLibrary: Boolean = !keepSources
+    ) {
         playbackRuntime.resetCleanState()
+        if (resetLibrary) {
+            libraryController.resetCleanState()
+            if (keepSources) {
+                filesController.resetTransientSources()
+            }
+        }
         if (!keepSources) {
             filesController.resetCleanState()
-            libraryController.resetCleanState()
             mediaServerController.resetCleanState()
             moonlightCoordinator.resetCleanState()
             pinStore.clear()
@@ -339,6 +347,14 @@ class EnchronAppGraph(
         _preferences.value = EnchronAppPreferences()
         _selectedTab.value = EnchronPrimaryTab.FILES
         containerCoordinator.closePlayerWindowToBrowse()
+    }
+
+    fun reloadPersistedSources() {
+        credentialStore.reload()
+        pinStore.reload()
+        filesController.reloadPersistedSources()
+        mediaServerController.reloadPersistedServers()
+        moonlightCoordinator.reloadPersistedHosts()
     }
 
     companion object {

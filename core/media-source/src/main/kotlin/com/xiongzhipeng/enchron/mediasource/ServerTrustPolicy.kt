@@ -104,6 +104,12 @@ class CertificatePinStore(
     }
 
     @Synchronized
+    fun reload() {
+        pins.clear()
+        load()
+    }
+
+    @Synchronized
     fun allPins(): Map<String, String> = LinkedHashMap(pins)
 
     private fun normalizeHost(host: String): String = host.trim().lowercase()

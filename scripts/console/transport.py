@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import contextlib
 import fcntl
 import http.client
+import io
 import json
 import os
 import random
@@ -13,6 +15,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import urllib.error
@@ -40,6 +43,17 @@ _STAGED_MEDIA_CACHE: dict[tuple[str, str], tuple[int, int]] = {}
 _SERIAL_CACHE_TTL_SEC = 10.0
 _MOCK_POOL: Any = None
 _MOCK_POOL_MEDIA_DIR: Path | None = None
+
+USER_SOURCE_STATE_FILES: tuple[str, ...] = (
+    "file_sources.json",
+    "media_servers.json",
+    "credentials.enc",
+    ".keystore_fallback.bin",
+    "certificate_pins.json",
+    "moonlight_hosts.json",
+    "moonlight_client_identity.json",
+)
+_PRESERVE_SOURCES_DEPTH: dict[str, int] = {}
 
 
 def _detect_app_locale(serial: str, env: dict[str, str]) -> str:
@@ -276,6 +290,144 @@ def device_lock(serial: str) -> Iterator[Path]:
         with contextlib.suppress(OSError):
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
         handle.close()
+
+
+def snapshot_user_sources(
+    serial: str,
+    env: dict[str, str] | None = None,
+) -> dict[str, bytes] | None:
+    resolved_env = env or toolchain_env()
+    pm_proc = _run(
+        ["adb", "-s", serial, "shell", "pm", "path", DEBUG_PACKAGE],
+        timeout_seconds=10.0,
+        env=resolved_env,
+    )
+    if pm_proc.returncode != 0 or not pm_proc.stdout.strip():
+        return {}
+    names = " ".join(USER_SOURCE_STATE_FILES)
+    script = (
+        "cd files/enchron_state 2>/dev/null || exit 0; "
+        'found=""; '
+        f'for f in {names}; do [ -f "$f" ] && found="$found $f"; done; '
+        '[ -n "$found" ] && tar -cf - $found | base64 || true'
+    )
+    proc = _run(
+        ["adb", "-s", serial, "shell", f"run-as {DEBUG_PACKAGE} sh -c '{script}'"],
+        timeout_seconds=15.0,
+        env=resolved_env,
+    )
+    if proc.returncode != 0:
+        return None
+    raw_b64 = "".join(proc.stdout.split())
+    if not raw_b64:
+        return {}
+    try:
+        archive_bytes = base64.b64decode(raw_b64)
+        snapshot: dict[str, bytes] = {}
+        with tarfile.open(fileobj=io.BytesIO(archive_bytes), mode="r:*") as tf:
+            for member in tf.getmembers():
+                if not member.isfile():
+                    continue
+                base = Path(member.name).name
+                if base in USER_SOURCE_STATE_FILES:
+                    extracted = tf.extractfile(member)
+                    if extracted is not None:
+                        snapshot[base] = extracted.read()
+        return snapshot
+    except Exception:
+        return None
+
+
+def restore_user_sources(
+    serial: str,
+    snapshot: dict[str, bytes] | None,
+    env: dict[str, str] | None = None,
+    reload_app: bool = True,
+) -> dict[str, Any]:
+    if snapshot is None:
+        return {"restored": False, "reason": "no-snapshot"}
+    resolved_env = env or toolchain_env()
+    pm_proc = _run(
+        ["adb", "-s", serial, "shell", "pm", "path", DEBUG_PACKAGE],
+        timeout_seconds=10.0,
+        env=resolved_env,
+    )
+    if pm_proc.returncode != 0 or not pm_proc.stdout.strip():
+        return {"restored": False, "reason": "package-not-installed"}
+    names = " ".join(USER_SOURCE_STATE_FILES)
+    valid_items = [(k, v) for k, v in snapshot.items() if k in USER_SOURCE_STATE_FILES]
+    if not valid_items:
+        script = f"mkdir -p files/enchron_state && cd files/enchron_state && rm -f {names}"
+        proc = _run(
+            ["adb", "-s", serial, "shell", f"run-as {DEBUG_PACKAGE} sh -c '{script}'"],
+            timeout_seconds=15.0,
+            env=resolved_env,
+        )
+        ok = proc.returncode == 0
+    else:
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tf:
+            for name, payload in valid_items:
+                info = tarfile.TarInfo(name=name)
+                info.size = len(payload)
+                info.mode = 0o600
+                tf.addfile(info, io.BytesIO(payload))
+        b64_payload = base64.b64encode(buf.getvalue()).decode("ascii") + "\n"
+        script = (
+            f"mkdir -p files/enchron_state && cd files/enchron_state && "
+            f"rm -f {names} && base64 -d | tar -xf -"
+        )
+        proc = subprocess.run(
+            ["adb", "-s", serial, "shell", f"run-as {DEBUG_PACKAGE} sh -c '{script}'"],
+            input=b64_payload,
+            capture_output=True,
+            text=True,
+            timeout=20.0,
+            env=resolved_env,
+            check=False,
+        )
+        ok = proc.returncode == 0
+    reloaded = False
+    if ok and reload_app:
+        try:
+            resp = _probe_http_with_retry(serial, resolved_env, "reloadSources", timeout_seconds=10.0)
+            reloaded = resp.get("commandResult", {}).get("ok") is True
+        except Exception:
+            reloaded = False
+    return {
+        "restored": ok,
+        "filesRestored": sorted(k for k, _ in valid_items),
+        "reloaded": reloaded,
+    }
+
+
+@contextlib.contextmanager
+def preserve_user_sources(
+    serial: str | None = None,
+    env: dict[str, str] | None = None,
+) -> Iterator[dict[str, bytes] | None]:
+    resolved_env = env or toolchain_env()
+    target_serial = resolve_device_serial(serial, env=resolved_env)
+    if not target_serial:
+        yield None
+        return
+    depth = _PRESERVE_SOURCES_DEPTH.get(target_serial, 0)
+    if depth > 0:
+        _PRESERVE_SOURCES_DEPTH[target_serial] = depth + 1
+        try:
+            yield None
+        finally:
+            _PRESERVE_SOURCES_DEPTH[target_serial] = max(0, _PRESERVE_SOURCES_DEPTH.get(target_serial, 1) - 1)
+        return
+    snapshot = snapshot_user_sources(target_serial, env=resolved_env)
+    _PRESERVE_SOURCES_DEPTH[target_serial] = 1
+    try:
+        yield snapshot
+    finally:
+        _PRESERVE_SOURCES_DEPTH[target_serial] = 0
+        if snapshot is not None:
+            with contextlib.suppress(Exception):
+                restore_user_sources(target_serial, snapshot, env=resolved_env, reload_app=True)
 
 
 def ensure_probe_forward(serial: str, env: dict[str, str], force: bool = False) -> None:
