@@ -1,7 +1,6 @@
 package com.xiongzhipeng.enchron
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,8 +53,8 @@ import com.xiongzhipeng.enchron.designsystem.EnchronSettingMenuRow
 import com.xiongzhipeng.enchron.designsystem.EnchronSettingRow
 import com.xiongzhipeng.enchron.designsystem.EnchronSettingSliderRow
 import com.xiongzhipeng.enchron.designsystem.EnchronSettingSwitchRow
-import com.xiongzhipeng.enchron.designsystem.EnchronTransitions
 import com.xiongzhipeng.enchron.designsystem.EnchronVibrant
+import com.xiongzhipeng.enchron.designsystem.LevelContent
 import com.xiongzhipeng.enchron.designsystem.R
 import com.xiongzhipeng.enchron.designsystem.enchronContentPane
 import com.xiongzhipeng.enchron.designsystem.enchronVerticalScroll
@@ -284,13 +283,12 @@ fun EnchronSettingsScreen(
                 titleAlignment = TitleAlignment.Center
             )
 
-            Crossfade(
-                targetState = selectedCategory,
-                animationSpec = EnchronTransitions.controlsFloatSpec,
+            LevelContent(
+                levelKey = selectedCategory,
+                isReady = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                label = "SettingsCategoryCrossfade"
+                    .weight(1f)
             ) { category ->
                 Column(
                     modifier = Modifier

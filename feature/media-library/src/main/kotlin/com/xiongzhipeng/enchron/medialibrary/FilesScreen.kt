@@ -657,18 +657,36 @@ fun FilesBrowserScreen(
                         }
                     }
 
-                    if (libraryMode) {
-                        LevelContent(
-                            levelKey = libraryState.currentFolderId ?: LIBRARY_ROOT_LEVEL_KEY,
-                            isReady = true,
-                            modifier = Modifier.weight(1f)
-                        ) {
+                    val filesLevelKey = if (libraryMode) {
+                        "library:${libraryState.currentFolderId ?: LIBRARY_ROOT_LEVEL_KEY}"
+                    } else {
+                        "source:${state.selectedSourceId.orEmpty()}:${state.currentLocation?.path.orEmpty()}"
+                    }
+                    val filesLevelReady = libraryMode || (state.currentLevelHasSettled && !state.isLoading)
+                    val filesLevelSnapshot = FilesLevelSnapshot(
+                        libraryMode = libraryMode,
+                        libraryFolders = libraryState.folders,
+                        libraryReferences = libraryState.references,
+                        librarySelection = libraryState.selection,
+                        hasSources = state.sources.isNotEmpty(),
+                        entries = filteredEntries,
+                        searchQuery = searchQuery,
+                        isGridMode = isGridMode
+                    )
+
+                    LevelContent(
+                        levelKey = filesLevelKey,
+                        data = filesLevelSnapshot,
+                        isReady = filesLevelReady,
+                        modifier = Modifier.weight(1f)
+                    ) { _, snap ->
+                        if (snap.libraryMode) {
                             LibraryContent(
-                                folders = libraryState.folders,
-                                references = libraryState.references,
-                                selection = libraryState.selection,
-                                isGridMode = isGridMode,
-                                searchQuery = searchQuery,
+                                folders = snap.libraryFolders,
+                                references = snap.libraryReferences,
+                                selection = snap.librarySelection,
+                                isGridMode = snap.isGridMode,
+                                searchQuery = snap.searchQuery,
                                 onOpenFolder = { folder -> libraryController.openFolder(folder.id) },
                                 onPlayReference = { reference -> playMediaEntry(reference.asFileEntry(state.sources)) },
                                 onToggleReferenceSelection = { reference ->
@@ -680,35 +698,29 @@ fun FilesBrowserScreen(
                                 onAddFolder = { pickFolder() },
                                 modifier = Modifier.fillMaxSize()
                             )
-                        }
-                    } else {
-                        LevelContent(
-                            levelKey = state.currentLocation?.path ?: "root",
-                            isReady = !state.isLoading,
-                            modifier = Modifier.weight(1f)
-                        ) {
+                        } else {
                             when {
-                                state.sources.isEmpty() -> {
+                                !snap.hasSources -> {
                                     EnchronEmptyState(
                                         icon = EnchronIcons.FolderAdd,
                                         title = stringResource(R.string.pico_no_media_sources),
                                         description = stringResource(R.string.str_this_location_does_not_currently_expose_any_63ac4a)
                                     )
                                 }
-                                filteredEntries.isEmpty() -> {
+                                snap.entries.isEmpty() -> {
                                     EnchronEmptyState(
                                         icon = EnchronIcons.Folder,
                                         title = stringResource(
-                                            if (searchQuery.isNotBlank()) R.string.pico_no_matching_files else R.string.pico_empty_folder
+                                            if (snap.searchQuery.isNotBlank()) R.string.pico_no_matching_files else R.string.pico_empty_folder
                                         ),
-                                        description = if (searchQuery.isNotBlank()) {
+                                        description = if (snap.searchQuery.isNotBlank()) {
                                             stringResource(R.string.str_no_folders_or_playable_videos_found_14a287)
                                         } else {
                                             stringResource(R.string.str_this_location_does_not_currently_expose_any_63ac4a)
                                         }
                                     )
                                 }
-                                isGridMode -> {
+                                snap.isGridMode -> {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -718,7 +730,7 @@ fun FilesBrowserScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                             minItemWidth = DesignTokens.Card.gridMin
                                         ) {
-                                            filteredEntries.forEach { entry ->
+                                            snap.entries.forEach { entry ->
                                                 Box {
                                                     EnchronMediaCard(
                                                         title = entry.name,
@@ -762,10 +774,10 @@ fun FilesBrowserScreen(
                                             .enchronVerticalScroll(rememberScrollState()),
                                         verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs)
                                     ) {
-                                        filteredEntries.forEach { entry ->
+                                        snap.entries.forEach { entry ->
                                             Box {
-                                                    val folderLabel = stringResource(R.string.pico_folder)
-                                                    ListItem(
+                                                val folderLabel = stringResource(R.string.pico_folder)
+                                                ListItem(
                                                     headlineContent = {
                                                         Text(
                                                             text = entry.name,
@@ -1215,6 +1227,17 @@ private fun iconForSourceKind(kind: FileSourceKind): EnchronIcon {
         FileSourceKind.WEBDAV -> EnchronIcons.SourceWebDav
     }
 }
+
+private data class FilesLevelSnapshot(
+    val libraryMode: Boolean,
+    val libraryFolders: List<LibraryFolder>,
+    val libraryReferences: List<MediaReference>,
+    val librarySelection: LibrarySelection,
+    val hasSources: Boolean,
+    val entries: List<MediaFileEntry>,
+    val searchQuery: String,
+    val isGridMode: Boolean
+)
 
 @Composable
 private fun sortKeyLabel(key: FileSortKey): String {

@@ -33,11 +33,20 @@ fun EnchronArtworkImage(
     contentScale: ContentScale = ContentScale.Crop
 ) {
     val store = LocalArtworkStore.current
-    var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
+    var bitmap by remember(url, store) {
+        mutableStateOf(
+            if (url.isNullOrBlank()) null else store?.peekImageBitmap(url)
+        )
+    }
 
     LaunchedEffect(url, store) {
         if (url.isNullOrBlank()) {
             bitmap = null
+            return@LaunchedEffect
+        }
+        val immediate = store?.peekImageBitmap(url)
+        if (immediate != null) {
+            bitmap = immediate
             return@LaunchedEffect
         }
         val decoded = withContext(Dispatchers.IO) {
@@ -52,6 +61,9 @@ fun EnchronArtworkImage(
                     bmp.asImageBitmap()
                 }
             }.getOrNull()
+        }
+        if (decoded != null) {
+            store?.cacheImageBitmap(url, decoded)
         }
         bitmap = decoded
     }

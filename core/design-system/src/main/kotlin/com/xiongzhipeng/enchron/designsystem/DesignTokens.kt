@@ -139,11 +139,11 @@ object DesignTokens {
         const val panelContentEntranceMs: Int = 438
         const val panelContentEntranceDelayMs: Int = 210
         const val fadeInMs: Int = 400
-        const val levelTransitionMs: Int = 360
-        const val levelExitDurationMs: Int = 240
-        const val levelEnterDurationMs: Int = 360
+        const val levelTransitionMs: Int = 250
+        const val levelExitDurationMs: Int = 120
+        const val levelEnterDurationMs: Int = 250
         const val levelPlaceholderThresholdMs: Int = 400
-        const val informationRevealMs: Int = 260
+        const val informationRevealMs: Int = 200
         const val skeletonCycleMs: Int = 1000
         const val symbolRotateSpeed: Float = 2.0f
     }

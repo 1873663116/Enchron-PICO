@@ -217,6 +217,7 @@ class MediaServerController(
             selectedServerId = srv.id,
             selectedLibraryId = null,
             selectedItemDetail = null,
+            detailBundle = null,
             isLoading = true,
             errorMessage = null
         )
@@ -225,7 +226,7 @@ class MediaServerController(
                 val cred = credentialStore.get(srv.id)
                 fetchServerSnapshotSync(srv, cred?.accessToken, cred?.userId)
             }.onSuccess { res ->
-                if (_state.value.selectedServerId == srv.id) {
+                if (_state.value.selectedServerId == srv.id && _state.value.selectedLibraryId == null) {
                     _state.value = _state.value.copy(
                         libraries = res.libraries,
                         selectedLibraryId = null,
@@ -237,7 +238,7 @@ class MediaServerController(
                     )
                 }
             }.onFailure { err ->
-                if (_state.value.selectedServerId == srv.id) {
+                if (_state.value.selectedServerId == srv.id && _state.value.selectedLibraryId == null) {
                     _state.value = _state.value.copy(
                         isLoading = false,
                         errorMessage = err.message ?: err.javaClass.simpleName
@@ -249,6 +250,7 @@ class MediaServerController(
 
     fun selectLibrary(libraryId: String, sortAlphabeticalOverride: Boolean? = null) {
         val srv = _state.value.servers.firstOrNull { it.id == _state.value.selectedServerId } ?: return
+        loadJob?.cancel()
         val alphabetical = sortAlphabeticalOverride ?: _state.value.sortAlphabetical
         val cacheKey = "${srv.id}::$libraryId::$alphabetical"
         val cached = synchronized(libraryCache) { libraryCache[cacheKey] }
@@ -261,7 +263,7 @@ class MediaServerController(
             isLoading = cached == null,
             errorMessage = null
         )
-        scope.launch {
+        loadJob = scope.launch {
             runCatching {
                 val cred = credentialStore.get(srv.id)
                 val uid = cred?.userId?.ifBlank { srv.userId } ?: srv.userId
@@ -275,11 +277,11 @@ class MediaServerController(
                 }
             }.onSuccess { list ->
                 synchronized(libraryCache) { libraryCache[cacheKey] = list }
-                if (_state.value.selectedLibraryId == libraryId && _state.value.sortAlphabetical == alphabetical) {
+                if (_state.value.selectedServerId == srv.id && _state.value.selectedLibraryId == libraryId && _state.value.sortAlphabetical == alphabetical) {
                     _state.value = _state.value.copy(items = list, isLoading = false, errorMessage = null)
                 }
             }.onFailure { err ->
-                if (_state.value.selectedLibraryId == libraryId) {
+                if (_state.value.selectedServerId == srv.id && _state.value.selectedLibraryId == libraryId) {
                     _state.value = _state.value.copy(
                         isLoading = false,
                         errorMessage = err.message ?: err.javaClass.simpleName

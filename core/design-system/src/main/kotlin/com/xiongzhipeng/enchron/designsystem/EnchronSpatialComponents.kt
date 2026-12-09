@@ -1,10 +1,12 @@
 package com.xiongzhipeng.enchron.designsystem
 
+import android.os.SystemClock
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -13,9 +15,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -44,14 +43,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset as layoutOffset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +61,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -77,6 +81,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -84,6 +89,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -125,7 +131,9 @@ import com.pico.spatial.ui.design.windows.popup.HorizontalPlacement
 import com.pico.spatial.ui.design.windows.popup.VerticalPlacement
 import com.pico.spatial.ui.foundation.layout.offset
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -473,11 +481,149 @@ fun GridCard(
     )
 }
 
+private enum class LevelVisualPhase {
+    CONTENT,
+    PLACEHOLDER
+}
+
+@Composable
+fun <K, D> LevelContent(
+    levelKey: K,
+    data: D,
+    isReady: Boolean = true,
+    modifier: Modifier = Modifier,
+    exitDurationMs: Int = DesignTokens.AnimationToken.levelExitDurationMs,
+    enterDurationMs: Int = DesignTokens.AnimationToken.levelEnterDurationMs,
+    placeholderThresholdMs: Int = DesignTokens.AnimationToken.levelPlaceholderThresholdMs,
+    placeholder: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            EnchronLoadingRing()
+        }
+    },
+    content: @Composable (K, D) -> Unit
+) {
+    val latestIsReady by rememberUpdatedState(isReady)
+    val latestData by rememberUpdatedState(data)
+    var displayedKey by remember { mutableStateOf(levelKey) }
+    var displayedData by remember { mutableStateOf(data) }
+    var displayedPhase by remember { mutableStateOf(LevelVisualPhase.CONTENT) }
+    var didInitialMount by remember { mutableStateOf(false) }
+    val alpha = remember { Animatable(if (isReady) 1f else 0f) }
+
+    if (displayedKey == levelKey && isReady) {
+        displayedData = data
+    }
+
+    LaunchedEffect(levelKey) {
+        val startedMs = SystemClock.uptimeMillis()
+        if (!didInitialMount) {
+            didInitialMount = true
+            displayedKey = levelKey
+            if (latestIsReady) {
+                displayedData = latestData
+                displayedPhase = LevelVisualPhase.CONTENT
+                alpha.snapTo(1f)
+                return@LaunchedEffect
+            }
+            alpha.snapTo(0f)
+        } else if (displayedKey != levelKey) {
+            if (alpha.value > 0.001f) {
+                if (exitDurationMs > 0) {
+                    val remainingExitMs = (exitDurationMs * alpha.value).toInt().coerceAtLeast(1)
+                    alpha.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(
+                            durationMillis = remainingExitMs,
+                            easing = FastOutLinearInEasing
+                        )
+                    )
+                } else {
+                    alpha.snapTo(0f)
+                }
+            }
+        }
+
+        var showedPlaceholder = false
+        if (!latestIsReady) {
+            val elapsedMs = SystemClock.uptimeMillis() - startedMs
+            val waitPlaceholderMs = (placeholderThresholdMs - elapsedMs).coerceAtLeast(0L)
+            val becameReady = withTimeoutOrNull(waitPlaceholderMs) {
+                snapshotFlow { latestIsReady }.first { it }
+            } != null
+            if (!becameReady && !latestIsReady) {
+                showedPlaceholder = true
+                displayedKey = levelKey
+                displayedPhase = LevelVisualPhase.PLACEHOLDER
+                withFrameNanos {}
+                withFrameNanos {}
+                alpha.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = enterDurationMs,
+                        easing = LinearOutSlowInEasing
+                    )
+                )
+                snapshotFlow { latestIsReady }.first { it }
+                if (exitDurationMs > 0 && alpha.value > 0.001f) {
+                    alpha.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(
+                            durationMillis = exitDurationMs,
+                            easing = FastOutLinearInEasing
+                        )
+                    )
+                } else {
+                    alpha.snapTo(0f)
+                }
+            }
+        }
+
+        displayedKey = levelKey
+        displayedData = latestData
+        displayedPhase = LevelVisualPhase.CONTENT
+        withFrameNanos {}
+        withFrameNanos {}
+        val revealDuration = if (showedPlaceholder) {
+            DesignTokens.AnimationToken.informationRevealMs
+        } else {
+            enterDurationMs
+        }
+        alpha.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = revealDuration,
+                easing = LinearOutSlowInEasing
+            )
+        )
+    }
+
+    Box(
+        modifier = modifier.graphicsLayer {
+            this.alpha = alpha.value
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+        }
+    ) {
+        if (displayedPhase == LevelVisualPhase.PLACEHOLDER) {
+            placeholder()
+        } else {
+            key(displayedKey) {
+                content(displayedKey, displayedData)
+            }
+        }
+    }
+}
+
 @Composable
 fun <T> LevelContent(
     levelKey: T,
-    isReady: Boolean,
+    isReady: Boolean = true,
     modifier: Modifier = Modifier,
+    exitDurationMs: Int = DesignTokens.AnimationToken.levelExitDurationMs,
+    enterDurationMs: Int = DesignTokens.AnimationToken.levelEnterDurationMs,
+    placeholderThresholdMs: Int = DesignTokens.AnimationToken.levelPlaceholderThresholdMs,
     placeholder: @Composable () -> Unit = {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -488,27 +634,17 @@ fun <T> LevelContent(
     },
     content: @Composable (T) -> Unit
 ) {
-    var showPlaceholder by remember(levelKey) { mutableStateOf(false) }
-    LaunchedEffect(levelKey, isReady) {
-        if (!isReady) {
-            delay(DesignTokens.AnimationToken.levelPlaceholderThresholdMs.toLong())
-            showPlaceholder = true
-        } else {
-            showPlaceholder = false
-        }
-    }
-    AnimatedContent(
-        targetState = levelKey,
+    LevelContent(
+        levelKey = levelKey,
+        data = Unit,
+        isReady = isReady,
         modifier = modifier,
-        transitionSpec = EnchronTransitions.levelReplace(),
-        label = "EnchronLevelContent"
-    ) { key ->
-        val showLoading = !isReady && showPlaceholder && key == levelKey
-        if (showLoading) {
-            placeholder()
-        } else {
-            content(key)
-        }
+        exitDurationMs = exitDurationMs,
+        enterDurationMs = enterDurationMs,
+        placeholderThresholdMs = placeholderThresholdMs,
+        placeholder = placeholder
+    ) { key, _ ->
+        content(key)
     }
 }
 
@@ -2446,52 +2582,92 @@ fun EnchronEnvironmentMiniControls(
     onToggleAppearance: () -> Unit,
     onRestore: () -> Unit,
     onToggleEnvironment: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    morphProgress: Float = 0f,
+    isMorphingOrCompact: Boolean = true,
+    expandedWidth: Dp = DesignTokens.Window.defaultWidth,
+    expandedHeight: Dp = DesignTokens.Window.defaultHeight,
+    miniControlsAlpha: Float = 1f,
+    showMiniControls: Boolean = true,
+    expandedContent: (@Composable BoxScope.() -> Unit)? = null
 ) {
     val restoreLabel = stringResource(R.string.str_restore_environments_49c469)
-    Row(
+    val t = morphProgress.coerceIn(0f, 1f)
+    val compactRadius = DesignTokens.EnvironmentHome.compactHeight / 2f
+    val panelRadius = DesignTokens.Radius.panel
+    val animatedRadius = compactRadius + (panelRadius - compactRadius) * t
+    val panelShape = RoundedCornerShape(animatedRadius)
+    val containerSizeModifier = if (!isMorphingOrCompact && expandedContent != null) {
+        Modifier.fillMaxSize()
+    } else {
+        val w = DesignTokens.EnvironmentHome.compactWidth + (expandedWidth - DesignTokens.EnvironmentHome.compactWidth) * t
+        val h = DesignTokens.EnvironmentHome.compactHeight + (expandedHeight - DesignTokens.EnvironmentHome.compactHeight) * t
+        Modifier.width(w).height(h)
+    }
+
+    Box(
         modifier = modifier
-            .width(DesignTokens.EnvironmentHome.compactWidth)
-            .height(DesignTokens.EnvironmentHome.compactHeight)
-            .enchronGlassPanel(shape = CircleShape)
-            .padding(DesignTokens.EnvironmentHome.controlsPadding),
-        horizontalArrangement = Arrangement.spacedBy(DesignTokens.EnvironmentHome.controlsSpacing, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically
+            .then(containerSizeModifier)
+            .enchronGlassPanel(shape = panelShape),
+        contentAlignment = Alignment.BottomCenter
     ) {
-        EnchronAppearanceModeButton(
-            isActive = isDarkAppearance,
-            contentDescription = stringResource(
-                if (isDarkAppearance) R.string.str_light_mode_4d72e7 else R.string.str_dark_mode_df8c7c
-            ),
-            size = DesignTokens.EnvironmentHome.buttonSize,
-            onClick = onToggleAppearance
-        )
-        Box(
-            modifier = Modifier
-                .size(DesignTokens.EnvironmentHome.buttonSize)
-                .clip(CircleShape)
-                .background(EnchronVibrant.neutralControlFill)
-                .enchronGazeHighlight()
-                .clickable(role = Role.Button, onClick = onRestore)
-                .semantics {
-                    role = Role.Button
-                    contentDescription = restoreLabel
+        if (expandedContent != null) {
+            Box(
+                modifier = if (isMorphingOrCompact) {
+                    Modifier.requiredSize(width = expandedWidth, height = expandedHeight)
+                } else {
+                    Modifier.fillMaxSize()
                 },
-            contentAlignment = Alignment.Center
-        ) {
-            EnchronWindowChevronIcon(
-                pointsUp = true,
-                color = EnchronVibrant.primaryText,
-                modifier = Modifier.size(DesignTokens.ButtonIcon.standardArtwork)
+                contentAlignment = Alignment.Center,
+                content = expandedContent
             )
         }
-        EnchronCircleIconButton(
-            icon = if (isEnvironmentOpen) EnchronIcons.CollapseDiagonal else EnchronIcons.ExpandDiagonal,
-            contentDescription = stringResource(
-                if (isEnvironmentOpen) R.string.str_close_environment_4e0a1a else R.string.str_open_environment_6d7cc6
-            ),
-            size = DesignTokens.EnvironmentHome.buttonSize,
-            onClick = onToggleEnvironment
-        )
+        if (showMiniControls) {
+            Row(
+                modifier = Modifier
+                    .width(DesignTokens.EnvironmentHome.compactWidth)
+                    .height(DesignTokens.EnvironmentHome.compactHeight)
+                    .alpha(miniControlsAlpha)
+                    .padding(DesignTokens.EnvironmentHome.controlsPadding),
+                horizontalArrangement = Arrangement.spacedBy(DesignTokens.EnvironmentHome.controlsSpacing, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                EnchronAppearanceModeButton(
+                    isActive = isDarkAppearance,
+                    contentDescription = stringResource(
+                        if (isDarkAppearance) R.string.str_light_mode_4d72e7 else R.string.str_dark_mode_df8c7c
+                    ),
+                    size = DesignTokens.EnvironmentHome.buttonSize,
+                    onClick = onToggleAppearance
+                )
+                Box(
+                    modifier = Modifier
+                        .size(DesignTokens.EnvironmentHome.buttonSize)
+                        .clip(CircleShape)
+                        .background(EnchronVibrant.neutralControlFill)
+                        .enchronGazeHighlight()
+                        .clickable(role = Role.Button, onClick = onRestore)
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = restoreLabel
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    EnchronWindowChevronIcon(
+                        pointsUp = true,
+                        color = EnchronVibrant.primaryText,
+                        modifier = Modifier.size(DesignTokens.ButtonIcon.standardArtwork)
+                    )
+                }
+                EnchronCircleIconButton(
+                    icon = if (isEnvironmentOpen) EnchronIcons.CollapseDiagonal else EnchronIcons.ExpandDiagonal,
+                    contentDescription = stringResource(
+                        if (isEnvironmentOpen) R.string.str_close_environment_4e0a1a else R.string.str_open_environment_6d7cc6
+                    ),
+                    size = DesignTokens.EnvironmentHome.buttonSize,
+                    onClick = onToggleEnvironment
+                )
+            }
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.xiongzhipeng.enchron.designsystem
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.ImageBitmap
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
@@ -30,6 +31,11 @@ class ArtworkStore(
     private val memoryLock = Any()
     private val memoryLru = object : LinkedHashMap<String, ByteArray>(maxMemoryEntries, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean {
+            return size > maxMemoryEntries
+        }
+    }
+    private val decodedLru = object : LinkedHashMap<String, ImageBitmap>(maxMemoryEntries, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean {
             return size > maxMemoryEntries
         }
     }
@@ -77,6 +83,20 @@ class ArtworkStore(
         return bytes
     }
 
+    fun peekImageBitmap(key: String): ImageBitmap? {
+        val hashed = ArtworkEncodingSelector.cacheKeyFor(key)
+        synchronized(memoryLock) {
+            return decodedLru[hashed]
+        }
+    }
+
+    fun cacheImageBitmap(key: String, bitmap: ImageBitmap) {
+        val hashed = ArtworkEncodingSelector.cacheKeyFor(key)
+        synchronized(memoryLock) {
+            decodedLru[hashed] = bitmap
+        }
+    }
+
     fun getBitmap(key: String): Bitmap? {
         val bytes = getBytes(key) ?: return null
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
@@ -97,6 +117,7 @@ class ArtworkStore(
     fun clear() {
         synchronized(memoryLock) {
             memoryLru.clear()
+            decodedLru.clear()
         }
         cacheDirectory.listFiles()?.forEach { it.delete() }
     }
