@@ -41,4 +41,4 @@ exec "$EMU/qemu/darwin-aarch64/PICO Emulator.app/Contents/MacOS/qemu-system-aarc
     -avd "$AVD" \
     -gpu angle_indirect \
     -sysdir "$EMU/system-images/system-images" \
-    "${EXTRA_ARGS[@]}"
+    ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
