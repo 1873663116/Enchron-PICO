@@ -423,6 +423,17 @@ class PlaybackRuntime(
         }
     }
 
+    fun handleImmersiveSurfaceTap() {
+        val current = _uiState.value
+        if (!current.presentation.usesImmersiveStage) return
+        if (current.presentation == PlaybackPresentation.DOCKED && current.externalSession != null) return
+        if (current.controlsVisible && current.activeMenu != PlayerMenuRoute.NONE) {
+            openMenu(PlayerMenuRoute.NONE)
+            return
+        }
+        toggleControls()
+    }
+
     fun hideControls() {
         autoHideJob?.cancel()
         _uiState.value = _uiState.value.copy(

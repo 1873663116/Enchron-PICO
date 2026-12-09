@@ -9,6 +9,8 @@ import com.xiongzhipeng.enchron.environment.Mat4f
 import com.xiongzhipeng.enchron.environment.Quat4f
 import com.xiongzhipeng.enchron.environment.Vec2f
 import com.xiongzhipeng.enchron.environment.Vec3f
+import com.xiongzhipeng.enchron.playbackcore.VideoPictureFormat
+import com.xiongzhipeng.enchron.playbackcore.VideoProjectionKind
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
@@ -1185,5 +1187,92 @@ class AnchoredMenuPresentation {
     fun finished(id: UUID) {
         if (child?.id == id) child = null
         if (root?.id == id) reset()
+    }
+}
+
+enum class PanoramaInteractionCoverage {
+    FRONT_180,
+    FULL_360
+}
+
+data class DockedInteractionSurfaceSpec(
+    val widthMeters: Float,
+    val heightMeters: Float,
+    val thicknessMeters: Float,
+    val frontOffsetMeters: Float
+)
+
+data class PanoramaInteractionPanelSpec(
+    val name: String,
+    val position: Vec3f,
+    val rotationAxis: Vec3f,
+    val rotationAngleRadians: Float,
+    val size: Vec3f
+)
+
+object ImmersiveVideoInteractionSurfaceGeometry {
+    const val DOCKED_THICKNESS_METERS: Float = 0.02f
+    const val DOCKED_FRONT_OFFSET_METERS: Float = 0.02f
+    const val PANORAMA_PANEL_THICKNESS_METERS: Float = 0.05f
+    const val PANORAMA_MIN_SHELL_RADIUS_METERS: Float = 2.0f
+    const val PANORAMA_MAX_SHELL_RADIUS_METERS: Float = 8.0f
+
+    fun dockedBox(widthMeters: Float, heightMeters: Float): DockedInteractionSurfaceSpec {
+        val safeWidth = if (widthMeters.isFinite() && widthMeters > 0f) widthMeters.coerceIn(0.1f, 40.0f) else 16.0f / 9.0f
+        val safeHeight = if (heightMeters.isFinite() && heightMeters > 0f) heightMeters.coerceIn(0.1f, 25.0f) else 1.0f
+        return DockedInteractionSurfaceSpec(
+            widthMeters = safeWidth,
+            heightMeters = safeHeight,
+            thicknessMeters = DOCKED_THICKNESS_METERS,
+            frontOffsetMeters = DOCKED_FRONT_OFFSET_METERS
+        )
+    }
+
+    fun panoramaCoverage(pictureFormat: VideoPictureFormat): PanoramaInteractionCoverage {
+        return when (pictureFormat.projectionKind) {
+            VideoProjectionKind.VR180 -> PanoramaInteractionCoverage.FRONT_180
+            VideoProjectionKind.CUSTOM_ANGLE ->
+                if (pictureFormat.horizontalFieldOfViewDegrees <= 180) {
+                    PanoramaInteractionCoverage.FRONT_180
+                } else {
+                    PanoramaInteractionCoverage.FULL_360
+                }
+            VideoProjectionKind.RECTANGULAR,
+            VideoProjectionKind.EQUIRECTANGULAR360 -> PanoramaInteractionCoverage.FULL_360
+        }
+    }
+
+    fun panoramaShellRadius(domeRadiusMeters: Float): Float {
+        val candidate = if (domeRadiusMeters.isFinite()) domeRadiusMeters - 0.5f else PANORAMA_MAX_SHELL_RADIUS_METERS
+        return candidate.coerceIn(PANORAMA_MIN_SHELL_RADIUS_METERS, PANORAMA_MAX_SHELL_RADIUS_METERS)
+    }
+
+    fun panoramaPanels(
+        coverage: PanoramaInteractionCoverage,
+        shellRadiusMeters: Float
+    ): List<PanoramaInteractionPanelSpec> {
+        val d = shellRadiusMeters.coerceIn(PANORAMA_MIN_SHELL_RADIUS_METERS, PANORAMA_MAX_SHELL_RADIUS_METERS)
+        val extent = d * 2.0f
+        val thickness = PANORAMA_PANEL_THICKNESS_METERS
+        val halfPi = (PI * 0.5).toFloat()
+        val yAxis = Vec3f(0f, 1f, 0f)
+        val xAxis = Vec3f(1f, 0f, 0f)
+        return when (coverage) {
+            PanoramaInteractionCoverage.FRONT_180 -> listOf(
+                PanoramaInteractionPanelSpec("front", Vec3f(0f, 0f, -d), yAxis, 0f, Vec3f(extent, extent, thickness)),
+                PanoramaInteractionPanelSpec("left-front", Vec3f(-d, 0f, -d * 0.5f), yAxis, halfPi, Vec3f(d, extent, thickness)),
+                PanoramaInteractionPanelSpec("right-front", Vec3f(d, 0f, -d * 0.5f), yAxis, halfPi, Vec3f(d, extent, thickness)),
+                PanoramaInteractionPanelSpec("ceiling-front", Vec3f(0f, d, -d * 0.5f), xAxis, halfPi, Vec3f(extent, d, thickness)),
+                PanoramaInteractionPanelSpec("floor-front", Vec3f(0f, -d, -d * 0.5f), xAxis, halfPi, Vec3f(extent, d, thickness))
+            )
+            PanoramaInteractionCoverage.FULL_360 -> listOf(
+                PanoramaInteractionPanelSpec("front", Vec3f(0f, 0f, -d), yAxis, 0f, Vec3f(extent, extent, thickness)),
+                PanoramaInteractionPanelSpec("back", Vec3f(0f, 0f, d), yAxis, 0f, Vec3f(extent, extent, thickness)),
+                PanoramaInteractionPanelSpec("left", Vec3f(-d, 0f, 0f), yAxis, halfPi, Vec3f(extent, extent, thickness)),
+                PanoramaInteractionPanelSpec("right", Vec3f(d, 0f, 0f), yAxis, halfPi, Vec3f(extent, extent, thickness)),
+                PanoramaInteractionPanelSpec("ceiling", Vec3f(0f, d, 0f), xAxis, halfPi, Vec3f(extent, extent, thickness)),
+                PanoramaInteractionPanelSpec("floor", Vec3f(0f, -d, 0f), xAxis, halfPi, Vec3f(extent, extent, thickness))
+            )
+        }
     }
 }

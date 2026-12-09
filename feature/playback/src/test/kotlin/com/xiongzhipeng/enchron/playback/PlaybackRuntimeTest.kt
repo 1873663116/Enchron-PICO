@@ -154,4 +154,113 @@ class PlaybackRuntimeTest {
         assertFalse(file.exists())
         tempDir.deleteRecursively()
     }
+
+    @Test
+    fun immersiveSurfaceTapSummonsDismissesMenuAndRespectsStreamingAndLock() {
+        val runtime = PlaybackRuntime()
+        runtime.enterImmersive(CinemaEnvironmentId.QUIET_ROOM)
+        assertEquals(PlaybackPresentation.DOCKED, runtime.uiState.value.presentation)
+
+        runtime.hideControls()
+        assertFalse(runtime.uiState.value.controlsVisible)
+        runtime.handleImmersiveSurfaceTap()
+        assertTrue(runtime.uiState.value.controlsVisible)
+
+        runtime.openMenu(PlayerMenuRoute.AUDIO_TRACKS)
+        assertEquals(PlayerMenuRoute.AUDIO_TRACKS, runtime.uiState.value.activeMenu)
+        runtime.handleImmersiveSurfaceTap()
+        assertEquals(PlayerMenuRoute.NONE, runtime.uiState.value.activeMenu)
+        assertTrue(runtime.uiState.value.controlsVisible)
+
+        runtime.handleImmersiveSurfaceTap()
+        assertFalse(runtime.uiState.value.controlsVisible)
+
+        runtime.setPictureFormat(VideoPictureFormat(projectionKind = VideoProjectionKind.VR180))
+        runtime.enterImmersive()
+        assertEquals(PlaybackPresentation.PANORAMA, runtime.uiState.value.presentation)
+        runtime.hideControls()
+        runtime.handleImmersiveSurfaceTap()
+        assertTrue(runtime.uiState.value.controlsVisible)
+        runtime.handleImmersiveSurfaceTap()
+        assertFalse(runtime.uiState.value.controlsVisible)
+
+        runtime.beginExternalVideoSession(
+            ExternalVideoSessionDescriptor(
+                sessionId = "moonlight:tap",
+                title = "Desktop",
+                width = 1920,
+                height = 1080,
+                fps = 60,
+                onSurfaceReady = {},
+                onSurfaceDetached = {},
+                onStopRequested = {}
+            ),
+            presentation = PlaybackPresentation.DOCKED
+        )
+        assertFalse(runtime.uiState.value.controlsVisible)
+        runtime.handleImmersiveSurfaceTap()
+        assertFalse(runtime.uiState.value.controlsVisible)
+    }
+
+    @Test
+    fun immersiveVideoInteractionSurfaceGeometryCoversDockedAndPanoramaModes() {
+        val docked = ImmersiveVideoInteractionSurfaceGeometry.dockedBox(14.22f, 8.0f)
+        assertEquals(14.22f, docked.widthMeters, 1e-3f)
+        assertEquals(8.0f, docked.heightMeters, 1e-3f)
+        assertTrue(docked.thicknessMeters > 0f)
+        assertTrue(docked.frontOffsetMeters > 0f)
+
+        val fallback = ImmersiveVideoInteractionSurfaceGeometry.dockedBox(Float.NaN, -1f)
+        assertTrue(fallback.widthMeters > 0f)
+        assertTrue(fallback.heightMeters > 0f)
+
+        assertEquals(
+            PanoramaInteractionCoverage.FRONT_180,
+            ImmersiveVideoInteractionSurfaceGeometry.panoramaCoverage(
+                VideoPictureFormat(projectionKind = VideoProjectionKind.VR180)
+            )
+        )
+        assertEquals(
+            PanoramaInteractionCoverage.FRONT_180,
+            ImmersiveVideoInteractionSurfaceGeometry.panoramaCoverage(
+                VideoPictureFormat(
+                    projectionKind = VideoProjectionKind.CUSTOM_ANGLE,
+                    horizontalFieldOfViewDegrees = 180
+                )
+            )
+        )
+        assertEquals(
+            PanoramaInteractionCoverage.FULL_360,
+            ImmersiveVideoInteractionSurfaceGeometry.panoramaCoverage(
+                VideoPictureFormat(
+                    projectionKind = VideoProjectionKind.CUSTOM_ANGLE,
+                    horizontalFieldOfViewDegrees = 200
+                )
+            )
+        )
+        assertEquals(
+            PanoramaInteractionCoverage.FULL_360,
+            ImmersiveVideoInteractionSurfaceGeometry.panoramaCoverage(
+                VideoPictureFormat(projectionKind = VideoProjectionKind.EQUIRECTANGULAR360)
+            )
+        )
+
+        val radius180 = ImmersiveVideoInteractionSurfaceGeometry.panoramaShellRadius(8.0f)
+        assertTrue(radius180 < 8.0f && radius180 >= 2.0f)
+        val panels180 = ImmersiveVideoInteractionSurfaceGeometry.panoramaPanels(
+            PanoramaInteractionCoverage.FRONT_180,
+            radius180
+        )
+        assertEquals(5, panels180.size)
+        assertTrue(panels180.any { it.name == "front" && it.position.z < 0f })
+
+        val radius360 = ImmersiveVideoInteractionSurfaceGeometry.panoramaShellRadius(10.0f)
+        assertTrue(radius360 < 10.0f && radius360 <= 8.0f)
+        val panels360 = ImmersiveVideoInteractionSurfaceGeometry.panoramaPanels(
+            PanoramaInteractionCoverage.FULL_360,
+            radius360
+        )
+        assertEquals(6, panels360.size)
+        assertTrue(panels360.any { it.name == "back" && it.position.z > 0f })
+    }
 }

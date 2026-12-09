@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -48,6 +49,8 @@ import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.foundation.content.setAccessibilityActions
+import com.pico.spatial.ui.foundation.gesture.TargetEntity
+import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
 import com.pico.spatial.ui.foundation.geometry.DpOffset3D
 import com.pico.spatial.ui.foundation.geometry.NormalizedPoint3D
 import com.pico.spatial.ui.foundation.layout.depth
@@ -545,6 +548,7 @@ fun ImmersiveCinemaStage(
         }
     }
 
+    val isStreamingPlayback = state.externalSession != null
     LaunchedEffect(
         state.presentation,
         state.environment,
@@ -555,7 +559,8 @@ fun ImmersiveCinemaStage(
         state.reflectionGain,
         state.dockedHeightMeters,
         state.dockedDistanceMeters,
-        state.dockedElevationDegrees
+        state.dockedElevationDegrees,
+        isStreamingPlayback
     ) {
         rig.configureForImmersiveStage(
             presentation = state.presentation,
@@ -567,7 +572,8 @@ fun ImmersiveCinemaStage(
             aspectRatio = state.pipeline.metadata.naturalAspectRatio,
             stageDistanceMeters = state.dockedDistanceMeters,
             stageViewerHeightMeters = state.dockedHeightMeters,
-            stageElevationDegrees = state.dockedElevationDegrees
+            stageElevationDegrees = state.dockedElevationDegrees,
+            enableInteractionSurface = !(state.presentation == PlaybackPresentation.DOCKED && isStreamingPlayback)
         )
     }
 
@@ -575,6 +581,7 @@ fun ImmersiveCinemaStage(
         rig.updateSubtitleOverlay(subtitleFrame)
     }
 
+    val context = LocalContext.current
     val density = LocalDensity.current
     val immersivePanelSizePx = remember(density) {
         with(density) {
@@ -588,14 +595,22 @@ fun ImmersiveCinemaStage(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .clickable { runtime.toggleControls() }
             .semantics {
                 testTagsAsResourceId = true
                 testTag = "ImmersiveStageRoot"
             }
     ) {
         SpatialView(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(context, rig) {
+                    detectSpatialTapGesture(
+                        context = context,
+                        targetedToEntity = TargetEntity.hit(rig.interactionRootEntity)
+                    ) {
+                        runtime.handleImmersiveSurfaceTap()
+                    }
+                },
             attachments = {
                 AttachmentPanel(
                     id = IMMERSIVE_CONTROLS_PANEL_ID,

@@ -3,8 +3,10 @@ package com.xiongzhipeng.enchron.playback
 import android.graphics.Bitmap
 import android.os.Looper
 import android.view.Choreographer
+import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.DirectionalLightComponent
 import com.pico.spatial.core.ecs.Entity
+import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.PortalComponent
 import com.pico.spatial.core.ecs.PortalWorldComponent
 import com.pico.spatial.core.ecs.ModelComponent
@@ -13,7 +15,9 @@ import com.pico.spatial.core.ecs.VideoComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MaterialCullingMode
 import com.pico.spatial.core.ecs.resource.MeshResource
+import com.pico.spatial.core.ecs.resource.PhysicsMaterialResource
 import com.pico.spatial.core.ecs.resource.PortalMaterial
+import com.pico.spatial.core.ecs.resource.ShapeResource
 import com.pico.spatial.core.ecs.resource.SurfaceRenderTexture
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
@@ -83,7 +87,17 @@ class SpatialVideoRig(
     val rootEntity: Entity = Entity()
     val screenEntity: Entity = Entity()
     val subtitleEntity: Entity = Entity()
+    val interactionRootEntity: Entity = Entity()
     val surfaceRenderTexture: SurfaceRenderTexture = SurfaceRenderTexture(widthPx, heightPx, 0, 0L)
+
+    private val interactionChildEntities: MutableList<Entity> = mutableListOf()
+    private val interactionShapes: MutableList<ShapeResource> = mutableListOf()
+    private val interactionPhysicsMaterials: MutableList<PhysicsMaterialResource> = mutableListOf()
+    private var interactionConfigKey: String = ""
+
+    init {
+        rootEntity.addChild(interactionRootEntity)
+    }
 
     private var videoMaterial: VideoMaterial? = null
     private var videoComponent: VideoComponent? = null
@@ -229,7 +243,8 @@ class SpatialVideoRig(
         aspectRatio: Float = 0f,
         stageDistanceMeters: Float = 0f,
         stageViewerHeightMeters: Float = 0f,
-        stageElevationDegrees: Float = 0f
+        stageElevationDegrees: Float = 0f,
+        enableInteractionSurface: Boolean = true
     ) {
         if (closed) return
         if (presentation == PlaybackPresentation.PANORAMA || pictureFormat.projectionKind.isPanoramic) {
@@ -243,6 +258,13 @@ class SpatialVideoRig(
             )
             attachVideoMesh(domeMesh, pictureFormat, enableBlurReflection = false, cullFront = false)
             setEntityPosition(screenEntity, 0f, 1.5f, 0f)
+            setEntityPosition(interactionRootEntity, 0f, 1.5f, 0f)
+            setEntityRotation(interactionRootEntity, 0f)
+            if (enableInteractionSurface) {
+                configurePanoramaInteractionSurface(pictureFormat, domeRadius)
+            } else {
+                clearInteractionSurface()
+            }
             RenderDiagnostics.lastRenderPath = "panorama-${spanDegrees.toInt()}"
             return
         }
@@ -255,33 +277,42 @@ class SpatialVideoRig(
             when (environment) {
                 CinemaEnvironmentId.QUIET_ROOM -> {
                     val loaded = loadSceneSerialized { QuietRoomSceneLoader.loadSuspend() }
+                    if (closed || !currentCoroutineContext().isActive) {
+                        loaded?.let { runCatching { it.close() } }
+                        return
+                    }
                     if (loaded != null) {
                         quietRoomScene = loaded
                         rootEntity.addChild(loaded.rootEntity)
                         loaded.updateReflectionParameters(reflectionLod, reflectionGain)
                     }
-                    if (closed) return
                     addBalancedStageLight(intensity = 0.75f)
                 }
                 CinemaEnvironmentId.TIDAL -> {
                     val loaded = loadSceneSerialized { TidalSceneLoader.loadSuspend(appearance) }
+                    if (closed || !currentCoroutineContext().isActive) {
+                        loaded?.let { runCatching { it.close() } }
+                        return
+                    }
                     if (loaded != null) {
                         tidalScene = loaded
                         rootEntity.addChild(loaded.rootEntity)
                         loaded.updateReflectionParameters(reflectionLod, reflectionGain)
                         startFrameLoop()
                     }
-                    if (closed) return
                     addBalancedStageLight(intensity = 0.70f)
                 }
                 CinemaEnvironmentId.OCEAN -> {
                     val loaded = loadSceneSerialized { QuietRoomSceneLoader.loadSuspend() }
+                    if (closed || !currentCoroutineContext().isActive) {
+                        loaded?.let { runCatching { it.close() } }
+                        return
+                    }
                     if (loaded != null) {
                         quietRoomScene = loaded
                         rootEntity.addChild(loaded.rootEntity)
                         loaded.updateReflectionParameters(reflectionLod, reflectionGain)
                     }
-                    if (closed) return
                     addBalancedStageLight(intensity = if (appearance == EnvironmentAppearance.DARK) 0.50f else 0.90f)
                 }
             }
@@ -290,7 +321,7 @@ class SpatialVideoRig(
             tidalScene?.applyAppearance(appearance)
             tidalScene?.updateReflectionParameters(reflectionLod, reflectionGain)
         }
-        if (closed) return
+        if (closed || !currentCoroutineContext().isActive) return
 
         val stage = stageSceneFor(environment)
         if (stage != null) {
@@ -300,7 +331,8 @@ class SpatialVideoRig(
                 distanceMeters = stageDistanceMeters,
                 viewerHeightMeters = stageViewerHeightMeters,
                 elevationDegrees = stageElevationDegrees,
-                pictureFormat = pictureFormat
+                pictureFormat = pictureFormat,
+                enableInteractionSurface = enableInteractionSurface
             )
             return
         }
@@ -314,6 +346,18 @@ class SpatialVideoRig(
             pose.positionMeters.y,
             pose.positionMeters.z
         )
+        setEntityPosition(
+            interactionRootEntity,
+            pose.positionMeters.x,
+            pose.positionMeters.y,
+            pose.positionMeters.z
+        )
+        setEntityRotation(interactionRootEntity, 0f)
+        if (enableInteractionSurface) {
+            configureDockedInteractionSurface(pose.widthMeters, pose.heightMeters)
+        } else {
+            clearInteractionSurface()
+        }
         configureSubtitleQuad(
             width = pose.widthMeters,
             height = pose.heightMeters,
@@ -329,7 +373,8 @@ class SpatialVideoRig(
         distanceMeters: Float,
         viewerHeightMeters: Float,
         elevationDegrees: Float,
-        pictureFormat: VideoPictureFormat
+        pictureFormat: VideoPictureFormat,
+        enableInteractionSurface: Boolean
     ) {
         val ratio = if (aspectRatio > 0.2f && aspectRatio < 5f) aspectRatio else 16f / 9f
         val halfHeight = stage.heightMeters * 0.5f
@@ -360,6 +405,13 @@ class SpatialVideoRig(
         }
         setEntityPosition(screenEntity, center.x, center.y, center.z)
         setEntityRotation(screenEntity, theta)
+        setEntityPosition(interactionRootEntity, center.x, center.y, center.z)
+        setEntityRotation(interactionRootEntity, theta)
+        if (enableInteractionSurface) {
+            configureDockedInteractionSurface(halfWidth * 2f, halfHeight * 2f)
+        } else {
+            clearInteractionSurface()
+        }
         setEntityPosition(stage.rootEntity, roomPosition.x, roomPosition.y, roomPosition.z)
         setEntityRotation(stage.rootEntity, theta)
         configureSubtitleQuad(
@@ -612,7 +664,96 @@ class SpatialVideoRig(
         }
     }
 
+    private fun configureDockedInteractionSurface(widthMeters: Float, heightMeters: Float) {
+        val spec = ImmersiveVideoInteractionSurfaceGeometry.dockedBox(widthMeters, heightMeters)
+        val key = "docked:${(spec.widthMeters * 1000f).toInt()}x${(spec.heightMeters * 1000f).toInt()}"
+        if (interactionConfigKey == key && interactionChildEntities.isNotEmpty()) return
+        clearInteractionSurface()
+        val shape = ShapeResource.createBox(
+            Vector3(spec.widthMeters, spec.heightMeters, spec.thicknessMeters)
+        )
+        val material = PhysicsMaterialResource()
+        val panel = Entity()
+        panel.components.set(
+            TransformComponent().apply {
+                setPosition(Vector3(0f, 0f, spec.frontOffsetMeters))
+            }
+        )
+        panel.components.set(
+            CollisionComponent(
+                collisionShape = listOf(shape),
+                physicsMaterial = material
+            )
+        )
+        panel.components.set(InteractableComponent())
+        interactionRootEntity.addChild(panel)
+        interactionChildEntities.add(panel)
+        interactionShapes.add(shape)
+        interactionPhysicsMaterials.add(material)
+        interactionConfigKey = key
+    }
+
+    private fun configurePanoramaInteractionSurface(
+        pictureFormat: VideoPictureFormat,
+        domeRadiusMeters: Float
+    ) {
+        val coverage = ImmersiveVideoInteractionSurfaceGeometry.panoramaCoverage(pictureFormat)
+        val shellRadius = ImmersiveVideoInteractionSurfaceGeometry.panoramaShellRadius(domeRadiusMeters)
+        val key = "panorama:${coverage.name}:${(shellRadius * 1000f).toInt()}"
+        if (interactionConfigKey == key && interactionChildEntities.isNotEmpty()) return
+        clearInteractionSurface()
+        val panels = ImmersiveVideoInteractionSurfaceGeometry.panoramaPanels(coverage, shellRadius)
+        for (spec in panels) {
+            val shape = ShapeResource.createBox(Vector3(spec.size.x, spec.size.y, spec.size.z))
+            val material = PhysicsMaterialResource()
+            val panel = Entity()
+            panel.components.set(
+                TransformComponent().apply {
+                    setPosition(Vector3(spec.position.x, spec.position.y, spec.position.z))
+                    if (spec.rotationAngleRadians != 0f) {
+                        setQuaternion(
+                            Quat(
+                                Vector3(spec.rotationAxis.x, spec.rotationAxis.y, spec.rotationAxis.z),
+                                spec.rotationAngleRadians
+                            )
+                        )
+                    }
+                }
+            )
+            panel.components.set(
+                CollisionComponent(
+                    collisionShape = listOf(shape),
+                    physicsMaterial = material
+                )
+            )
+            panel.components.set(InteractableComponent())
+            interactionRootEntity.addChild(panel)
+            interactionChildEntities.add(panel)
+            interactionShapes.add(shape)
+            interactionPhysicsMaterials.add(material)
+        }
+        interactionConfigKey = key
+    }
+
+    private fun clearInteractionSurface() {
+        for (child in interactionChildEntities) {
+            runCatching { child.removeFromParent() }
+            runCatching { child.destroy(true) }
+        }
+        interactionChildEntities.clear()
+        for (shape in interactionShapes) {
+            runCatching { shape.close() }
+        }
+        interactionShapes.clear()
+        for (material in interactionPhysicsMaterials) {
+            runCatching { material.close() }
+        }
+        interactionPhysicsMaterials.clear()
+        interactionConfigKey = ""
+    }
+
     private fun clearSceneAttachments() {
+        clearInteractionSurface()
         stopFrameLoop()
         quietRoomScene?.let {
             runCatching { it.prepareForReuse() }
@@ -687,6 +828,8 @@ class SpatialVideoRig(
         subtitleMaterial = null
         videoMaterial?.let { runCatching { it.close() } }
         videoMaterial = null
+        runCatching { interactionRootEntity.removeFromParent() }
+        runCatching { interactionRootEntity.destroy(true) }
         runCatching { subtitleEntity.removeFromParent() }
         runCatching { subtitleEntity.destroy(true) }
         runCatching { screenEntity.removeFromParent() }
