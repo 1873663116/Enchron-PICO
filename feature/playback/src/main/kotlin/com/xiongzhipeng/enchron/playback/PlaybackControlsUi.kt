@@ -43,6 +43,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -580,14 +581,21 @@ private fun PlaybackMorphingDeckShell(
                             y = (layoutH - outgoingPlaceable.height) / 2
                         ) {
                             alpha = effectiveOutgoingAlpha
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
                         }
                     }
-                    if (effectiveIncomingAlpha > 0.001f || !isMorphing) {
+                    if (!isMorphing) {
+                        activePlaceable.placeRelative(
+                            x = (layoutW - activePlaceable.width) / 2,
+                            y = (layoutH - activePlaceable.height) / 2
+                        )
+                    } else if (effectiveIncomingAlpha > 0.001f) {
                         activePlaceable.placeRelativeWithLayer(
                             x = (layoutW - activePlaceable.width) / 2,
                             y = (layoutH - activePlaceable.height) / 2
                         ) {
-                            alpha = if (isMorphing) effectiveIncomingAlpha else 1f
+                            alpha = effectiveIncomingAlpha
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
                         }
                     }
                 }

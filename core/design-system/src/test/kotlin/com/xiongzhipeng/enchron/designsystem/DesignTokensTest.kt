@@ -68,4 +68,24 @@ class DesignTokensTest {
         assertEquals(420f, EnvironmentCarouselMath.xOffsetDp(1f, metrics), 0.001f)
         assertEquals(-420f, EnvironmentCarouselMath.xOffsetDp(-1f, metrics), 0.001f)
     }
+
+    @Test
+    fun loadingSpinnerMathMatchesUpstreamMaterialCircularIndeterminateAdvance() {
+        val (start0, sweep0) = EnchronLoadingSpinnerMath.segmentDegrees(0f)
+        assertEquals(-20f, start0, 0.01f)
+        assertEquals(20f, sweep0, 0.01f)
+
+        val (startPeak, sweepPeak) = EnchronLoadingSpinnerMath.segmentDegrees(667f / 5400f)
+        assertEquals(1520f * (667f / 5400f) - 20f, startPeak, 0.05f)
+        assertEquals(270f, sweepPeak, 0.05f)
+
+        val (startCollapse, sweepCollapse) = EnchronLoadingSpinnerMath.segmentDegrees(1334f / 5400f)
+        assertEquals(1520f * (1334f / 5400f) - 20f + 250f, startCollapse, 0.05f)
+        assertEquals(20f, sweepCollapse, 0.05f)
+
+        val (startEnd, sweepEnd) = EnchronLoadingSpinnerMath.segmentDegrees(1f)
+        assertEquals(2500f, startEnd, 0.05f)
+        assertEquals(20f, sweepEnd, 0.05f)
+        assertEquals(((start0 % 360f) + 360f) % 360f, ((startEnd % 360f) + 360f) % 360f, 0.05f)
+    }
 }

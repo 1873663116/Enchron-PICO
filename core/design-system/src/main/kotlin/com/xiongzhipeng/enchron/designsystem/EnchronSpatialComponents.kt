@@ -5,6 +5,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -205,6 +206,29 @@ fun FlowGridLayout(
     }
 }
 
+object EnchronLoadingSpinnerMath {
+    fun segmentDegrees(animationFraction: Float): Pair<Float, Float> {
+        val fraction = animationFraction.coerceIn(0f, 1f)
+        val playtime = fraction.toDouble() * DesignTokens.LoadingSpinner.cycleDurationMs.toDouble()
+        var startDegrees = DesignTokens.LoadingSpinner.constantRotationDegrees * fraction +
+            DesignTokens.LoadingSpinner.tailDegreesOffset
+        var endDegrees = DesignTokens.LoadingSpinner.constantRotationDegrees * fraction
+        val duration = DesignTokens.LoadingSpinner.expandCollapseDurationMs.toDouble()
+        val extra = DesignTokens.LoadingSpinner.extraDegreesPerCycle
+        for (i in 0 until DesignTokens.LoadingSpinner.cyclesPerLoop) {
+            val expandT = ((playtime - DesignTokens.LoadingSpinner.expandDelaysMs[i]) / duration)
+                .coerceIn(0.0, 1.0)
+                .toFloat()
+            val collapseT = ((playtime - DesignTokens.LoadingSpinner.collapseDelaysMs[i]) / duration)
+                .coerceIn(0.0, 1.0)
+                .toFloat()
+            endDegrees += FastOutSlowInEasing.transform(expandT) * extra
+            startDegrees += FastOutSlowInEasing.transform(collapseT) * extra
+        }
+        return startDegrees to (endDegrees - startDegrees)
+    }
+}
+
 @Composable
 fun EnchronLoadingRing(
     modifier: Modifier = Modifier,
@@ -213,24 +237,19 @@ fun EnchronLoadingRing(
     showReconnectNotice: Boolean = false
 ) {
     val transition = rememberInfiniteTransition(label = "EnchronLoadingRing")
-    val angle by transition.animateFloat(
+    val fraction by transition.animateFloat(
         initialValue = 0f,
-        targetValue = 360f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1350, easing = LinearEasing),
+            animation = tween(
+                durationMillis = DesignTokens.LoadingSpinner.cycleDurationMs,
+                easing = LinearEasing
+            ),
             repeatMode = RepeatMode.Restart
         ),
-        label = "EnchronLoadingRingAngle"
+        label = "EnchronLoadingRingFraction"
     )
-    val sweep by transition.animateFloat(
-        initialValue = 42f,
-        targetValue = 250f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = DesignTokens.LoadingSpinner.expandCollapseDurationMs),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "EnchronLoadingRingSweep"
-    )
+    val (startAngle, sweepAngle) = EnchronLoadingSpinnerMath.segmentDegrees(fraction)
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -244,8 +263,8 @@ fun EnchronLoadingRing(
             )
             drawArc(
                 color = color.copy(alpha = DesignTokens.LoadingSpinner.foregroundOpacity),
-                startAngle = angle + DesignTokens.LoadingSpinner.tailDegreesOffset,
-                sweepAngle = sweep,
+                startAngle = startAngle,
+                sweepAngle = sweepAngle,
                 useCenter = false,
                 style = Stroke(width = strokePx, cap = StrokeCap.Round)
             )
