@@ -177,7 +177,9 @@ object VideoFrameThumbnailDecoder {
         if (payload.bitDepth > 8) {
             format.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
         }
-        payload.annexBCsd?.let { raw ->
+        val effectiveCsd = payload.annexBCsd?.takeIf { it.isNotEmpty() && isAnnexB(it) }
+            ?: VideoCodecMimeMapper.extractParameterSetCsd(mime, payload.keyframeBytes)
+        effectiveCsd?.let { raw ->
             if (raw.isNotEmpty() && isAnnexB(raw)) {
                 if (mime == MediaFormat.MIMETYPE_VIDEO_AVC) {
                     val nals = VideoCodecMimeMapper.splitAnnexBNals(raw)
