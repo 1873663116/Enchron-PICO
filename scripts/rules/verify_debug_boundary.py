@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
@@ -9,14 +10,22 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FORBIDDEN_IN_MAIN = re.compile(
     r"\b(?:DebugProbeServer|DebugCommandReceiver|TestHook|AutomationHarness|FixtureInjector)\b"
 )
+PRUNE_DIRS = frozenset(
+    {".git", "build", ".gradle", ".cxx", "prebuilt", "vendor", "TestEvidence", ".scratch", "__pycache__", "debug", "test", "androidTest"}
+)
 
 
 def main() -> int:
     violations: list[str] = []
-    for path in sorted(REPO_ROOT.rglob("*.kt")):
+    kt_files: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(REPO_ROOT):
+        dirnames[:] = sorted(d for d in dirnames if d not in PRUNE_DIRS)
+        base = Path(dirpath)
+        for name in sorted(filenames):
+            if name.endswith(".kt"):
+                kt_files.append(base / name)
+    for path in kt_files:
         rel = path.relative_to(REPO_ROOT)
-        if "build" in rel.parts or "debug" in rel.parts or "test" in rel.parts or "androidTest" in rel.parts:
-            continue
         if "main" not in rel.parts:
             continue
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):

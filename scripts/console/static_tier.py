@@ -71,24 +71,82 @@ OPTIONAL_RULES = (
 )
 
 
-def _source_fingerprint(root: Path) -> str:
+_FP_SKIP_DIRS = frozenset(
+    {".git", "build", ".gradle", ".cxx", "prebuilt", "vendor", "__pycache__", "TestEvidence", ".scratch"}
+)
+
+
+def fingerprint_paths(
+    root: Path,
+    rel_paths: tuple[str, ...],
+    *,
+    include_git_head: bool = False,
+) -> str:
     h = hashlib.sha256()
-    proc = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "-z", "--", "app/src", "core", "feature", "scene", "scripts/rules", "config"],
-        capture_output=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        return ""
-    for raw in proc.stdout.split(b"\x00"):
-        if not raw:
-            continue
-        rel = raw.decode("utf-8", "ignore")
-        p = root / rel
-        if p.is_file():
-            st = p.stat()
-            h.update(f"{rel}:{st.st_mtime_ns}:{st.st_size}\n".encode("utf-8"))
+    for rel_str in rel_paths:
+        target = root / rel_str
+        if target.is_file():
+            st = target.stat()
+            h.update(f"F:{rel_str}:{st.st_mtime_ns}:{st.st_size}\n".encode("utf-8"))
+        elif target.is_dir():
+            for dirpath, dirnames, filenames in os.walk(target):
+                dirnames[:] = sorted(d for d in dirnames if d not in _FP_SKIP_DIRS)
+                rel_dir = os.path.relpath(dirpath, root).replace(os.sep, "/")
+                if rel_dir == ".":
+                    rel_dir = ""
+                for name in sorted(filenames):
+                    full = os.path.join(dirpath, name)
+                    try:
+                        st = os.stat(full)
+                    except OSError:
+                        continue
+                    rel_file = f"{rel_dir}/{name}" if rel_dir else name
+                    h.update(f"F:{rel_file}:{st.st_mtime_ns}:{st.st_size}\n".encode("utf-8"))
+    if include_git_head:
+        git_entry = root / ".git"
+        git_dir: Path | None = None
+        if git_entry.is_dir():
+            git_dir = git_entry
+        elif git_entry.is_file():
+            raw = git_entry.read_text(encoding="utf-8", errors="ignore").strip()
+            if raw.startswith("gitdir:"):
+                cand = Path(raw.split(":", 1)[1].strip())
+                git_dir = cand if cand.is_absolute() else (root / cand).resolve()
+        if git_dir is not None:
+            head_file = git_dir / "HEAD"
+            if head_file.is_file():
+                head_text = head_file.read_text(encoding="utf-8", errors="ignore").strip()
+                h.update(f"HEAD:{head_text}\n".encode("utf-8"))
+                if head_text.startswith("ref:"):
+                    ref_rel = head_text.split(":", 1)[1].strip()
+                    ref_file = git_dir / ref_rel
+                    if ref_file.is_file():
+                        h.update(f"REF:{ref_file.read_text(encoding='utf-8', errors='ignore').strip()}\n".encode("utf-8"))
     return "sha256:" + h.hexdigest()
+
+
+def _source_fingerprint(root: Path, code_only: bool = True) -> str:
+    if code_only:
+        return fingerprint_paths(
+            root,
+            ("app/src", "core", "feature", "scene", "scripts/rules", "config"),
+        )
+    return fingerprint_paths(
+        root,
+        (
+            "app/src",
+            "core",
+            "feature",
+            "scene",
+            "scripts",
+            "config",
+            "regression",
+            "formal",
+            "docs/EXECUTION_PLAN.md",
+            ".pico",
+        ),
+        include_git_head=True,
+    )
 
 
 def active_rules(root: Path, code_only: bool) -> list[tuple[str, Path]]:
@@ -142,17 +200,35 @@ def run_static(
     code_only: bool = False,
     gate: bool = False,
     as_json: bool = False,
+    use_cache: bool = False,
 ) -> tuple[int, dict[str, Any]]:
-    gate_file = root / ".scratch/console/static-gate.json"
-    fp = _source_fingerprint(root) if gate else ""
-    if gate and fp and gate_file.is_file():
+    cache_enabled = gate or use_cache
+    cache_name = "static-gate.json" if gate else ("static-code-only.json" if code_only else "static-full.json")
+    cache_file = root / ".scratch/console" / cache_name
+    fp = _source_fingerprint(root, code_only=code_only) if cache_enabled else ""
+    if cache_enabled and fp and cache_file.is_file():
         try:
-            cached = json.loads(gate_file.read_text(encoding="utf-8"))
+            cached = json.loads(cache_file.read_text(encoding="utf-8"))
             if cached.get("fingerprint") == fp and cached.get("verdict") == "passed":
-                payload = {"tier": "static", "verdict": "passed", "cached": True, "fingerprint": fp, "checks": []}
-                if not as_json:
-                    print("PASS static --code-only --gate (cached)")
-                return EXIT_OK, payload
+                if gate:
+                    payload = {"tier": "static", "verdict": "passed", "cached": True, "fingerprint": fp, "checks": []}
+                    if not as_json:
+                        print("PASS static --code-only --gate (cached)")
+                    return EXIT_OK, payload
+                cached_payload = cached.get("payload")
+                if isinstance(cached_payload, dict) and isinstance(cached_payload.get("checks"), list):
+                    replay_checks = [dict(c, durationMs=0, cached=True) for c in cached_payload["checks"]]
+                    payload = dict(cached_payload)
+                    payload["durationMs"] = 0
+                    payload["cached"] = True
+                    payload["fingerprint"] = fp
+                    payload["checks"] = replay_checks
+                    out_name = "code-only.json" if code_only else "last-run.json"
+                    write_json(root / "TestEvidence/console/static" / out_name, payload)
+                    if not as_json:
+                        for c in replay_checks:
+                            print(f"PASS {c['name']} (0 ms, cached)")
+                    return EXIT_OK, payload
         except Exception:
             pass
 
@@ -232,6 +308,6 @@ def run_static(
     }
     out_name = "code-only.json" if code_only else "last-run.json"
     write_json(root / "TestEvidence/console/static" / out_name, payload)
-    if gate and fp and verdict == "passed":
-        write_json(gate_file, {"fingerprint": fp, "verdict": "passed"})
+    if cache_enabled and fp and verdict == "passed":
+        write_json(cache_file, {"fingerprint": fp, "verdict": "passed", "payload": payload})
     return exit_code, payload

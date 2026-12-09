@@ -30,59 +30,86 @@ def _load_console_extractor(repo_root: Path):
 def _collect_junit_results(repo_root: Path) -> tuple[bool, dict[str, str]]:
     results: dict[str, str] = {}
     found_any = False
-    for pattern in ("**/build/test-results/**/TEST-*.xml", ".scratch/native-host-tests/junit.xml"):
-        for xml_path in sorted(repo_root.glob(pattern)):
-            if not xml_path.is_file():
+    xml_paths: list[Path] = []
+    candidate_roots = [repo_root, repo_root / "app"]
+    for group in ("core", "feature", "scene"):
+        gdir = repo_root / group
+        if gdir.is_dir():
+            for child in sorted(gdir.iterdir()):
+                if child.is_dir():
+                    candidate_roots.append(child)
+    for mod_root in candidate_roots:
+        tr_dir = mod_root / "build/test-results"
+        if tr_dir.is_dir():
+            xml_paths.extend(sorted(tr_dir.rglob("TEST-*.xml")))
+    host_xml = repo_root / ".scratch/native-host-tests/junit.xml"
+    if host_xml.is_file():
+        xml_paths.append(host_xml)
+    for xml_path in xml_paths:
+        if not xml_path.is_file():
+            continue
+        found_any = True
+        try:
+            root = ET.parse(xml_path).getroot()
+        except Exception:
+            continue
+        for tc in root.iter("testcase"):
+            name = tc.attrib.get("name", "")
+            classname = tc.attrib.get("classname", "")
+            if not name:
                 continue
-            found_any = True
-            try:
-                root = ET.parse(xml_path).getroot()
-            except Exception:
-                continue
-            for tc in root.iter("testcase"):
-                name = tc.attrib.get("name", "")
-                classname = tc.attrib.get("classname", "")
-                if not name:
-                    continue
-                failed = tc.find("failure") is not None or tc.find("error") is not None
-                skipped = tc.find("skipped") is not None
-                verdict = "FAIL" if failed else ("SKIP" if skipped else "PASS")
-                short_cls = classname.split(".")[-1] if classname else ""
-                results[name] = verdict
-                if short_cls:
-                    results[f"{short_cls}::{name}"] = verdict
-                if classname:
-                    results[f"{classname}::{name}"] = verdict
+            failed = tc.find("failure") is not None or tc.find("error") is not None
+            skipped = tc.find("skipped") is not None
+            verdict = "FAIL" if failed else ("SKIP" if skipped else "PASS")
+            short_cls = classname.split(".")[-1] if classname else ""
+            results[name] = verdict
+            if short_cls:
+                results[f"{short_cls}::{name}"] = verdict
+            if classname:
+                results[f"{classname}::{name}"] = verdict
     return found_any, results
 
 
-def _find_kotlin_test_body(kt_text: str, method_name: str) -> tuple[bool, bool, bool]:
-    escaped = re.escape(method_name)
-    pat = re.compile(
-        r"((?:@\w+(?:\([^)]*\))?\s*)*)(?:fun\s+(?:`" + escaped + r"`|" + escaped + r")\s*\(\s*\))",
-        re.M,
-    )
-    m = pat.search(kt_text)
-    if not m:
-        return False, False, False
-    attrs = m.group(1) or ""
-    ignored = "@Ignore" in attrs
-    brace_start = kt_text.find("{", m.end())
-    if brace_start == -1:
-        line_end = kt_text.find("\n", m.end())
-        body = kt_text[m.end() : (line_end if line_end != -1 else len(kt_text))]
-        return True, ignored, bool(ASSERTION_RE.search(body))
-    depth = 1
-    pos = brace_start + 1
+KT_FUN_RE = re.compile(
+    r"((?:@\w+(?:\([^)]*\))?\s*)*)fun\s+(?:`([^`]+)`|([A-Za-z_]\w*))\s*\(\s*\)",
+    re.M,
+)
+
+
+def _index_kotlin_test_methods(kt_text: str) -> dict[str, tuple[bool, bool]]:
+    indexed: dict[str, tuple[bool, bool]] = {}
     n = len(kt_text)
-    while pos < n and depth > 0:
-        if kt_text[pos] == "{":
-            depth += 1
-        elif kt_text[pos] == "}":
-            depth -= 1
-        pos += 1
-    body = kt_text[brace_start:pos]
-    return True, ignored, bool(ASSERTION_RE.search(body))
+    for m in KT_FUN_RE.finditer(kt_text):
+        method_name = m.group(2) or m.group(3)
+        if not method_name or method_name in indexed:
+            continue
+        attrs = m.group(1) or ""
+        ignored = "@Ignore" in attrs
+        brace_start = kt_text.find("{", m.end())
+        if brace_start == -1:
+            line_end = kt_text.find("\n", m.end())
+            body = kt_text[m.end() : (line_end if line_end != -1 else n)]
+            indexed[method_name] = (ignored, bool(ASSERTION_RE.search(body)))
+            continue
+        depth = 1
+        pos = brace_start + 1
+        while pos < n and depth > 0:
+            ch = kt_text[pos]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+            pos += 1
+        body = kt_text[brace_start:pos]
+        indexed[method_name] = (ignored, bool(ASSERTION_RE.search(body)))
+    return indexed
+
+
+def _find_kotlin_test_body(kt_text: str, method_name: str) -> tuple[bool, bool, bool]:
+    info = _index_kotlin_test_methods(kt_text).get(method_name)
+    if info is None:
+        return False, False, False
+    return True, info[0], info[1]
 
 
 def count_unregistered(repo_root: Path, upstream_root: Path | None = None) -> int:
@@ -135,13 +162,13 @@ def verify_oracle(
         )
 
     registered_ids: set[str] = set()
-    kt_cache: dict[str, str] = {}
+    kt_index_cache: dict[str, dict[str, tuple[bool, bool]]] = {}
     c_host_text = ""
     c_host_path = repo_root / "core/native-media/host-tests/test_native_media_host.c"
     if c_host_path.is_file():
         c_host_text = c_host_path.read_text(encoding="utf-8", errors="ignore")
 
-    has_junit, junit_results = _collect_junit_results(repo_root)
+    has_junit, junit_results = _collect_junit_results(repo_root) if require_junit else (False, {})
 
     for shard_path in shard_files:
         try:
@@ -182,14 +209,16 @@ def verify_oracle(
                 if not kt_file.is_file():
                     violations.append(f"missing-jvm-test-file: {tid} -> {rel_file}")
                     continue
-                if rel_file not in kt_cache:
-                    kt_cache[rel_file] = kt_file.read_text(encoding="utf-8", errors="ignore")
-                found, ignored, has_assert = _find_kotlin_test_body(kt_cache[rel_file], method)
-                if not found:
+                if rel_file not in kt_index_cache:
+                    kt_index_cache[rel_file] = _index_kotlin_test_methods(
+                        kt_file.read_text(encoding="utf-8", errors="ignore")
+                    )
+                method_info = kt_index_cache[rel_file].get(method)
+                if method_info is None:
                     violations.append(f"missing-jvm-test-method: {tid} -> {target}")
-                elif ignored:
+                elif method_info[0]:
                     violations.append(f"ignored-jvm-test: {tid} -> {target}")
-                elif not has_assert:
+                elif not method_info[1]:
                     violations.append(f"assertionless-jvm-test: {tid} -> {target}")
                 if require_junit:
                     cls_hint = kt_file.stem

@@ -64,7 +64,7 @@ class HostMockServicePool:
             state = FaultState(self.media_root, username="enchron", password="enchron-test")
             state.set_recipe(recipe)
             srv = FaultableWebDAVServer(("127.0.0.1", 0), state)
-            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
             svc = ManagedMockService(
                 kind="webdav",
                 host="127.0.0.1",

@@ -391,7 +391,7 @@ def start_mock_media_browser_server(
 ) -> tuple[MockMediaBrowserServer, threading.Thread, MockMediaBrowserState]:
     state = MockMediaBrowserState(media_root=media_root, dialect=dialect, username=username, password=password, token=token)
     srv = MockMediaBrowserServer((host, port), state)
-    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
     return srv, thread, state
 

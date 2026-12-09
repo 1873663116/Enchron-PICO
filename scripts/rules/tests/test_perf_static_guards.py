@@ -201,6 +201,33 @@ class StaticGuardsPerformanceAndEquivalenceTest(unittest.TestCase):
             other = dst / "scripts/rules/verify_glass_usage.py"
             self.assertTrue(other.is_symlink())
 
+    def test_fingerprint_paths_detects_edit_add_delete_and_ignores_build(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "app/src/main"
+            src.mkdir(parents=True)
+            f1 = src / "A.kt"
+            f1.write_text("val a = 1\n", encoding="utf-8")
+            fp1 = static_tier.fingerprint_paths(root, ("app",))
+
+            bld = root / "app/build/tmp"
+            bld.mkdir(parents=True)
+            (bld / "artifact.bin").write_bytes(b"1234")
+            self.assertEqual(fp1, static_tier.fingerprint_paths(root, ("app",)))
+
+            f1.write_text("val a = 123\n", encoding="utf-8")
+            fp2 = static_tier.fingerprint_paths(root, ("app",))
+            self.assertNotEqual(fp1, fp2)
+
+            f2 = src / "B.kt"
+            f2.write_text("val b = 2\n", encoding="utf-8")
+            fp3 = static_tier.fingerprint_paths(root, ("app",))
+            self.assertNotEqual(fp2, fp3)
+
+            f2.unlink()
+            fp4 = static_tier.fingerprint_paths(root, ("app",))
+            self.assertEqual(fp2, fp4)
+
 
 if __name__ == "__main__":
     unittest.main()

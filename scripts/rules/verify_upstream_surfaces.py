@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -43,14 +44,20 @@ def _file_text_cached(repo_root: Path, rel_path: str, cache: dict[str, str]) -> 
 
 def _collect_repo_test_tags(repo_root: Path) -> set[str]:
     tags: set[str] = set()
+    skip = frozenset({".git", "build", ".gradle", ".cxx", "prebuilt", "__pycache__"})
     for base in ("app/src/main", "feature", "core/design-system/src/main"):
         d = repo_root / base
         if not d.is_dir():
             continue
-        for kt in d.rglob("*.kt"):
-            txt = kt.read_text(encoding="utf-8", errors="ignore")
-            for m in KT_TEST_TAG_RE.finditer(txt):
-                tags.add(m.group(1))
+        for dirpath, dirnames, filenames in os.walk(d):
+            dirnames[:] = [dn for dn in dirnames if dn not in skip]
+            cur = Path(dirpath)
+            for name in filenames:
+                if not name.endswith(".kt"):
+                    continue
+                txt = (cur / name).read_text(encoding="utf-8", errors="ignore")
+                for m in KT_TEST_TAG_RE.finditer(txt):
+                    tags.add(m.group(1))
     contract_path = repo_root / SPATIAL_CONTRACT_REL
     if contract_path.is_file():
         try:

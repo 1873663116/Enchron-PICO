@@ -27,7 +27,7 @@ class FaultableWebDAVServerTests(unittest.TestCase):
             state = dav.FaultState(root)
             srv = dav.FaultableWebDAVServer(("127.0.0.1", 0), state)
             port = srv.server_address[1]
-            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
             t.start()
             try:
                 req = urllib.request.Request(f"http://127.0.0.1:{port}/sub/", method="PROPFIND")

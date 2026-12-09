@@ -56,7 +56,7 @@ class MockSmbFaultServer:
         self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self._sock.bind((host, port))
         self._sock.listen(16)
-        self._sock.settimeout(0.5)
+        self._sock.settimeout(0.02)
         self.host, self.port = self._sock.getsockname()
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._serve, daemon=True)

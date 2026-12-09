@@ -54,6 +54,12 @@ def _profile(root: Path, machine_name: str | None):
     return machine.probe(root)
 
 
+def _host_profile(root: Path, machine_name: str | None):
+    if machine_name:
+        return machine.synthetic(machine_name)
+    return machine.probe_host(root)
+
+
 def _ensure_emulator_profile(root: Path, machine_name: str | None, profile):
     if machine_name or profile.has("emulator"):
         return profile
@@ -254,6 +260,8 @@ def build_parser() -> argparse.ArgumentParser:
     tier.add_argument("name", choices=["static", "build", "unit", "e2e"])
     tier.add_argument("--code-only", action="store_true")
     tier.add_argument("--gate", action="store_true")
+    tier.add_argument("--no-cache", action="store_true", dest="no_cache")
+    tier.add_argument("--debug-only", action="store_true", dest="debug_only")
     tier.add_argument("--smoke", action="store_true")
     tier.add_argument("--full", action="store_true")
     tier.add_argument("--real-services", action="store_true", dest="real_services")
@@ -333,15 +341,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     root = args.root.resolve()
-    profile = _profile(root, args.machine)
 
     if args.cmd == "doctor":
-        return _cmd_doctor(root, profile, args.as_json)
+        return _cmd_doctor(root, _profile(root, args.machine), args.as_json)
     if args.cmd == "list":
         return _cmd_list(root, args.as_json)
     if args.cmd == "plan":
-        return _cmd_plan(root, args, profile, args.as_json)
+        return _cmd_plan(root, args, _profile(root, args.machine), args.as_json)
     if args.cmd == "run":
+        profile = _profile(root, args.machine)
         if args.tier == "e2e":
             profile = _ensure_emulator_profile(root, args.machine, profile)
         return _cmd_run(root, args, profile, args.as_json)
@@ -350,29 +358,43 @@ def main(argv: list[str] | None = None) -> int:
         _emit({"unit": args.unit, "summary": text}, text, args.as_json)
         return EXIT_OK
     if args.cmd == "tier":
+        use_cache = not bool(getattr(args, "no_cache", False))
         if args.name == "static":
-            code, payload = static_tier.run_static(root, code_only=args.code_only, gate=args.gate, as_json=args.as_json)
+            code, payload = static_tier.run_static(
+                root,
+                code_only=args.code_only,
+                gate=args.gate,
+                as_json=args.as_json,
+                use_cache=use_cache,
+            )
             if args.as_json:
                 print(json.dumps(payload, indent=2, ensure_ascii=False))
             return code
         if args.name == "build":
+            profile = _host_profile(root, args.machine)
             if not profile.has("gradle"):
                 _emit({"error": "missing capability: gradle"}, "missing capability: gradle", args.as_json)
                 return EXIT_CAPABILITY
-            code, payload = build_tier.run_build(root, as_json=args.as_json)
+            code, payload = build_tier.run_build(
+                root,
+                as_json=args.as_json,
+                use_cache=use_cache,
+                debug_only=bool(getattr(args, "debug_only", False)),
+            )
             if args.as_json:
                 print(json.dumps(payload, indent=2, ensure_ascii=False))
             return code
         if args.name == "unit":
+            profile = _host_profile(root, args.machine)
             if not profile.has("gradle"):
                 _emit({"error": "missing capability: gradle"}, "missing capability: gradle", args.as_json)
                 return EXIT_CAPABILITY
-            code, payload = build_tier.run_unit(root, as_json=args.as_json)
+            code, payload = build_tier.run_unit(root, as_json=args.as_json, use_cache=use_cache)
             if args.as_json:
                 print(json.dumps(payload, indent=2, ensure_ascii=False))
             return code
         if args.name == "e2e":
-            profile = _ensure_emulator_profile(root, args.machine, profile)
+            profile = _ensure_emulator_profile(root, args.machine, _profile(root, args.machine))
             if not profile.has("emulator"):
                 _emit({"error": "missing capability: emulator"}, "missing capability: emulator", args.as_json)
                 return EXIT_CAPABILITY
@@ -399,12 +421,12 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(payload, indent=2, ensure_ascii=False))
         return code
     if args.cmd == "op":
-        _ensure_emulator_profile(root, args.machine, profile)
+        _ensure_emulator_profile(root, args.machine, _profile(root, args.machine))
         code, payload = ops.run_op(root, args.verb, json.loads(args.args), session=args.session, device=args.device)
         _emit(payload, json.dumps(payload, indent=2, ensure_ascii=False), args.as_json)
         return code
     if args.cmd == "replay":
-        _ensure_emulator_profile(root, args.machine, profile)
+        _ensure_emulator_profile(root, args.machine, _profile(root, args.machine))
         code, payload = ops.replay_session(root, args.session, device=args.device)
         _emit(payload, json.dumps(payload, indent=2, ensure_ascii=False), args.as_json)
         return code
@@ -413,7 +435,7 @@ def main(argv: list[str] | None = None) -> int:
         _emit(payload, json.dumps(payload, indent=2, ensure_ascii=False), args.as_json)
         return code
     if args.cmd == "probe":
-        _ensure_emulator_profile(root, args.machine, profile)
+        _ensure_emulator_profile(root, args.machine, _profile(root, args.machine))
         doc = transport.handle_verb("app-command", {"verb": args.verb, "arguments": json.loads(args.args)}, timeout_seconds=20.0)
         _emit(doc, json.dumps(doc, indent=2, ensure_ascii=False), args.as_json)
         return EXIT_OK if doc.get("success") else EXIT_TERMINAL

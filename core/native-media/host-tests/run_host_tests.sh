@@ -13,10 +13,12 @@ if [[ ! -f "$HOST_PREBUILT/lib/libavformat.a" || ! -f "$HOST_PREBUILT/lib/libass
 fi
 
 mkdir -p "$BUILD_DIR"
-cmake -G Ninja \
-  -S "$ROOT" \
-  -B "$BUILD_DIR/cmake-build" \
-  -DENCHRON_HOST_PREBUILT_DIR="$HOST_PREBUILT" \
-  -DCMAKE_BUILD_TYPE=Release >/dev/null
+if [[ ! -f "$BUILD_DIR/cmake-build/build.ninja" || "$ROOT/CMakeLists.txt" -nt "$BUILD_DIR/cmake-build/build.ninja" ]]; then
+  cmake -G Ninja \
+    -S "$ROOT" \
+    -B "$BUILD_DIR/cmake-build" \
+    -DENCHRON_HOST_PREBUILT_DIR="$HOST_PREBUILT" \
+    -DCMAKE_BUILD_TYPE=Release >/dev/null
+fi
 cmake --build "$BUILD_DIR/cmake-build" --parallel >/dev/null
 "$BUILD_DIR/cmake-build/enchron_native_host_tests" "$JUNIT_OUT"

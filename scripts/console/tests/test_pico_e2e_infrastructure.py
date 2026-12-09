@@ -306,7 +306,7 @@ class TestPicoE2EInfrastructure(unittest.TestCase):
             state.set_recipe("http-404")
             srv = FaultableWebDAVServer(("127.0.0.1", 0), state)
             port = srv.server_address[1]
-            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
             t.start()
             try:
                 conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)

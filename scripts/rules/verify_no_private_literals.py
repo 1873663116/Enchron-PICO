@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
@@ -15,14 +16,22 @@ SUFFIXES = {".kt", ".java", ".c", ".h", ".cpp", ".py", ".sh", ".md", ".xml", ".j
 EXCLUDED = {".git", "build", ".gradle", "vendor", "prebuilt", ".cxx", "states", "__pycache__", "TestEvidence", ".scratch"}
 
 
+def _iter_candidate_files(root: Path) -> list[Path]:
+    files: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in EXCLUDED)
+        base = Path(dirpath)
+        for name in sorted(filenames):
+            dot = name.rfind(".")
+            if dot != -1 and name[dot:] in SUFFIXES:
+                files.append(base / name)
+    return files
+
+
 def main() -> int:
     violations: list[str] = []
-    for path in sorted(REPO_ROOT.rglob("*")):
-        if not path.is_file() or path.suffix not in SUFFIXES:
-            continue
+    for path in _iter_candidate_files(REPO_ROOT):
         rel = path.relative_to(REPO_ROOT)
-        if EXCLUDED.intersection(rel.parts):
-            continue
         rel_posix = rel.as_posix()
         if rel_posix == "scripts/rules/verify_no_private_literals.py":
             continue
@@ -32,12 +41,17 @@ def main() -> int:
             or "test" in rel.parts
         )
         text = path.read_text(encoding="utf-8", errors="ignore")
+        has_rfc = (not skip_rfc1918) and ("192.168." in text or "10." in text or "172." in text)
+        has_ssh = "SHA256:" in text
+        has_ts = ".ts.net" in text
+        if not (has_rfc or has_ssh or has_ts):
+            continue
         for lineno, line in enumerate(text.splitlines(), 1):
-            if not skip_rfc1918 and RFC1918.search(line):
+            if has_rfc and RFC1918.search(line):
                 violations.append(f"{rel}:{lineno}: literal RFC1918 address found")
-            if SSH_FINGERPRINT.search(line):
+            if has_ssh and SSH_FINGERPRINT.search(line):
                 violations.append(f"{rel}:{lineno}: literal SSH host fingerprint found")
-            if TAILNET.search(line):
+            if has_ts and TAILNET.search(line):
                 violations.append(f"{rel}:{lineno}: literal Tailscale MagicDNS name found")
     if violations:
         print("\n".join(violations), file=sys.stderr)

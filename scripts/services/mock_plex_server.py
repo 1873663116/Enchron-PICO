@@ -303,7 +303,7 @@ def start_mock_plex_server(
 ) -> tuple[MockPlexServer, threading.Thread, MockPlexState]:
     state = MockPlexState(media_root=media_root, token=token)
     srv = MockPlexServer((host, port), state)
-    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
     return srv, thread, state
 

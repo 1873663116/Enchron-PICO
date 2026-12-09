@@ -7,6 +7,19 @@ from model import MachineProfile
 import transport
 
 
+def probe_host(root: Path | None = None) -> MachineProfile:
+    caps: set[str] = {"python"}
+    if platform.system() == "Darwin":
+        caps.add("mac")
+    if root and (root / "gradlew").is_file():
+        caps.add("gradle")
+    else:
+        tools = transport.probe_host_tools()
+        if tools["java"]:
+            caps.add("gradle")
+    return MachineProfile(capabilities=frozenset(caps), target=None, physical=None)
+
+
 def probe(root: Path | None = None) -> MachineProfile:
     caps: set[str] = {"python"}
     if platform.system() == "Darwin":

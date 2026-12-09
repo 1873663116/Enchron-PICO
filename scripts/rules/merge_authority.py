@@ -83,7 +83,7 @@ def snapshot_range(repo_root: Path, range_expression: str) -> dict[str, Any]:
         base_expr, head_expr = f"{range_expression}~1", range_expression
     base_oid = _git(repo_root, "rev-parse", base_expr).decode("utf-8").strip()
     head_oid = _git(repo_root, "rev-parse", head_expr).decode("utf-8").strip()
-    diff_bytes = _git(repo_root, "diff", "--binary", f"{base_oid}..{head_oid}")
+    diff_bytes = _git(repo_root, "diff", "--raw", "--no-abbrev", f"{base_oid}..{head_oid}")
     paths = [
         line.strip()
         for line in _git(repo_root, "diff", "--name-only", f"{base_oid}..{head_oid}").decode("utf-8").splitlines()

@@ -216,7 +216,7 @@ def start_mock_moonlight_server(
         ctx.verify_mode = ssl.CERT_NONE
         https_srv.socket = ctx.wrap_socket(https_srv.socket, server_side=True)
         state.https_port = int(https_srv.server_address[1])
-        threading.Thread(target=https_srv.serve_forever, daemon=True).start()
+        threading.Thread(target=https_srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
     except Exception:
         if https_srv is not None:
             try:
@@ -231,7 +231,7 @@ def start_mock_moonlight_server(
     srv = MockMoonlightServer((host, port), state)
     srv.https_server = https_srv  # type: ignore[attr-defined]
     srv.tls_cert_dir = cert_dir  # type: ignore[attr-defined]
-    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
     return srv, thread, state
 

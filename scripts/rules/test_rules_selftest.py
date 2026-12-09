@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import concurrent.futures
 import subprocess
 import sys
 import tempfile
@@ -76,14 +77,17 @@ class StaticGuardsSelfTest(unittest.TestCase):
             "scripts/rules/verify_no_private_literals.py",
             "scripts/rules/verify_localization_coverage.py",
         ]
-        for rule in rules:
-            res = subprocess.run(
+        def _run_rule(rule: str) -> tuple[str, subprocess.CompletedProcess[str]]:
+            return rule, subprocess.run(
                 [sys.executable, str(REPO_ROOT / rule)],
                 cwd=REPO_ROOT,
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(res.returncode, 0, msg=f"{rule} failed: {res.stdout}\n{res.stderr}")
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(rules)) as pool:
+            for rule, res in pool.map(_run_rule, rules):
+                self.assertEqual(res.returncode, 0, msg=f"{rule} failed: {res.stdout}\n{res.stderr}")
 
 
 if __name__ == "__main__":

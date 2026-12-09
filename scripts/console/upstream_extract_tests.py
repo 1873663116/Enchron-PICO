@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -61,7 +64,18 @@ FUNC_DECL_RE = re.compile(
 XCTEST_FUNC_RE = re.compile(r"\bfunc\s+(test[A-Za-z0-9_]*)\s*\(")
 
 
+_SWIFT_TOKEN_RE = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|//[^\n]*|/\*[\s\S]*?\*/')
+_HEX40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+
+
 def _strip_swift_comments(text: str) -> str:
+    if "//" not in text and "/*" not in text:
+        return text
+    if "/*" not in text:
+        return _SWIFT_TOKEN_RE.sub(
+            lambda m: (" " * len(m.group(0))) if m.group(0).startswith("//") else m.group(0),
+            text,
+        )
     out: list[str] = []
     i = 0
     n = len(text)
@@ -208,6 +222,18 @@ def classify_file(rel_path: str, text: str) -> tuple[str, list[str]]:
 
 
 def scan_upstream_tests(upstream_root: Path, commit: str) -> dict[str, list[dict[str, Any]]]:
+    cache_path: Path | None = None
+    if _HEX40_RE.match(commit):
+        key = hashlib.sha256(f"{os.path.realpath(upstream_root)}:{commit}".encode("utf-8")).hexdigest()[:24]
+        cache_path = REPO_ROOT / ".scratch/console/upstream-tests-cache" / f"{key}.json"
+        if cache_path.is_file():
+            try:
+                cached = json.loads(cache_path.read_text(encoding="utf-8"))
+                if isinstance(cached, dict) and all(spec[0] in cached for spec in SUITE_SPECS):
+                    return cached
+            except Exception:
+                pass
+
     all_files = uc.git_ls_tree_files(upstream_root, commit, ["Tests", "Packages/PlaybackCore/Tests"])
     swift_files = sorted(f for f in all_files if f.endswith(".swift") and "/.build/" not in f)
 
@@ -238,6 +264,14 @@ def scan_upstream_tests(upstream_root: Path, commit: str) -> dict[str, list[dict
                     "imports": imports,
                 }
             )
+    if cache_path is not None:
+        try:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp_path = cache_path.with_suffix(f".{os.getpid()}.tmp")
+            tmp_path.write_text(json.dumps(by_suite), encoding="utf-8")
+            os.replace(tmp_path, cache_path)
+        except Exception:
+            pass
     return by_suite
 
 
