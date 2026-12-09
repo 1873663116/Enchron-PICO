@@ -263,4 +263,105 @@ class PlaybackRuntimeTest {
         assertEquals(6, panels360.size)
         assertTrue(panels360.any { it.name == "back" && it.position.z > 0f })
     }
+
+    @Test
+    fun viewingStateStoreApplySessionEvidenceEnforcesUpstreamPolicyAndFlow() {
+        val tempDir = Files.createTempDirectory("enchron_viewing_policy").toFile()
+        val store = ViewingStateStore(tempDir.resolve("viewing.json"))
+
+        val shortMutation = store.applySessionEvidence(
+            mediaId = "short-clip",
+            evidence = PlaybackSessionEvidence(
+                durationSeconds = 300.0,
+                positionSeconds = 120.0,
+                actualPlaybackSeconds = 30.0,
+                endedNaturally = false
+            )
+        )
+        assertEquals(ViewingStateMutation.Remove, shortMutation)
+        assertNull(store.get("short-clip"))
+
+        val briefMutation = store.applySessionEvidence(
+            mediaId = "movie-1",
+            evidence = PlaybackSessionEvidence(
+                durationSeconds = 3600.0,
+                positionSeconds = 400.0,
+                actualPlaybackSeconds = 10.0,
+                endedNaturally = false
+            )
+        )
+        assertEquals(ViewingStateMutation.Unchanged, briefMutation)
+        assertNull(store.get("movie-1"))
+
+        val resumableMutation = store.applySessionEvidence(
+            mediaId = "movie-1",
+            evidence = PlaybackSessionEvidence(
+                durationSeconds = 3600.0,
+                positionSeconds = 400.0,
+                actualPlaybackSeconds = 20.0,
+                endedNaturally = false
+            )
+        )
+        assertTrue(resumableMutation is ViewingStateMutation.Save)
+        assertEquals(400_000_000L, store.recordsFlow.value["movie-1"]?.positionUs)
+        assertFalse(store.recordsFlow.value["movie-1"]?.watched == true)
+
+        val nearEndMutation = store.applySessionEvidence(
+            mediaId = "movie-1",
+            evidence = PlaybackSessionEvidence(
+                durationSeconds = 3600.0,
+                positionSeconds = 3400.0,
+                actualPlaybackSeconds = 20.0,
+                endedNaturally = false
+            )
+        )
+        assertEquals(ViewingStateMutation.Remove, nearEndMutation)
+        assertNull(store.get("movie-1"))
+
+        val completedMutation = store.applySessionEvidence(
+            mediaId = "movie-1",
+            evidence = PlaybackSessionEvidence(
+                durationSeconds = 3600.0,
+                positionSeconds = 3600.0,
+                actualPlaybackSeconds = 2.0,
+                endedNaturally = true
+            )
+        )
+        assertTrue(completedMutation is ViewingStateMutation.Save)
+        assertTrue(store.recordsFlow.value["movie-1"]?.watched == true)
+        assertEquals(0L, store.recordsFlow.value["movie-1"]?.positionUs)
+        tempDir.deleteRecursively()
+    }
+
+    @Test
+    fun trackPreferenceStoreNormalizesUndefinedLanguageAndPreservesDescriptors() {
+        val tempDir = Files.createTempDirectory("enchron_track_norm").toFile()
+        val store = TrackPreferenceStore(tempDir.resolve("tracks.json"))
+        store.saveAudioPreference(
+            scopeKey = "scope-a",
+            language = "und",
+            title = "Director Commentary",
+            codec = "ac3",
+            channels = 6
+        )
+        store.saveSubtitlePreference(
+            scopeKey = "scope-a",
+            language = "UNKNOWN",
+            title = "ASS Fansub",
+            disabled = false,
+            isExternal = true
+        )
+
+        val reloaded = TrackPreferenceStore(tempDir.resolve("tracks.json"))
+        val pref = reloaded.get("scope-a")
+        assertNotNull(pref)
+        assertNull(pref?.preferredAudioLanguage)
+        assertEquals("Director Commentary", pref?.preferredAudioTitle)
+        assertEquals("ac3", pref?.preferredAudioCodec)
+        assertEquals(6, pref?.preferredAudioChannels)
+        assertNull(pref?.preferredSubtitleLanguage)
+        assertEquals("ASS Fansub", pref?.preferredSubtitleTitle)
+        assertEquals(true, pref?.preferredSubtitleIsExternal)
+        tempDir.deleteRecursively()
+    }
 }

@@ -816,6 +816,16 @@ class PlexClient(
         return client().newCall(reqBuilder.build()).execute().use { it.isSuccessful }
     }
 
+    fun downloadExternalSubtitle(url: String): ByteArray? {
+        val reqBuilder = Request.Builder().url(url).get()
+        plexHeaders().forEach { (k, v) -> reqBuilder.header(k, v) }
+        return runCatching {
+            client().newCall(reqBuilder.build()).execute().use { resp ->
+                if (!resp.isSuccessful) null else resp.body?.bytes()
+            }
+        }.getOrNull()
+    }
+
     fun openStreamByteSource(version: MediaServerVersion): MediaByteSource {
         val raw = MediaServerByteSource(
             streamUrl = version.streamUrl,

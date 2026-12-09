@@ -7,6 +7,9 @@ import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineSnapshot
 import com.xiongzhipeng.enchron.playbackcore.VideoPictureFormat
 import com.xiongzhipeng.enchron.playbackcore.VideoProjectionKind
 import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -23,6 +26,47 @@ enum class MediaOriginKind {
     MOONLIGHT_STREAM
 }
 
+enum class PlaybackProgressEventName(val wireValue: String) {
+    TIME_UPDATE("TimeUpdate"),
+    PAUSE("Pause"),
+    UNPAUSE("Unpause"),
+    AUDIO_TRACK_CHANGE("AudioTrackChange"),
+    SUBTITLE_TRACK_CHANGE("SubtitleTrackChange")
+}
+
+data class ExternalSubtitleCandidate(
+    val id: String,
+    val name: String,
+    val language: String?,
+    val format: String,
+    val serverStreamIndex: Int? = null,
+    val loader: suspend () -> ByteArray?
+)
+
+interface PlaybackSessionProgressReporter {
+    fun onStarted(
+        positionUs: Long,
+        durationUs: Long,
+        isPaused: Boolean,
+        audioStreamIndex: Int?,
+        subtitleStreamIndex: Int?
+    )
+
+    fun onProgress(
+        positionUs: Long,
+        durationUs: Long,
+        isPaused: Boolean,
+        audioStreamIndex: Int?,
+        subtitleStreamIndex: Int?,
+        event: PlaybackProgressEventName
+    )
+
+    fun onStopped(
+        positionUs: Long,
+        durationUs: Long
+    )
+}
+
 data class PlaybackQueueItem(
     val id: String,
     val title: String,
@@ -32,9 +76,16 @@ data class PlaybackQueueItem(
     val localPath: String? = null,
     val seriesScopeKey: String? = null,
     val resumePositionUs: Long = 0L,
+    val startPositionUs: Long? = null,
+    val viewingStateAuthority: ViewingStateAuthority = ViewingStateAuthority.ENCHRON_PERSISTENCE,
+    val artworkStorageKey: String? = null,
     val bluRayPlaylistId: Int? = null,
+    val serverDefaultAudioIndex: Int? = null,
+    val serverDefaultSubtitleIndex: Int? = null,
+    val externalSubtitles: List<ExternalSubtitleCandidate> = emptyList(),
     val byteSourceFactory: (() -> MediaByteSource)? = null,
-    val onPlaybackProgress: ((positionUs: Long, durationUs: Long, isPaused: Boolean) -> Unit)? = null
+    val onPlaybackProgress: ((positionUs: Long, durationUs: Long, isPaused: Boolean) -> Unit)? = null,
+    val progressReporter: PlaybackSessionProgressReporter? = null
 )
 
 @Serializable
@@ -51,9 +102,12 @@ class ViewingStateStore(
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val records = LinkedHashMap<String, ViewingStateRecord>()
+    private val _recordsFlow = MutableStateFlow<Map<String, ViewingStateRecord>>(emptyMap())
+    val recordsFlow: StateFlow<Map<String, ViewingStateRecord>> = _recordsFlow.asStateFlow()
 
     init {
         loadFromDisk()
+        _recordsFlow.value = records.toMap()
     }
 
     @Synchronized
@@ -75,8 +129,50 @@ class ViewingStateStore(
             updatedAtEpochMs = nowMs
         )
         records[mediaId] = rec
+        _recordsFlow.value = records.toMap()
         persistToDisk()
         return rec
+    }
+
+    @Synchronized
+    fun applySessionEvidence(
+        mediaId: String,
+        evidence: PlaybackSessionEvidence,
+        nowMs: Long = System.currentTimeMillis()
+    ): ViewingStateMutation {
+        val mutation = ViewingStatePolicy.mutation(evidence)
+        when (mutation) {
+            ViewingStateMutation.Unchanged -> return mutation
+            ViewingStateMutation.Remove -> {
+                val removed = records.remove(mediaId)
+                if (removed != null) {
+                    _recordsFlow.value = records.toMap()
+                    persistToDisk()
+                }
+            }
+            is ViewingStateMutation.Save -> {
+                val rec = when (val status = mutation.status) {
+                    is ViewingStatus.Completed -> ViewingStateRecord(
+                        mediaId = mediaId,
+                        positionUs = 0L,
+                        durationUs = (status.durationSeconds * 1_000_000.0).toLong().coerceAtLeast(0L),
+                        watched = true,
+                        updatedAtEpochMs = nowMs
+                    )
+                    is ViewingStatus.Resumable -> ViewingStateRecord(
+                        mediaId = mediaId,
+                        positionUs = (status.positionSeconds * 1_000_000.0).toLong().coerceAtLeast(0L),
+                        durationUs = (status.durationSeconds * 1_000_000.0).toLong().coerceAtLeast(0L),
+                        watched = false,
+                        updatedAtEpochMs = nowMs
+                    )
+                }
+                records[mediaId] = rec
+                _recordsFlow.value = records.toMap()
+                persistToDisk()
+            }
+        }
+        return mutation
     }
 
     @Synchronized
@@ -88,6 +184,7 @@ class ViewingStateStore(
     @Synchronized
     fun clear() {
         records.clear()
+        _recordsFlow.value = emptyMap()
         backingFile?.delete()
     }
 
@@ -122,8 +219,11 @@ data class TrackPreferenceRecord(
     val scopeKey: String,
     val preferredAudioLanguage: String? = null,
     val preferredAudioTitle: String? = null,
+    val preferredAudioCodec: String? = null,
+    val preferredAudioChannels: Int? = null,
     val preferredSubtitleLanguage: String? = null,
     val preferredSubtitleTitle: String? = null,
+    val preferredSubtitleIsExternal: Boolean? = null,
     val subtitlesDisabled: Boolean = false
 )
 
@@ -138,24 +238,44 @@ class TrackPreferenceStore(
     }
 
     @Synchronized
-    fun saveAudioPreference(scopeKey: String, language: String?, title: String?) {
+    fun saveAudioPreference(
+        scopeKey: String,
+        language: String?,
+        title: String?,
+        codec: String? = null,
+        channels: Int? = null
+    ) {
         val prev = prefs[scopeKey] ?: TrackPreferenceRecord(scopeKey)
         prefs[scopeKey] = prev.copy(
-            preferredAudioLanguage = language?.takeIf { it.isNotBlank() },
-            preferredAudioTitle = title?.takeIf { it.isNotBlank() }
+            preferredAudioLanguage = normalizeLanguageTag(language),
+            preferredAudioTitle = title?.trim()?.takeIf { it.isNotEmpty() },
+            preferredAudioCodec = codec?.trim()?.takeIf { it.isNotEmpty() },
+            preferredAudioChannels = channels?.takeIf { it > 0 }
         )
         persistToDisk()
     }
 
     @Synchronized
-    fun saveSubtitlePreference(scopeKey: String, language: String?, title: String?, disabled: Boolean) {
+    fun saveSubtitlePreference(
+        scopeKey: String,
+        language: String?,
+        title: String?,
+        disabled: Boolean,
+        isExternal: Boolean? = null
+    ) {
         val prev = prefs[scopeKey] ?: TrackPreferenceRecord(scopeKey)
         prefs[scopeKey] = prev.copy(
-            preferredSubtitleLanguage = if (disabled) null else language?.takeIf { it.isNotBlank() },
-            preferredSubtitleTitle = if (disabled) null else title?.takeIf { it.isNotBlank() },
+            preferredSubtitleLanguage = if (disabled) null else normalizeLanguageTag(language),
+            preferredSubtitleTitle = if (disabled) null else title?.trim()?.takeIf { it.isNotEmpty() },
+            preferredSubtitleIsExternal = if (disabled) null else isExternal,
             subtitlesDisabled = disabled
         )
         persistToDisk()
+    }
+
+    private fun normalizeLanguageTag(raw: String?): String? {
+        val trimmed = raw?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+        return if (trimmed == "und" || trimmed == "unknown") null else trimmed
     }
 
     @Synchronized

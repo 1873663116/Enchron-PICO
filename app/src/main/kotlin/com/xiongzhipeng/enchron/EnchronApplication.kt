@@ -83,13 +83,16 @@ import com.xiongzhipeng.enchron.gamestreaming.GameStreamingScreen
 import com.xiongzhipeng.enchron.medialibrary.FileSourceKind
 import com.xiongzhipeng.enchron.medialibrary.FilesBrowserScreen
 import com.xiongzhipeng.enchron.medialibrary.MediaFileEntry
+import com.xiongzhipeng.enchron.medialibrary.mediaThumbnailArtworkKey
 import com.xiongzhipeng.enchron.mediaserver.MediaServerKind
 import com.xiongzhipeng.enchron.mediaserver.MediaServerScreen
+import com.xiongzhipeng.enchron.mediasource.MediaIdentity
 import com.xiongzhipeng.enchron.mediasource.TrackPreferenceScope
 import com.xiongzhipeng.enchron.playback.ImmersiveCinemaStage
 import com.xiongzhipeng.enchron.playback.MediaOriginKind
 import com.xiongzhipeng.enchron.playback.PlaybackQueueItem
 import com.xiongzhipeng.enchron.playback.PlayerWindowScreen
+import com.xiongzhipeng.enchron.playback.ViewingStateAuthority
 import com.xiongzhipeng.enchron.playback.WindowPlaybackGeometryPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -376,17 +379,38 @@ private fun WindowContainerScope.EnchronBrowseShell(
         }
     }
 
+    val viewingRecords by graph.playbackRuntime.viewingStateStore.recordsFlow.collectAsState()
+    val artworkRevision by graph.artworkStore.revision.collectAsState()
+    val viewingProgressByMediaId = remember(viewingRecords) {
+        viewingRecords.mapValues { (_, rec) ->
+            when {
+                rec.watched -> 1f
+                rec.durationUs > 0L -> (rec.positionUs.toFloat() / rec.durationUs.toFloat()).coerceIn(0f, 1f)
+                else -> 0f
+            }
+        }
+    }
+
     val launchWithPolicy: (PlaybackQueueItem) -> Unit = { queueItem ->
-        val savedRecord = graph.playbackRuntime.viewingStateStore.get(queueItem.id)
-        val resumePosUs = savedRecord?.positionUs?.takeIf { it > 0L } ?: queueItem.resumePositionUs
+        val resumePosUs = when (queueItem.viewingStateAuthority) {
+            ViewingStateAuthority.MEDIA_SERVER -> queueItem.resumePositionUs.coerceAtLeast(0L)
+            ViewingStateAuthority.ENCHRON_PERSISTENCE -> {
+                val savedRecord = graph.playbackRuntime.viewingStateStore.get(queueItem.id)
+                savedRecord?.takeIf { !it.watched && it.positionUs > 0L }?.positionUs ?: 0L
+            }
+        }
         if (resumePosUs > 0L && preferences.resumePolicy == ResumePlaybackPolicy.ASK_EVERY_TIME) {
             pendingResumeDecision = PendingResumeDecision(queueItem, resumePosUs)
         } else {
-            val effectiveItem = when (preferences.resumePolicy) {
-                ResumePlaybackPolicy.ALWAYS_START_OVER -> queueItem.copy(resumePositionUs = 0L)
+            val effectiveStartUs = when (preferences.resumePolicy) {
+                ResumePlaybackPolicy.ALWAYS_START_OVER -> 0L
                 ResumePlaybackPolicy.ALWAYS_RESUME,
-                ResumePlaybackPolicy.ASK_EVERY_TIME -> queueItem.copy(resumePositionUs = resumePosUs)
+                ResumePlaybackPolicy.ASK_EVERY_TIME -> resumePosUs
             }
+            val effectiveItem = queueItem.copy(
+                startPositionUs = effectiveStartUs,
+                resumePositionUs = effectiveStartUs
+            )
             playbackLaunchScope.launch {
                 isResolvingPlaybackRequest = true
                 try {
@@ -468,12 +492,15 @@ private fun WindowContainerScope.EnchronBrowseShell(
                                     EnchronPrimaryTab.FILES -> FilesBrowserScreen(
                                         controller = graph.filesController,
                                         libraryController = graph.libraryController,
+                                        viewingProgressByMediaId = viewingProgressByMediaId,
+                                        artworkRevision = artworkRevision,
                                         onPlayEntry = { entry ->
-                                            isResolvingPlaybackRequest = true
-                                            try {
-                                                launchFileEntryAsync(graph, entry)
-                                            } finally {
-                                                isResolvingPlaybackRequest = false
+                                            val built = buildFileQueueItem(graph, entry)
+                                            if (built.errorMessage != null) {
+                                                built.errorMessage
+                                            } else {
+                                                built.item?.let(launchWithPolicy)
+                                                null
                                             }
                                         }
                                     )
@@ -570,7 +597,13 @@ private fun WindowContainerScope.EnchronBrowseShell(
                 playbackLaunchScope.launch {
                     isResolvingPlaybackRequest = true
                     try {
-                        openQueueItem(graph, activeResume.queueItem.copy(resumePositionUs = activeResume.savedPositionUs))
+                        openQueueItem(
+                            graph,
+                            activeResume.queueItem.copy(
+                                startPositionUs = activeResume.savedPositionUs,
+                                resumePositionUs = activeResume.savedPositionUs
+                            )
+                        )
                     } finally {
                         isResolvingPlaybackRequest = false
                     }
@@ -581,7 +614,13 @@ private fun WindowContainerScope.EnchronBrowseShell(
                 playbackLaunchScope.launch {
                     isResolvingPlaybackRequest = true
                     try {
-                        openQueueItem(graph, activeResume.queueItem.copy(resumePositionUs = 0L))
+                        openQueueItem(
+                            graph,
+                            activeResume.queueItem.copy(
+                                startPositionUs = 0L,
+                                resumePositionUs = 0L
+                            )
+                        )
                     } finally {
                         isResolvingPlaybackRequest = false
                     }
@@ -736,12 +775,17 @@ private suspend fun openQueueItem(
     return attempt.exceptionOrNull()?.message ?: "Unable to open ${queueItem.title}."
 }
 
-private suspend fun launchFileEntryAsync(
+private data class FileQueueBuildResult(
+    val item: PlaybackQueueItem? = null,
+    val errorMessage: String? = null
+)
+
+private fun buildFileQueueItem(
     graph: EnchronAppGraph,
     entry: MediaFileEntry
-): String? {
+): FileQueueBuildResult {
     if (entry.contentUri != null && entry.isBluRayDisc) {
-        return "Blu-ray ISO documents cannot be opened from document storage."
+        return FileQueueBuildResult(errorMessage = "Blu-ray ISO documents cannot be opened from document storage.")
     }
     val origin = when {
         entry.contentUri != null -> MediaOriginKind.LOCAL_FILE
@@ -756,12 +800,27 @@ private suspend fun launchFileEntryAsync(
         null
     }
     val needsByteSource = entry.contentUri != null || entry.sourceKind != FileSourceKind.LOCAL_FOLDER
+    val normalizedPath = entry.path.replace('\\', '/')
+    val directoryPath = normalizedPath.substringBeforeLast('/', "")
+    val itemIdentity = if (entry.sourceKind == FileSourceKind.LOCAL_FOLDER) {
+        MediaIdentity.localPathFallback(entry.path)
+    } else {
+        MediaIdentity.remote(entry.sourceId, entry.path)
+    }
+    val scopeKey = TrackPreferenceScope.file(
+        sourceKey = entry.sourceId,
+        directoryPath = directoryPath,
+        fileName = entry.name,
+        itemIdentity = itemIdentity
+    )?.storageKey ?: TrackPreferenceScope.scopeKeyForTitle(entry.sourceId, entry.name)
     val item = PlaybackQueueItem(
         id = entry.id,
         title = entry.name,
         originKind = origin,
         localPath = localPath,
-        seriesScopeKey = TrackPreferenceScope.scopeKeyForTitle(entry.sourceId, entry.name),
+        seriesScopeKey = scopeKey,
+        viewingStateAuthority = ViewingStateAuthority.ENCHRON_PERSISTENCE,
+        artworkStorageKey = if (entry.isBluRayDisc) null else mediaThumbnailArtworkKey(entry.id),
         byteSourceFactory = if (needsByteSource) {
             {
                 graph.filesController.openByteSourceFor(entry)
@@ -769,7 +828,7 @@ private suspend fun launchFileEntryAsync(
             }
         } else null
     )
-    return openQueueItem(graph, item)
+    return FileQueueBuildResult(item = item)
 }
 
 @Composable

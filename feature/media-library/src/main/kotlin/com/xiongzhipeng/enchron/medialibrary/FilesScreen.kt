@@ -70,6 +70,7 @@ import com.xiongzhipeng.enchron.designsystem.EnchronVibrant
 import com.xiongzhipeng.enchron.designsystem.EnchronViewModeControl
 import com.xiongzhipeng.enchron.designsystem.FlowGridLayout
 import com.xiongzhipeng.enchron.designsystem.LevelContent
+import com.xiongzhipeng.enchron.designsystem.LocalArtworkStore
 import com.xiongzhipeng.enchron.designsystem.R
 import com.xiongzhipeng.enchron.designsystem.enchronContentPane
 import com.xiongzhipeng.enchron.designsystem.enchronGazeHighlight
@@ -88,16 +89,21 @@ private sealed interface FilesOverlay {
 private const val LIBRARY_ROOT_LEVEL_KEY = "library-root"
 private const val SKIPPED_DOCUMENTS_MESSAGE = "Some picked documents cannot be read."
 
+fun mediaThumbnailArtworkKey(mediaId: String): String = "media-thumb::$mediaId"
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FilesBrowserScreen(
     controller: FilesBrowsingController,
     libraryController: LibraryController,
     onPlayEntry: suspend (MediaFileEntry) -> String?,
+    viewingProgressByMediaId: Map<String, Float> = emptyMap(),
+    artworkRevision: Long = 0L,
     modifier: Modifier = Modifier
 ) {
     val state by controller.state.collectAsState()
     val libraryState by libraryController.state.collectAsState()
+    val artworkStore = LocalArtworkStore.current
     val scope = rememberCoroutineScope()
     var sidebarVisible by rememberSaveable { mutableStateOf(true) }
     var isGridMode by rememberSaveable { mutableStateOf(true) }
@@ -671,7 +677,9 @@ fun FilesBrowserScreen(
                         hasSources = state.sources.isNotEmpty(),
                         entries = filteredEntries,
                         searchQuery = searchQuery,
-                        isGridMode = isGridMode
+                        isGridMode = isGridMode,
+                        viewingProgressByMediaId = viewingProgressByMediaId,
+                        artworkRevision = artworkRevision
                     )
 
                     LevelContent(
@@ -687,6 +695,23 @@ fun FilesBrowserScreen(
                                 selection = snap.librarySelection,
                                 isGridMode = snap.isGridMode,
                                 searchQuery = snap.searchQuery,
+                                resolveArtworkUrl = { reference ->
+                                    if (reference.isBluRayDisc) {
+                                        null
+                                    } else {
+                                        val entryId = reference.asFileEntry(state.sources).id
+                                        artworkStore?.fileUrlIfPresent(mediaThumbnailArtworkKey(entryId))
+                                    }
+                                },
+                                resolveWatchedFraction = { reference ->
+                                    if (reference.isBluRayDisc) {
+                                        0f
+                                    } else {
+                                        val entryId = reference.asFileEntry(state.sources).id
+                                        snap.viewingProgressByMediaId[entryId] ?: 0f
+                                    }
+                                },
+                                artworkRevision = snap.artworkRevision,
                                 onOpenFolder = { folder -> libraryController.openFolder(folder.id) },
                                 onPlayReference = { reference -> playMediaEntry(reference.asFileEntry(state.sources)) },
                                 onToggleReferenceSelection = { reference ->
@@ -731,12 +756,26 @@ fun FilesBrowserScreen(
                                             minItemWidth = DesignTokens.Card.gridMin
                                         ) {
                                             snap.entries.forEach { entry ->
+                                                val cardArtworkUrl = remember(entry.id, entry.isDirectory, entry.isBluRayDisc, snap.artworkRevision, artworkStore) {
+                                                    if (entry.isDirectory || entry.isBluRayDisc) {
+                                                        null
+                                                    } else {
+                                                        artworkStore?.fileUrlIfPresent(mediaThumbnailArtworkKey(entry.id))
+                                                    }
+                                                }
+                                                val cardWatchedFraction = if (entry.isDirectory || entry.isBluRayDisc) {
+                                                    0f
+                                                } else {
+                                                    snap.viewingProgressByMediaId[entry.id] ?: 0f
+                                                }
                                                 Box {
                                                     EnchronMediaCard(
                                                         title = entry.name,
                                                         subtitle = null,
                                                         badge = if (entry.isBluRayDisc) "BDMV" else null,
                                                         badgeAlwaysVisible = false,
+                                                        artworkUrl = cardArtworkUrl,
+                                                        watchedFraction = cardWatchedFraction,
                                                         hoverMetaLeading = if (entry.isDirectory) "Folder" else entryBadge(entry),
                                                         hoverMetaTrailing = if (entry.isDirectory) null else formatFileSize(entry.sizeBytes),
                                                         fallbackIcon = if (entry.isDirectory) EnchronIcons.Folder else EnchronIcons.VideoFile,
@@ -1236,7 +1275,9 @@ private data class FilesLevelSnapshot(
     val hasSources: Boolean,
     val entries: List<MediaFileEntry>,
     val searchQuery: String,
-    val isGridMode: Boolean
+    val isGridMode: Boolean,
+    val viewingProgressByMediaId: Map<String, Float> = emptyMap(),
+    val artworkRevision: Long = 0L
 )
 
 @Composable

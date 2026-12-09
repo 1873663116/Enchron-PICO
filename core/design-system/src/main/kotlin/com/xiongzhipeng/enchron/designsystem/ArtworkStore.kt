@@ -3,6 +3,10 @@ package com.xiongzhipeng.enchron.designsystem
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
@@ -39,6 +43,8 @@ class ArtworkStore(
             return size > maxMemoryEntries
         }
     }
+    private val _revision = MutableStateFlow(0L)
+    val revision: StateFlow<Long> = _revision.asStateFlow()
 
     init {
         if (!cacheDirectory.exists()) {
@@ -51,12 +57,14 @@ class ArtworkStore(
         val fmt = ArtworkEncodingSelector.chooseFormat(hasAlpha)
         synchronized(memoryLock) {
             memoryLru[hashed] = rawBytes
+            decodedLru.remove(hashed)
         }
         val target = File(cacheDirectory, "$hashed.${fmt.extension}")
         val other = File(cacheDirectory, "$hashed.${if (fmt == ArtworkDiskFormat.PNG) "jpg" else "png"}")
         if (other.exists()) other.delete()
         target.writeBytes(rawBytes)
         enforceDiskBudget()
+        _revision.value += 1L
         return target
     }
 
@@ -64,10 +72,24 @@ class ArtworkStore(
         val fmt = ArtworkEncodingSelector.chooseFormat(bitmap.hasAlpha())
         val out = ByteArrayOutputStream()
         val compressFmt = if (fmt == ArtworkDiskFormat.PNG) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
-        val quality = if (fmt == ArtworkDiskFormat.PNG) 100 else 90
+        val quality = if (fmt == ArtworkDiskFormat.PNG) 100 else 72
         bitmap.compress(compressFmt, quality, out)
-        return putRaw(key, out.toByteArray(), bitmap.hasAlpha())
+        val file = putRaw(key, out.toByteArray(), bitmap.hasAlpha())
+        val imageBitmap = runCatching { bitmap.asImageBitmap() }.getOrNull()
+        if (imageBitmap != null) {
+            cacheImageBitmap(key, imageBitmap)
+            cacheImageBitmap(stampedFileUrl(file), imageBitmap)
+        }
+        return file
     }
+
+    fun fileUrlIfPresent(key: String): String? {
+        val hashed = ArtworkEncodingSelector.cacheKeyFor(key)
+        val file = findFileForHash(hashed) ?: return null
+        return stampedFileUrl(file)
+    }
+
+    private fun stampedFileUrl(file: File): String = "file://${file.absolutePath}#${file.lastModified()}"
 
     fun getBytes(key: String): ByteArray? {
         val hashed = ArtworkEncodingSelector.cacheKeyFor(key)
@@ -120,6 +142,7 @@ class ArtworkStore(
             decodedLru.clear()
         }
         cacheDirectory.listFiles()?.forEach { it.delete() }
+        _revision.value += 1L
     }
 
     private fun findFileForHash(hashed: String): File? {

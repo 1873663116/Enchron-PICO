@@ -20,6 +20,11 @@ class MainWindowActivity : SpatialLaunchActivity() {
         window?.decorView?.setBackgroundColor(Color.TRANSPARENT)
     }
 
+    override fun onStop() {
+        super.onStop()
+        EnchronAppGraph.get(applicationContext).playbackRuntime.flushViewingProgress(isBackground = true)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val graph = EnchronAppGraph.get(applicationContext)
         if (graph.moonlightCoordinator.state.value.session.state == MoonlightSessionState.STREAMING) {

@@ -102,7 +102,7 @@ fun EnchronArtworkImage(
 
 private fun loadArtworkBytes(url: String): ByteArray? {
     if (url.startsWith("file://")) {
-        val f = File(url.removePrefix("file://"))
+        val f = File(url.removePrefix("file://").substringBefore('#'))
         return if (f.exists() && f.isFile) f.readBytes() else null
     }
     if (!url.startsWith("http://") && !url.startsWith("https://")) {

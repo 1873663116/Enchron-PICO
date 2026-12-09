@@ -197,7 +197,13 @@ class EnchronAppGraph(
             connectionSecurityPrompt.requestApproval(ConnectionSecurityQuestion.CleartextCredentials(host))
         }
     )
-    val playbackRuntime: PlaybackRuntime = PlaybackRuntime(context = appContext, storageDir = storageDir)
+    val playbackRuntime: PlaybackRuntime = PlaybackRuntime(
+        context = appContext,
+        storageDir = storageDir,
+        onSaveArtworkBitmap = { key, bitmap ->
+            artworkStore.putBitmap(key, bitmap)
+        }
+    )
     val storageManager: AppStorageManager = AppStorageManager(
         artworkStore = artworkStore,
         containerIndexDirectory = containerIndexDir,

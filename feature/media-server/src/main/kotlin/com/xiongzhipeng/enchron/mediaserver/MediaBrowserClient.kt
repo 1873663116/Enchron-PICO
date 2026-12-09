@@ -957,8 +957,21 @@ class MediaBrowserClient(
             resp.body?.string().orEmpty()
         }
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return emptyList()
+        val playSessionId = root.stringField("PlaySessionId")?.takeIf { it.isNotBlank() }
         val mediaSources = root.arrayField("MediaSources") ?: return emptyList()
-        return parseMediaSources(itemId, mediaSources)
+        return parseMediaSources(itemId, mediaSources, playSessionId)
+    }
+
+    fun downloadExternalSubtitle(url: String, userIdOverride: String = config.userId): ByteArray? {
+        val req = applyRequestHeaders(
+            Request.Builder().url(url).get(),
+            userIdOverride = userIdOverride
+        ).build()
+        return runCatching {
+            clientFor(req.url.toString()).newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) null else resp.body?.bytes()
+            }
+        }.getOrNull()
     }
 
     fun listSeasons(userId: String = config.userId, seriesId: String): List<MediaServerItem> {
@@ -1102,7 +1115,11 @@ class MediaBrowserClient(
         return "$base/Items/$itemId/Images/$type$suffix"
     }
 
-    private fun parseMediaSources(id: String, mediaSources: JsonArray): List<MediaServerVersion> {
+    private fun parseMediaSources(
+        id: String,
+        mediaSources: JsonArray,
+        playSessionId: String? = null
+    ): List<MediaServerVersion> {
         return mediaSources.mapNotNull { msEl ->
             val ms = msEl.jsonObject
             val supportsDirectPlay = ms.booleanField("SupportsDirectPlay") ?: true
@@ -1159,7 +1176,10 @@ class MediaBrowserClient(
                 videoCodec = videoCodec,
                 videoRange = videoRange,
                 audioSummary = audioTracks.take(4).joinToString(", "),
-                subtitleSummary = subtitleTracks.take(6).joinToString(", ")
+                subtitleSummary = subtitleTracks.take(6).joinToString(", "),
+                playSessionId = playSessionId,
+                defaultAudioStreamIndex = ms.intField("DefaultAudioStreamIndex"),
+                defaultSubtitleStreamIndex = ms.intField("DefaultSubtitleStreamIndex")
             )
         }
     }

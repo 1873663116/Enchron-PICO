@@ -72,6 +72,12 @@ class PlaybackSessionController(
     @Volatile
     private var subtitleStreamToken: Long = 0L
 
+    @Volatile
+    private var latestKeyframeBytes: ByteArray? = null
+
+    @Volatile
+    private var latestVideoAnnexBCsd: ByteArray? = null
+
     private var videoJob: Job? = null
     private var audioJob: Job? = null
     private var subtitleJob: Job? = null
@@ -80,6 +86,7 @@ class PlaybackSessionController(
 
     private companion object {
         const val FIRST_FRAME_TIMEOUT_MS = 20_000L
+        const val MAX_CACHED_KEYFRAME_BYTES = 4 * 1024 * 1024
     }
     private val externalSubtitles = mutableListOf<ExternalSubtitleEntry>()
 
@@ -120,7 +127,12 @@ class PlaybackSessionController(
         return finishOpen(session, source.identifier, autoPlay, startPositionUs, bluRayPlaylistId = null)
     }
 
-    fun openBluRayPath(path: String, playlistId: Int? = null, autoPlay: Boolean = true): Boolean {
+    fun openBluRayPath(
+        path: String,
+        playlistId: Int? = null,
+        autoPlay: Boolean = true,
+        startPositionUs: Long = 0L
+    ): Boolean {
         stop()
         updateSnapshot { it.copy(status = PlaybackPipelineStatus.PREPARING, lastError = null) }
         val catalog = NativeBluRayPlaylistReader.inspectCatalogPath(path)
@@ -135,7 +147,7 @@ class PlaybackSessionController(
         }
         val session = NativeFfmpegSession.openByteSource(callback, reader.byteSize)
             ?: return failOpen("Failed to demux Blu-ray playlist $chosenPlaylist")
-        return finishOpen(session, "$path#playlist=$chosenPlaylist", autoPlay, 0L, bluRayPlaylistId = chosenPlaylist)
+        return finishOpen(session, "$path#playlist=$chosenPlaylist", autoPlay, startPositionUs, bluRayPlaylistId = chosenPlaylist)
     }
 
     fun attachOutputSurface(owner: SurfaceOwnerKind, surface: Surface) {
@@ -419,8 +431,30 @@ class PlaybackSessionController(
         updateSnapshot { it.copy(pictureFormat = overrideFormat) }
     }
 
+    fun snapshotLatestKeyframeForThumbnail(): VideoThumbnailPayload? {
+        val keyframe = latestKeyframeBytes ?: return null
+        val probe = currentProbe ?: return null
+        val vStream = probe.streams.firstOrNull { it.index == probe.defaultVideoStreamIndex } ?: return null
+        val picture = _snapshot.value.pictureFormat
+        val bitDepth = resolvedVideoBitDepth(vStream.bitsPerSample, picture)
+        return VideoThumbnailPayload(
+            codecName = vStream.codecName,
+            width = vStream.width,
+            height = vStream.height,
+            bitDepth = bitDepth,
+            annexBCsd = latestVideoAnnexBCsd?.copyOf(),
+            keyframeBytes = keyframe,
+            viewPackingKind = picture.viewPackingKind,
+            colorTransfer = picture.colorTransfer,
+            colorPrimaries = picture.colorPrimaries,
+            colorRange = picture.colorRange
+        )
+    }
+
     fun stop() {
         pausedFlag.set(true)
+        latestKeyframeBytes = null
+        latestVideoAnnexBCsd = null
         videoJob?.cancel()
         audioJob?.cancel()
         subtitleJob?.cancel()
@@ -533,6 +567,9 @@ class PlaybackSessionController(
         epochCounter.set(epoch)
         if (vStream != null) {
             session.selectVideoStream(vStream.index)
+            val annexBCsd = session.getVideoAnnexBCsd()
+            latestVideoAnnexBCsd = annexBCsd?.copyOf()
+            latestKeyframeBytes = null
             val surface = activeSurface
             if (surface != null) {
                 val bitDepth = resolvedVideoBitDepth(vStream.bitsPerSample, picture)
@@ -540,7 +577,7 @@ class PlaybackSessionController(
                     codecName = vStream.codecName,
                     videoWidth = vStream.width,
                     videoHeight = vStream.height,
-                    annexBCsd = session.getVideoAnnexBCsd(),
+                    annexBCsd = annexBCsd,
                     outputSurface = surface,
                     owner = activeSurfaceOwner,
                     initialEpoch = epoch,
@@ -658,6 +695,13 @@ class PlaybackSessionController(
                         drainAllReadyVideoFrames()
                         delay(10L)
                         continue
+                    }
+                    if (meta.isKeyframe && meta.size in 1..MAX_CACHED_KEYFRAME_BYTES) {
+                        val copy = ByteArray(meta.size)
+                        val dup = directBuf.duplicate()
+                        dup.position(0)
+                        dup.get(copy)
+                        latestKeyframeBytes = copy
                     }
                     if (videoDecoder.isAwaitingKeyframe() && !meta.isKeyframe) {
                         videoDecoder.queueDirectBuffer(
