@@ -430,6 +430,103 @@ class AppResidencyStateMachineTest {
     }
 
     @Test
+    fun playerWindowClosedByWindowBarAfterStopRestoresBrowseLikeBackButton() {
+        val calls = mutableListOf<String>()
+        val fakeActions = object : SpatialContainerPlatformActions {
+            override fun openPlayerWindow() { calls.add("openPlayerWindow") }
+            override fun minimizeBrowseWindow() { calls.add("minimizeBrowseWindow") }
+            override fun restoreBrowseWindow(): Boolean { calls.add("restoreBrowseWindow"); return false }
+            override fun restoreOrOpenPlayerWindow() { calls.add("restoreOrOpenPlayerWindow") }
+            override fun minimizePlayerWindow() { calls.add("minimizePlayerWindow") }
+            override fun closePlayerWindow() { calls.add("closePlayerWindow") }
+            override suspend fun openStage(style: StageStyle) { calls.add("openStage:${style.name}") }
+            override suspend fun closeStage() { calls.add("closeStage") }
+            override fun launchMainBrowseActivity() { calls.add("launchMainBrowseActivity") }
+            override fun finishActivity(activity: Activity) { calls.add("finishActivity") }
+        }
+        val dummyContext: Context = ContextWrapper(null)
+        val coordinator = EnchronContainerCoordinator(
+            appContext = dummyContext,
+            playbackRuntime = null,
+            scopeDispatcher = Dispatchers.Unconfined,
+            platformActions = fakeActions,
+            transitionStepDelayMs = 0L,
+            stageTransitionDelayMs = 0L,
+            exitStageDelayMs = 0L
+        )
+        coordinator.openPlayerWindow()
+        assertEquals(AppResidencyPhase.PLAYING_WINDOW, coordinator.residencyState.value.phase)
+        assertEquals(InternalTransitionKind.NONE, coordinator.residencyState.value.internalTransition)
+        calls.clear()
+
+        coordinator.dispatch(
+            ResidencyAction.ContainerUnstagedOrStopped(
+                kind = ContainerKind.PLAYER_WINDOW,
+                isInteractive = true
+            )
+        )
+        assertEquals(AppResidencyPhase.SUSPENDED_WINDOW, coordinator.residencyState.value.phase)
+        assertEquals(AppForegroundState.BACKGROUND_INTERACTIVE, coordinator.residencyState.value.appForeground)
+        assertFalse(calls.contains("launchMainBrowseActivity"))
+
+        coordinator.dispatch(
+            ResidencyAction.ContainerDestroyed(
+                kind = ContainerKind.PLAYER_WINDOW,
+                isFinishing = true
+            )
+        )
+        assertTrue(calls.contains("restoreBrowseWindow"))
+        assertTrue(calls.contains("launchMainBrowseActivity"))
+        assertEquals(AppResidencyPhase.BROWSING, coordinator.residencyState.value.phase)
+        assertEquals(AppForegroundState.FOREGROUND, coordinator.residencyState.value.appForeground)
+        assertTrue(coordinator.residencyState.value.browseVisible)
+        assertFalse(coordinator.residencyState.value.playerWindowAlive)
+        assertFalse(coordinator.residencyState.value.hasActiveSession)
+        assertAllSixInvariants(coordinator.residencyState.value, "windowBarCloseAfterStop")
+    }
+
+    @Test
+    fun playerWindowDestroyedWhileScreenOffDoesNotWakeBrowse() {
+        val calls = mutableListOf<String>()
+        val fakeActions = object : SpatialContainerPlatformActions {
+            override fun openPlayerWindow() { calls.add("openPlayerWindow") }
+            override fun minimizeBrowseWindow() { calls.add("minimizeBrowseWindow") }
+            override fun restoreBrowseWindow(): Boolean { calls.add("restoreBrowseWindow"); return false }
+            override fun restoreOrOpenPlayerWindow() { calls.add("restoreOrOpenPlayerWindow") }
+            override fun minimizePlayerWindow() { calls.add("minimizePlayerWindow") }
+            override fun closePlayerWindow() { calls.add("closePlayerWindow") }
+            override suspend fun openStage(style: StageStyle) { calls.add("openStage:${style.name}") }
+            override suspend fun closeStage() { calls.add("closeStage") }
+            override fun launchMainBrowseActivity() { calls.add("launchMainBrowseActivity") }
+            override fun finishActivity(activity: Activity) { calls.add("finishActivity") }
+        }
+        val dummyContext: Context = ContextWrapper(null)
+        val coordinator = EnchronContainerCoordinator(
+            appContext = dummyContext,
+            playbackRuntime = null,
+            scopeDispatcher = Dispatchers.Unconfined,
+            platformActions = fakeActions,
+            transitionStepDelayMs = 0L,
+            stageTransitionDelayMs = 0L,
+            exitStageDelayMs = 0L
+        )
+        coordinator.openPlayerWindow()
+        coordinator.dispatch(ResidencyAction.ScreenOffLock)
+        calls.clear()
+
+        coordinator.dispatch(
+            ResidencyAction.ContainerDestroyed(
+                kind = ContainerKind.PLAYER_WINDOW,
+                isFinishing = true
+            )
+        )
+        assertFalse(calls.contains("restoreBrowseWindow"))
+        assertFalse(calls.contains("launchMainBrowseActivity"))
+        assertEquals(AppForegroundState.SCREEN_OFF, coordinator.residencyState.value.appForeground)
+        assertAllSixInvariants(coordinator.residencyState.value, "screenOffDestroy")
+    }
+
+    @Test
     fun fiveHundredStepStatefulFuzzPreservesAllSixTlaInvariants() {
         val rng = Random(20261209L)
         var state = AppResidencyState()

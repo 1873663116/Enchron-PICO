@@ -227,8 +227,9 @@ OSSystemDestroyPlayerWindow ==
   /\ stageAlive' = FALSE
   /\ audioActive' = FALSE
   /\ residency' = "closing"
+  /\ appForeground' = IF appForeground = "screen_off" THEN "screen_off" ELSE "foreground"
   /\ internalTransition' = "closing_to_browse"
-  /\ UNCHANGED <<appForeground, browseVisible, processLive, orphanPlayerLaunched>>
+  /\ UNCHANGED <<browseVisible, processLive, orphanPlayerLaunched>>
 
 OSSystemDestroyStageWhileSuspended ==
   /\ processLive

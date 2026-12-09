@@ -126,39 +126,14 @@ class DefaultSpatialContainerPlatformActions(
             appContext.minimizeWindowContainer(EnchronApplication.BROWSE_WINDOW_ID)
         }.getOrDefault(false)
         if (!minimized) {
-            if (!setBrowseContainerVisible(false)) {
-                val browseActivity = browseActivityProvider() ?: return
-                runCatching { browseActivity.moveTaskToBack(true) }
-            }
+            val browseActivity = browseActivityProvider() ?: return
+            runCatching { browseActivity.moveTaskToBack(true) }
         }
     }
 
     override fun restoreBrowseWindow(): Boolean {
-        val restored = runCatching {
-            appContext.restoreWindowContainer(EnchronApplication.BROWSE_WINDOW_ID)
-        }.getOrDefault(false)
-        if (restored) return true
-        return setBrowseContainerVisible(true)
-    }
-
-    private fun setBrowseContainerVisible(visible: Boolean): Boolean {
-        val activity = browseActivityProvider() ?: return false
         return runCatching {
-            val mgrClass = Class.forName("com.pico.spatial.core.container.SpatialContainerManager")
-            val method = mgrClass.getMethod(
-                "retrieveSpatialContainer",
-                Activity::class.java,
-                Integer::class.java
-            )
-            val container = method.invoke(null, activity, null) ?: return false
-            val instanceMethod = container.javaClass.getMethod("getContainerInstance\$spatialsdk_core_core")
-            val baseContainer = instanceMethod.invoke(container) ?: return false
-            val setVisibleMethod = baseContainer.javaClass.getMethod(
-                "setVisible",
-                Boolean::class.javaPrimitiveType
-            )
-            setVisibleMethod.invoke(baseContainer, visible)
-            true
+            appContext.restoreWindowContainer(EnchronApplication.BROWSE_WINDOW_ID)
         }.getOrDefault(false)
     }
 
@@ -246,6 +221,9 @@ class EnchronContainerCoordinator(
     private val applicationAttached = AtomicBoolean(false)
     private val activityRefs = ConcurrentHashMap<ContainerKind, WeakReference<Activity>>()
     private val activityKinds = Collections.synchronizedMap(WeakHashMap<Activity, ContainerKind>())
+    private val containerObservedAlive = Collections.synchronizedSet(
+        Collections.newSetFromMap(WeakHashMap<Activity, Boolean>())
+    )
     private val platformActions: SpatialContainerPlatformActions = platformActions
         ?: DefaultSpatialContainerPlatformActions(appContext) {
             activityRefs[ContainerKind.BROWSE]?.get()
@@ -261,6 +239,7 @@ class EnchronContainerCoordinator(
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
                 val kind = resolveContainerKind(activity) ?: return
                 activityRefs[kind] = WeakReference(activity)
+                markContainerAliveIfPresent(activity)
                 if (kind == ContainerKind.PLAYER_WINDOW || kind == ContainerKind.IMMERSIVE_STAGE) {
                     syncFromPlaybackRuntimeIfAvailable()
                     val current = _residencyState.value
@@ -275,6 +254,7 @@ class EnchronContainerCoordinator(
             override fun onActivityStarted(activity: Activity) {
                 val kind = resolveContainerKind(activity) ?: return
                 activityRefs[kind] = WeakReference(activity)
+                markContainerAliveIfPresent(activity)
                 if (activity.isChangingConfigurations) return
                 val interactive = isDeviceInteractive()
                 if (interactive) {
@@ -298,6 +278,15 @@ class EnchronContainerCoordinator(
             override fun onActivityStopped(activity: Activity) {
                 if (activity.isChangingConfigurations) return
                 val kind = resolveContainerKind(activity) ?: return
+                if (activity.isFinishing || isSpatialContainerClosed(activity)) {
+                    dispatch(
+                        ResidencyAction.ContainerDestroyed(
+                            kind = kind,
+                            isFinishing = true
+                        )
+                    )
+                    return
+                }
                 dispatch(
                     ResidencyAction.ContainerUnstagedOrStopped(
                         kind = kind,
@@ -314,10 +303,12 @@ class EnchronContainerCoordinator(
                 if (activityRefs[kind]?.get() === activity) {
                     activityRefs.remove(kind)
                 }
+                val containerClosed = isSpatialContainerClosed(activity)
+                containerObservedAlive.remove(activity)
                 dispatch(
                     ResidencyAction.ContainerDestroyed(
                         kind = kind,
-                        isFinishing = activity.isFinishing
+                        isFinishing = activity.isFinishing || containerClosed
                     )
                 )
             }
@@ -355,20 +346,37 @@ class EnchronContainerCoordinator(
     fun bindContainerActivity(kind: ContainerKind, activity: Activity) {
         activityRefs[kind] = WeakReference(activity)
         activityKinds[activity] = kind
+        markContainerAliveIfPresent(activity)
+    }
+
+    private fun retrieveSpatialContainer(activity: Activity): SpatialContainer? {
+        return runCatching {
+            val mgrClass = Class.forName("com.pico.spatial.core.container.SpatialContainerManager")
+            val method = mgrClass.getMethod(
+                "retrieveSpatialContainer",
+                Activity::class.java,
+                Int::class.javaObjectType
+            )
+            method.invoke(null, activity, null) as? SpatialContainer
+        }.getOrNull()
+    }
+
+    private fun markContainerAliveIfPresent(activity: Activity) {
+        if (retrieveSpatialContainer(activity) != null) {
+            containerObservedAlive.add(activity)
+        }
+    }
+
+    private fun isSpatialContainerClosed(activity: Activity): Boolean {
+        if (!containerObservedAlive.contains(activity)) return false
+        return retrieveSpatialContainer(activity) == null
     }
 
     fun resolveContainerKind(activity: Activity): ContainerKind? {
         if (activity is MainWindowActivity) return ContainerKind.BROWSE
         activityKinds[activity]?.let { return it }
-        val containerName = runCatching {
-            val mgrClass = Class.forName("com.pico.spatial.core.container.SpatialContainerManager")
-            val method = mgrClass.getMethod(
-                "retrieveSpatialContainer",
-                Activity::class.java,
-                Integer::class.java
-            )
-            (method.invoke(null, activity, null) as? SpatialContainer)?.name
-        }.getOrNull() ?: extractContainerNameFromIntent(activity.intent)
+        val containerName = retrieveSpatialContainer(activity)?.name
+            ?: extractContainerNameFromIntent(activity.intent)
         return when (containerName) {
             EnchronApplication.BROWSE_WINDOW_ID -> ContainerKind.BROWSE
             EnchronApplication.PLAYER_WINDOW_ID -> ContainerKind.PLAYER_WINDOW

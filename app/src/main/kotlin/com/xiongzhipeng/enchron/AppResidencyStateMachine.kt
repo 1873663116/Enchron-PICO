@@ -673,8 +673,14 @@ object AppResidencyReducer {
                     state.phase == AppResidencyPhase.SUSPENDED_WINDOW
                 ) {
                     if (action.isFinishing) {
+                        val nextForeground = if (state.appForeground == AppForegroundState.SCREEN_OFF) {
+                            AppForegroundState.SCREEN_OFF
+                        } else {
+                            AppForegroundState.FOREGROUND
+                        }
                         val next = state.copy(
                             phase = AppResidencyPhase.CLOSING,
+                            appForeground = nextForeground,
                             playerWindowAlive = false,
                             stageAlive = false,
                             environmentPreviewOpen = false,

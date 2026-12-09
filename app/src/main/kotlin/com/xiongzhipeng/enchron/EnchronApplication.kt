@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -104,17 +105,29 @@ class EnchronApplication : Application() {
             DefaultWindowContainer {
                 ObserveSpatialContainerResidency(ContainerKind.BROWSE, graph.containerCoordinator)
                 val residencyState by graph.containerCoordinator.residencyState.collectAsState()
+                val browseConstraints = Modifier.windowConstraints(
+                    minWidth = DesignTokens.Window.minWidth,
+                    minHeight = DesignTokens.Window.minHeight
+                )
                 EnchronTheme(artworkStore = graph.artworkStore) {
-                    if (residencyState.browseVisible) {
+                    Box(modifier = Modifier.fillMaxSize()) {
                         EnchronBrowseShell(
                             graph = graph,
-                            modifier = Modifier.windowConstraints(
-                                minWidth = DesignTokens.Window.minWidth,
-                                minHeight = DesignTokens.Window.minHeight
-                            )
+                            modifier = browseConstraints
                         )
-                    } else {
-                        Box(modifier = Modifier.fillMaxSize())
+                        if (!residencyState.browseVisible) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(Unit) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                awaitPointerEvent().changes.forEach { it.consume() }
+                                            }
+                                        }
+                                    }
+                            )
+                        }
                     }
                 }
             }
@@ -440,7 +453,9 @@ private fun EnchronBrowseShell(
                 }
             }
 
-            if (residencyState.browseVisible && !(selectedTab == EnchronPrimaryTab.ENVIRONMENTS && environmentsCompact)) {
+            if ((residencyState.browseVisible || residencyState.phase == AppResidencyPhase.CLOSING) &&
+                !(selectedTab == EnchronPrimaryTab.ENVIRONMENTS && environmentsCompact)
+            ) {
                 val resolvedTabs = visibleTabs.map { spec -> spec to stringResource(spec.labelRes) }
                 TabBar(
                     followViewpoints = setOf(ViewPoint.Front, if (isRtl) ViewPoint.Right else ViewPoint.Left)
