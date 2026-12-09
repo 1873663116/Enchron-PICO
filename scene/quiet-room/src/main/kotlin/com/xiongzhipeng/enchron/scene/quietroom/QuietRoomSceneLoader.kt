@@ -6,6 +6,7 @@ import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.AssetBundle
 import com.pico.spatial.core.ecs.resource.ShaderGraphMaterial
+import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.sqrt
@@ -75,9 +76,20 @@ data class LoadedQuietRoomScene(
     val screen: QuietRoomScreenGeometry,
     val floorOffsetY: Float,
     val ceilingOffsetY: Float,
-    val glowBaseline: QuietRoomGlowBaseline
+    val glowBaseline: QuietRoomGlowBaseline,
+    val rootAuthoredPosition: Vector3 = Vector3(0f, 0f, 0f),
+    val rootAuthoredOrientation: Quat = Quat(0f, 0f, 0f, 1f)
 ) : AutoCloseable {
-    private var glowMaterials: List<ShaderGraphMaterial>? = null
+    private var glowMaterials: List<Pair<ShaderGraphMaterial, Float?>>? = null
+
+    private fun resolveGlowMaterials(): List<Pair<ShaderGraphMaterial, Float?>> {
+        return glowMaterials ?: collectGlowMaterials(rootEntity).map { material ->
+            val gain = runCatching {
+                material.getParameter("screen_light_gain", Float::class.javaObjectType)
+            }.getOrNull()?.takeIf { it.isFinite() }
+            material to gain
+        }.also { glowMaterials = it }
+    }
 
     fun updateReflectionParameters(lod: Float, gain: Float) {
         applyToEntity(rootEntity, "QuietRoomFloorGlow", lod, gain)
@@ -92,8 +104,7 @@ data class LoadedQuietRoomScene(
         lightSpillGamma: Float = 1.0f
     ): QuietRoomResolvedGlowParameters {
         val resolved = solveQuietRoomGlowParameters(glowBaseline, halfWidth, halfHeight)
-        val materials = glowMaterials ?: collectGlowMaterials(rootEntity).also { glowMaterials = it }
-        for (material in materials) {
+        for ((material, authoredLightGain) in resolveGlowMaterials()) {
             runCatching { material.setParameter("screen_center", center) }
             runCatching { material.setParameter("screen_forward", forward) }
             runCatching { material.setParameter("screen_half_width", resolved.screenHalfWidth) }
@@ -101,6 +112,9 @@ data class LoadedQuietRoomScene(
             runCatching { material.setParameter("spill_top_half_width", resolved.spillTopHalfWidth) }
             runCatching { material.setParameter("screen_attenuation_distance", resolved.attenuationDistance) }
             runCatching { material.setParameter("room_half_width", resolved.roomHalfWidth) }
+            if (authoredLightGain != null) {
+                runCatching { material.setParameter("screen_light_gain", authoredLightGain) }
+            }
             if (material.getParameterNames().contains("LightSpillGamma")) {
                 runCatching { material.setParameter("LightSpillGamma", lightSpillGamma) }
             }
@@ -109,8 +123,7 @@ data class LoadedQuietRoomScene(
     }
 
     fun clearScreen() {
-        val materials = glowMaterials ?: collectGlowMaterials(rootEntity).also { glowMaterials = it }
-        for (material in materials) {
+        for ((material, _) in resolveGlowMaterials()) {
             runCatching { material.setParameter("screen_light_gain", 0f) }
             if (material.getParameterNames().contains("LightSpillGamma")) {
                 runCatching { material.setParameter("LightSpillGamma", 1.0f) }
@@ -349,6 +362,9 @@ object QuietRoomSceneLoader {
             cleanupPartial(bundle, root)
             return null
         }
+        val rootTransform = runCatching { root.components.get(TransformComponent::class.java) }.getOrNull()
+        val authoredPosition = runCatching { rootTransform?.position }.getOrNull() ?: Vector3(0f, 0f, 0f)
+        val authoredOrientation = runCatching { rootTransform?.quaternion }.getOrNull() ?: Quat(0f, 0f, 0f, 1f)
         val floorOffsetY = layerOffsetYInRoot(root, QuietRoomEnvironmentDescriptor.floorGroupEntity) ?: -0.75f
         val ceilingOffsetY = layerOffsetYInRoot(root, QuietRoomEnvironmentDescriptor.ceilingGroupEntity) ?: 7.75f
         val glowBaseline = readGlowBaseline(root, screen)
@@ -358,7 +374,9 @@ object QuietRoomSceneLoader {
             screen = screen,
             floorOffsetY = floorOffsetY,
             ceilingOffsetY = ceilingOffsetY,
-            glowBaseline = glowBaseline
+            glowBaseline = glowBaseline,
+            rootAuthoredPosition = authoredPosition,
+            rootAuthoredOrientation = authoredOrientation
         )
     }
 

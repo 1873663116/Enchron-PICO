@@ -194,6 +194,58 @@ fun Modifier.enchronGazeCapsuleExpand(
         }
 }
 
+fun Modifier.enchronGazeFixedCapsuleExpand(
+    group: EnchronGazeHoverGroup,
+    restingWidthPx: Int,
+    durationMs: Int = DesignTokens.AnimationToken.controlsTransitionMs
+): Modifier {
+    return this
+        .spatialHoverEffectGroup(
+            group = group.raw.behavior(SpatialHoverEffectGroup.Behavior.TriggerAndResponder),
+            enable = true
+        )
+        .spatialHoverEffect { ctx ->
+            val size = ctx.size
+            val collapsedWidth = restingWidthPx.coerceIn(1, size.width.coerceAtLeast(1))
+            val collapsedOffsetX = ((size.width - collapsedWidth) / 2).coerceAtLeast(0)
+            animation(
+                tween(
+                    durationMillis = durationMs,
+                    easing = FastOutSlowInEasing
+                )
+            ) {
+                clipShape(
+                    shape = CircleShape,
+                    size = if (ctx.isActive) size else IntSize(collapsedWidth, size.height),
+                    offset = if (ctx.isActive) IntOffset.Zero else IntOffset(collapsedOffsetX, 0)
+                )
+            }
+        }
+}
+
+fun Modifier.enchronGazeOffsetX(
+    group: EnchronGazeHoverGroup,
+    inactiveX: Dp,
+    activeX: Dp = DesignTokens.Window.zero,
+    durationMs: Int = DesignTokens.AnimationToken.controlsTransitionMs
+): Modifier {
+    return this
+        .spatialHoverEffectGroup(
+            group = group.raw.behavior(SpatialHoverEffectGroup.Behavior.Responder),
+            enable = true
+        )
+        .spatialHoverEffect { ctx ->
+            animation(
+                tween(
+                    durationMillis = durationMs,
+                    easing = FastOutSlowInEasing
+                )
+            ) {
+                offset(x = if (ctx.isActive) activeX else inactiveX)
+            }
+        }
+}
+
 fun Modifier.enchronDisableGazeHover(disabled: Boolean): Modifier {
     return this.disableSpatialHoverEffect(disabled)
 }

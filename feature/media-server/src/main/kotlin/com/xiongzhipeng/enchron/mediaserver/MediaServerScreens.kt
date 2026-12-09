@@ -604,7 +604,6 @@ private fun InlineMediaServerSignInCard(
         }
         Button(
             enabled = canSubmit,
-            colors = EnchronButtonStyles.accent(),
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 isConnecting = true
@@ -864,7 +863,7 @@ private fun MediaItemDetailView(
                                         if (overviewExpanded) R.string.str_show_less_0264d7 else R.string.str_show_more_ba8a80
                                     ),
                                     style = PicoTheme.typography.labelLarge,
-                                    color = DesignTokens.Theme.accent,
+                                    color = DesignTokens.Surface.detailHeroTitle,
                                     modifier = Modifier.clickable { overviewExpanded = !overviewExpanded }
                                 )
                             }
@@ -915,7 +914,6 @@ private fun MediaItemDetailView(
                             if (primaryTarget != null) {
                                 Button(
                                     onClick = { onPlayTarget(primaryTarget, selectedVersion) },
-                                    colors = EnchronButtonStyles.accent(),
                                     leadingIcon = {
                                         EnchronIconView(
                                             icon = EnchronIcons.PlayFilled,

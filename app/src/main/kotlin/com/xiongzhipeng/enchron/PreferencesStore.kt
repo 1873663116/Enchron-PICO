@@ -231,7 +231,7 @@ class EnchronPreferencesStore(
         val devDetailedMetrics = if (isDebugBuild) strictBooleanOrFalse(kv.get(DEVELOPER_DETAILED_METRICS_KEY)) else false
         val defaultEnv = runCatching {
             CinemaEnvironmentId.valueOf((kv.get(DEFAULT_ENVIRONMENT_KEY) as? String).orEmpty())
-        }.getOrDefault(CinemaEnvironmentId.OCEAN)
+        }.getOrDefault(CinemaEnvironmentId.defaultCardEnvironment)
         val tidalAppearance = runCatching {
             EnvironmentAppearance.valueOf((kv.get(TIDAL_APPEARANCE_KEY) as? String).orEmpty())
         }.getOrDefault(EnvironmentAppearance.LIGHT)

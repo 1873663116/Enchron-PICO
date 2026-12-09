@@ -73,7 +73,7 @@ data class EnchronAppPreferences(
     val holdPlaybackSpeed: Float = 2.0f,
     val developerOverlayEnabled: Boolean = false,
     val developerDetailedMetrics: Boolean = false,
-    val defaultEnvironment: CinemaEnvironmentId = CinemaEnvironmentId.OCEAN,
+    val defaultEnvironment: CinemaEnvironmentId = CinemaEnvironmentId.defaultCardEnvironment,
     val tidalAppearance: EnvironmentAppearance = EnvironmentAppearance.LIGHT
 )
 
@@ -129,7 +129,10 @@ class EnchronContainerCoordinator(
         }
     }
 
-    fun openImmersiveStage(presentation: PlaybackPresentation) {
+    fun openImmersiveStage(
+        presentation: PlaybackPresentation,
+        hideBrowseWindow: Boolean = true
+    ) {
         val style = if (presentation == PlaybackPresentation.PANORAMA) StageStyle.Full else StageStyle.Progressive
         runTransition("immersive_stage") { epoch ->
             if (transitionEpoch.get() != epoch) return@runTransition
@@ -138,7 +141,9 @@ class EnchronContainerCoordinator(
             delay(200L)
             if (transitionEpoch.get() != epoch) return@runTransition
             runCatching { appContext.minimizeWindowContainer(EnchronApplication.PLAYER_WINDOW_ID, EnchronApplication.PLAYER_WINDOW_ID) }
-            runCatching { appContext.minimizeWindowContainer(EnchronApplication.BROWSE_WINDOW_ID) }
+            if (hideBrowseWindow) {
+                runCatching { appContext.minimizeWindowContainer(EnchronApplication.BROWSE_WINDOW_ID) }
+            }
         }
     }
 

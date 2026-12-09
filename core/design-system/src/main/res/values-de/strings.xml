@@ -546,4 +546,5 @@
     <string name="pico_packing_tb">Übereinander</string>
     <string name="pico_media_info_unavailable">Medieninformationen nicht verfügbar</string>
     <string name="pico_invalid_address">Ungültige Adresse oder Port</string>
+    <string name="pico_environment_coming_soon">Demnächst</string>
 </resources>

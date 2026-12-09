@@ -546,4 +546,5 @@
     <string name="pico_packing_tb">上下 3D</string>
     <string name="pico_media_info_unavailable">媒体信息不可用</string>
     <string name="pico_invalid_address">地址或端口无效</string>
+    <string name="pico_environment_coming_soon">敬请期待</string>
 </resources>

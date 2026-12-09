@@ -273,7 +273,6 @@ fun PlayerTopChromeBar(
                     contentDescription = stringResource(
                         if (isPanoramic) com.xiongzhipeng.enchron.designsystem.R.string.str_enter_panorama_c7e524 else com.xiongzhipeng.enchron.designsystem.R.string.str_dock_49c1e2
                     ),
-                    selected = showEnvPopup || state.presentation.usesImmersiveStage,
                     tag = "PlaybackImmersiveToggleButton",
                     onClick = {
                         if (isPanoramic) {
@@ -312,7 +311,6 @@ fun PlayerTopChromeBar(
                 EnchronFloatingGlassCircleButton(
                     icon = EnchronIcons.SettingsOutline,
                     contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_video_format_5a25e1),
-                    selected = showFormatPopup,
                     tag = "PlaybackVideoFormatButton",
                     onClick = {
                         showEnvPopup = false
@@ -348,7 +346,6 @@ fun PlayerTopChromeBar(
                 EnchronFloatingGlassCircleButton(
                     icon = EnchronIcons.More,
                     contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_more_playback_settings_21931e),
-                    selected = showMoreMenu,
                     tag = "PlaybackMenuButton",
                     onClick = {
                         showEnvPopup = false
@@ -829,7 +826,6 @@ fun PlaybackControlOverlay(
                                         EnchronGlassCircleButton(
                                             icon = EnchronIcons.SettingsOutline,
                                             contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_playback_settings_8bfd34),
-                                            selected = placementExpanded,
                                             iconRotationDegrees = if (placementExpanded) 360f else 0f,
                                             tag = "PlayerPanelDockedSettingsButton",
                                             onClick = {
@@ -852,7 +848,6 @@ fun PlaybackControlOverlay(
                                     EnchronGlassCircleButton(
                                         icon = EnchronIcons.More,
                                         contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_more_playback_settings_21931e),
-                                        selected = showMoreMenu,
                                         tag = "PlaybackMenuButton",
                                         onClick = {
                                             showMoreMenu = !showMoreMenu
@@ -1466,7 +1461,7 @@ private fun EnvironmentQuickPickerContent(
     state: PlaybackUiState,
     onSelect: (CinemaEnvironmentId, EnvironmentAppearance?) -> Unit
 ) {
-    val cardEnv = if (state.cardEnvironment.isCardEnvironment) state.cardEnvironment else CinemaEnvironmentId.OCEAN
+    val cardEnv = CinemaEnvironmentId.TIDAL
 
     Column(
         modifier = Modifier
@@ -1708,8 +1703,7 @@ private fun PictureFormatPopupContent(
                         )
                     )
                 },
-                size = ButtonDefaults.Small,
-                colors = EnchronButtonStyles.accent()
+                size = ButtonDefaults.Small
             ) {
                 Text(text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_apply_31e392))
             }

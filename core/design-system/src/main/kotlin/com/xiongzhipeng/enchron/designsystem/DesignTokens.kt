@@ -299,6 +299,9 @@ object DesignTokens {
         val segmentTrack: Color = Color.White.copy(alpha = 0.12f)
         val segmentSelectedPill: Color = Color.White.copy(alpha = 0.24f)
         val segmentSelectedPillLight: Color = Color.White.copy(alpha = 0.86f)
+        val environmentCardChromeFill: Color = Color.Black.copy(alpha = 0.34f)
+        val environmentCardChromeBorder: Color = Color.White.copy(alpha = 0.22f)
+        val environmentMorphPlate: Color = Color(0xFFE6E6E4).copy(alpha = 0.94f)
 
         fun textScrimKeyframes(leadFraction: Double): List<ScrimKeyframe> {
             return listOf(
@@ -376,8 +379,6 @@ object DesignTokens {
     object EnvironmentCard {
         val width: Dp = 390.dp
         val height: Dp = 428.dp
-        val compactCardWidth: Dp = 340.dp
-        val compactCardHeight: Dp = 380.dp
         val informationHeight: Dp = 128.dp
         val cornerRadius: Dp = Radius.card
         val chromePadding: Dp = 18.dp
@@ -387,6 +388,8 @@ object DesignTokens {
         const val atmosphericContrastReduction: Float = 0.68f
         const val atmosphericDesaturation: Float = 0.38f
         val atmosphericBlurRadius: Dp = 2.6.dp
+        val scrimBlurRadius: Dp = 18.dp
+        const val scrimTintOpacity: Float = 0.42f
 
         data class Metrics(
             val width: Dp,
@@ -396,7 +399,8 @@ object DesignTokens {
             val informationPaddingH: Dp,
             val informationPaddingBottom: Dp,
             val topScrimHeight: Dp,
-            val atmosphericBlurRadius: Dp
+            val atmosphericBlurRadius: Dp,
+            val scrimBlurRadius: Dp
         )
 
         fun metrics(scale: Float): Metrics {
@@ -408,7 +412,8 @@ object DesignTokens {
                 informationPaddingH = (informationPaddingH.value * scale).dp,
                 informationPaddingBottom = (informationPaddingBottom.value * scale).dp,
                 topScrimHeight = (topScrimHeight.value * scale).dp,
-                atmosphericBlurRadius = (atmosphericBlurRadius.value * scale).dp
+                atmosphericBlurRadius = (atmosphericBlurRadius.value * scale).dp,
+                scrimBlurRadius = (scrimBlurRadius.value * scale).dp
             )
         }
     }
@@ -423,6 +428,17 @@ object DesignTokens {
         val compactHeight: Dp = buttonSize + controlsPadding * 2
         const val disabledOpacity: Float = 0.32f
         const val hoverDismissDelayMs: Int = 200
+        val minimizeCapsuleWidth: Dp = 76.dp
+        val minimizeCapsuleHeight: Dp = 36.dp
+        val minimizeChevronWidth: Dp = 18.dp
+        val minimizeChevronHeight: Dp = 10.dp
+        val minimizeChevronStrokeWidth: Dp = 2.4.dp
+        val minimizeExpandedSpacing: Dp = Spacing.xs
+        val minimizeExpandedPaddingH: Dp = Spacing.md
+        val minimizeChevronHoverOffsetY: Dp = 1.5.dp
+        val minimizeLabelRestingOffsetX: Dp = (-12).dp
+        const val autoCollapsePressDelayMs: Int = 320
+        const val autoCollapseCommitDelayMs: Int = 260
     }
 
     object EnvironmentCarousel {
@@ -437,19 +453,29 @@ object DesignTokens {
         val dragDistance: Dp = 250.dp
         val edgeSlideOutDistance: Dp = 300.dp
         val edgeDepthRetreat: Dp = 42.dp
-        val activeZOffset: Dp = 44.dp
-        val sideZOffset: Dp = 0.dp
         const val sideCardScale: Float = 0.88f
-        const val sideCardAlpha: Float = 0.85f
+        const val firstSideOpacity: Float = 0.85f
         const val snapThreshold: Float = 0.32f
+        const val maximumPredictedStepLead: Float = 1.15f
         const val maximumStepPerGesture: Float = 3.0f
-        const val fullOpacityDistance: Float = 0.15f
-        const val firstSideOpacityDistance: Float = 1.0f
-        const val fullFadeDistance: Float = 1.95f
-        const val detailRevealStart: Float = 0.45f
-        const val detailRevealComplete: Float = 0.12f
-        const val edgeExitStart: Float = 1.0f
-        const val edgeExitEnd: Float = 1.85f
+        const val fullOpacityDistance: Float = 0.10f
+        const val firstSideOpacityDistance: Float = 1.00f
+        const val fullFadeDistance: Float = 2.18f
+        const val detailRevealStart: Float = 0.46f
+        const val detailRevealComplete: Float = 0.06f
+        const val centerHitTestingDistance: Float = 0.12f
+        const val stableRenderCardDistance: Float = 1.55f
+        const val motionRenderCardDistance: Float = 2.18f
+        const val atmosphericFadeStart: Float = 0.18f
+        const val atmosphericFadeEnd: Float = 1.85f
+        const val atmosphericFadeMaxOpacity: Float = 0.52f
+        const val edgeExitStart: Float = 1.35f
+        const val edgeExitEnd: Float = 2.18f
+        const val edgeAtmosphericBoost: Float = 0.42f
+        const val zIndexBase: Float = 100f
+        const val zIndexDistanceStep: Float = 10f
+        const val minimumCompositionScale: Float = 0.65f
+        const val maximumCompositionScale: Float = 1.15f
 
         data class Metrics(
             val stageWidth: Dp,
@@ -544,6 +570,7 @@ object DesignTokens {
         val selectionIndicator: Color = Color.White.copy(alpha = 0.34f)
         val swipeActionWidth: Dp = 56.dp
         val swipeActivationDistance: Dp = Spacing.xs
+        const val swipeCommitThreshold: Float = 0.45f
         val reorderPressSlop: Dp = Spacing.xs
         const val reorderLongPressDurationMs: Int = 350
         const val reorderActivationScale: Float = 1.045f

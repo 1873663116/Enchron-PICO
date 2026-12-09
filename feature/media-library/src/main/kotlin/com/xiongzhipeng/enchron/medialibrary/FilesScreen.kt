@@ -64,6 +64,7 @@ import com.xiongzhipeng.enchron.designsystem.EnchronMediaCard
 import com.xiongzhipeng.enchron.designsystem.EnchronMenuItem
 import com.xiongzhipeng.enchron.designsystem.EnchronSidebarSplitLayout
 import com.xiongzhipeng.enchron.designsystem.EnchronStatusBanner
+import com.xiongzhipeng.enchron.designsystem.EnchronSwipeToDeleteRow
 import com.xiongzhipeng.enchron.designsystem.EnchronTwinNavCapsule
 import com.xiongzhipeng.enchron.designsystem.EnchronVibrant
 import com.xiongzhipeng.enchron.designsystem.EnchronViewModeControl
@@ -103,6 +104,7 @@ fun FilesBrowserScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var sidebarDeleteMode by rememberSaveable { mutableStateOf(false) }
     var selectedSourceIds by remember { mutableStateOf(emptySet<String>()) }
+    var expandedSwipeSourceId by remember { mutableStateOf<String?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showManageMenu by remember { mutableStateOf(false) }
     var showSidebarMenu by remember { mutableStateOf(false) }
@@ -115,6 +117,22 @@ fun FilesBrowserScreen(
 
     val libraryMode = libraryState.libraryMode
     val hasRemovableRemoteSources = state.sources.any { it.kind != FileSourceKind.LOCAL_FOLDER }
+    val deleteSources: (Set<String>) -> Unit = { ids ->
+        val removableIds = ids.filter { id ->
+            state.sources.any { it.id == id && it.kind != FileSourceKind.LOCAL_FOLDER }
+        }.toSet()
+        if (removableIds.isNotEmpty()) {
+            if (expandedSwipeSourceId in removableIds) {
+                expandedSwipeSourceId = null
+            }
+            val deletingSelected = !libraryMode && state.selectedSourceId in removableIds
+            controller.removeSources(removableIds)
+            if (deletingSelected) {
+                libraryController.enterLibrary()
+                libraryController.navigateToRoot()
+            }
+        }
+    }
     val context = LocalContext.current
     val resolver = context.contentResolver
     val activity = remember(context) { DocumentPicker.findActivity(context) }
@@ -229,6 +247,7 @@ fun FilesBrowserScreen(
                                             onClick = {
                                                 if (hasRemovableRemoteSources) {
                                                     showSidebarMenu = false
+                                                    expandedSwipeSourceId = null
                                                     sidebarDeleteMode = true
                                                     selectedSourceIds = emptySet()
                                                 }
@@ -272,6 +291,7 @@ fun FilesBrowserScreen(
                             modifier = Modifier
                                 .enchronGazeHighlight()
                                 .clickable {
+                                    expandedSwipeSourceId = null
                                     if (sidebarDeleteMode) {
                                         selectedSourceIds = emptySet()
                                         sidebarDeleteMode = false
@@ -290,45 +310,72 @@ fun FilesBrowserScreen(
                         state.sources.forEach { src ->
                             val isRemovable = src.kind != FileSourceKind.LOCAL_FOLDER
                             val isChecked = src.id in selectedSourceIds
-                            SideNavigationItem(
-                                selected = !sidebarDeleteMode && !libraryMode && src.id == state.selectedSourceId,
-                                leading = {
-                                    if (sidebarDeleteMode && isRemovable) {
-                                        EnchronIconView(
-                                            icon = if (isChecked) EnchronIcons.CheckCircleFilled else EnchronIcons.CircleOutline,
-                                            contentDescription = null,
-                                            tint = if (isChecked) DesignTokens.Theme.accent else EnchronVibrant.secondaryText
-                                        )
-                                    } else {
-                                        EnchronIconView(
-                                            icon = iconForSourceKind(src.kind),
-                                            contentDescription = null
-                                        )
+                            val isSwipeExpanded = expandedSwipeSourceId == src.id
+                            EnchronSwipeToDeleteRow(
+                                enabled = isRemovable && !sidebarDeleteMode,
+                                isExpanded = isSwipeExpanded,
+                                deleteContentDescription = stringResource(R.string.str_delete_93bca9, src.displayName),
+                                deleteTag = "SourceRowDelete_${src.id}",
+                                onSwipeBegan = {
+                                    if (expandedSwipeSourceId != null && expandedSwipeSourceId != src.id) {
+                                        expandedSwipeSourceId = null
                                     }
                                 },
-                                modifier = Modifier
-                                    .enchronGazeHighlight()
-                                    .clickable {
-                                        if (sidebarDeleteMode) {
-                                            if (isRemovable) {
-                                                selectedSourceIds = if (isChecked) {
-                                                    selectedSourceIds - src.id
-                                                } else {
-                                                    selectedSourceIds + src.id
-                                                }
-                                            }
-                                        } else {
-                                            libraryController.exitLibrary()
-                                            controller.selectSource(src.id)
-                                        }
+                                onExpandedChange = { expanded ->
+                                    expandedSwipeSourceId = if (expanded) {
+                                        src.id
+                                    } else if (expandedSwipeSourceId == src.id) {
+                                        null
+                                    } else {
+                                        expandedSwipeSourceId
                                     }
-                                    .semantics { testTag = "SourceRow_${src.id}" }
+                                },
+                                onDelete = { deleteSources(setOf(src.id)) }
                             ) {
-                                Text(
-                                    text = src.displayName,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                SideNavigationItem(
+                                    selected = !sidebarDeleteMode && !libraryMode && src.id == state.selectedSourceId,
+                                    leading = {
+                                        if (sidebarDeleteMode && isRemovable) {
+                                            EnchronIconView(
+                                                icon = if (isChecked) EnchronIcons.CheckCircleFilled else EnchronIcons.CircleOutline,
+                                                contentDescription = null,
+                                                tint = if (isChecked) DesignTokens.Theme.accent else EnchronVibrant.secondaryText
+                                            )
+                                        } else {
+                                            EnchronIconView(
+                                                icon = iconForSourceKind(src.kind),
+                                                contentDescription = null
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .enchronGazeHighlight(enabled = !isSwipeExpanded)
+                                        .clickable {
+                                            if (isSwipeExpanded) {
+                                                expandedSwipeSourceId = null
+                                            } else if (sidebarDeleteMode) {
+                                                if (isRemovable) {
+                                                    selectedSourceIds = if (isChecked) {
+                                                        selectedSourceIds - src.id
+                                                    } else {
+                                                        selectedSourceIds + src.id
+                                                    }
+                                                }
+                                            } else {
+                                                expandedSwipeSourceId = null
+                                                libraryController.exitLibrary()
+                                                controller.selectSource(src.id)
+                                            }
+                                        }
+                                        .semantics { testTag = "SourceRow_${src.id}" }
+                                ) {
+                                    Text(
+                                        text = src.displayName,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -366,7 +413,7 @@ fun FilesBrowserScreen(
                                 contentDescription = stringResource(R.string.str_delete_selected_sources_03b358),
                                 enabled = selectedSourceIds.isNotEmpty(),
                                 onClick = {
-                                    controller.removeSources(selectedSourceIds)
+                                    deleteSources(selectedSourceIds)
                                     selectedSourceIds = emptySet()
                                     sidebarDeleteMode = false
                                 }
@@ -374,7 +421,6 @@ fun FilesBrowserScreen(
                             EnchronCircleIconButton(
                                 icon = EnchronIcons.Check,
                                 contentDescription = stringResource(R.string.str_done_11a676),
-                                selected = true,
                                 onClick = {
                                     selectedSourceIds = emptySet()
                                     sidebarDeleteMode = false

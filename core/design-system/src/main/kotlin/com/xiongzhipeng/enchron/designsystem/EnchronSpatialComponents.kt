@@ -1,6 +1,8 @@
 package com.xiongzhipeng.enchron.designsystem
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -16,6 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +31,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -49,6 +53,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,25 +61,45 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -259,8 +284,9 @@ fun EnchronMediaCard(
     modifier: Modifier = Modifier,
     artwork: (@Composable BoxScope.() -> Unit)? = null
 ) {
-    val borderWidth = if (selected) DesignTokens.Stroke.selectedRing else DesignTokens.Stroke.subtle
-    val borderColor = if (selected) DesignTokens.Surface.focusBorder else DesignTokens.Surface.border
+    val showSelectedBorder = multiSelectMode && selected
+    val borderWidth = if (showSelectedBorder) DesignTokens.Stroke.selectedRing else DesignTokens.Stroke.subtle
+    val borderColor = if (showSelectedBorder) DesignTokens.Surface.focusBorder else DesignTokens.Surface.border
     val clickInteraction = remember { MutableInteractionSource() }
     val hoverGroup = rememberEnchronGazeHoverGroup()
     Column(
@@ -319,7 +345,11 @@ fun EnchronMediaCard(
                         .size(DesignTokens.Interactive.selectionIndicatorSize)
                         .clip(CircleShape)
                         .background(if (selected) DesignTokens.Theme.accent else DesignTokens.Surface.hudBackdrop)
-                        .border(DesignTokens.Stroke.regular, DesignTokens.Theme.accent, CircleShape),
+                        .border(
+                            if (selected) DesignTokens.Stroke.bold else DesignTokens.Stroke.regular,
+                            if (selected) DesignTokens.Theme.accent else DesignTokens.Surface.accessoryText,
+                            CircleShape
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     if (selected) {
@@ -830,7 +860,7 @@ fun EnchronPillButton(
 ) {
     val colors = when {
         destructive -> EnchronButtonStyles.destructive()
-        selected -> EnchronButtonStyles.accent()
+        selected -> ButtonDefaults.buttonColors()
         else -> EnchronButtonStyles.neutral()
     }
     Button(
@@ -848,7 +878,6 @@ fun EnchronPillButton(
 fun EnchronGlassCircleButton(
     icon: EnchronIcon,
     contentDescription: String,
-    selected: Boolean = false,
     enabled: Boolean = true,
     iconRotationDegrees: Float = 0f,
     tag: String? = null,
@@ -861,7 +890,6 @@ fun EnchronGlassCircleButton(
         onClick = onClick,
         modifier = modifier,
         size = DesignTokens.Interactive.regular,
-        selected = selected,
         enabled = enabled,
         iconRotationDegrees = iconRotationDegrees,
         tag = tag
@@ -872,43 +900,255 @@ fun EnchronGlassCircleButton(
 fun EnchronFloatingGlassCircleButton(
     icon: EnchronIcon,
     contentDescription: String,
-    selected: Boolean = false,
     enabled: Boolean = true,
     iconRotationDegrees: Float = 0f,
     tag: String? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tintColor = if (selected) DesignTokens.Theme.accentOnDark else EnchronVibrant.primaryText
     Box(
         modifier = modifier
             .size(DesignTokens.Interactive.regular)
             .alpha(if (enabled) 1f else DesignTokens.Surface.disabledIconOpacity)
-            .let { base ->
-                if (selected) {
-                    base.clip(CircleShape).background(DesignTokens.Theme.accent)
-                } else {
-                    base.enchronGlassPanel(shape = CircleShape)
-                }
-            }
+            .enchronGlassPanel(shape = CircleShape)
             .let { base ->
                 if (enabled) {
-                    base.enchronGazeHighlight().clickable(onClick = onClick)
+                    base.enchronGazeHighlight().clickable(role = Role.Button, onClick = onClick)
                 } else {
                     base
                 }
             }
-            .let { base -> if (tag != null) base.semantics { testTag = tag } else base },
+            .semantics {
+                role = Role.Button
+                if (tag != null) testTag = tag
+            },
         contentAlignment = Alignment.Center
     ) {
         EnchronIconView(
             icon = icon,
             contentDescription = contentDescription,
-            tint = tintColor,
+            tint = EnchronVibrant.primaryText,
             modifier = Modifier
                 .size(DesignTokens.ButtonIcon.standardArtwork)
                 .let { base -> if (iconRotationDegrees != 0f) base.rotate(iconRotationDegrees) else base }
         )
+    }
+}
+
+@Composable
+private fun AppearanceModeGlyph(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val diameter = minOf(size.width, size.height)
+        if (diameter <= 0f) return@Canvas
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val outerStroke = diameter * 0.08f
+        val middleStroke = diameter * 0.32f
+        val centerDiameter = diameter * 0.36f
+
+        drawCircle(
+            color = color,
+            radius = (diameter - outerStroke) / 2f,
+            center = center,
+            style = Stroke(width = outerStroke)
+        )
+        clipRect(left = center.x) {
+            drawCircle(
+                color = color,
+                radius = (diameter - middleStroke) / 2f,
+                center = center,
+                style = Stroke(width = middleStroke)
+            )
+        }
+        clipRect(right = center.x) {
+            drawCircle(
+                color = color,
+                radius = centerDiameter / 2f,
+                center = center
+            )
+        }
+    }
+}
+
+@Composable
+fun EnchronAppearanceModeButton(
+    isActive: Boolean,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = DesignTokens.Interactive.regular,
+    onMediaSurface: Boolean = false,
+    enabled: Boolean = true,
+    tag: String? = null
+) {
+    val rotation by animateFloatAsState(
+        targetValue = if (isActive) 180f else 0f,
+        animationSpec = EnchronTransitions.selectionFloatSpec,
+        label = "AppearanceModeRotation"
+    )
+    val fillColor = when {
+        isActive -> DesignTokens.Surface.selectionHeaderText
+        onMediaSurface -> DesignTokens.Surface.environmentCardChromeFill
+        else -> EnchronVibrant.neutralControlFill
+    }
+    val glyphColor = when {
+        isActive -> DesignTokens.Surface.playerBackdrop
+        onMediaSurface -> DesignTokens.Surface.selectionHeaderText
+        else -> EnchronVibrant.primaryText
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .alpha(if (enabled) 1f else DesignTokens.Surface.disabledIconOpacity)
+            .clip(CircleShape)
+            .background(fillColor)
+            .let { base ->
+                if (onMediaSurface && !isActive) {
+                    base.border(
+                        DesignTokens.Stroke.subtle,
+                        DesignTokens.Surface.environmentCardChromeBorder,
+                        CircleShape
+                    )
+                } else {
+                    base
+                }
+            }
+            .let { base ->
+                if (enabled) {
+                    base.enchronGazeHighlight().clickable(role = Role.Button, onClick = onClick)
+                } else {
+                    base
+                }
+            }
+            .semantics {
+                role = Role.Button
+                this.contentDescription = contentDescription
+                selected = isActive
+                if (tag != null) testTag = tag
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        AppearanceModeGlyph(
+            color = glyphColor,
+            modifier = Modifier
+                .size(DesignTokens.ButtonIcon.standardArtwork)
+                .rotate(rotation)
+        )
+    }
+}
+
+@Composable
+fun EnchronWindowChevronIcon(
+    pointsUp: Boolean,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val hw = size.width * 0.42f
+        val hh = minOf(size.height * 0.34f, size.width * 0.19f)
+        val midX = size.width / 2f
+        val midY = size.height / 2f
+        val tipY = if (pointsUp) midY - hh else midY + hh
+        val tailY = if (pointsUp) midY + hh else midY - hh
+        val path = Path().apply {
+            moveTo(midX - hw, tailY)
+            lineTo(midX, tipY)
+            lineTo(midX + hw, tailY)
+        }
+        drawPath(
+            path = path,
+            color = color,
+            style = Stroke(
+                width = DesignTokens.EnvironmentHome.minimizeChevronStrokeWidth.toPx(),
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
+            )
+        )
+    }
+}
+
+@Composable
+fun EnchronWindowMinimizeCapsule(
+    title: String,
+    accessibilityLabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tag: String? = null
+) {
+    val hoverGroup = rememberEnchronGazeHoverGroup()
+    val density = LocalDensity.current
+    val restingWidthPx = with(density) { DesignTokens.EnvironmentHome.minimizeCapsuleWidth.roundToPx() }
+    var fullWidthPx by remember { mutableIntStateOf(restingWidthPx) }
+    val restingOffsetDp = with(density) {
+        val raw = fullWidthPx / 2f -
+            DesignTokens.EnvironmentHome.minimizeExpandedPaddingH.toPx() -
+            DesignTokens.EnvironmentHome.minimizeChevronWidth.toPx() / 2f
+        raw.coerceAtLeast(0f).toDp()
+    }
+
+    Box(
+        modifier = modifier
+            .height(DesignTokens.EnvironmentHome.minimizeCapsuleHeight)
+            .widthIn(min = DesignTokens.EnvironmentHome.minimizeCapsuleWidth)
+            .onSizeChanged { fullWidthPx = it.width }
+            .enchronGazeFixedCapsuleExpand(
+                group = hoverGroup,
+                restingWidthPx = restingWidthPx
+            )
+            .clip(CircleShape)
+            .background(EnchronVibrant.neutralControlFill)
+            .border(
+                DesignTokens.Stroke.subtle,
+                DesignTokens.Surface.detailLightDivider,
+                CircleShape
+            )
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                role = Role.Button
+                contentDescription = accessibilityLabel
+                if (tag != null) testTag = tag
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier
+                .enchronGazeOffsetX(
+                    group = hoverGroup,
+                    inactiveX = restingOffsetDp,
+                    activeX = DesignTokens.Window.zero
+                )
+                .padding(horizontal = DesignTokens.EnvironmentHome.minimizeExpandedPaddingH),
+            horizontalArrangement = Arrangement.spacedBy(DesignTokens.EnvironmentHome.minimizeExpandedSpacing),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            EnchronWindowChevronIcon(
+                pointsUp = false,
+                color = EnchronVibrant.primaryText,
+                modifier = Modifier
+                    .size(
+                        width = DesignTokens.EnvironmentHome.minimizeChevronWidth,
+                        height = DesignTokens.EnvironmentHome.minimizeChevronHeight
+                    )
+                    .enchronGazeOffsetY(
+                        group = hoverGroup,
+                        inactiveY = DesignTokens.Window.zero,
+                        activeY = DesignTokens.EnvironmentHome.minimizeChevronHoverOffsetY
+                    )
+            )
+            Text(
+                text = title,
+                style = PicoTheme.typography.labelLarge,
+                color = EnchronVibrant.primaryText,
+                maxLines = 1,
+                modifier = Modifier.enchronGazeReveal(
+                    group = hoverGroup,
+                    inactiveAlpha = 0f,
+                    activeAlpha = 1f
+                )
+            )
+        }
     }
 }
 
@@ -1658,39 +1898,191 @@ fun EnchronPrecisionTimeline(
     }
 }
 
+object EnvironmentCarouselMath {
+    fun smoothstep(progress: Float): Float {
+        val t = progress.coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+
+    fun edgeExitProgress(distance: Float): Float {
+        val start = DesignTokens.EnvironmentCarousel.edgeExitStart
+        val end = DesignTokens.EnvironmentCarousel.edgeExitEnd
+        if (distance <= start) return 0f
+        val range = end - start
+        if (range <= 0f) return 1f
+        val raw = ((distance - start) / range).coerceIn(0f, 1f)
+        return raw * raw
+    }
+
+    fun xOffsetDp(position: Float, metrics: DesignTokens.EnvironmentCarousel.Metrics): Float {
+        val distance = abs(position)
+        val sign = if (position < 0f) -1f else 1f
+        val baseOffset = if (distance <= 1f) {
+            distance * metrics.centerCardGap.value
+        } else {
+            metrics.centerCardGap.value + (distance - 1f) * metrics.outerCardGap.value
+        }
+        return sign * (baseOffset + edgeExitProgress(distance) * metrics.edgeSlideOutDistance.value)
+    }
+
+    fun zOffsetDp(position: Float, metrics: DesignTokens.EnvironmentCarousel.Metrics): Float {
+        val distance = abs(position)
+        val baseOffset = metrics.centerDepthOffset.value - distance * metrics.sideDepthOffset.value
+        val edgeExitOffset = edgeExitProgress(distance) * metrics.edgeDepthRetreat.value
+        return max(metrics.windowFrontClearance.value, baseOffset - edgeExitOffset)
+    }
+
+    fun cardOpacity(position: Float): Float {
+        val distance = abs(position)
+        val fullOpacityDist = DesignTokens.EnvironmentCarousel.fullOpacityDistance
+        val firstSideDist = DesignTokens.EnvironmentCarousel.firstSideOpacityDistance
+        val fullFadeDist = DesignTokens.EnvironmentCarousel.fullFadeDistance
+        val firstSideOpacity = DesignTokens.EnvironmentCarousel.firstSideOpacity
+        return when {
+            distance <= fullOpacityDist -> 1f
+            distance <= firstSideDist -> {
+                val range = firstSideDist - fullOpacityDist
+                val eased = if (range > 0f) smoothstep((distance - fullOpacityDist) / range) else 1f
+                1f + (firstSideOpacity - 1f) * eased
+            }
+            distance <= fullFadeDist -> {
+                val range = fullFadeDist - firstSideDist
+                val eased = if (range > 0f) smoothstep((distance - firstSideDist) / range) else 1f
+                firstSideOpacity * (1f - eased)
+            }
+            else -> 0f
+        }
+    }
+
+    fun detailVisibility(position: Float): Float {
+        val distance = abs(position)
+        val start = DesignTokens.EnvironmentCarousel.detailRevealStart
+        val complete = DesignTokens.EnvironmentCarousel.detailRevealComplete
+        if (distance >= start) return 0f
+        val range = start - complete
+        if (range <= 0f) return 1f
+        return smoothstep((start - distance) / range)
+    }
+
+    fun atmosphericFade(position: Float): Float {
+        val distance = abs(position)
+        val start = DesignTokens.EnvironmentCarousel.atmosphericFadeStart
+        val end = DesignTokens.EnvironmentCarousel.atmosphericFadeEnd
+        if (distance <= start) return 0f
+        val range = end - start
+        val progress = if (range > 0f) smoothstep((distance - start) / range) else 1f
+        val boost = edgeExitProgress(distance) * DesignTokens.EnvironmentCarousel.edgeAtmosphericBoost
+        return (progress * DesignTokens.EnvironmentCarousel.atmosphericFadeMaxOpacity + boost).coerceIn(0f, 1f)
+    }
+}
+
+class EnchronCenteredRevealShape(
+    private val revealWidthPx: Float,
+    private val revealHeightPx: Float,
+    private val cornerRadiusPx: Float,
+    private val bottomInsetPx: Float? = null
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density
+    ): Outline {
+        val w = revealWidthPx.coerceIn(0f, size.width)
+        val h = revealHeightPx.coerceIn(0f, size.height)
+        val left = (size.width - w) / 2f
+        val top = if (bottomInsetPx != null) {
+            (size.height - bottomInsetPx - h).coerceIn(0f, (size.height - h).coerceAtLeast(0f))
+        } else {
+            (size.height - h) / 2f
+        }
+        val r = cornerRadiusPx.coerceIn(0f, minOf(w, h) / 2f)
+        return Outline.Rounded(
+            RoundRect(
+                rect = Rect(left, top, left + w, top + h),
+                cornerRadius = CornerRadius(r, r)
+            )
+        )
+    }
+}
+
 data class EnchronEnvironmentCarouselItem(
     val id: String,
     val title: String,
-    val subtitle: String,
-    val topColor: Color,
-    val bottomColor: Color,
+    @DrawableRes val lightImageRes: Int,
+    @DrawableRes val darkImageRes: Int,
     val supportsAppearanceToggle: Boolean,
     val isDarkAppearance: Boolean,
     val isDefault: Boolean,
-    val badge: String? = null
+    val isPlaceholder: Boolean = false,
+    val placeholderLabel: String? = null
 )
+
+@Composable
+private fun EnvironmentCardActionButton(
+    icon: EnchronIcon,
+    contentDescription: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tag: String? = null
+) {
+    Box(
+        modifier = modifier
+            .size(DesignTokens.Interactive.regular)
+            .alpha(if (enabled) 1f else DesignTokens.Surface.disabledIconOpacity)
+            .clip(CircleShape)
+            .background(DesignTokens.Surface.environmentCardChromeFill)
+            .border(
+                DesignTokens.Stroke.subtle,
+                DesignTokens.Surface.environmentCardChromeBorder,
+                CircleShape
+            )
+            .let { base ->
+                if (enabled) {
+                    base.enchronGazeHighlight().clickable(role = Role.Button, onClick = onClick)
+                } else {
+                    base
+                }
+            }
+            .semantics {
+                role = Role.Button
+                this.contentDescription = contentDescription
+                if (tag != null) testTag = tag
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        EnchronIconView(
+            icon = icon,
+            contentDescription = null,
+            tint = DesignTokens.Surface.selectionHeaderText,
+            modifier = Modifier.size(DesignTokens.ButtonIcon.standardArtwork)
+        )
+    }
+}
 
 @Composable
 fun EnchronEnvironmentCarousel(
     items: List<EnchronEnvironmentCarouselItem>,
     selectedIndex: Int,
+    isEnvironmentActive: Boolean,
+    controlsEnabled: Boolean = true,
     onSelectIndex: (Int) -> Unit,
     onToggleAppearance: (String) -> Unit,
     onSetDefault: (String) -> Unit,
-    onEnterEnvironment: (String) -> Unit,
+    onToggleEnvironment: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (items.isEmpty()) return
     val count = items.size
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    val dragDistancePx = with(density) { DesignTokens.EnvironmentCarousel.dragDistance.toPx() }.coerceAtLeast(1f)
 
     val scrollPosition = remember { Animatable(selectedIndex.coerceIn(0, count - 1).toFloat()) }
     var dragTranslationPx by remember { mutableFloatStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
 
     val latestOnSelectIndex by rememberUpdatedState(onSelectIndex)
+    val dragActivationPx = with(density) { DesignTokens.Stroke.regular.toPx() * 4f }
 
     fun normalizeIndex(pos: Float): Int {
         val rounded = round(pos).toInt()
@@ -1709,272 +2101,336 @@ fun EnchronEnvironmentCarousel(
         }
     }
 
-    val liveScrollPosition = scrollPosition.value + (-dragTranslationPx / dragDistancePx)
-    val maxRenderDistance = if (isDragging || scrollPosition.isRunning) 2.2f else 1.5f
+    val topScrimBrush = remember {
+        val stops = DesignTokens.Surface.textScrimStops(
+            1.0 - DesignTokens.Surface.textScrimPlateauFraction.toDouble()
+        )
+        Brush.verticalGradient(
+            colorStops = stops.map { (loc, color) ->
+                (1f - loc) to color.copy(alpha = color.alpha * DesignTokens.EnvironmentCard.scrimTintOpacity)
+            }.reversed().toTypedArray()
+        )
+    }
+    val bottomScrimBrush = remember {
+        val stops = DesignTokens.Surface.textScrimStops(
+            1.0 - DesignTokens.Surface.textScrimPlateauFraction.toDouble()
+        )
+        Brush.verticalGradient(
+            colorStops = stops.map { (loc, color) ->
+                loc to color.copy(alpha = color.alpha * DesignTokens.EnvironmentCard.scrimTintOpacity)
+            }.toTypedArray()
+        )
+    }
 
-    data class CarouselRenderSlot(
-        val key: String,
-        val envIndex: Int,
-        val visualPosition: Float
-    )
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center
+    ) {
+        val compositionScale = (maxWidth.value / DesignTokens.EnvironmentCarousel.referenceWindowWidth.value)
+            .coerceIn(
+                DesignTokens.EnvironmentCarousel.minimumCompositionScale,
+                DesignTokens.EnvironmentCarousel.maximumCompositionScale
+            )
+        val cardMetrics = DesignTokens.EnvironmentCard.metrics(compositionScale)
+        val carouselMetrics = DesignTokens.EnvironmentCarousel.metrics(compositionScale)
+        val dragDistancePx = with(density) { carouselMetrics.dragDistance.toPx() }.coerceAtLeast(1f)
 
-    val renderSlots = buildList {
-        if (count == 1) {
-            add(CarouselRenderSlot("0_0", 0, 0f))
+        val liveScrollPosition = scrollPosition.value + (-dragTranslationPx / dragDistancePx)
+        val maxRenderDistance = if (isDragging || scrollPosition.isRunning) {
+            DesignTokens.EnvironmentCarousel.motionRenderCardDistance
         } else {
-            val c = count.toFloat()
-            for (index in 0 until count) {
-                val basePos = index.toFloat() - liveScrollPosition
-                val minCycle = ceil((-maxRenderDistance - basePos) / c).toInt()
-                val maxCycle = floor((maxRenderDistance - basePos) / c).toInt()
-                for (cycle in minCycle..maxCycle) {
-                    add(CarouselRenderSlot("${index}_$cycle", index, basePos + cycle * c))
+            DesignTokens.EnvironmentCarousel.stableRenderCardDistance
+        }
+
+        data class CarouselRenderSlot(
+            val key: String,
+            val envIndex: Int,
+            val visualPosition: Float
+        )
+
+        val renderSlots = buildList {
+            if (count == 1) {
+                add(CarouselRenderSlot("0_0", 0, 0f))
+            } else {
+                val c = count.toFloat()
+                for (index in 0 until count) {
+                    val basePos = index.toFloat() - liveScrollPosition
+                    val minCycle = ceil((-maxRenderDistance - basePos) / c).toInt()
+                    val maxCycle = floor((maxRenderDistance - basePos) / c).toInt()
+                    for (cycle in minCycle..maxCycle) {
+                        add(CarouselRenderSlot("${index}_$cycle", index, basePos + cycle * c))
+                    }
                 }
             }
         }
-    }
 
-    val centerCardGapDp = DesignTokens.EnvironmentCarousel.centerCardGap
-    val outerCardGapDp = DesignTokens.EnvironmentCarousel.outerCardGap
-    val edgeSlideOutDp = DesignTokens.EnvironmentCarousel.edgeSlideOutDistance
-    val activeZDp = DesignTokens.EnvironmentCarousel.activeZOffset
-    val sideDepthStepDp = DesignTokens.EnvironmentCarousel.sideDepthOffset
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(DesignTokens.EnvironmentCarousel.stageHeight)
-            .pointerInput(count, dragDistancePx) {
-                val velocityTracker = VelocityTracker()
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        velocityTracker.resetTracking()
-                        isDragging = true
-                        dragTranslationPx = 0f
-                    },
-                    onHorizontalDrag = { change, dragAmount ->
-                        change.consume()
-                        velocityTracker.addPosition(change.uptimeMillis, change.position)
-                        dragTranslationPx += dragAmount
-                    },
-                    onDragEnd = {
-                        val vx = velocityTracker.calculateVelocity().x
-                        val actualDelta = -dragTranslationPx / dragDistancePx
-                        val projectedDelta = -(dragTranslationPx + vx * 0.14f) / dragDistancePx
-                        val dominant = if (abs(projectedDelta) > abs(actualDelta)) projectedDelta else actualDelta
-                        val bounded = dominant.coerceIn(
-                            -DesignTokens.EnvironmentCarousel.maximumStepPerGesture,
-                            DesignTokens.EnvironmentCarousel.maximumStepPerGesture
+        Box(
+            modifier = Modifier
+                .width(carouselMetrics.stageWidth)
+                .height(carouselMetrics.stageHeight)
+                .pointerInput(count, dragDistancePx, dragActivationPx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(
+                            requireUnconsumed = false,
+                            pass = PointerEventPass.Initial
                         )
-                        var step = round(bounded)
-                        if (step == 0f && abs(bounded) > DesignTokens.EnvironmentCarousel.snapThreshold) {
-                            step = if (bounded > 0f) 1f else -1f
+                        val pointerId = down.id
+                        val downPos = down.position
+                        val velocityTracker = VelocityTracker()
+                        velocityTracker.addPosition(down.uptimeMillis, downPos)
+                        var dragging = false
+                        var ignored = false
+                        var totalDx = 0f
+
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                if (!change.pressed) {
+                                    if (dragging) {
+                                        change.consume()
+                                    }
+                                    break
+                                }
+                                totalDx = change.position.x - downPos.x
+                                val totalDy = change.position.y - downPos.y
+                                velocityTracker.addPosition(change.uptimeMillis, change.position)
+
+                                if (!dragging && !ignored) {
+                                    val absX = abs(totalDx)
+                                    val absY = abs(totalDy)
+                                    if (absX > dragActivationPx && absX > absY) {
+                                        dragging = true
+                                        isDragging = true
+                                        dragTranslationPx = totalDx
+                                        change.consume()
+                                    } else if (absY > dragActivationPx && absY >= absX) {
+                                        ignored = true
+                                    }
+                                } else if (dragging) {
+                                    dragTranslationPx = totalDx
+                                    change.consume()
+                                }
+                            }
+                        } finally {
+                            if (dragging) {
+                                val vx = velocityTracker.calculateVelocity().x
+                                val actualDelta = -totalDx / dragDistancePx
+                                val rawProjectedDelta = -(totalDx + vx * 0.14f) / dragDistancePx
+                                val projectedDelta = rawProjectedDelta.coerceIn(
+                                    actualDelta - DesignTokens.EnvironmentCarousel.maximumPredictedStepLead,
+                                    actualDelta + DesignTokens.EnvironmentCarousel.maximumPredictedStepLead
+                                )
+                                val dominant = if (abs(projectedDelta) > abs(actualDelta)) projectedDelta else actualDelta
+                                val bounded = dominant.coerceIn(
+                                    -DesignTokens.EnvironmentCarousel.maximumStepPerGesture,
+                                    DesignTokens.EnvironmentCarousel.maximumStepPerGesture
+                                )
+                                var step = round(bounded)
+                                if (step == 0f && abs(bounded) > DesignTokens.EnvironmentCarousel.snapThreshold) {
+                                    step = if (bounded > 0f) 1f else -1f
+                                }
+                                val currentPos = scrollPosition.value + actualDelta
+                                val target = scrollPosition.value + step
+                                isDragging = false
+                                dragTranslationPx = 0f
+                                scope.launch {
+                                    scrollPosition.snapTo(currentPos)
+                                    animateToPosition(target)
+                                }
+                            } else {
+                                isDragging = false
+                                dragTranslationPx = 0f
+                            }
                         }
-                        val currentPos = scrollPosition.value + actualDelta
-                        val target = scrollPosition.value + step
-                        isDragging = false
-                        dragTranslationPx = 0f
-                        scope.launch {
-                            scrollPosition.snapTo(currentPos)
-                            animateToPosition(target)
-                        }
-                    },
-                    onDragCancel = {
-                        val target = round(scrollPosition.value)
-                        isDragging = false
-                        dragTranslationPx = 0f
-                        animateToPosition(target)
                     }
-                )
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        renderSlots.forEach { slot ->
-            val item = items[slot.envIndex]
-            val pos = slot.visualPosition
-            val dist = abs(pos)
-            val sign = if (pos < 0f) -1f else 1f
-            val edgeProgress = if (dist > DesignTokens.EnvironmentCarousel.edgeExitStart) {
-                val raw = ((dist - DesignTokens.EnvironmentCarousel.edgeExitStart) /
-                    (DesignTokens.EnvironmentCarousel.edgeExitEnd - DesignTokens.EnvironmentCarousel.edgeExitStart)).coerceIn(0f, 1f)
-                raw * raw
-            } else 0f
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            renderSlots.forEach { slot ->
+                val item = items[slot.envIndex]
+                val pos = slot.visualPosition
+                val dist = abs(pos)
+                val xOffsetDp = EnvironmentCarouselMath.xOffsetDp(pos, carouselMetrics).dp
+                val zDepthDp = (EnvironmentCarouselMath.zOffsetDp(pos, carouselMetrics) * 0.35f).dp
+                val cardScale = 1f - dist.coerceIn(0f, 1f) * (1f - DesignTokens.EnvironmentCarousel.sideCardScale)
+                val cardOpacity = EnvironmentCarouselMath.cardOpacity(pos)
+                val detailVis = EnvironmentCarouselMath.detailVisibility(pos)
+                val atmosphericFade = EnvironmentCarouselMath.atmosphericFade(pos)
+                val isCentered = dist < DesignTokens.EnvironmentCarousel.centerHitTestingDistance
+                val canInteract = isCentered && !isDragging && controlsEnabled
 
-            val baseX = if (dist <= 1f) {
-                dist * centerCardGapDp.value
-            } else {
-                centerCardGapDp.value + (dist - 1f) * outerCardGapDp.value
-            }
-            val xOffsetDp = (sign * (baseX + edgeProgress * edgeSlideOutDp.value)).dp
-            val zDepthDp = (activeZDp.value - dist * (sideDepthStepDp.value * 0.5f)).coerceAtLeast(0f).dp
-            val cardScale = (1f - dist.coerceIn(0f, 1f) * (1f - DesignTokens.EnvironmentCarousel.sideCardScale))
-            val cardOpacity = when {
-                dist <= DesignTokens.EnvironmentCarousel.fullOpacityDistance -> 1f
-                dist <= DesignTokens.EnvironmentCarousel.firstSideOpacityDistance -> {
-                    val t = ((dist - DesignTokens.EnvironmentCarousel.fullOpacityDistance) /
-                        (DesignTokens.EnvironmentCarousel.firstSideOpacityDistance - DesignTokens.EnvironmentCarousel.fullOpacityDistance)).coerceIn(0f, 1f)
-                    val eased = t * t * (3f - 2f * t)
-                    1f + (DesignTokens.EnvironmentCarousel.sideCardAlpha - 1f) * eased
-                }
-                dist <= DesignTokens.EnvironmentCarousel.fullFadeDistance -> {
-                    val t = ((dist - DesignTokens.EnvironmentCarousel.firstSideOpacityDistance) /
-                        (DesignTokens.EnvironmentCarousel.fullFadeDistance - DesignTokens.EnvironmentCarousel.firstSideOpacityDistance)).coerceIn(0f, 1f)
-                    val eased = t * t * (3f - 2f * t)
-                    DesignTokens.EnvironmentCarousel.sideCardAlpha * (1f - eased)
-                }
-                else -> 0f
-            }
-            val detailVis = if (isDragging) {
-                0f
-            } else {
-                ((DesignTokens.EnvironmentCarousel.detailRevealStart - dist) /
-                    (DesignTokens.EnvironmentCarousel.detailRevealStart - DesignTokens.EnvironmentCarousel.detailRevealComplete)).coerceIn(0f, 1f)
-            }
-            val isCentered = dist < 0.12f
-
-            Box(
-                modifier = Modifier
-                    .zIndex(100f - dist * 10f)
-                    .layoutOffset(x = xOffsetDp)
-                    .offset(z = zDepthDp)
-                    .width(DesignTokens.EnvironmentCard.compactCardWidth)
-                    .height(DesignTokens.EnvironmentCard.compactCardHeight)
-                    .scale(cardScale)
-                    .alpha(cardOpacity)
-                    .clip(DesignTokens.ShapeToken.card)
-                    .background(Brush.verticalGradient(listOf(item.topColor, item.bottomColor)))
-                    .border(
-                        if (isCentered) DesignTokens.Stroke.bold else DesignTokens.Stroke.subtle,
-                        if (isCentered) DesignTokens.Theme.accent else DesignTokens.Surface.border,
-                        DesignTokens.ShapeToken.card
-                    )
-                    .semantics { testTag = "EnvCard_${item.id}" }
-            ) {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(bottom = DesignTokens.Spacing.xxl),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(DesignTokens.Card.stillWidth * 0.66f)
-                            .height(DesignTokens.Card.thumbnailHeight * 0.72f)
-                            .clip(DesignTokens.ShapeToken.badge)
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(
-                                        DesignTokens.Theme.accent.copy(alpha = 0.82f),
-                                        DesignTokens.Surface.selectionHeaderText.copy(alpha = 0.92f),
-                                        item.topColor.copy(alpha = 0.72f)
-                                    )
-                                )
+                val atmosphericColorFilter = remember(atmosphericFade, item.isPlaceholder) {
+                    if (atmosphericFade <= 0.001f && !item.isPlaceholder) {
+                        null
+                    } else {
+                        val baseSat = if (item.isPlaceholder) 0.45f else 1f
+                        val baseContrast = if (item.isPlaceholder) 0.85f else 1f
+                        val sat = (baseSat * (1f - atmosphericFade * DesignTokens.EnvironmentCard.atmosphericDesaturation)).coerceIn(0f, 1f)
+                        val contrast = (baseContrast * (1f - atmosphericFade * DesignTokens.EnvironmentCard.atmosphericContrastReduction)).coerceIn(0f, 1f)
+                        val translate = (1f - contrast) * 127.5f
+                        val satMatrix = ColorMatrix().apply { setToSaturation(sat) }
+                        val contrastMatrix = ColorMatrix(
+                            floatArrayOf(
+                                contrast, 0f, 0f, 0f, translate,
+                                0f, contrast, 0f, 0f, translate,
+                                0f, 0f, contrast, 0f, translate,
+                                0f, 0f, 0f, 1f, 0f
                             )
-                            .border(
-                                DesignTokens.Stroke.regular,
-                                DesignTokens.Surface.chromeBorder,
-                                DesignTokens.ShapeToken.badge
-                            )
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(DesignTokens.Card.stillWidth * 0.56f)
-                            .height(DesignTokens.Spacing.xl)
-                            .clip(DesignTokens.ShapeToken.badge)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        DesignTokens.Theme.accent.copy(alpha = 0.24f),
-                                        Color.Transparent
-                                    )
-                                )
-                            )
-                    )
-                }
-
-                if (detailVis > 0.01f && isCentered) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .alpha(detailVis)
-                            .padding(DesignTokens.EnvironmentCard.chromePadding),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (item.supportsAppearanceToggle) {
-                            EnchronFloatingGlassCircleButton(
-                                icon = EnchronIcons.AppearanceMode,
-                                contentDescription = stringResource(
-                                    if (item.isDarkAppearance) R.string.str_light_mode_4d72e7 else R.string.str_dark_mode_df8c7c
-                                ),
-                                selected = item.isDarkAppearance,
-                                iconRotationDegrees = if (item.isDarkAppearance) 180f else 0f,
-                                onClick = { onToggleAppearance(item.id) }
-                            )
-                        } else {
-                            Spacer(modifier = Modifier.size(DesignTokens.Interactive.regular))
-                        }
-
-                        EnchronFloatingGlassCircleButton(
-                            icon = EnchronIcons.ExpandDiagonal,
-                            contentDescription = stringResource(R.string.str_open_environment_6d7cc6),
-                            onClick = { onEnterEnvironment(item.id) }
                         )
+                        contrastMatrix.timesAssign(satMatrix)
+                        ColorFilter.colorMatrix(contrastMatrix)
                     }
                 }
+                val blurRadius = (atmosphericFade * cardMetrics.atmosphericBlurRadius.value).dp
 
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(DesignTokens.EnvironmentCard.informationHeight)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, DesignTokens.Surface.hudBackdrop)
-                            )
+                        .zIndex(DesignTokens.EnvironmentCarousel.zIndexBase - dist * DesignTokens.EnvironmentCarousel.zIndexDistanceStep)
+                        .layoutOffset(x = xOffsetDp)
+                        .offset(z = zDepthDp)
+                        .width(cardMetrics.width)
+                        .height(cardMetrics.height)
+                        .scale(cardScale)
+                        .alpha(cardOpacity)
+                        .clip(DesignTokens.ShapeToken.card)
+                        .border(
+                            DesignTokens.Stroke.regular,
+                            DesignTokens.Surface.overlay,
+                            DesignTokens.ShapeToken.card
                         )
-                )
-
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = DesignTokens.Spacing.xl,
-                            vertical = DesignTokens.Spacing.lg
-                        ),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
+                        .semantics { testTag = "EnvCard_${item.id}" }
                 ) {
-                    Text(
-                        text = item.title,
-                        style = PicoTheme.typography.titleLarge,
-                        color = DesignTokens.Surface.selectionHeaderText,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (detailVis > 0.01f && isCentered) {
-                        Spacer(modifier = Modifier.width(DesignTokens.Spacing.sm))
-                        Button(
-                            onClick = { onSetDefault(item.id) },
-                            enabled = !item.isDefault,
-                            size = ButtonDefaults.Small,
-                            colors = if (item.isDefault) EnchronButtonStyles.accent() else EnchronButtonStyles.neutral(),
-                            leadingIcon = {
-                                EnchronIconView(
-                                    icon = if (item.isDefault) EnchronIcons.CheckCircleFilled else EnchronIcons.CircleOutline,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(DesignTokens.ButtonIcon.compactArtwork)
+                    Crossfade(
+                        targetState = if (item.isDarkAppearance) item.darkImageRes else item.lightImageRes,
+                        animationSpec = tween(durationMillis = DesignTokens.AnimationToken.controlsTransitionMs),
+                        modifier = Modifier.fillMaxSize(),
+                        label = "EnvArtworkCrossfade"
+                    ) { imageRes ->
+                        Image(
+                            painter = painterResource(id = imageRes),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            colorFilter = atmosphericColorFilter,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .let { base ->
+                                    if (blurRadius > DesignTokens.Window.zero) {
+                                        base.blur(
+                                            radius = blurRadius,
+                                            edgeTreatment = BlurredEdgeTreatment(DesignTokens.ShapeToken.card)
+                                        )
+                                    } else {
+                                        base
+                                    }
+                                }
+                                .clip(DesignTokens.ShapeToken.card)
+                        )
+                    }
+
+                    if (detailVis > 0.001f) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .height(cardMetrics.topScrimHeight)
+                                .alpha(detailVis)
+                                .background(topScrimBrush)
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(cardMetrics.informationHeight)
+                                .alpha(detailVis)
+                                .background(bottomScrimBrush)
+                        )
+
+                        if (!item.isPlaceholder) {
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth()
+                                    .alpha(detailVis)
+                                    .padding(cardMetrics.chromePadding),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (item.supportsAppearanceToggle) {
+                                    EnchronAppearanceModeButton(
+                                        isActive = item.isDarkAppearance,
+                                        contentDescription = stringResource(
+                                            if (item.isDarkAppearance) R.string.str_light_mode_4d72e7 else R.string.str_dark_mode_df8c7c
+                                        ),
+                                        onMediaSurface = true,
+                                        enabled = canInteract,
+                                        onClick = { onToggleAppearance(item.id) }
+                                    )
+                                } else {
+                                    Spacer(modifier = Modifier.size(DesignTokens.Interactive.regular))
+                                }
+
+                                EnvironmentCardActionButton(
+                                    icon = if (isEnvironmentActive) EnchronIcons.CollapseDiagonal else EnchronIcons.ExpandDiagonal,
+                                    contentDescription = stringResource(
+                                        if (isEnvironmentActive) R.string.str_close_environment_4e0a1a else R.string.str_open_environment_6d7cc6
+                                    ),
+                                    enabled = canInteract,
+                                    onClick = { onToggleEnvironment(item.id) }
                                 )
-                            },
-                            modifier = Modifier.alpha(detailVis)
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(cardMetrics.informationHeight)
+                                .alpha(detailVis)
+                                .padding(
+                                    start = cardMetrics.informationPaddingH,
+                                    end = cardMetrics.informationPaddingH,
+                                    bottom = cardMetrics.informationPaddingBottom
+                                ),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom
                         ) {
                             Text(
-                                text = stringResource(
-                                    if (item.isDefault) R.string.str_default_21b111 else R.string.str_set_as_default_d09b4d
-                                )
+                                text = item.title,
+                                style = PicoTheme.typography.titleLarge,
+                                color = DesignTokens.Surface.selectionHeaderText,
+                                modifier = Modifier.weight(1f)
                             )
+                            Spacer(modifier = Modifier.width(DesignTokens.Spacing.md))
+                            if (item.isPlaceholder) {
+                                Button(
+                                    onClick = {},
+                                    enabled = false,
+                                    size = ButtonDefaults.Small
+                                ) {
+                                    Text(text = item.placeholderLabel.orEmpty())
+                                }
+                            } else {
+                                Button(
+                                    onClick = { onSetDefault(item.id) },
+                                    enabled = !item.isDefault && canInteract,
+                                    size = ButtonDefaults.Small,
+                                    leadingIcon = {
+                                        EnchronIconView(
+                                            icon = if (item.isDefault) EnchronIcons.CheckCircleFilled else EnchronIcons.CircleOutline,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(DesignTokens.ButtonIcon.compactArtwork)
+                                        )
+                                    }
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            if (item.isDefault) R.string.str_default_21b111 else R.string.str_set_as_default_d09b4d
+                                        )
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1992,42 +2448,50 @@ fun EnchronEnvironmentMiniControls(
     onToggleEnvironment: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val hoverGroup = rememberEnchronGazeHoverGroup()
+    val restoreLabel = stringResource(R.string.str_restore_environments_49c469)
     Row(
         modifier = modifier
             .width(DesignTokens.EnvironmentHome.compactWidth)
             .height(DesignTokens.EnvironmentHome.compactHeight)
-            .enchronGazeCapsuleExpand(hoverGroup)
             .enchronGlassPanel(shape = CircleShape)
             .padding(DesignTokens.EnvironmentHome.controlsPadding),
         horizontalArrangement = Arrangement.spacedBy(DesignTokens.EnvironmentHome.controlsSpacing, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        EnchronCircleIconButton(
-            icon = EnchronIcons.AppearanceMode,
+        EnchronAppearanceModeButton(
+            isActive = isDarkAppearance,
             contentDescription = stringResource(
                 if (isDarkAppearance) R.string.str_light_mode_4d72e7 else R.string.str_dark_mode_df8c7c
             ),
             size = DesignTokens.EnvironmentHome.buttonSize,
-            selected = isDarkAppearance,
-            iconRotationDegrees = if (isDarkAppearance) 180f else 0f,
-            onClick = onToggleAppearance,
-            modifier = Modifier.enchronGazeReveal(hoverGroup)
+            onClick = onToggleAppearance
         )
-        EnchronCircleIconButton(
-            icon = EnchronIcons.ExpandDiagonal,
-            contentDescription = stringResource(R.string.str_restore_environments_49c469),
-            size = DesignTokens.EnvironmentHome.buttonSize,
-            onClick = onRestore
-        )
+        Box(
+            modifier = Modifier
+                .size(DesignTokens.EnvironmentHome.buttonSize)
+                .clip(CircleShape)
+                .background(EnchronVibrant.neutralControlFill)
+                .enchronGazeHighlight()
+                .clickable(role = Role.Button, onClick = onRestore)
+                .semantics {
+                    role = Role.Button
+                    contentDescription = restoreLabel
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            EnchronWindowChevronIcon(
+                pointsUp = true,
+                color = EnchronVibrant.primaryText,
+                modifier = Modifier.size(DesignTokens.ButtonIcon.standardArtwork)
+            )
+        }
         EnchronCircleIconButton(
             icon = if (isEnvironmentOpen) EnchronIcons.CollapseDiagonal else EnchronIcons.ExpandDiagonal,
             contentDescription = stringResource(
                 if (isEnvironmentOpen) R.string.str_close_environment_4e0a1a else R.string.str_open_environment_6d7cc6
             ),
             size = DesignTokens.EnvironmentHome.buttonSize,
-            onClick = onToggleEnvironment,
-            modifier = Modifier.enchronGazeReveal(hoverGroup)
+            onClick = onToggleEnvironment
         )
     }
 }

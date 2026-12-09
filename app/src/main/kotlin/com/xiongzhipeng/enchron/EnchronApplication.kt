@@ -3,12 +3,19 @@ package com.xiongzhipeng.enchron
 import android.app.Application
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -21,8 +28,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -32,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.pico.spatial.ui.design.Button
@@ -39,8 +51,6 @@ import com.pico.spatial.ui.design.ButtonDefaults
 import com.pico.spatial.ui.design.LocalContentColor
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
-import com.pico.spatial.ui.design.TitleAlignment
-import com.pico.spatial.ui.design.TitleBar
 import com.pico.spatial.ui.design.windows.AlertDialog
 import com.pico.spatial.ui.design.windows.SnackbarHost
 import com.pico.spatial.ui.design.windows.TabBar
@@ -51,12 +61,15 @@ import com.pico.spatial.ui.foundation.dsl.WindowContainer
 import com.pico.spatial.ui.foundation.dsl.WindowContainerSize
 import com.pico.spatial.ui.foundation.dsl.launch
 import com.pico.spatial.ui.platform.ViewPoint
+import com.pico.spatial.ui.platform.containers.LocalWindowContainerParamsUpdater
+import com.pico.spatial.ui.platform.containers.WindowContainerScope
+import com.pico.spatial.ui.platform.resize.CaptionBarType
 import com.pico.spatial.ui.platform.resize.ContainerResizeRestriction
 import com.pico.spatial.ui.platform.resize.ContainerResizeType
 import com.pico.spatial.ui.platform.resize.SpatialContainerUtils
 import com.xiongzhipeng.enchron.designsystem.DesignTokens
 import com.xiongzhipeng.enchron.designsystem.EnchronButtonStyles
-import com.xiongzhipeng.enchron.designsystem.EnchronCircleIconButton
+import com.xiongzhipeng.enchron.designsystem.EnchronCenteredRevealShape
 import com.xiongzhipeng.enchron.designsystem.EnchronEnvironmentCarousel
 import com.xiongzhipeng.enchron.designsystem.EnchronEnvironmentCarouselItem
 import com.xiongzhipeng.enchron.designsystem.EnchronEnvironmentMiniControls
@@ -67,6 +80,7 @@ import com.xiongzhipeng.enchron.designsystem.EnchronLoadingRing
 import com.xiongzhipeng.enchron.designsystem.EnchronTheme
 import com.xiongzhipeng.enchron.designsystem.EnchronTransitions
 import com.xiongzhipeng.enchron.designsystem.EnchronVibrant
+import com.xiongzhipeng.enchron.designsystem.EnchronWindowMinimizeCapsule
 import com.xiongzhipeng.enchron.designsystem.R
 import com.xiongzhipeng.enchron.designsystem.enchronContentPane
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
@@ -85,6 +99,7 @@ import com.xiongzhipeng.enchron.playback.PlayerWindowScreen
 import com.xiongzhipeng.enchron.playback.WindowPlaybackGeometryPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -96,13 +111,7 @@ class EnchronApplication : Application() {
         launch {
             DefaultWindowContainer {
                 EnchronTheme(artworkStore = graph.artworkStore) {
-                    EnchronBrowseShell(
-                        graph = graph,
-                        modifier = Modifier.windowConstraints(
-                            minWidth = DesignTokens.Window.minWidth,
-                            minHeight = DesignTokens.Window.minHeight
-                        )
-                    )
+                    EnchronBrowseShell(graph = graph)
                 }
             }
             WindowContainer(
@@ -217,20 +226,174 @@ private data class PendingResumeDecision(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun EnchronBrowseShell(
+private fun WindowContainerScope.EnchronBrowseShell(
     graph: EnchronAppGraph,
     modifier: Modifier = Modifier
 ) {
     val selectedTab by graph.selectedTab.collectAsState()
     val preferences by graph.preferences.collectAsState()
+    val playbackState by graph.playbackRuntime.uiState.collectAsState()
     val activeContainer by graph.containerCoordinator.activeContainer.collectAsState()
     val securityQuestion by graph.connectionSecurityPrompt.questionFlow.collectAsState()
     val layoutDirection = LocalLayoutDirection.current
     val isRtl = remember(layoutDirection) { layoutDirection == LayoutDirection.Rtl }
     val playbackLaunchScope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val paramsUpdater = LocalWindowContainerParamsUpdater.current
+
     var environmentsCompact by rememberSaveable { mutableStateOf(false) }
+    var environmentHomeTransitioning by remember { mutableStateOf(false) }
+    var isContainerShrunk by remember { mutableStateOf(false) }
+    var didInitializeCompactState by remember { mutableStateOf(false) }
     var isResolvingPlaybackRequest by remember { mutableStateOf(false) }
     var pendingResumeDecision by remember { mutableStateOf<PendingResumeDecision?>(null) }
+
+    val defaultExpandedWidthPx = remember(density) {
+        with(density) { DesignTokens.Window.defaultWidth.roundToPx() }
+    }
+    val defaultExpandedHeightPx = remember(density) {
+        with(density) { DesignTokens.Window.defaultHeight.roundToPx() }
+    }
+    var expandedSizePx by remember {
+        mutableStateOf(IntSize(defaultExpandedWidthPx, defaultExpandedHeightPx))
+    }
+
+    val compactWidthPx = remember(density) {
+        with(density) { DesignTokens.EnvironmentHome.compactWidth.roundToPx() }
+    }
+    val compactHeightPx = remember(density) {
+        with(density) { DesignTokens.EnvironmentHome.compactHeight.roundToPx() }
+    }
+    val restingCirclePx = remember(density) {
+        with(density) { DesignTokens.EnvironmentHome.compactHeight.toPx() }
+    }
+    val panelCornerRadiusPx = remember(density) {
+        with(density) { DesignTokens.Radius.panel.toPx() }
+    }
+
+    val plateMorph = remember { Animatable(if (environmentsCompact) 0f else 1f) }
+    val contentAlpha = remember { Animatable(if (environmentsCompact) 0f else 1f) }
+    val miniControlsAlpha = remember { Animatable(if (environmentsCompact) 1f else 0f) }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != EnchronPrimaryTab.ENVIRONMENTS && environmentsCompact) {
+            environmentsCompact = false
+        }
+    }
+
+    LaunchedEffect(environmentsCompact) {
+        if (!didInitializeCompactState) {
+            didInitializeCompactState = true
+            if (!environmentsCompact) return@LaunchedEffect
+        }
+        val morphSpec = spring<Float>(dampingRatio = 0.92f, stiffness = 75f)
+        val contentFadeMs = DesignTokens.AnimationToken.environmentContentFadeDurationMs
+        val controlsFadeMs = DesignTokens.AnimationToken.environmentControlsFadeDurationMs
+        val plateDurationMs = DesignTokens.AnimationToken.environmentPlateMorphDurationMs
+        if (environmentsCompact) {
+            environmentHomeTransitioning = true
+            runCatching { paramsUpdater.toggleMaterialBackground(false) }
+            runCatching { paramsUpdater.setCaptionBarType(CaptionBarType.AutomaticHide) }
+            coroutineScope {
+                launch {
+                    contentAlpha.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = contentFadeMs, easing = FastOutSlowInEasing)
+                    )
+                }
+                launch {
+                    plateMorph.animateTo(targetValue = 0f, animationSpec = morphSpec)
+                }
+                launch {
+                    delay((plateDurationMs - controlsFadeMs).coerceAtLeast(0).toLong())
+                    miniControlsAlpha.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = controlsFadeMs, easing = LinearOutSlowInEasing)
+                    )
+                }
+            }
+            environmentHomeTransitioning = false
+            isContainerShrunk = true
+            withFrameNanos {}
+            val resized = runCatching {
+                SpatialContainerUtils.resizeCurrentWindowContainer(context, compactWidthPx, compactHeightPx)
+            }.getOrDefault(false)
+            if (!resized) {
+                delay(120L)
+                runCatching {
+                    SpatialContainerUtils.resizeCurrentWindowContainer(context, compactWidthPx, compactHeightPx)
+                }
+            }
+        } else {
+            environmentHomeTransitioning = true
+            isContainerShrunk = false
+            withFrameNanos {}
+            val targetW = expandedSizePx.width.coerceAtLeast(defaultExpandedWidthPx / 2)
+            val targetH = expandedSizePx.height.coerceAtLeast(defaultExpandedHeightPx / 2)
+            val resized = runCatching {
+                SpatialContainerUtils.resizeCurrentWindowContainer(context, targetW, targetH)
+            }.getOrDefault(false)
+            if (!resized) {
+                delay(80L)
+                runCatching {
+                    SpatialContainerUtils.resizeCurrentWindowContainer(context, targetW, targetH)
+                }
+            }
+            withFrameNanos {}
+            coroutineScope {
+                launch {
+                    miniControlsAlpha.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = controlsFadeMs, easing = FastOutSlowInEasing)
+                    )
+                }
+                launch {
+                    plateMorph.animateTo(targetValue = 1f, animationSpec = morphSpec)
+                }
+                launch {
+                    delay((plateDurationMs - contentFadeMs).coerceAtLeast(0).toLong())
+                    contentAlpha.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = contentFadeMs, easing = LinearOutSlowInEasing)
+                    )
+                }
+            }
+            environmentHomeTransitioning = false
+            runCatching { paramsUpdater.toggleMaterialBackground(true) }
+            runCatching { paramsUpdater.setCaptionBarType(CaptionBarType.Default) }
+        }
+    }
+
+    val isEnvironmentOpen = activeContainer == "immersive_stage"
+    val isDarkAppearance = preferences.tidalAppearance == EnvironmentAppearance.DARK
+    val togglePreviewEnvironment: (CinemaEnvironmentId) -> Unit = { env ->
+        if (isEnvironmentOpen) {
+            graph.playbackRuntime.exitImmersive()
+            if (graph.playbackRuntime.uiState.value.isActive) {
+                graph.containerCoordinator.exitImmersiveStageToPlayerWindow()
+            } else {
+                graph.containerCoordinator.closeImmersiveStageToBrowse()
+            }
+        } else if (env != CinemaEnvironmentId.OCEAN) {
+            val isPlaybackActive = graph.playbackRuntime.uiState.value.isActive
+            graph.playbackRuntime.setEnvironment(env)
+            graph.playbackRuntime.setAppearance(preferences.tidalAppearance)
+            val target = graph.playbackRuntime.enterImmersive(env)
+            graph.containerCoordinator.openImmersiveStage(
+                presentation = target,
+                hideBrowseWindow = isPlaybackActive
+            )
+            if (!isPlaybackActive && !environmentsCompact) {
+                playbackLaunchScope.launch {
+                    delay(DesignTokens.EnvironmentHome.autoCollapsePressDelayMs.toLong())
+                    if (graph.containerCoordinator.activeContainer.value == "immersive_stage") {
+                        environmentsCompact = true
+                    }
+                }
+            }
+        }
+    }
 
     val visibleTabs = remember(preferences) {
         buildList {
@@ -274,97 +437,168 @@ private fun EnchronBrowseShell(
         }
     }
 
-    SnackbarHost {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .semantics {
-                    testTagsAsResourceId = true
-                    testTag = "BrowseWindowRoot"
+    val isMorphingOrCompact = environmentsCompact || environmentHomeTransitioning
+    val showExpandedPlate = !environmentsCompact || environmentHomeTransitioning
+    val showMiniControls = environmentsCompact || environmentHomeTransitioning || miniControlsAlpha.value > 0.001f
+    val showBrowseTabBar = (activeContainer == "browse_window" || (activeContainer == "immersive_stage" && !playbackState.isActive)) &&
+        !environmentsCompact
+
+    val revealShape = remember(plateMorph.value, expandedSizePx, compactWidthPx, restingCirclePx, panelCornerRadiusPx) {
+        val t = plateMorph.value.coerceIn(0f, 1f)
+        val w = compactWidthPx.toFloat() + (expandedSizePx.width - compactWidthPx.toFloat()) * t
+        val h = restingCirclePx + (expandedSizePx.height - restingCirclePx) * t
+        val r = (restingCirclePx / 2f) + (panelCornerRadiusPx - restingCirclePx / 2f) * t
+        EnchronCenteredRevealShape(w, h, r, bottomInsetPx = 0f)
+    }
+
+    val constrainedModifier = modifier.windowConstraints(
+        minWidth = if (isContainerShrunk) DesignTokens.EnvironmentHome.compactWidth else DesignTokens.Window.minWidth,
+        minHeight = if (isContainerShrunk) DesignTokens.EnvironmentHome.compactHeight else DesignTokens.Window.minHeight
+    )
+
+    Box(
+        modifier = constrainedModifier
+            .fillMaxSize()
+            .onSizeChanged { measured ->
+                if (!environmentsCompact && !environmentHomeTransitioning && measured.width > compactWidthPx * 2) {
+                    expandedSizePx = measured
                 }
-        ) {
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = EnchronTransitions.screenFade(),
+            }
+            .semantics {
+                testTagsAsResourceId = true
+                testTag = "BrowseWindowRoot"
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        SnackbarHost {
+            Box(
                 modifier = Modifier.fillMaxSize(),
-                label = "PrimaryTabTransition"
-            ) { tab ->
-                when (tab) {
-                    EnchronPrimaryTab.FILES -> FilesBrowserScreen(
-                        controller = graph.filesController,
-                        libraryController = graph.libraryController,
-                        onPlayEntry = { entry ->
-                            isResolvingPlaybackRequest = true
-                            try {
-                                launchFileEntryAsync(graph, entry)
-                            } finally {
-                                isResolvingPlaybackRequest = false
+                contentAlignment = Alignment.Center
+            ) {
+                if (showExpandedPlate) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .let { base ->
+                                if (isMorphingOrCompact) {
+                                    base
+                                        .clip(revealShape)
+                                        .background(DesignTokens.Surface.environmentMorphPlate)
+                                } else {
+                                    base
+                                }
+                            }
+                    ) {
+                        AnimatedContent(
+                            targetState = selectedTab,
+                            transitionSpec = EnchronTransitions.screenFade(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .alpha(contentAlpha.value),
+                            label = "PrimaryTabTransition"
+                        ) { tab ->
+                            when (tab) {
+                                EnchronPrimaryTab.FILES -> FilesBrowserScreen(
+                                    controller = graph.filesController,
+                                    libraryController = graph.libraryController,
+                                    onPlayEntry = { entry ->
+                                        isResolvingPlaybackRequest = true
+                                        try {
+                                            launchFileEntryAsync(graph, entry)
+                                        } finally {
+                                            isResolvingPlaybackRequest = false
+                                        }
+                                    }
+                                )
+                                EnchronPrimaryTab.EMBY -> MediaServerScreen(
+                                    controller = graph.mediaServerController,
+                                    filterKind = MediaServerKind.EMBY,
+                                    onPlayItem = launchWithPolicy
+                                )
+                                EnchronPrimaryTab.PLEX -> MediaServerScreen(
+                                    controller = graph.mediaServerController,
+                                    filterKind = MediaServerKind.PLEX,
+                                    onPlayItem = launchWithPolicy
+                                )
+                                EnchronPrimaryTab.JELLYFIN -> MediaServerScreen(
+                                    controller = graph.mediaServerController,
+                                    filterKind = MediaServerKind.JELLYFIN,
+                                    onPlayItem = launchWithPolicy
+                                )
+                                EnchronPrimaryTab.MOONLIGHT -> GameStreamingScreen(
+                                    coordinator = graph.moonlightCoordinator,
+                                    onLaunchStreamWindow = { graph.containerCoordinator.openPlayerWindow() }
+                                )
+                                EnchronPrimaryTab.SETTINGS -> EnchronSettingsScreen(graph = graph)
+                                EnchronPrimaryTab.ENVIRONMENTS -> EnvironmentsGalleryScreen(
+                                    graph = graph,
+                                    isEnvironmentOpen = isEnvironmentOpen,
+                                    onCollapse = { environmentsCompact = true },
+                                    onToggleEnvironment = togglePreviewEnvironment
+                                )
                             }
                         }
-                    )
-                    EnchronPrimaryTab.EMBY -> MediaServerScreen(
-                        controller = graph.mediaServerController,
-                        filterKind = MediaServerKind.EMBY,
-                        onPlayItem = launchWithPolicy
-                    )
-                    EnchronPrimaryTab.PLEX -> MediaServerScreen(
-                        controller = graph.mediaServerController,
-                        filterKind = MediaServerKind.PLEX,
-                        onPlayItem = launchWithPolicy
-                    )
-                    EnchronPrimaryTab.JELLYFIN -> MediaServerScreen(
-                        controller = graph.mediaServerController,
-                        filterKind = MediaServerKind.JELLYFIN,
-                        onPlayItem = launchWithPolicy
-                    )
-                    EnchronPrimaryTab.MOONLIGHT -> GameStreamingScreen(
-                        coordinator = graph.moonlightCoordinator,
-                        onLaunchStreamWindow = { graph.containerCoordinator.openPlayerWindow() }
-                    )
-                    EnchronPrimaryTab.SETTINGS -> EnchronSettingsScreen(graph = graph)
-                    EnchronPrimaryTab.ENVIRONMENTS -> EnvironmentsGalleryScreen(
-                        graph = graph,
-                        isCompact = environmentsCompact,
-                        onSetCompact = { environmentsCompact = it }
-                    )
-                }
-            }
 
-            if (isResolvingPlaybackRequest) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .semantics { testTag = "PlayerUI-requestResolution-spinner" },
-                    contentAlignment = Alignment.Center
-                ) {
-                    EnchronLoadingRing()
-                }
-            }
-
-            if (activeContainer == "browse_window" && !(selectedTab == EnchronPrimaryTab.ENVIRONMENTS && environmentsCompact)) {
-                val resolvedTabs = visibleTabs.map { spec -> spec to stringResource(spec.labelRes) }
-                TabBar(
-                    followViewpoints = setOf(ViewPoint.Front, if (isRtl) ViewPoint.Right else ViewPoint.Left)
-                ) {
-                    resolvedTabs.forEach { (spec, tabLabel) ->
-                        item(
-                            selected = selectedTab == spec.tab,
-                            onClick = {
-                                environmentsCompact = false
-                                graph.selectTab(spec.tab)
-                            },
-                            modifier = Modifier.semantics { testTag = "Tab_${spec.tab.name}" },
-                            mainContent = {
-                                EnchronIconView(
-                                    icon = spec.icon,
-                                    contentDescription = tabLabel,
-                                    tint = LocalContentColor.current
-                                )
-                            },
-                            supportContent = {
-                                Text(text = tabLabel, maxLines = 1)
+                        if (isResolvingPlaybackRequest) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .semantics { testTag = "PlayerUI-requestResolution-spinner" },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                EnchronLoadingRing()
                             }
+                        }
+                    }
+                }
+
+                if (showMiniControls) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .alpha(miniControlsAlpha.value)
+                            .semantics { testTag = "EnvironmentsCompactScreen" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        EnchronEnvironmentMiniControls(
+                            isDarkAppearance = isDarkAppearance,
+                            isEnvironmentOpen = isEnvironmentOpen,
+                            onToggleAppearance = {
+                                val next = if (isDarkAppearance) EnvironmentAppearance.LIGHT else EnvironmentAppearance.DARK
+                                graph.updatePreferences { it.copy(tidalAppearance = next) }
+                                graph.playbackRuntime.setAppearance(next)
+                            },
+                            onRestore = { environmentsCompact = false },
+                            onToggleEnvironment = { togglePreviewEnvironment(CinemaEnvironmentId.TIDAL) }
                         )
+                    }
+                }
+
+                if (showBrowseTabBar) {
+                    val resolvedTabs = visibleTabs.map { spec -> spec to stringResource(spec.labelRes) }
+                    TabBar(
+                        followViewpoints = setOf(ViewPoint.Front, if (isRtl) ViewPoint.Right else ViewPoint.Left)
+                    ) {
+                        resolvedTabs.forEach { (spec, tabLabel) ->
+                            item(
+                                selected = selectedTab == spec.tab,
+                                onClick = {
+                                    environmentsCompact = false
+                                    graph.selectTab(spec.tab)
+                                },
+                                modifier = Modifier.semantics { testTag = "Tab_${spec.tab.name}" },
+                                mainContent = {
+                                    EnchronIconView(
+                                        icon = spec.icon,
+                                        contentDescription = tabLabel,
+                                        tint = LocalContentColor.current
+                                    )
+                                },
+                                supportContent = {
+                                    Text(text = tabLabel, maxLines = 1)
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -517,7 +751,6 @@ private fun ResumePlaybackDecisionDialog(
                 }
                 Button(
                     onClick = onResume,
-                    colors = EnchronButtonStyles.accent(),
                     modifier = Modifier.semantics { testTag = "PlayerUI-resumeDecision-primary" }
                 ) {
                     Text(text = stringResource(R.string.str_resume_d640c7))
@@ -594,81 +827,49 @@ private suspend fun launchFileEntryAsync(
 @Composable
 private fun EnvironmentsGalleryScreen(
     graph: EnchronAppGraph,
-    isCompact: Boolean,
-    onSetCompact: (Boolean) -> Unit
+    isEnvironmentOpen: Boolean,
+    onCollapse: () -> Unit,
+    onToggleEnvironment: (CinemaEnvironmentId) -> Unit
 ) {
     val preferences by graph.preferences.collectAsState()
     val cardEnvs = remember { listOf(CinemaEnvironmentId.OCEAN, CinemaEnvironmentId.TIDAL) }
-    val initialIndex = remember(preferences.defaultEnvironment) {
-        cardEnvs.indexOf(preferences.defaultEnvironment).coerceAtLeast(0)
+    val activeDefault = if (preferences.defaultEnvironment == CinemaEnvironmentId.OCEAN) {
+        CinemaEnvironmentId.TIDAL
+    } else {
+        preferences.defaultEnvironment
+    }
+    val initialIndex = remember(activeDefault) {
+        cardEnvs.indexOf(activeDefault).coerceAtLeast(0)
     }
     var centeredIndex by rememberSaveable { mutableIntStateOf(initialIndex) }
     val isDark = preferences.tidalAppearance == EnvironmentAppearance.DARK
-    val centeredEnv = cardEnvs[centeredIndex.coerceIn(0, cardEnvs.lastIndex)]
 
     val oceanTitle = stringResource(R.string.str_ocean_fed126)
     val tidalTitle = stringResource(R.string.str_tidal_f8251b)
-    val items = remember(preferences.defaultEnvironment, isDark, oceanTitle, tidalTitle) {
+    val comingSoonLabel = stringResource(R.string.pico_environment_coming_soon)
+    val items = remember(activeDefault, isDark, oceanTitle, tidalTitle, comingSoonLabel) {
         listOf(
             EnchronEnvironmentCarouselItem(
                 id = CinemaEnvironmentId.OCEAN.name,
                 title = oceanTitle,
-                subtitle = "",
-                topColor = if (isDark) DesignTokens.Surface.oceanDarkTop else DesignTokens.Surface.oceanLightTop,
-                bottomColor = if (isDark) DesignTokens.Surface.oceanDarkBottom else DesignTokens.Surface.oceanLightBottom,
-                supportsAppearanceToggle = true,
+                lightImageRes = R.drawable.environment_ocean,
+                darkImageRes = R.drawable.environment_ocean_dark,
+                supportsAppearanceToggle = false,
                 isDarkAppearance = isDark,
-                isDefault = preferences.defaultEnvironment == CinemaEnvironmentId.OCEAN
+                isDefault = false,
+                isPlaceholder = true,
+                placeholderLabel = comingSoonLabel
             ),
             EnchronEnvironmentCarouselItem(
                 id = CinemaEnvironmentId.TIDAL.name,
                 title = tidalTitle,
-                subtitle = "",
-                topColor = if (isDark) DesignTokens.Surface.tidalDarkTop else DesignTokens.Surface.tidalLightTop,
-                bottomColor = if (isDark) DesignTokens.Surface.tidalDarkBottom else DesignTokens.Surface.tidalLightBottom,
+                lightImageRes = R.drawable.environment_tidal,
+                darkImageRes = R.drawable.environment_tidal_dark,
                 supportsAppearanceToggle = true,
                 isDarkAppearance = isDark,
-                isDefault = preferences.defaultEnvironment == CinemaEnvironmentId.TIDAL
+                isDefault = activeDefault == CinemaEnvironmentId.TIDAL
             )
         )
-    }
-
-    if (isCompact) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = DesignTokens.Spacing.xxl)
-                .semantics { testTag = "EnvironmentsCompactScreen" },
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            val isEnvironmentOpen = graph.containerCoordinator.activeContainer.collectAsState().value == "immersive_stage"
-            EnchronEnvironmentMiniControls(
-                isDarkAppearance = isDark,
-                isEnvironmentOpen = isEnvironmentOpen,
-                onToggleAppearance = {
-                    val next = if (isDark) EnvironmentAppearance.LIGHT else EnvironmentAppearance.DARK
-                    graph.updatePreferences { it.copy(tidalAppearance = next) }
-                    graph.playbackRuntime.setAppearance(next)
-                },
-                onRestore = { onSetCompact(false) },
-                onToggleEnvironment = {
-                    if (isEnvironmentOpen) {
-                        graph.playbackRuntime.exitImmersive()
-                        if (graph.playbackRuntime.uiState.value.isActive) {
-                            graph.containerCoordinator.exitImmersiveStageToPlayerWindow()
-                        } else {
-                            graph.containerCoordinator.closeImmersiveStageToBrowse()
-                        }
-                    } else {
-                        graph.playbackRuntime.setEnvironment(centeredEnv)
-                        graph.playbackRuntime.setAppearance(preferences.tidalAppearance)
-                        val target = graph.playbackRuntime.enterImmersive(centeredEnv)
-                        graph.containerCoordinator.openImmersiveStage(target)
-                    }
-                }
-            )
-        }
-        return
     }
 
     Column(
@@ -676,40 +877,38 @@ private fun EnvironmentsGalleryScreen(
             .fillMaxSize()
             .enchronContentPane()
             .semantics { testTag = "EnvironmentsGalleryScreen" },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        TitleBar(
-            leadingActions = {
-                EnchronCircleIconButton(
-                    icon = EnchronIcons.Minimize,
-                    contentDescription = stringResource(R.string.str_minimize_environments_c03ab8),
-                    tag = "EnvironmentsMinimizeButton",
-                    onClick = { onSetCompact(true) }
-                )
-            },
-            title = {
-                Text(
-                    text = stringResource(R.string.str_environments_07437c),
-                    style = PicoTheme.typography.titleLarge,
-                    color = EnchronVibrant.primaryText
-                )
-            },
-            titleAlignment = TitleAlignment.CenterInBar
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(DesignTokens.EnvironmentHome.headerHeight)
+                .padding(horizontal = DesignTokens.Spacing.lg),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = stringResource(R.string.str_environments_07437c),
+                style = PicoTheme.typography.titleLarge,
+                color = EnchronVibrant.primaryText
+            )
+        }
 
         Box(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = DesignTokens.Spacing.xl),
+                .fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
             EnchronEnvironmentCarousel(
                 items = items,
                 selectedIndex = centeredIndex.coerceIn(0, items.lastIndex),
+                isEnvironmentActive = isEnvironmentOpen,
                 onSelectIndex = { idx ->
                     centeredIndex = idx
-                    graph.playbackRuntime.setCardEnvironment(cardEnvs[idx.coerceIn(0, cardEnvs.lastIndex)])
+                    val selected = cardEnvs[idx.coerceIn(0, cardEnvs.lastIndex)]
+                    if (selected != CinemaEnvironmentId.OCEAN) {
+                        graph.playbackRuntime.setCardEnvironment(selected)
+                    }
                 },
                 onToggleAppearance = {
                     val next = if (isDark) EnvironmentAppearance.LIGHT else EnvironmentAppearance.DARK
@@ -718,16 +917,29 @@ private fun EnvironmentsGalleryScreen(
                 },
                 onSetDefault = { envId ->
                     val env = CinemaEnvironmentId.valueOf(envId)
-                    graph.updatePreferences { it.copy(defaultEnvironment = env) }
-                    graph.playbackRuntime.setCardEnvironment(env)
+                    if (env != CinemaEnvironmentId.OCEAN) {
+                        graph.updatePreferences { it.copy(defaultEnvironment = env) }
+                        graph.playbackRuntime.setCardEnvironment(env)
+                    }
                 },
-                onEnterEnvironment = { envId ->
-                    val env = CinemaEnvironmentId.valueOf(envId)
-                    graph.playbackRuntime.setEnvironment(env)
-                    graph.playbackRuntime.setAppearance(preferences.tidalAppearance)
-                    val target = graph.playbackRuntime.enterImmersive(env)
-                    graph.containerCoordinator.openImmersiveStage(target)
+                onToggleEnvironment = { envId ->
+                    onToggleEnvironment(CinemaEnvironmentId.valueOf(envId))
                 }
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(DesignTokens.EnvironmentHome.headerHeight)
+                .padding(horizontal = DesignTokens.Spacing.lg),
+            contentAlignment = Alignment.Center
+        ) {
+            EnchronWindowMinimizeCapsule(
+                title = stringResource(R.string.str_collapse_window_daf049),
+                accessibilityLabel = stringResource(R.string.str_minimize_environments_c03ab8),
+                tag = "EnvironmentsMinimizeButton",
+                onClick = onCollapse
             )
         }
     }

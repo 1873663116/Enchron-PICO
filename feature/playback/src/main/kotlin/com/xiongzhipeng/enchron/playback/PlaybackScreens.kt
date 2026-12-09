@@ -549,6 +549,7 @@ fun ImmersiveCinemaStage(
     }
 
     val isStreamingPlayback = state.externalSession != null
+    val hasPlaybackSurface = state.isActive || isStreamingPlayback
     LaunchedEffect(
         state.presentation,
         state.environment,
@@ -560,7 +561,8 @@ fun ImmersiveCinemaStage(
         state.dockedHeightMeters,
         state.dockedDistanceMeters,
         state.dockedElevationDegrees,
-        isStreamingPlayback
+        isStreamingPlayback,
+        hasPlaybackSurface
     ) {
         rig.configureForImmersiveStage(
             presentation = state.presentation,
@@ -573,7 +575,8 @@ fun ImmersiveCinemaStage(
             stageDistanceMeters = state.dockedDistanceMeters,
             stageViewerHeightMeters = state.dockedHeightMeters,
             stageElevationDegrees = state.dockedElevationDegrees,
-            enableInteractionSurface = !(state.presentation == PlaybackPresentation.DOCKED && isStreamingPlayback)
+            enableInteractionSurface = hasPlaybackSurface && !(state.presentation == PlaybackPresentation.DOCKED && isStreamingPlayback),
+            showVideoScreen = hasPlaybackSurface
         )
     }
 
@@ -705,14 +708,14 @@ fun ImmersiveCinemaStage(
                             }
                         )
                     }
-                    if (state.controlsVisible || developerStatsEnabled) {
+                    if (hasPlaybackSurface && (state.controlsVisible || developerStatsEnabled)) {
                         content.addEntity(panelEntity)
                     }
                 }
             },
             update = { content, attachments ->
                 attachments.entity(IMMERSIVE_CONTROLS_PANEL_ID)?.let { panelEntity ->
-                    val shouldShow = state.controlsVisible || developerStatsEnabled
+                    val shouldShow = hasPlaybackSurface && (state.controlsVisible || developerStatsEnabled)
                     panelEntity.components.set(
                         AccessibilityComponent(
                             label = IMMERSIVE_CONTROLS_A11Y_LABEL,

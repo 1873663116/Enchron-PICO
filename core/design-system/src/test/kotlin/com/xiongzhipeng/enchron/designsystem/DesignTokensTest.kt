@@ -36,4 +36,36 @@ class DesignTokensTest {
         assertEquals(DesignTokens.EnvironmentCarousel.windowFrontClearance, scaled.windowFrontClearance)
         assertEquals(DesignTokens.EnvironmentCarousel.stageWidth.value * 0.5f, scaled.stageWidth.value, 0.001f)
     }
+
+    @Test
+    fun sidebarSwipeMathClampsAndCommitsAtUpstreamThreshold() {
+        val width = 100f
+        assertEquals(0f, SidebarSwipeMath.clampOffset(24f, width), 0.001f)
+        assertEquals(-40f, SidebarSwipeMath.clampOffset(-40f, width), 0.001f)
+        assertEquals(-100f, SidebarSwipeMath.clampOffset(-180f, width), 0.001f)
+        assertEquals(0f, SidebarSwipeMath.revealWidthPx(10f, width), 0.001f)
+        assertEquals(40f, SidebarSwipeMath.revealWidthPx(-40f, width), 0.001f)
+        assertEquals(100f, SidebarSwipeMath.revealWidthPx(-140f, width), 0.001f)
+        assertTrue(!SidebarSwipeMath.shouldExpand(-44.9f, width))
+        assertTrue(!SidebarSwipeMath.shouldExpand(-45.0f, width))
+        assertTrue(SidebarSwipeMath.shouldExpand(-45.1f, width))
+    }
+
+    @Test
+    fun environmentCarouselMathMatchesUpstreamCurves() {
+        val metrics = DesignTokens.EnvironmentCarousel.metrics(1f)
+        assertEquals(1f, EnvironmentCarouselMath.detailVisibility(0f), 0.001f)
+        assertEquals(1f, EnvironmentCarouselMath.detailVisibility(0.05f), 0.001f)
+        assertEquals(0f, EnvironmentCarouselMath.detailVisibility(0.46f), 0.001f)
+        assertEquals(0f, EnvironmentCarouselMath.detailVisibility(1f), 0.001f)
+        assertEquals(0f, EnvironmentCarouselMath.atmosphericFade(0f), 0.001f)
+        assertEquals(0f, EnvironmentCarouselMath.atmosphericFade(0.18f), 0.001f)
+        assertTrue(EnvironmentCarouselMath.atmosphericFade(1f) in 0.1f..0.52f)
+        assertEquals(1f, EnvironmentCarouselMath.cardOpacity(0f), 0.001f)
+        assertEquals(DesignTokens.EnvironmentCarousel.firstSideOpacity, EnvironmentCarouselMath.cardOpacity(1f), 0.001f)
+        assertEquals(0f, EnvironmentCarouselMath.cardOpacity(2.2f), 0.001f)
+        assertEquals(0f, EnvironmentCarouselMath.xOffsetDp(0f, metrics), 0.001f)
+        assertEquals(420f, EnvironmentCarouselMath.xOffsetDp(1f, metrics), 0.001f)
+        assertEquals(-420f, EnvironmentCarouselMath.xOffsetDp(-1f, metrics), 0.001f)
+    }
 }

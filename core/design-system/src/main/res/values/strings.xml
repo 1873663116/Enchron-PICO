@@ -546,4 +546,5 @@
     <string name="pico_packing_tb">Top-Bottom</string>
     <string name="pico_media_info_unavailable">Media information unavailable</string>
     <string name="pico_invalid_address">Invalid address or port</string>
+    <string name="pico_environment_coming_soon">Coming Soon</string>
 </resources>

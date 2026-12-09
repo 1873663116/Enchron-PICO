@@ -32,7 +32,11 @@ import com.pico.spatial.core.math.Vector3
 import com.xiongzhipeng.enchron.designsystem.DesignTokens
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
+import com.xiongzhipeng.enchron.environment.EnvironmentSceneCatalog
 import com.xiongzhipeng.enchron.environment.EnvironmentScreenRestPose
+import com.xiongzhipeng.enchron.environment.Quat4f
+import com.xiongzhipeng.enchron.environment.Vec2f
+import com.xiongzhipeng.enchron.environment.Vec3f
 import com.xiongzhipeng.enchron.playbackcore.SubtitleOverlayFrame
 import com.xiongzhipeng.enchron.playbackcore.VideoPictureFormat
 import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
@@ -49,11 +53,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
-
-private const val PLAYER_EYE_HEIGHT_METERS = 1.6f
 
 object RenderDiagnostics {
     @Volatile
@@ -244,10 +245,11 @@ class SpatialVideoRig(
         stageDistanceMeters: Float = 0f,
         stageViewerHeightMeters: Float = 0f,
         stageElevationDegrees: Float = 0f,
-        enableInteractionSurface: Boolean = true
+        enableInteractionSurface: Boolean = true,
+        showVideoScreen: Boolean = true
     ) {
         if (closed) return
-        if (presentation == PlaybackPresentation.PANORAMA || pictureFormat.projectionKind.isPanoramic) {
+        if (showVideoScreen && (presentation == PlaybackPresentation.PANORAMA || pictureFormat.projectionKind.isPanoramic)) {
             clearSceneAttachments()
             val spanDegrees = pictureFormat.horizontalFieldOfViewDegrees.toFloat().coerceIn(30f, 360f)
             val domeRadius = if (spanDegrees < 360f) 8.0f else 10.0f
@@ -332,8 +334,14 @@ class SpatialVideoRig(
                 viewerHeightMeters = stageViewerHeightMeters,
                 elevationDegrees = stageElevationDegrees,
                 pictureFormat = pictureFormat,
-                enableInteractionSurface = enableInteractionSurface
+                enableInteractionSurface = enableInteractionSurface,
+                showVideoScreen = showVideoScreen
             )
+            return
+        }
+
+        if (!showVideoScreen) {
+            detachVideoScreen()
             return
         }
 
@@ -374,54 +382,93 @@ class SpatialVideoRig(
         viewerHeightMeters: Float,
         elevationDegrees: Float,
         pictureFormat: VideoPictureFormat,
-        enableInteractionSurface: Boolean
+        enableInteractionSurface: Boolean,
+        showVideoScreen: Boolean
     ) {
-        val ratio = if (aspectRatio > 0.2f && aspectRatio < 5f) aspectRatio else 16f / 9f
-        val halfHeight = stage.heightMeters * 0.5f
-        val halfWidth = halfHeight * ratio
-        val restDistance = -stage.centerMeters.z
-        val distance = if (distanceMeters > 0f) distanceMeters else restDistance
-        val theta = Math.toRadians(elevationDegrees.toDouble()).toFloat()
-        val sinTheta = sin(theta)
-        val cosTheta = cos(theta)
-        val lift = PLAYER_EYE_HEIGHT_METERS - stage.centerMeters.y - viewerHeightMeters
-        val shiftZ = restDistance - distance
-        val center = Vector3(
-            stage.centerMeters.x,
-            stage.centerMeters.y * cosTheta + distance * sinTheta + lift,
-            stage.centerMeters.y * sinTheta - distance * cosTheta
-        )
-        val forward = Vector3(0f, -sinTheta, cosTheta)
-        val roomPosition = Vector3(
-            0f,
-            -shiftZ * sinTheta + lift + stage.rootHeightMeters,
-            shiftZ * cosTheta
-        )
+        if (!showVideoScreen) {
+            val roomPosition = stage.rootAuthoredPosition
+            val worldRotation = stage.rootAuthoredOrientation
+            setEntityPosition(stage.rootEntity, roomPosition.x, roomPosition.y, roomPosition.z)
+            setEntityQuaternion(stage.rootEntity, worldRotation)
+            detachVideoScreen()
+            val metrics = stage.clearScreen(
+                rootWorldPosition = roomPosition,
+                rootWorldRotation = worldRotation
+            )
+            StagePoseMetrics.values = metrics + mapOf(
+                "roomPositionX" to roomPosition.x,
+                "roomPositionY" to roomPosition.y,
+                "roomPositionZ" to roomPosition.z,
+                "distanceMeters" to distanceMeters,
+                "elevationDegrees" to elevationDegrees,
+                "viewerHeightMeters" to viewerHeightMeters,
+                "hasScreen" to 0f
+            )
+            return
+        }
 
-        if (abs(halfWidth * 2f - stagedScreenWidthMeters) > 1e-4f) {
+        val ratio = if (aspectRatio > 0.2f && aspectRatio < 5f) aspectRatio else 16f / 9f
+        val geometry = EnvironmentSceneCatalog.geometry(stage.environment)
+        val restPose = EnvironmentScreenRestPose(
+            positionMeters = Vec3f(stage.centerMeters.x, stage.centerMeters.y, stage.centerMeters.z),
+            widthMeters = stage.heightMeters * ratio,
+            heightMeters = stage.heightMeters
+        )
+        val distance = if (distanceMeters > 0f) distanceMeters.toDouble() else geometry.defaultDistanceMeters
+        val roomOrigin = Vec3f(
+            stage.rootAuthoredPosition.x,
+            stage.rootAuthoredPosition.y,
+            stage.rootAuthoredPosition.z
+        )
+        val pose = PlaybackDockedPoseSolver.solve(
+            transform = PlaybackSurfaceTransform(
+                distance = distance,
+                elevationDegrees = elevationDegrees.toDouble(),
+                scale = stage.heightMeters.toDouble(),
+                viewerHeight = viewerHeightMeters.toDouble()
+            ),
+            geometry = geometry,
+            restPose = restPose,
+            meshSize = Vec2f(ratio, 1f),
+            roomOrigin = roomOrigin
+        )
+        val halfWidth = pose.halfWidth
+        val halfHeight = pose.halfHeight
+        val center = Vector3(pose.center.x, pose.center.y, pose.center.z)
+        val forward = Vector3(pose.normal.x, pose.normal.y, pose.normal.z)
+        val roomPosition = Vector3(pose.roomPosition.x, pose.roomPosition.y, pose.roomPosition.z)
+        val solverRotation = Quat(pose.roomRotation.x, pose.roomRotation.y, pose.roomRotation.z, pose.roomRotation.w)
+        val worldRotation = solverRotation.times(stage.rootAuthoredOrientation)
+        val elevationRadians = (elevationDegrees * PI / 180.0).toFloat()
+        val screenRotation4 = Quat4f.fromAxisAngle(restPose.yawRadians, Vec3f(0f, 1f, 0f)) *
+            Quat4f.fromAxisAngle(elevationRadians, Vec3f(1f, 0f, 0f))
+        val screenRotation = Quat(screenRotation4.x, screenRotation4.y, screenRotation4.z, screenRotation4.w)
+
+        setEntityPosition(stage.rootEntity, roomPosition.x, roomPosition.y, roomPosition.z)
+        setEntityQuaternion(stage.rootEntity, worldRotation)
+
+        if (abs(halfWidth * 2f - stagedScreenWidthMeters) > 1e-4f || !screenEntity.hasParent()) {
             val mesh = MeshResource.createVideoPanel(halfWidth * 2f, halfHeight * 2f, 0.0f)
             attachVideoMesh(mesh, pictureFormat, enableBlurReflection = true)
             stagedScreenWidthMeters = halfWidth * 2f
         }
         setEntityPosition(screenEntity, center.x, center.y, center.z)
-        setEntityRotation(screenEntity, theta)
+        setEntityQuaternion(screenEntity, screenRotation)
         setEntityPosition(interactionRootEntity, center.x, center.y, center.z)
-        setEntityRotation(interactionRootEntity, theta)
+        setEntityQuaternion(interactionRootEntity, screenRotation)
         if (enableInteractionSurface) {
             configureDockedInteractionSurface(halfWidth * 2f, halfHeight * 2f)
         } else {
             clearInteractionSurface()
         }
-        setEntityPosition(stage.rootEntity, roomPosition.x, roomPosition.y, roomPosition.z)
-        setEntityRotation(stage.rootEntity, theta)
         configureSubtitleQuad(
             width = halfWidth * 2f,
             height = halfHeight * 2f,
-            x = center.x,
-            y = center.y,
-            z = center.z + 0.04f
+            x = center.x + forward.x * 0.04f,
+            y = center.y + forward.y * 0.04f,
+            z = center.z + forward.z * 0.04f,
+            rotation = screenRotation
         )
-        val worldRotation = Quat(Vector3(1f, 0f, 0f), theta)
         val metrics = stage.applyScreen(
             center = center,
             forward = forward,
@@ -436,18 +483,34 @@ class SpatialVideoRig(
             "screenHalfHeight" to halfHeight,
             "screenBottomY" to (center.y - halfHeight),
             "screenTopY" to (center.y + halfHeight),
+            "roomPositionX" to roomPosition.x,
             "roomPositionY" to roomPosition.y,
-            "distanceMeters" to distance,
+            "roomPositionZ" to roomPosition.z,
+            "distanceMeters" to pose.effectiveDistance,
             "elevationDegrees" to elevationDegrees,
-            "viewerHeightMeters" to viewerHeightMeters
+            "viewerHeightMeters" to viewerHeightMeters,
+            "hasScreen" to 1f
         )
     }
 
+    private fun detachVideoScreen() {
+        if (screenEntity.hasParent()) {
+            runCatching { screenEntity.removeFromParent() }
+        }
+        if (subtitleEntity.hasParent()) {
+            runCatching { subtitleEntity.removeFromParent() }
+        }
+        stagedScreenWidthMeters = 0f
+        clearInteractionSurface()
+    }
+
     private interface StageScene {
+        val environment: CinemaEnvironmentId
         val rootEntity: Entity
         val centerMeters: Vector3
         val heightMeters: Float
-        val rootHeightMeters: Float
+        val rootAuthoredPosition: Vector3
+        val rootAuthoredOrientation: Quat
 
         fun applyScreen(
             center: Vector3,
@@ -457,13 +520,20 @@ class SpatialVideoRig(
             rootWorldPosition: Vector3,
             rootWorldRotation: Quat
         ): Map<String, Float>
+
+        fun clearScreen(
+            rootWorldPosition: Vector3,
+            rootWorldRotation: Quat
+        ): Map<String, Float>
     }
 
     private class QuietRoomStageScene(private val scene: LoadedQuietRoomScene) : StageScene {
+        override val environment: CinemaEnvironmentId get() = CinemaEnvironmentId.QUIET_ROOM
         override val rootEntity: Entity get() = scene.rootEntity
         override val centerMeters: Vector3 get() = scene.screen.centerMeters
         override val heightMeters: Float get() = scene.screen.heightMeters
-        override val rootHeightMeters: Float get() = 0f
+        override val rootAuthoredPosition: Vector3 get() = scene.rootAuthoredPosition
+        override val rootAuthoredOrientation: Quat get() = scene.rootAuthoredOrientation
 
         override fun applyScreen(
             center: Vector3,
@@ -483,13 +553,26 @@ class SpatialVideoRig(
                 "glowRoomHalfWidth" to glow.roomHalfWidth
             )
         }
+
+        override fun clearScreen(
+            rootWorldPosition: Vector3,
+            rootWorldRotation: Quat
+        ): Map<String, Float> {
+            scene.clearScreen()
+            return mapOf(
+                "floorY" to (rootWorldPosition.y + scene.floorOffsetY),
+                "ceilingY" to (rootWorldPosition.y + scene.ceilingOffsetY)
+            )
+        }
     }
 
     private class TidalStageScene(private val scene: LoadedTidalScene) : StageScene {
+        override val environment: CinemaEnvironmentId get() = CinemaEnvironmentId.TIDAL
         override val rootEntity: Entity get() = scene.rootEntity
         override val centerMeters: Vector3 get() = scene.screenCenterMeters
         override val heightMeters: Float get() = scene.screenHeightMeters
-        override val rootHeightMeters: Float get() = TidalEnvironmentDescriptor.ROOT_HEIGHT_METERS
+        override val rootAuthoredPosition: Vector3 get() = scene.rootAuthoredPosition
+        override val rootAuthoredOrientation: Quat get() = scene.rootAuthoredOrientation
 
         override fun applyScreen(
             center: Vector3,
@@ -514,6 +597,21 @@ class SpatialVideoRig(
                 "debrisClassRoots" to (scene.runtime?.debrisClassRootCount ?: 0).toFloat()
             )
         }
+
+        override fun clearScreen(
+            rootWorldPosition: Vector3,
+            rootWorldRotation: Quat
+        ): Map<String, Float> {
+            scene.clearScreen(
+                rootWorldPosition = rootWorldPosition,
+                rootWorldRotation = rootWorldRotation
+            )
+            return mapOf(
+                "sceneRootHeight" to TidalEnvironmentDescriptor.ROOT_HEIGHT_METERS,
+                "debrisMembers" to (scene.runtime?.debrisMemberCount ?: 0).toFloat(),
+                "debrisClassRoots" to (scene.runtime?.debrisClassRootCount ?: 0).toFloat()
+            )
+        }
     }
 
     private fun stageSceneFor(environment: CinemaEnvironmentId): StageScene? = when (environment) {
@@ -522,10 +620,14 @@ class SpatialVideoRig(
     }
 
     private fun setEntityRotation(entity: Entity, radians: Float) {
+        setEntityQuaternion(entity, Quat(Vector3(1f, 0f, 0f), radians))
+    }
+
+    private fun setEntityQuaternion(entity: Entity, quaternion: Quat) {
         val tc = entity.components.get(TransformComponent::class.java) ?: TransformComponent().also {
             entity.components.set(it)
         }
-        tc.setQuaternion(Quat(Vector3(1f, 0f, 0f), radians))
+        tc.setQuaternion(quaternion)
     }
 
     private fun startFrameLoop() {
@@ -602,6 +704,8 @@ class SpatialVideoRig(
         val vc = videoComponent ?: VideoComponent(mesh, mat).also {
             videoComponent = it
             screenEntity.components.set(it)
+        }
+        if (!screenEntity.hasParent()) {
             rootEntity.addChild(screenEntity)
         }
         val previousMesh = videoMesh
@@ -621,7 +725,14 @@ class SpatialVideoRig(
         }
     }
 
-    private fun configureSubtitleQuad(width: Float, height: Float, x: Float, y: Float, z: Float) {
+    private fun configureSubtitleQuad(
+        width: Float,
+        height: Float,
+        x: Float,
+        y: Float,
+        z: Float,
+        rotation: Quat = Quat(0f, 0f, 0f, 1f)
+    ) {
         val mat = subtitleMaterial ?: UnlitMaterial.create(BlendingMode.TRANSPARENT).also {
             it.setDepthWrite(false)
             it.setDepthTest(false)
@@ -637,7 +748,10 @@ class SpatialVideoRig(
         mc.isVisible = false
         subtitleEntity.components.set(mc)
         setEntityPosition(subtitleEntity, x, y, z)
-        rootEntity.addChild(subtitleEntity)
+        setEntityQuaternion(subtitleEntity, rotation)
+        if (!subtitleEntity.hasParent()) {
+            rootEntity.addChild(subtitleEntity)
+        }
     }
 
     private fun addBalancedStageLight(intensity: Float) {

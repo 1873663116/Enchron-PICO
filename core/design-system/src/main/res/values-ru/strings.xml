@@ -552,4 +552,5 @@
     <string name="pico_packing_tb">Вертикальная стереопара</string>
     <string name="pico_media_info_unavailable">Сведения о медиа недоступны</string>
     <string name="pico_invalid_address">Неверный адрес или порт</string>
+    <string name="pico_environment_coming_soon">Скоро</string>
 </resources>

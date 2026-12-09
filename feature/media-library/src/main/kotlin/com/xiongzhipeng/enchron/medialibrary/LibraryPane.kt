@@ -415,8 +415,7 @@ internal fun NewLibraryFolderDialog(
                             is FolderCreation.Created -> onDismiss()
                             is FolderCreation.Rejected -> errorMessage = libraryFolderErrorMessage(creation.error)
                         }
-                    },
-                    colors = EnchronButtonStyles.accent()
+                    }
                 ) {
                     Text(text = stringResource(R.string.str_create_475949))
                 }
@@ -474,8 +473,7 @@ internal fun RenameLibraryFolderDialog(
                     enabled = name.isNotBlank() && name.trim() != initialName,
                     onClick = {
                         if (onRename(name.trim())) onDismiss()
-                    },
-                    colors = EnchronButtonStyles.accent()
+                    }
                 ) {
                     Text(text = stringResource(R.string.str_rename_3064d7))
                 }

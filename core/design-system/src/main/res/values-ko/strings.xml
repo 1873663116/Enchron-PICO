@@ -546,4 +546,5 @@
     <string name="pico_packing_tb">상하 3D</string>
     <string name="pico_media_info_unavailable">미디어 정보를 사용할 수 없음</string>
     <string name="pico_invalid_address">주소 또는 포트가 올바르지 않습니다</string>
+    <string name="pico_environment_coming_soon">출시 예정</string>
 </resources>

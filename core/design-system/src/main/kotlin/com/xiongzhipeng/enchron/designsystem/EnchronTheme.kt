@@ -84,12 +84,6 @@ object EnchronButtonStyles {
     )
 
     @Composable
-    fun accent(): ButtonColors = ButtonDefaults.buttonColors(
-        containerColor = DesignTokens.Theme.accent,
-        contentColor = DesignTokens.Theme.accentOnDark
-    )
-
-    @Composable
     fun destructive(): ButtonColors = ButtonDefaults.buttonColors(
         containerColor = DesignTokens.Surface.destructiveAction,
         contentColor = DesignTokens.Surface.selectionHeaderText
