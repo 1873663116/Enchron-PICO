@@ -1,9 +1,13 @@
 package com.xiongzhipeng.enchron.playbackcore
 
+import com.xiongzhipeng.enchron.mediasource.MediaByteSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicLong
 
 class PlaybackPipelineCoreTest {
     @Test
@@ -288,6 +292,301 @@ class PlaybackPipelineCoreTest {
             VideoPacketDeliveryPolicy.shouldSkipFrameForPausedSeek(
                 framePtsUs = 0L,
                 targetUs = 10_000L
+            )
+        )
+    }
+
+    @Test
+    fun pipelineTransitionPolicyHandlesEndedSeekReplayAndStarvation() {
+        val seekToEndByTarget = PlaybackPipelineTransitionPolicy.resolveSeek(
+            targetUs = 120_000_000L,
+            durationUs = 120_000_000L,
+            currentStatus = PlaybackPipelineStatus.RUNNING,
+            currentlyPaused = false,
+            pauseAfterSeek = false,
+            afterBehavior = PlaybackSeekAfterBehavior.PRESERVE
+        )
+        assertTrue(seekToEndByTarget.enterEnded)
+        assertEquals(120_000_000L, seekToEndByTarget.clampedTargetUs)
+        assertTrue(seekToEndByTarget.shouldPause)
+
+        val seekToEndByBehavior = PlaybackPipelineTransitionPolicy.resolveSeek(
+            targetUs = 90_000_000L,
+            durationUs = 120_000_000L,
+            currentStatus = PlaybackPipelineStatus.RUNNING,
+            currentlyPaused = false,
+            pauseAfterSeek = false,
+            afterBehavior = PlaybackSeekAfterBehavior.END
+        )
+        assertTrue(seekToEndByBehavior.enterEnded)
+
+        val replayFromEnded = PlaybackPipelineTransitionPolicy.resolveSeek(
+            targetUs = 0L,
+            durationUs = 120_000_000L,
+            currentStatus = PlaybackPipelineStatus.ENDED,
+            currentlyPaused = true,
+            pauseAfterSeek = false,
+            afterBehavior = PlaybackSeekAfterBehavior.PLAY
+        )
+        assertFalse(replayFromEnded.enterEnded)
+        assertEquals(0L, replayFromEnded.clampedTargetUs)
+        assertFalse(replayFromEnded.shouldPause)
+        assertTrue(replayFromEnded.resumeAudioAfterSeek)
+
+        val backSeekFromEndedPreserve = PlaybackPipelineTransitionPolicy.resolveSeek(
+            targetUs = 45_000_000L,
+            durationUs = 120_000_000L,
+            currentStatus = PlaybackPipelineStatus.ENDED,
+            currentlyPaused = true,
+            pauseAfterSeek = false,
+            afterBehavior = PlaybackSeekAfterBehavior.PRESERVE
+        )
+        assertFalse(backSeekFromEndedPreserve.enterEnded)
+        assertTrue(backSeekFromEndedPreserve.shouldPause)
+        assertFalse(backSeekFromEndedPreserve.resumeAudioAfterSeek)
+
+        assertTrue(
+            PlaybackPipelineTransitionPolicy.shouldEnterNaturalEndAfterVideoEof(
+                selectedAudioStreamIndex = -1,
+                audioEofReached = false,
+                audioClockUs = 0L,
+                durationUs = 60_000_000L,
+                videoEofDrainTicks = 1
+            )
+        )
+        assertFalse(
+            PlaybackPipelineTransitionPolicy.shouldEnterNaturalEndAfterVideoEof(
+                selectedAudioStreamIndex = 1,
+                audioEofReached = false,
+                audioClockUs = 40_000_000L,
+                durationUs = 60_000_000L,
+                videoEofDrainTicks = 1
+            )
+        )
+        assertTrue(
+            PlaybackPipelineTransitionPolicy.shouldEnterNaturalEndAfterVideoEof(
+                selectedAudioStreamIndex = 1,
+                audioEofReached = true,
+                audioClockUs = 59_500_000L,
+                durationUs = 60_000_000L,
+                videoEofDrainTicks = 1
+            )
+        )
+        assertTrue(
+            PlaybackPipelineTransitionPolicy.shouldEnterNaturalEndAfterVideoEof(
+                selectedAudioStreamIndex = 1,
+                audioEofReached = false,
+                audioClockUs = 50_000_000L,
+                durationUs = 60_000_000L,
+                videoEofDrainTicks = 4
+            )
+        )
+
+        assertFalse(
+            PlaybackPipelineTransitionPolicy.shouldEnterStarved(
+                status = PlaybackPipelineStatus.RUNNING,
+                isPaused = false,
+                isOpening = true,
+                isSeekInProgress = false,
+                deliveryLagMs = 900L,
+                pendingReadSeconds = 2.0,
+                hasVideo = true,
+                decodedVideoFrames = 10L,
+                millisSinceLastVideoFrame = 2000L
+            )
+        )
+        assertTrue(
+            PlaybackPipelineTransitionPolicy.shouldEnterStarved(
+                status = PlaybackPipelineStatus.RUNNING,
+                isPaused = false,
+                isOpening = false,
+                isSeekInProgress = false,
+                deliveryLagMs = 600L,
+                pendingReadSeconds = 0.0,
+                hasVideo = true,
+                decodedVideoFrames = 10L,
+                millisSinceLastVideoFrame = 100L
+            )
+        )
+        assertTrue(
+            PlaybackPipelineTransitionPolicy.shouldEnterStarved(
+                status = PlaybackPipelineStatus.RUNNING,
+                isPaused = false,
+                isOpening = false,
+                isSeekInProgress = false,
+                deliveryLagMs = 0L,
+                pendingReadSeconds = 0.6,
+                hasVideo = true,
+                decodedVideoFrames = 10L,
+                millisSinceLastVideoFrame = 100L
+            )
+        )
+    }
+
+    @Test
+    fun sessionControllerEnterEndedStateRecordsReasonAndClearsTransientFlags() {
+        val controller = PlaybackSessionController()
+        controller.enterEndedState(PlaybackEndReason.NATURAL_COMPLETION)
+        val naturalSnap = controller.snapshot.value
+        assertEquals(PlaybackPipelineStatus.ENDED, naturalSnap.status)
+        assertEquals(PlaybackEndReason.NATURAL_COMPLETION, naturalSnap.endReason)
+        assertFalse(naturalSnap.isOpening)
+        assertFalse(naturalSnap.isSeekInProgress)
+        assertFalse(naturalSnap.isStarved)
+
+        controller.enterEndedState(PlaybackEndReason.SEEK_TO_END)
+        val seekEndSnap = controller.snapshot.value
+        assertEquals(PlaybackPipelineStatus.ENDED, seekEndSnap.status)
+        assertEquals(PlaybackEndReason.SEEK_TO_END, seekEndSnap.endReason)
+        controller.close()
+    }
+
+    @Test
+    fun meteredMediaByteSourceTracksRollingRateAndPendingReadDuration() {
+        val fakeClock = AtomicLong(1_000_000_000L)
+        val delegate = object : MediaByteSource {
+            override val identifier: String = "test://remote"
+            override val declaredLength: Long = 10_000L
+            override fun readAt(offset: Long, buffer: ByteArray, bufferOffset: Int, length: Int): Int {
+                fakeClock.addAndGet(500_000_000L)
+                return minOf(length, 4096)
+            }
+            override fun cancel() = Unit
+            override fun close() = Unit
+        }
+        val metered = MeteredMediaByteSource(delegate, clockNanos = { fakeClock.get() })
+        assertNull(metered.bytesPerSecond())
+        assertEquals(0.0, metered.pendingReadSeconds(), 1e-6)
+
+        val buf = ByteArray(4096)
+        val n = metered.readAt(0L, buf, 0, buf.size)
+        assertEquals(4096, n)
+        val rate = metered.bytesPerSecond()
+        assertNotNull(rate)
+        assertTrue(rate!! > 0L)
+        assertEquals(0.0, metered.pendingReadSeconds(), 1e-6)
+
+        fakeClock.addAndGet(3_000_000_000L)
+        assertEquals(0L, metered.bytesPerSecond())
+        metered.close()
+    }
+
+    @Test
+    fun pausedSurfaceSwitchPolicyControlsFlushAndPausedFrameRefresh() {
+        assertTrue(
+            PlaybackPipelineTransitionPolicy.shouldFlushBeforeSurfaceSwitch(
+                isPaused = true,
+                status = PlaybackPipelineStatus.PAUSED
+            )
+        )
+        assertTrue(
+            PlaybackPipelineTransitionPolicy.shouldFlushBeforeSurfaceSwitch(
+                isPaused = true,
+                status = PlaybackPipelineStatus.ENDED
+            )
+        )
+        assertFalse(
+            PlaybackPipelineTransitionPolicy.shouldFlushBeforeSurfaceSwitch(
+                isPaused = false,
+                status = PlaybackPipelineStatus.RUNNING
+            )
+        )
+        assertFalse(
+            PlaybackPipelineTransitionPolicy.shouldFlushBeforeSurfaceSwitch(
+                isPaused = false,
+                status = PlaybackPipelineStatus.PAUSED
+            )
+        )
+        assertFalse(
+            PlaybackPipelineTransitionPolicy.shouldFlushBeforeSurfaceSwitch(
+                isPaused = true,
+                status = PlaybackPipelineStatus.PREPARING
+            )
+        )
+        assertFalse(
+            PlaybackPipelineTransitionPolicy.shouldFlushBeforeSurfaceSwitch(
+                isPaused = true,
+                status = PlaybackPipelineStatus.STOPPED
+            )
+        )
+
+        assertTrue(
+            PlaybackPipelineTransitionPolicy.shouldRequestPausedFrameRefresh(
+                isPaused = true,
+                status = PlaybackPipelineStatus.PAUSED,
+                hasVideoStream = true,
+                isDecoderConfigured = true
+            )
+        )
+        assertTrue(
+            PlaybackPipelineTransitionPolicy.shouldRequestPausedFrameRefresh(
+                isPaused = true,
+                status = PlaybackPipelineStatus.ENDED,
+                hasVideoStream = true,
+                isDecoderConfigured = true
+            )
+        )
+        assertFalse(
+            PlaybackPipelineTransitionPolicy.shouldRequestPausedFrameRefresh(
+                isPaused = false,
+                status = PlaybackPipelineStatus.RUNNING,
+                hasVideoStream = true,
+                isDecoderConfigured = true
+            )
+        )
+        assertFalse(
+            PlaybackPipelineTransitionPolicy.shouldRequestPausedFrameRefresh(
+                isPaused = true,
+                status = PlaybackPipelineStatus.PAUSED,
+                hasVideoStream = false,
+                isDecoderConfigured = true
+            )
+        )
+        assertFalse(
+            PlaybackPipelineTransitionPolicy.shouldRequestPausedFrameRefresh(
+                isPaused = true,
+                status = PlaybackPipelineStatus.PAUSED,
+                hasVideoStream = true,
+                isDecoderConfigured = false
+            )
+        )
+        assertFalse(
+            PlaybackPipelineTransitionPolicy.shouldRequestPausedFrameRefresh(
+                isPaused = true,
+                status = PlaybackPipelineStatus.PREPARING,
+                hasVideoStream = true,
+                isDecoderConfigured = true
+            )
+        )
+
+        assertEquals(
+            12_345_000L,
+            PlaybackPipelineTransitionPolicy.resolvePausedRefreshTargetUs(
+                displayedPtsUs = 12_345_000L,
+                positionUs = 10_000_000L
+            )
+        )
+        assertEquals(
+            10_000_000L,
+            PlaybackPipelineTransitionPolicy.resolvePausedRefreshTargetUs(
+                displayedPtsUs = 0L,
+                positionUs = 10_000_000L
+            )
+        )
+        assertEquals(
+            0L,
+            PlaybackPipelineTransitionPolicy.resolvePausedRefreshTargetUs(
+                displayedPtsUs = -5L,
+                positionUs = -10L
+            )
+        )
+        assertEquals(
+            29_500_000L,
+            PlaybackPipelineTransitionPolicy.resolvePausedRefreshTargetUs(
+                displayedPtsUs = 30_000_000L,
+                positionUs = 30_000_000L,
+                durationUs = 30_000_000L,
+                status = PlaybackPipelineStatus.ENDED
             )
         )
     }

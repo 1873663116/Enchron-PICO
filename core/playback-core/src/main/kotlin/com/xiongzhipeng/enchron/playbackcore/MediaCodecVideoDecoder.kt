@@ -255,8 +255,13 @@ class MediaCodecVideoDecoder(
         }
     }
 
-    fun switchSurface(owner: SurfaceOwnerKind, newSurface: Surface): Boolean {
+    fun switchSurface(
+        owner: SurfaceOwnerKind,
+        newSurface: Surface,
+        flushBeforeSwitch: Boolean = false
+    ): Boolean {
         synchronized(lock) {
+            val previousSurface = activeSurface
             val prevState = ownershipMachine.attach(owner)
             activeSurface = newSurface
             val activeCodec = codec
@@ -266,11 +271,28 @@ class MediaCodecVideoDecoder(
                 }
                 return startCodecLocked(newSurface)
             }
+            val needsSurfaceSwap = prevState.phase == SurfaceOwnershipPhase.SWITCHING_DYNAMIC ||
+                previousSurface !== newSurface
+            if (!needsSurfaceSwap) {
+                return true
+            }
+            releasePendingOutputBufferLocked(activeCodec)
+            if (flushBeforeSwitch) {
+                runCatching { activeCodec.flush() }.onFailure { err ->
+                    Log.w("EnchronVideoDecoder", "flush before setOutputSurface failed on $activeCodecName: ${err.message}")
+                }
+                ptsToEpoch.clear()
+                awaitingKeyframe = true
+                skippedNonKeyframeCount = 0
+                consecutiveDrops = 0
+            }
+            val switched = runCatching {
+                activeCodec.setOutputSurface(newSurface)
+                true
+            }.onFailure { err ->
+                Log.w("EnchronVideoDecoder", "setOutputSurface failed on $activeCodecName: ${err.message}")
+            }.getOrDefault(false)
             if (prevState.phase == SurfaceOwnershipPhase.SWITCHING_DYNAMIC) {
-                val switched = runCatching {
-                    activeCodec.setOutputSurface(newSurface)
-                    true
-                }.getOrDefault(false)
                 val after = ownershipMachine.completeDynamicSwitch(switched)
                 if (switched) {
                     return true
@@ -278,12 +300,25 @@ class MediaCodecVideoDecoder(
                 if (after.phase == SurfaceOwnershipPhase.FALLBACK_REBUILD) {
                     releaseCodecLocked()
                     val rebuilt = startCodecLocked(newSurface)
+                    ptsToEpoch.clear()
                     awaitingKeyframe = true
+                    skippedNonKeyframeCount = 0
+                    consecutiveDrops = 0
                     ownershipMachine.completeFallbackRebuild()
                     return rebuilt
                 }
+                return false
             }
-            return true
+            if (switched) {
+                return true
+            }
+            releaseCodecLocked()
+            val rebuilt = startCodecLocked(newSurface)
+            ptsToEpoch.clear()
+            awaitingKeyframe = true
+            skippedNonKeyframeCount = 0
+            consecutiveDrops = 0
+            return rebuilt
         }
     }
 
@@ -306,13 +341,7 @@ class MediaCodecVideoDecoder(
             currentEpoch.set(newEpoch)
             ptsToEpoch.clear()
             val activeCodec = codec
-            if (pendingOutputIdx >= 0) {
-                val held = pendingOutputIdx
-                pendingOutputIdx = -1
-                pendingOutputPtsUs = Long.MIN_VALUE
-                pendingOutputEpoch = 0L
-                runCatching { activeCodec?.releaseOutputBuffer(held, false) }
-            }
+            releasePendingOutputBufferLocked(activeCodec)
             awaitingKeyframe = true
             skippedNonKeyframeCount = 0
             consecutiveDrops = 0
@@ -641,6 +670,16 @@ class MediaCodecVideoDecoder(
             }
         }
         return false
+    }
+
+    private fun releasePendingOutputBufferLocked(activeCodec: MediaCodec?) {
+        if (pendingOutputIdx >= 0) {
+            val held = pendingOutputIdx
+            pendingOutputIdx = -1
+            pendingOutputPtsUs = Long.MIN_VALUE
+            pendingOutputEpoch = 0L
+            runCatching { activeCodec?.releaseOutputBuffer(held, false) }
+        }
     }
 
     private fun releaseCodecLocked() {

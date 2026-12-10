@@ -30,11 +30,13 @@ import com.xiongzhipeng.enchron.nativemedia.NativeFfmpegSession
 import com.xiongzhipeng.enchron.nativemedia.NativeMediaRuntime
 import com.xiongzhipeng.enchron.nativemedia.NativeMoonlightClient
 import com.xiongzhipeng.enchron.playback.MediaOriginKind
+import com.xiongzhipeng.enchron.playback.PlaybackLoadingVisibility
 import com.xiongzhipeng.enchron.playback.StagePoseMetrics
 import com.xiongzhipeng.enchron.playback.PlaybackPresentation
 import com.xiongzhipeng.enchron.playback.PlaybackQueueItem
 import com.xiongzhipeng.enchron.playback.PlaybackRuntime
 import com.xiongzhipeng.enchron.playback.PlayerMenuRoute
+import com.xiongzhipeng.enchron.playback.WindowPlaybackLoadingVisibility
 import com.xiongzhipeng.enchron.playbackcore.AudioTrackClockOutput
 import com.xiongzhipeng.enchron.playbackcore.VideoPictureFormat
 import com.xiongzhipeng.enchron.playbackcore.VideoProjectionKind
@@ -280,9 +282,23 @@ object DebugProbeServer {
                 if (ok) graph.containerCoordinator.openPlayerWindow()
                 out.put("ok", ok)
             }
-            "playPause" -> {
+            "playPause", "togglePlayPause" -> {
                 graph.playbackRuntime.togglePlayPause()
                 out.put("ok", true)
+            }
+            "replay" -> {
+                out.put("ok", graph.playbackRuntime.replay())
+            }
+            "setEndBehavior" -> {
+                val raw = (params["behavior"] ?: params["endBehavior"]).orEmpty().uppercase()
+                val appBehavior = when (raw) {
+                    "PLAY_NEXT" -> com.xiongzhipeng.enchron.PlaybackEndBehavior.PLAY_NEXT
+                    "REPEAT_ONE", "REPLAY" -> com.xiongzhipeng.enchron.PlaybackEndBehavior.REPLAY
+                    else -> error("Invalid end behavior: $raw")
+                }
+                graph.updatePreferences { it.copy(endBehavior = appBehavior) }
+                out.put("ok", true)
+                out.put("endBehavior", graph.playbackRuntime.uiState.value.endBehavior.name)
             }
             "play" -> {
                 graph.playbackRuntime.play()
@@ -348,21 +364,20 @@ object DebugProbeServer {
             "enterImmersive" -> {
                 val env = params["environment"]?.let { runCatching { CinemaEnvironmentId.valueOf(it.uppercase()) }.getOrNull() }
                 val app = params["appearance"]?.let { runCatching { EnvironmentAppearance.valueOf(it.uppercase()) }.getOrNull() }
-                if (app != null) graph.playbackRuntime.setAppearance(app)
-                val target = graph.playbackRuntime.enterImmersive(env)
                 val lod = params["lod"]?.toFloatOrNull()
                 val gain = params["gain"]?.toFloatOrNull()
+                val target = graph.containerCoordinator.transitionToImmersiveStage(env, app)
+                    ?: graph.playbackRuntime.uiState.value.presentation
                 if (lod != null || gain != null) {
                     val cur = graph.playbackRuntime.uiState.value
                     graph.playbackRuntime.setReflectionTuning(lod ?: cur.reflectionLod, gain ?: cur.reflectionGain)
                 }
-                graph.containerCoordinator.openImmersiveStage(target)
                 out.put("ok", true)
                 out.put("presentation", target.name)
             }
             "exitImmersive" -> {
-                val target = graph.playbackRuntime.exitImmersive()
-                graph.containerCoordinator.exitImmersiveStageToPlayerWindow()
+                val target = graph.containerCoordinator.transitionFromImmersiveStageToWindow()
+                    ?: graph.playbackRuntime.uiState.value.presentation
                 out.put("ok", true)
                 out.put("presentation", target.name)
             }
@@ -878,8 +893,8 @@ object DebugProbeServer {
             "enterSpatial" -> {
                 val envName = params["environment"]?.uppercase()
                 val env = envName?.let { runCatching { CinemaEnvironmentId.valueOf(it) }.getOrNull() }
-                val target = graph.playbackRuntime.enterImmersive(env)
-                graph.containerCoordinator.openImmersiveStage(target)
+                val target = graph.containerCoordinator.transitionToImmersiveStage(env, null)
+                    ?: graph.playbackRuntime.uiState.value.presentation
                 out.put("ok", true)
                 out.put("presentation", target.name)
             }
@@ -1100,7 +1115,40 @@ object DebugProbeServer {
             pbObj.put("activeMenu", pb.activeMenu.name)
             pbObj.put("isPlaybackLocked", pb.isPlaybackLocked)
             pbObj.put("activeIssueCode", pb.activeIssue?.code ?: "")
+            val availability = pb.transportAvailability
+            val loadingVisible = WindowPlaybackLoadingVisibility.shouldShow(
+                hasPlaybackError = pb.activeIssue != null,
+                loadingVisibility = if (pb.loadingStage != null) {
+                    PlaybackLoadingVisibility.LOADING
+                } else {
+                    PlaybackLoadingVisibility.NONE
+                },
+                isPresentationTransitionActive = pb.isPresentationTransitionActive
+            )
+            pbObj.put("settledPresentation", pb.settledPresentation.name)
+            pbObj.put("presentationTransitionActive", pb.isPresentationTransitionActive)
+            pbObj.put("visualCutoverMayBegin", pb.visualCutoverMayBegin)
+            pbObj.put(
+                "preparedEnvironments",
+                JSONArray(com.xiongzhipeng.enchron.playback.EnvironmentSceneRepository.shared.preparedEnvironments.value.map { it.name })
+            )
+            pbObj.put(
+                "loadingEnvironments",
+                JSONArray(com.xiongzhipeng.enchron.playback.EnvironmentSceneRepository.shared.loadingEnvironments.value.map { it.name })
+            )
             pbObj.put("status", p.status.name)
+            pbObj.put("endReason", p.endReason?.name ?: "")
+            pbObj.put("endBehavior", pb.endBehavior.name)
+            pbObj.put("primaryTransportAction", availability.primaryAction.name)
+            pbObj.put("primaryTransportEnabled", availability.primaryActionEnabled)
+            pbObj.put("canSkipForward", availability.canSkipForward)
+            pbObj.put("loadingStage", pb.loadingStage?.name ?: "")
+            pbObj.put("loadingVisible", loadingVisible)
+            pbObj.put("isOpening", p.isOpening)
+            pbObj.put("isSeekInProgress", p.isSeekInProgress)
+            pbObj.put("isStarved", p.isStarved)
+            pbObj.put("sourceReadBytesPerSecond", p.sourceReadBytesPerSecond ?: JSONObject.NULL)
+            pbObj.put("sourceReadPendingSeconds", p.sourceReadPendingSeconds)
             pbObj.put("epoch", p.epoch)
             pbObj.put("positionUs", p.positionUs)
             pbObj.put("durationUs", p.durationUs)

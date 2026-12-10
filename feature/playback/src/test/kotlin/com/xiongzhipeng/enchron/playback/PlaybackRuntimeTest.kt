@@ -2,9 +2,14 @@ package com.xiongzhipeng.enchron.playback
 
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
+import com.xiongzhipeng.enchron.playbackcore.PlaybackEndReason
+import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineSnapshot
+import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineStatus
 import com.xiongzhipeng.enchron.playbackcore.VideoPictureFormat
 import com.xiongzhipeng.enchron.playbackcore.VideoProjectionKind
 import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -299,5 +304,87 @@ class PlaybackRuntimeTest {
         Thread.sleep(420L)
         assertTrue(runtime.uiState.value.controlsVisible)
         assertEquals(PlaybackSurfaceGesturePhase.IDLE, runtime.uiState.value.surfaceGesturePhase)
+    }
+
+    @Test
+    fun endedStateTransportAvailabilityAndRecoveryFollowUpstreamSemantics() {
+        val item1 = PlaybackQueueItem(id = "ep1", title = "Episode 1")
+        val item2 = PlaybackQueueItem(id = "ep2", title = "Episode 2")
+        val endedPipeline = PlaybackPipelineSnapshot(
+            status = PlaybackPipelineStatus.ENDED,
+            endReason = PlaybackEndReason.NATURAL_COMPLETION,
+            positionUs = 60_000_000L,
+            durationUs = 60_000_000L
+        )
+
+        val repeatState = PlaybackUiState(
+            isActive = true,
+            queue = listOf(item1),
+            currentQueueIndex = 0,
+            endBehavior = PlaybackEndBehavior.REPEAT_ONE,
+            pipeline = endedPipeline
+        )
+        assertEquals(PlaybackProductLifecycle.ENDED, repeatState.productLifecycle)
+        assertEquals(PlaybackPrimaryTransportAction.REPLAY, repeatState.transportAvailability.primaryAction)
+        assertTrue(repeatState.transportAvailability.primaryActionEnabled)
+        assertFalse(repeatState.transportAvailability.canSkipForward)
+        assertFalse(repeatState.transportAvailability.canStepForward)
+
+        val playNextUnavailable = repeatState.copy(endBehavior = PlaybackEndBehavior.PLAY_NEXT)
+        assertEquals(PlaybackPrimaryTransportAction.PLAY_NEXT, playNextUnavailable.transportAvailability.primaryAction)
+        assertFalse(playNextUnavailable.transportAvailability.primaryActionEnabled)
+
+        val playNextAvailable = repeatState.copy(
+            queue = listOf(item1, item2),
+            currentQueueIndex = 0,
+            endBehavior = PlaybackEndBehavior.PLAY_NEXT
+        )
+        assertEquals(PlaybackPrimaryTransportAction.PLAY_NEXT, playNextAvailable.transportAvailability.primaryAction)
+        assertTrue(playNextAvailable.transportAvailability.primaryActionEnabled)
+
+        val recoveringFromEnded = repeatState.copy(endedRecoveryInFlight = true)
+        assertEquals(PlaybackProductLifecycle.PAUSED, recoveringFromEnded.productLifecycle)
+        assertEquals(PlaybackPrimaryTransportAction.PLAY, recoveringFromEnded.transportAvailability.primaryAction)
+        assertTrue(recoveringFromEnded.transportAvailability.canSkipForward)
+
+        val waitingState = repeatState.copy(isWaitingForData = true)
+        assertFalse(waitingState.transportAvailability.primaryActionEnabled)
+
+        val runtime = PlaybackRuntime()
+        runtime.setEndBehavior(PlaybackEndBehavior.PLAY_NEXT)
+        assertEquals(PlaybackEndBehavior.PLAY_NEXT, runtime.uiState.value.endBehavior)
+        runtime.resetCleanState()
+        assertEquals(PlaybackEndBehavior.PLAY_NEXT, runtime.uiState.value.endBehavior)
+    }
+
+    @Test
+    fun viewingStateStoreRecordCompletedMarksWatchedWithoutRequireThreshold() {
+        val tempDir = Files.createTempDirectory("enchron_viewing_completed").toFile()
+        val store = ViewingStateStore(tempDir.resolve("viewing.json"))
+        val rec = store.recordCompleted("short-clip", durationUs = 4_000_000L)
+        assertTrue(rec.watched)
+        assertEquals(0L, rec.positionUs)
+        assertEquals(4_000_000L, rec.durationUs)
+        tempDir.deleteRecursively()
+    }
+
+    @Test
+    fun seekIndicationControllerNotifiesCallbackOnDelayAndCompletion() = runBlocking {
+        val sm = PlaybackLoadingStateMachine { 100L }
+        sm.beginOpening(1L, "req-1", "tech-1")
+        sm.presentationBecameUsable("tech-1", 1L)
+        var notifications = 0
+        val controller = PlaybackSeekIndicationController(sm, this) { notifications += 1 }
+        assertEquals(500L, controller.seekIndicationDelayMs)
+        controller.seekIndicationDelayMs = 30L
+
+        val token = controller.beginSeek(12.0, "tech-1", 1L)
+        delay(60L)
+        assertEquals(PlaybackLoadingStage.SEEKING, sm.state.stage)
+        assertEquals(1, notifications)
+        controller.completeSeek(token, "tech-1", 1L)
+        assertEquals(PlaybackLoadingState.None, sm.state)
+        assertEquals(2, notifications)
+        controller.cancelAll()
     }
 }

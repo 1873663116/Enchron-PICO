@@ -40,9 +40,13 @@ internal class TidalSurface(
             if (value != null) collected[name] = value
         }
         highlights = collected
-        reflectionGain = runCatching {
-            material.getParameter(SCREEN_REFLECTION_GAIN, Float::class.javaObjectType)
-        }.getOrNull()
+        reflectionGain = if (parameterNames.contains(SCREEN_REFLECTION_GAIN)) {
+            runCatching {
+                material.getParameter(SCREEN_REFLECTION_GAIN, Float::class.javaObjectType)
+            }.getOrNull()
+        } else {
+            null
+        }
     }
 
     fun read(material: ShaderGraphMaterial) {

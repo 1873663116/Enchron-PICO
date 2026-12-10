@@ -657,6 +657,7 @@ class PlaybackFeatureDomainTest {
         sm.beginOpening(1L, "req-1", "tech-1")
         sm.presentationBecameUsable("tech-1", 1L)
         val controller = PlaybackSeekIndicationController(sm, this)
+        assertEquals(500L, controller.seekIndicationDelayMs)
         controller.seekIndicationDelayMs = 40L
 
         val fastToken = controller.beginSeek(100.0, "tech-1", 1L)

@@ -195,7 +195,18 @@ object DesignTokens {
 
     object LoadingSpinner {
         val diameter: Dp = 44.dp
+        val defaultSize: Dp = 56.dp
+        val panoramaSize: Dp = 336.dp
         val strokeWidth: Dp = 3.5.dp
+        const val strokeWidthFraction: Float = 0.06f
+        const val insetFraction: Float = 0.16f
+        const val arcRadiusFraction: Float = 0.38f
+        const val glowStrokeMultiplier: Float = 4f
+        const val reconnectThresholdSeconds: Double = 3.0
+        val baseLabelFontSize = 12.sp
+        val dockedPanelSize: Dp = 220.dp
+        val panoramaPanelSize: Dp = 520.dp
+        val foregroundColor: Color = Color.White
         const val glowOpacity: Float = 0.15f
         const val foregroundOpacity: Float = 0.9f
         const val cycleDurationMs: Int = 5400

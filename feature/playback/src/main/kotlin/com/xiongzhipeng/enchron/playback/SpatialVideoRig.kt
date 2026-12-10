@@ -10,6 +10,7 @@ import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.PortalComponent
 import com.pico.spatial.core.ecs.PortalWorldComponent
 import com.pico.spatial.core.ecs.ModelComponent
+import com.pico.spatial.core.ecs.OpacityControllerComponent
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.VideoComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
@@ -38,17 +39,12 @@ import com.xiongzhipeng.enchron.playbackcore.VideoPictureFormat
 import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
 import com.xiongzhipeng.enchron.scene.quietroom.LoadedQuietRoomScene
 import com.xiongzhipeng.enchron.scene.quietroom.QuietRoomEnvironmentDescriptor
-import com.xiongzhipeng.enchron.scene.quietroom.QuietRoomSceneLoader
 import com.xiongzhipeng.enchron.scene.tidal.LoadedTidalScene
 import com.xiongzhipeng.enchron.scene.tidal.TidalEnvironmentDescriptor
-import com.xiongzhipeng.enchron.scene.tidal.TidalSceneLoader
 import java.nio.ByteBuffer
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -277,47 +273,45 @@ class SpatialVideoRig(
         if (needsSceneSwap) {
             clearSceneAttachments()
             activeEnvironment = environment
-            when (environment) {
-                CinemaEnvironmentId.QUIET_ROOM -> {
-                    val loaded = loadSceneSerialized { QuietRoomSceneLoader.loadSuspend() }
-                    if (closed || !currentCoroutineContext().isActive) {
-                        loaded?.let { runCatching { it.close() } }
-                        return
-                    }
-                    if (loaded != null) {
-                        quietRoomScene = loaded
-                        rootEntity.addChild(loaded.rootEntity)
-                        loaded.updateReflectionParameters(reflectionLod, reflectionGain)
-                    }
-                    addBalancedStageLight(intensity = 0.75f)
+            val prepared = EnvironmentSceneRepository.shared.takeOrLoad(environment, appearance)
+            if (closed || !currentCoroutineContext().isActive) {
+                if (prepared != null) {
+                    EnvironmentSceneRepository.shared.returnPrepared(environment, prepared)
                 }
-                CinemaEnvironmentId.TIDAL -> {
-                    val loaded = loadSceneSerialized { TidalSceneLoader.loadSuspend(appearance) }
-                    if (closed || !currentCoroutineContext().isActive) {
-                        loaded?.let { runCatching { it.close() } }
-                        return
+                return
+            }
+            when (prepared) {
+                is PreparedEnvironmentScene.QuietRoom -> {
+                    val loaded = prepared.scene
+                    quietRoomScene = loaded
+                    runCatching { loaded.rootEntity.removeFromParent() }
+                    rootEntity.addChild(loaded.rootEntity)
+                    loaded.updateReflectionParameters(reflectionLod, reflectionGain)
+                    val lightIntensity = when (environment) {
+                        CinemaEnvironmentId.OCEAN -> if (appearance == EnvironmentAppearance.DARK) 0.50f else 0.90f
+                        else -> 0.75f
                     }
-                    if (loaded != null) {
-                        tidalScene = loaded
-                        rootEntity.addChild(loaded.rootEntity)
-                        loaded.updateReflectionParameters(reflectionLod, reflectionGain)
-                        startFrameLoop()
-                    }
+                    addBalancedStageLight(intensity = lightIntensity)
+                }
+                is PreparedEnvironmentScene.Tidal -> {
+                    val loaded = prepared.scene
+                    tidalScene = loaded
+                    runCatching { loaded.rootEntity.removeFromParent() }
+                    rootEntity.addChild(loaded.rootEntity)
+                    loaded.applyAppearance(appearance)
+                    loaded.updateReflectionParameters(reflectionLod, reflectionGain)
+                    startFrameLoop()
                     addBalancedStageLight(intensity = 0.70f)
                 }
-                CinemaEnvironmentId.OCEAN -> {
-                    val loaded = loadSceneSerialized { QuietRoomSceneLoader.loadSuspend() }
-                    if (closed || !currentCoroutineContext().isActive) {
-                        loaded?.let { runCatching { it.close() } }
-                        return
+                null -> {
+                    val lightIntensity = when (environment) {
+                        CinemaEnvironmentId.TIDAL -> 0.70f
+                        CinemaEnvironmentId.OCEAN -> if (appearance == EnvironmentAppearance.DARK) 0.50f else 0.90f
+                        CinemaEnvironmentId.QUIET_ROOM -> 0.75f
                     }
-                    if (loaded != null) {
-                        quietRoomScene = loaded
-                        rootEntity.addChild(loaded.rootEntity)
-                        loaded.updateReflectionParameters(reflectionLod, reflectionGain)
-                    }
-                    addBalancedStageLight(intensity = if (appearance == EnvironmentAppearance.DARK) 0.50f else 0.90f)
+                    addBalancedStageLight(intensity = lightIntensity)
                 }
+                else -> Unit
             }
         } else {
             quietRoomScene?.updateReflectionParameters(reflectionLod, reflectionGain)
@@ -577,6 +571,57 @@ class SpatialVideoRig(
         }
     }
 
+    @Volatile
+    private var currentScreenOpacity: Float = 1f
+
+    fun setScreenOpacity(opacity: Float) {
+        val clamped = opacity.coerceIn(0f, 1f)
+        currentScreenOpacity = clamped
+        runCatching {
+            val comp = screenEntity.components.get(OpacityControllerComponent::class.java)
+            if (comp != null) {
+                comp.opacity = clamped
+            } else {
+                screenEntity.components.set(OpacityControllerComponent(clamped))
+            }
+        }
+        runCatching {
+            val subComp = subtitleEntity.components.get(OpacityControllerComponent::class.java)
+            if (subComp != null) {
+                subComp.opacity = clamped
+            } else {
+                subtitleEntity.components.set(OpacityControllerComponent(clamped))
+            }
+        }
+    }
+
+    suspend fun animateScreenOpacity(targetOpacity: Float, durationMs: Long) {
+        val target = targetOpacity.coerceIn(0f, 1f)
+        val start = currentScreenOpacity
+        if (durationMs <= 0L || abs(target - start) < 0.0005f) {
+            setScreenOpacity(target)
+            return
+        }
+        val startNs = System.nanoTime()
+        val durationNs = durationMs * 1_000_000.0
+        while (currentCoroutineContext().isActive && !closed) {
+            val elapsedNs = (System.nanoTime() - startNs).coerceAtLeast(0L)
+            val linear = (elapsedNs / durationNs).coerceIn(0.0, 1.0).toFloat()
+            val eased = linear * linear * (3f - 2f * linear)
+            setScreenOpacity(start + (target - start) * eased)
+            if (linear >= 1f) break
+            delay(16L)
+        }
+        if (!closed) {
+            setScreenOpacity(target)
+        }
+    }
+
+    fun clearSceneLightSpill() {
+        quietRoomScene?.let { runCatching { it.clearScreen() } }
+        tidalScene?.let { runCatching { it.clearScreen() } }
+    }
+
     fun acquireSurface(): android.view.Surface? = surfaceRenderTexture.acquireSurface()
 
     private fun attachVideoMesh(
@@ -595,7 +640,7 @@ class SpatialVideoRig(
             BlendingMode.OPAQUE,
             dimMode,
             culling,
-            Color4(1f, 1f, 1f, 1f)
+            Color4(0f, 0f, 0f, 1f)
         ).also {
             it.bindSurfaceRenderTexture(surfaceRenderTexture)
             videoMaterial = it
@@ -766,17 +811,19 @@ class SpatialVideoRig(
     private fun clearSceneAttachments() {
         clearInteractionSurface()
         stopFrameLoop()
-        quietRoomScene?.let {
-            runCatching { it.prepareForReuse() }
-            runCatching { it.rootEntity.removeFromParent() }
-            it.close()
+        quietRoomScene?.let { scene ->
+            EnvironmentSceneRepository.shared.returnPrepared(
+                CinemaEnvironmentId.QUIET_ROOM,
+                PreparedEnvironmentScene.QuietRoom(scene)
+            )
         }
         quietRoomScene = null
         stagedScreenWidthMeters = 0f
-        tidalScene?.let {
-            runCatching { it.prepareForReuse() }
-            runCatching { it.rootEntity.removeFromParent() }
-            it.close()
+        tidalScene?.let { scene ->
+            EnvironmentSceneRepository.shared.returnPrepared(
+                CinemaEnvironmentId.TIDAL,
+                PreparedEnvironmentScene.Tidal(scene)
+            )
         }
         tidalScene = null
         stageLightEntity?.let {
@@ -804,22 +851,6 @@ class SpatialVideoRig(
         portalWorldEntity = null
         activeEnvironment = null
         StagePoseMetrics.values = emptyMap()
-    }
-
-    private suspend fun <T : AutoCloseable> loadSceneSerialized(loader: suspend () -> T?): T? {
-        return sceneLoadMutex.withLock {
-            if (closed || !currentCoroutineContext().isActive) return@withLock null
-            val loaded = withContext(NonCancellable) { loader() }
-            if (closed || !currentCoroutineContext().isActive) {
-                loaded?.let { runCatching { it.close() } }
-                return@withLock null
-            }
-            loaded
-        }
-    }
-
-    companion object {
-        private val sceneLoadMutex = Mutex()
     }
 
     override fun close() {

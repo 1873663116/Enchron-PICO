@@ -6,6 +6,7 @@ import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.AssetBundle
 import com.pico.spatial.core.ecs.resource.ShaderGraphMaterial
+import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.sqrt
@@ -78,6 +79,22 @@ data class LoadedQuietRoomScene(
     val glowBaseline: QuietRoomGlowBaseline
 ) : AutoCloseable {
     private var glowMaterials: List<ShaderGraphMaterial>? = null
+    private var authoredScreenLightGains: Map<ShaderGraphMaterial, Float> = emptyMap()
+
+    private fun ensureGlowMaterials(): List<ShaderGraphMaterial> {
+        val existing = glowMaterials
+        if (existing != null) return existing
+        val collected = collectGlowMaterials(rootEntity)
+        val gains = LinkedHashMap<ShaderGraphMaterial, Float>(collected.size)
+        for (material in collected) {
+            if (material.getParameterNames().contains("screen_light_gain")) {
+                gains[material] = material.readFloatParameter("screen_light_gain", 1.0f)
+            }
+        }
+        authoredScreenLightGains = gains
+        glowMaterials = collected
+        return collected
+    }
 
     fun updateReflectionParameters(lod: Float, gain: Float) {
         applyToEntity(rootEntity, "QuietRoomFloorGlow", lod, gain)
@@ -92,7 +109,7 @@ data class LoadedQuietRoomScene(
         lightSpillGamma: Float = 1.0f
     ): QuietRoomResolvedGlowParameters {
         val resolved = solveQuietRoomGlowParameters(glowBaseline, halfWidth, halfHeight)
-        val materials = glowMaterials ?: collectGlowMaterials(rootEntity).also { glowMaterials = it }
+        val materials = ensureGlowMaterials()
         for (material in materials) {
             runCatching { material.setParameter("screen_center", center) }
             runCatching { material.setParameter("screen_forward", forward) }
@@ -101,6 +118,9 @@ data class LoadedQuietRoomScene(
             runCatching { material.setParameter("spill_top_half_width", resolved.spillTopHalfWidth) }
             runCatching { material.setParameter("screen_attenuation_distance", resolved.attenuationDistance) }
             runCatching { material.setParameter("room_half_width", resolved.roomHalfWidth) }
+            authoredScreenLightGains[material]?.let { authoredGain ->
+                runCatching { material.setParameter("screen_light_gain", authoredGain) }
+            }
             if (material.getParameterNames().contains("LightSpillGamma")) {
                 runCatching { material.setParameter("LightSpillGamma", lightSpillGamma) }
             }
@@ -109,7 +129,7 @@ data class LoadedQuietRoomScene(
     }
 
     fun clearScreen() {
-        val materials = glowMaterials ?: collectGlowMaterials(rootEntity).also { glowMaterials = it }
+        val materials = ensureGlowMaterials()
         for (material in materials) {
             runCatching { material.setParameter("screen_light_gain", 0f) }
             if (material.getParameterNames().contains("LightSpillGamma")) {
@@ -120,6 +140,13 @@ data class LoadedQuietRoomScene(
 
     fun prepareForReuse() {
         clearScreen()
+        runCatching {
+            val tc = rootEntity.components.get(TransformComponent::class.java)
+                ?: TransformComponent().also { rootEntity.components.set(it) }
+            tc.setPosition(Vector3(0f, 0f, 0f))
+            tc.setQuaternion(Quat(0f, 0f, 0f, 1f))
+            tc.setScaleVector(Vector3(1f, 1f, 1f))
+        }
     }
 
     private fun applyToEntity(root: Entity, name: String, lod: Float, gain: Float) {

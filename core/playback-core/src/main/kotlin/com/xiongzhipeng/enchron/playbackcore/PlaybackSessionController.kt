@@ -22,10 +22,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -50,11 +55,22 @@ class PlaybackSessionController(
     private val stepFrameCredit = AtomicLong(0L)
     private val pendingSeek = AtomicReference<PendingSeekRequest?>(null)
     private val pausedSeekTargetUs = AtomicLong(Long.MIN_VALUE)
+    private val pausedSeekIsInternalRefresh = AtomicBoolean(false)
+    private val videoEofReached = AtomicBoolean(false)
+    private val audioEofReached = AtomicBoolean(false)
+    private val videoEofDrainTicks = AtomicInteger(0)
+    private val lastVideoFrameRenderedMs = AtomicLong(0L)
+    private val surfaceOpMutex = Mutex()
+    private val surfaceIntentLock = Any()
+    private val surfaceRequestSeq = AtomicLong(0L)
+    private val sessionGeneration = AtomicLong(0L)
 
     private data class PendingSeekRequest(
         val targetUs: Long,
         val epoch: Long,
-        val pauseAfterSeek: Boolean
+        val pauseAfterSeek: Boolean,
+        val resumeAudioAfterSeek: Boolean,
+        val internalRefresh: Boolean = false
     )
 
     @Volatile
@@ -67,7 +83,13 @@ class PlaybackSessionController(
     private var activeByteSource: MediaByteSource? = null
 
     @Volatile
+    private var meteredByteSource: MeteredMediaByteSource? = null
+
+    @Volatile
     private var currentProbe: NativeMediaProbe? = null
+
+    private var desiredSurface: Surface? = null
+    private var desiredSurfaceOwner: SurfaceOwnerKind = SurfaceOwnerKind.NONE
 
     @Volatile
     private var activeSurface: Surface? = null
@@ -107,37 +129,83 @@ class PlaybackSessionController(
 
     fun openPath(path: String, autoPlay: Boolean = true, startPositionUs: Long = 0L): Boolean {
         stop()
-        updateSnapshot { it.copy(status = PlaybackPipelineStatus.PREPARING, lastError = null) }
+        updateSnapshot {
+            it.copy(
+                status = PlaybackPipelineStatus.PREPARING,
+                endReason = null,
+                isOpening = true,
+                isSeekInProgress = false,
+                isStarved = false,
+                sourceReadBytesPerSecond = null,
+                sourceReadPendingSeconds = 0.0,
+                lastError = null
+            )
+        }
         val session = NativeFfmpegSession.openPath(path) ?: return failOpen("Failed to open path: $path")
         return finishOpen(session, path, autoPlay, startPositionUs, bluRayPlaylistId = null)
     }
 
     fun openFd(fd: Int, declaredLength: Long, sourceId: String, autoPlay: Boolean = true, startPositionUs: Long = 0L): Boolean {
         stop()
-        updateSnapshot { it.copy(status = PlaybackPipelineStatus.PREPARING, lastError = null) }
+        updateSnapshot {
+            it.copy(
+                status = PlaybackPipelineStatus.PREPARING,
+                endReason = null,
+                isOpening = true,
+                isSeekInProgress = false,
+                isStarved = false,
+                sourceReadBytesPerSecond = null,
+                sourceReadPendingSeconds = 0.0,
+                lastError = null
+            )
+        }
         val session = NativeFfmpegSession.openFd(fd, declaredLength) ?: return failOpen("Failed to open fd for $sourceId")
         return finishOpen(session, sourceId, autoPlay, startPositionUs, bluRayPlaylistId = null)
     }
 
     fun openByteSource(source: MediaByteSource, autoPlay: Boolean = true, startPositionUs: Long = 0L): Boolean {
         stop()
-        updateSnapshot { it.copy(status = PlaybackPipelineStatus.PREPARING, lastError = null) }
-        activeByteSource = source
+        updateSnapshot {
+            it.copy(
+                status = PlaybackPipelineStatus.PREPARING,
+                endReason = null,
+                isOpening = true,
+                isSeekInProgress = false,
+                isStarved = false,
+                sourceReadBytesPerSecond = null,
+                sourceReadPendingSeconds = 0.0,
+                lastError = null
+            )
+        }
+        val metered = MeteredMediaByteSource(source)
+        activeByteSource = metered
+        meteredByteSource = metered
         val callback = object : NativeByteSourceCallback {
             private val cancelled = AtomicBoolean(false)
             override fun readAt(offset: Long, buffer: ByteArray, length: Int): Int {
-                return runCatching { source.readAt(offset, buffer, 0, length) }.getOrDefault(-1)
+                return runCatching { metered.readAt(offset, buffer, 0, length) }.getOrDefault(-1)
             }
             override fun isCancelled(): Boolean = cancelled.get()
         }
-        val session = NativeFfmpegSession.openByteSource(callback, source.declaredLength ?: -1L)
+        val session = NativeFfmpegSession.openByteSource(callback, metered.declaredLength ?: -1L)
             ?: return failOpen("Failed to open byte source: ${source.identifier}")
         return finishOpen(session, source.identifier, autoPlay, startPositionUs, bluRayPlaylistId = null)
     }
 
     fun openBluRayPath(path: String, playlistId: Int? = null, autoPlay: Boolean = true): Boolean {
         stop()
-        updateSnapshot { it.copy(status = PlaybackPipelineStatus.PREPARING, lastError = null) }
+        updateSnapshot {
+            it.copy(
+                status = PlaybackPipelineStatus.PREPARING,
+                endReason = null,
+                isOpening = true,
+                isSeekInProgress = false,
+                isStarved = false,
+                sourceReadBytesPerSecond = null,
+                sourceReadPendingSeconds = 0.0,
+                lastError = null
+            )
+        }
         val catalog = NativeBluRayPlaylistReader.inspectCatalogPath(path)
         val chosenPlaylist = playlistId ?: catalog.mainTitle?.playlistId
             ?: return failOpen("No playable Blu-ray playlist found in $path")
@@ -154,15 +222,49 @@ class PlaybackSessionController(
     }
 
     fun attachOutputSurface(owner: SurfaceOwnerKind, surface: Surface) {
-        if (activeSurface === surface && activeSurfaceOwner == owner && videoDecoder.isConfigured()) {
+        val seq: Long
+        synchronized(surfaceIntentLock) {
+            if (desiredSurface === surface &&
+                desiredSurfaceOwner == owner &&
+                activeSurface === surface &&
+                activeSurfaceOwner == owner &&
+                videoDecoder.isConfigured()
+            ) {
+                return
+            }
+            desiredSurface = surface
+            desiredSurfaceOwner = owner
+            seq = surfaceRequestSeq.incrementAndGet()
+        }
+        scope.launch {
+            surfaceOpMutex.withLock {
+                applyAttachOutputSurfaceLocked(owner, surface, seq)
+            }
+        }
+    }
+
+    private fun applyAttachOutputSurfaceLocked(
+        owner: SurfaceOwnerKind,
+        surface: Surface,
+        seq: Long
+    ) {
+        if (surfaceRequestSeq.get() != seq) {
             return
         }
-        activeSurface = surface
-        activeSurfaceOwner = owner
         val probe = currentProbe
         val session = ffmpegSession
+        val surfaceChanged = activeSurface !== surface || activeSurfaceOwner != owner
+        activeSurface = surface
+        activeSurfaceOwner = owner
+        val snapBefore = _snapshot.value
+        val flushBeforeSwitch = PlaybackPipelineTransitionPolicy.shouldFlushBeforeSurfaceSwitch(
+            isPaused = pausedFlag.get(),
+            status = snapBefore.status
+        )
+        var didConfigureOrSwitch = false
         if (probe != null && session != null && probe.defaultVideoStreamIndex >= 0) {
             val vStream = probe.streams.firstOrNull { it.index == probe.defaultVideoStreamIndex }
+                ?: probe.videoStreams.firstOrNull()
             if (ownershipMachine.currentState().activeOwner == SurfaceOwnerKind.NONE || !videoDecoder.isConfigured()) {
                 val picture = _snapshot.value.pictureFormat
                 val codecName = vStream?.codecName.orEmpty()
@@ -189,21 +291,75 @@ class PlaybackSessionController(
                         PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE,
                         "No device video decoder for $label at ${vWidth}x$vHeight bitDepth=$bitDepth"
                     )
+                } else {
+                    didConfigureOrSwitch = true
+                    audioOutput.flushForSeek(_snapshot.value.positionUs, keepPaused = pausedFlag.get())
                 }
-                audioOutput.flushForSeek(_snapshot.value.positionUs, keepPaused = pausedFlag.get())
-            } else {
-                videoDecoder.switchSurface(owner, surface)
+            } else if (surfaceChanged) {
+                didConfigureOrSwitch = videoDecoder.switchSurface(
+                    owner = owner,
+                    newSurface = surface,
+                    flushBeforeSwitch = flushBeforeSwitch
+                )
             }
         }
+        val ownership = ownershipMachine.currentState()
         updateSnapshot {
             it.copy(
-                surfaceOwner = ownershipMachine.currentState().activeOwner,
-                surfaceSwitchFallbackCount = ownershipMachine.currentState().fallbackCount
+                activeVideoCodec = videoDecoder.currentCodecName(),
+                surfaceOwner = ownership.activeOwner,
+                surfaceSwitchFallbackCount = ownership.fallbackCount
             )
+        }
+        val snapAfter = _snapshot.value
+        if (didConfigureOrSwitch &&
+            session != null &&
+            probe != null &&
+            PlaybackPipelineTransitionPolicy.shouldRequestPausedFrameRefresh(
+                isPaused = pausedFlag.get(),
+                status = snapAfter.status,
+                hasVideoStream = probe.defaultVideoStreamIndex >= 0,
+                isDecoderConfigured = videoDecoder.isConfigured()
+            )
+        ) {
+            val targetUs = PlaybackPipelineTransitionPolicy.resolvePausedRefreshTargetUs(
+                displayedPtsUs = snapAfter.displayedPtsUs,
+                positionUs = snapAfter.positionUs,
+                durationUs = snapAfter.durationUs,
+                status = snapAfter.status
+            )
+            scheduleInternalPausedFrameRefresh(session, targetUs)
         }
     }
 
     fun detachOutputSurface(owner: SurfaceOwnerKind, surface: Surface? = null) {
+        val seq: Long
+        synchronized(surfaceIntentLock) {
+            if (desiredSurfaceOwner != owner) {
+                return
+            }
+            if (surface != null && desiredSurface != null && desiredSurface !== surface) {
+                return
+            }
+            desiredSurface = null
+            desiredSurfaceOwner = SurfaceOwnerKind.NONE
+            seq = surfaceRequestSeq.incrementAndGet()
+        }
+        scope.launch {
+            surfaceOpMutex.withLock {
+                applyDetachOutputSurfaceLocked(owner, surface, seq)
+            }
+        }
+    }
+
+    private fun applyDetachOutputSurfaceLocked(
+        owner: SurfaceOwnerKind,
+        surface: Surface?,
+        seq: Long
+    ) {
+        if (surfaceRequestSeq.get() != seq) {
+            return
+        }
         if (activeSurfaceOwner != owner) {
             return
         }
@@ -213,10 +369,11 @@ class PlaybackSessionController(
         activeSurface = null
         activeSurfaceOwner = SurfaceOwnerKind.NONE
         videoDecoder.detachSurface(owner, surface)
+        val ownership = ownershipMachine.currentState()
         updateSnapshot {
             it.copy(
-                surfaceOwner = ownershipMachine.currentState().activeOwner,
-                surfaceSwitchFallbackCount = ownershipMachine.currentState().fallbackCount
+                surfaceOwner = ownership.activeOwner,
+                surfaceSwitchFallbackCount = ownership.fallbackCount
             )
         }
     }
@@ -236,12 +393,18 @@ class PlaybackSessionController(
     }
 
     fun play() {
+        if (_snapshot.value.status == PlaybackPipelineStatus.ENDED) return
         pausedSeekTargetUs.set(Long.MIN_VALUE)
+        pausedSeekIsInternalRefresh.set(false)
         pausedFlag.set(false)
+        lastVideoFrameRenderedMs.set(System.currentTimeMillis())
         audioOutput.play()
         updateSnapshot {
-            if (it.status == PlaybackPipelineStatus.PAUSED || it.status == PlaybackPipelineStatus.PREPARING) {
-                it.copy(status = PlaybackPipelineStatus.RUNNING)
+            if (it.status == PlaybackPipelineStatus.PAUSED ||
+                it.status == PlaybackPipelineStatus.PREPARING ||
+                it.status == PlaybackPipelineStatus.STARVED
+            ) {
+                it.copy(status = PlaybackPipelineStatus.RUNNING, isStarved = false)
             } else {
                 it
             }
@@ -251,40 +414,113 @@ class PlaybackSessionController(
     fun pause() {
         pausedFlag.set(true)
         audioOutput.pause()
+        val snap = _snapshot.value
+        if (snap.isSeekInProgress && pausedSeekTargetUs.get() == Long.MIN_VALUE) {
+            pausedSeekTargetUs.set(snap.positionUs.coerceAtLeast(0L))
+            pausedSeekIsInternalRefresh.set(false)
+        }
         updateSnapshot {
-            if (it.status == PlaybackPipelineStatus.RUNNING) {
-                it.copy(status = PlaybackPipelineStatus.PAUSED)
+            if (it.status == PlaybackPipelineStatus.RUNNING || it.status == PlaybackPipelineStatus.STARVED) {
+                it.copy(status = PlaybackPipelineStatus.PAUSED, isStarved = false)
+            } else if (it.isStarved) {
+                it.copy(isStarved = false)
             } else {
                 it
             }
         }
     }
 
+    fun replay(): Boolean {
+        return seek(0L, afterBehavior = PlaybackSeekAfterBehavior.PLAY)
+    }
+
     fun togglePlayPause() {
+        if (_snapshot.value.status == PlaybackPipelineStatus.ENDED) {
+            replay()
+            return
+        }
         if (pausedFlag.get()) play() else pause()
     }
 
-    fun seek(targetUs: Long, pauseAfterSeek: Boolean = false): Boolean {
-        val session = ffmpegSession ?: return false
-        val durationUs = _snapshot.value.durationUs
-        val clamped = if (durationUs > 0L) {
-            targetUs.coerceIn(0L, durationUs)
-        } else {
-            targetUs.coerceAtLeast(0L)
+    fun enterEndedState(reason: PlaybackEndReason) {
+        pausedFlag.set(true)
+        audioOutput.pause()
+        pendingSeek.set(null)
+        pausedSeekTargetUs.set(Long.MIN_VALUE)
+        pausedSeekIsInternalRefresh.set(false)
+        stepFrameCredit.set(0L)
+        val snap = _snapshot.value
+        val endUs = snap.durationUs.coerceAtLeast(snap.positionUs)
+        audioOutput.flushForSeek(endUs, keepPaused = true, epoch = epochCounter.get())
+        updateSnapshot {
+            it.copy(
+                status = PlaybackPipelineStatus.ENDED,
+                endReason = reason,
+                positionUs = endUs,
+                audioClockUs = endUs,
+                isOpening = false,
+                isSeekInProgress = false,
+                isStarved = false,
+                deliveryLagMs = 0L
+            )
         }
-        if (pauseAfterSeek) {
-            pausedFlag.set(true)
+    }
+
+    fun seek(
+        targetUs: Long,
+        pauseAfterSeek: Boolean = false,
+        afterBehavior: PlaybackSeekAfterBehavior? = null
+    ): Boolean {
+        val session = ffmpegSession ?: return false
+        val currentSnap = _snapshot.value
+        val plan = PlaybackPipelineTransitionPolicy.resolveSeek(
+            targetUs = targetUs,
+            durationUs = currentSnap.durationUs,
+            currentStatus = currentSnap.status,
+            currentlyPaused = pausedFlag.get(),
+            pauseAfterSeek = pauseAfterSeek,
+            afterBehavior = afterBehavior
+        )
+        if (plan.enterEnded) {
+            val nextEpoch = epochCounter.incrementAndGet()
+            videoDecoder.flushForSeek(nextEpoch)
+            audioOutput.flushForSeek(plan.clampedTargetUs, keepPaused = true, epoch = nextEpoch)
+            subtitleScheduler.flushForSeek()
+            _subtitleFrame.value = null
+            videoEofReached.set(true)
+            audioEofReached.set(true)
+            videoEofDrainTicks.set(0)
+            updateSnapshot { it.copy(epoch = nextEpoch, positionUs = plan.clampedTargetUs) }
+            enterEndedState(PlaybackEndReason.SEEK_TO_END)
+            return true
+        }
+        pausedFlag.set(plan.shouldPause)
+        if (plan.shouldPause) {
             audioOutput.pause()
         }
+        videoEofReached.set(false)
+        audioEofReached.set(false)
+        videoEofDrainTicks.set(0)
+        lastVideoFrameRenderedMs.set(System.currentTimeMillis())
         val nextEpoch = epochCounter.incrementAndGet()
-        pendingSeek.set(PendingSeekRequest(clamped, nextEpoch, pauseAfterSeek))
+        pendingSeek.set(
+            PendingSeekRequest(
+                targetUs = plan.clampedTargetUs,
+                epoch = nextEpoch,
+                pauseAfterSeek = plan.shouldPause,
+                resumeAudioAfterSeek = plan.resumeAudioAfterSeek
+            )
+        )
         _subtitleFrame.value = null
         updateSnapshot {
             it.copy(
                 epoch = nextEpoch,
-                positionUs = clamped,
-                audioClockUs = clamped,
-                status = if (pausedFlag.get()) PlaybackPipelineStatus.PAUSED else PlaybackPipelineStatus.RUNNING
+                positionUs = plan.clampedTargetUs,
+                audioClockUs = plan.clampedTargetUs,
+                status = if (plan.shouldPause) PlaybackPipelineStatus.PAUSED else PlaybackPipelineStatus.RUNNING,
+                endReason = null,
+                isSeekInProgress = true,
+                isStarved = false
             )
         }
         if (videoJob?.isActive != true) {
@@ -297,17 +533,83 @@ class PlaybackSessionController(
         return true
     }
 
+    fun refreshPausedFrameIfNeeded() {
+        val session = ffmpegSession ?: return
+        val probe = currentProbe ?: return
+        val snap = _snapshot.value
+        if (!PlaybackPipelineTransitionPolicy.shouldRequestPausedFrameRefresh(
+                isPaused = pausedFlag.get(),
+                status = snap.status,
+                hasVideoStream = probe.defaultVideoStreamIndex >= 0,
+                isDecoderConfigured = videoDecoder.isConfigured()
+            )
+        ) {
+            return
+        }
+        val targetUs = PlaybackPipelineTransitionPolicy.resolvePausedRefreshTargetUs(
+            displayedPtsUs = snap.displayedPtsUs,
+            positionUs = snap.positionUs,
+            durationUs = snap.durationUs,
+            status = snap.status
+        )
+        scheduleInternalPausedFrameRefresh(session, targetUs)
+    }
+
+    private fun scheduleInternalPausedFrameRefresh(
+        session: NativeFfmpegSession,
+        targetUs: Long
+    ) {
+        if (ffmpegSession !== session) return
+        if (!pausedFlag.get()) return
+        val existingPending = pendingSeek.get()
+        if (existingPending != null && !existingPending.internalRefresh) {
+            return
+        }
+        val clampedTargetUs = targetUs.coerceAtLeast(0L)
+        val nextEpoch = epochCounter.incrementAndGet()
+        videoEofReached.set(false)
+        audioEofReached.set(false)
+        videoEofDrainTicks.set(0)
+        pendingSeek.set(
+            PendingSeekRequest(
+                targetUs = clampedTargetUs,
+                epoch = nextEpoch,
+                pauseAfterSeek = true,
+                resumeAudioAfterSeek = false,
+                internalRefresh = true
+            )
+        )
+        updateSnapshot { it.copy(epoch = nextEpoch) }
+        if (videoJob?.isActive != true) {
+            scope.launch {
+                if (ffmpegSession === session) {
+                    executePendingSeekIfAny(session)
+                }
+            }
+        }
+    }
+
     private fun executePendingSeekIfAny(session: NativeFfmpegSession): Boolean {
         val req = pendingSeek.getAndSet(null) ?: return false
         session.seek(req.targetUs, req.epoch)
         videoDecoder.flushForSeek(req.epoch)
         audioOutput.flushForSeek(req.targetUs, keepPaused = pausedFlag.get(), epoch = req.epoch)
-        subtitleScheduler.flushForSeek()
-        _subtitleFrame.value = null
+        if (!req.internalRefresh) {
+            if (req.resumeAudioAfterSeek && !pausedFlag.get()) {
+                audioOutput.play(req.targetUs)
+            }
+            subtitleScheduler.flushForSeek()
+            _subtitleFrame.value = null
+        }
         if (pausedFlag.get()) {
             pausedSeekTargetUs.set(req.targetUs)
+            pausedSeekIsInternalRefresh.set(req.internalRefresh)
         } else {
             pausedSeekTargetUs.set(Long.MIN_VALUE)
+            pausedSeekIsInternalRefresh.set(false)
+        }
+        if (!req.internalRefresh && _snapshot.value.metadata.width <= 0) {
+            updateSnapshot { it.copy(isSeekInProgress = false) }
         }
         return true
     }
@@ -318,6 +620,7 @@ class PlaybackSessionController(
         val fps = _snapshot.value.metadata.fps.takeIf { it > 1.0 } ?: 24.0
         if (deltaFrames > 0) {
             pausedSeekTargetUs.set(Long.MIN_VALUE)
+            pausedSeekIsInternalRefresh.set(false)
             stepFrameCredit.addAndGet(deltaFrames.toLong())
         } else {
             val frameUs = (1_000_000.0 / fps).toLong()
@@ -473,9 +776,12 @@ class PlaybackSessionController(
     }
 
     fun stop() {
+        val stopGen = sessionGeneration.incrementAndGet()
+        surfaceRequestSeq.incrementAndGet()
         pausedFlag.set(true)
         pendingSeek.set(null)
         pausedSeekTargetUs.set(Long.MIN_VALUE)
+        pausedSeekIsInternalRefresh.set(false)
         val oldVideoJob = videoJob
         val oldAudioJob = audioJob
         val oldSubtitleJob = subtitleJob
@@ -490,6 +796,11 @@ class PlaybackSessionController(
         bluRayReader = null
         val oldByteSource = activeByteSource
         activeByteSource = null
+        meteredByteSource = null
+        videoEofReached.set(false)
+        audioEofReached.set(false)
+        videoEofDrainTicks.set(0)
+        lastVideoFrameRenderedMs.set(0L)
         oldVideoJob?.cancel()
         oldAudioJob?.cancel()
         oldSubtitleJob?.cancel()
@@ -499,15 +810,20 @@ class PlaybackSessionController(
         oldBluRay?.setInterrupted(true)
         oldByteSource?.cancel()
         audioOutput.pause()
-        videoDecoder.releaseCodec()
         subtitleScheduler.clearSelection()
         _subtitleFrame.value = null
         externalSubtitles.clear()
         currentProbe = null
         audioStreamToken = 0L
         subtitleStreamToken = 0L
-        if (oldSession != null || oldBluRay != null || oldByteSource != null) {
+        val needsCodecRelease = videoDecoder.isConfigured()
+        if (needsCodecRelease || oldSession != null || oldBluRay != null || oldByteSource != null) {
             scope.launch {
+                surfaceOpMutex.withLock {
+                    if (sessionGeneration.get() == stopGen) {
+                        videoDecoder.releaseCodec()
+                    }
+                }
                 runCatching { oldVideoJob?.join() }
                 runCatching { oldAudioJob?.join() }
                 runCatching { oldSubtitleJob?.join() }
@@ -522,17 +838,23 @@ class PlaybackSessionController(
                 status = PlaybackPipelineStatus.STOPPED,
                 subtitleOutcome = SubtitleTrackOutcome.NOT_SELECTED,
                 activeSubtitleChangeId = 0L,
-                failureKind = PlaybackFailureKind.NONE
+                failureKind = PlaybackFailureKind.NONE,
+                endReason = null,
+                isOpening = false,
+                isSeekInProgress = false,
+                isStarved = false,
+                sourceReadBytesPerSecond = null,
+                sourceReadPendingSeconds = 0.0
             )
         }
     }
 
     override fun close() {
         stop()
+        scope.cancel()
         videoDecoder.close()
         audioOutput.close()
         subtitleScheduler.close()
-        scope.cancel()
     }
 
     private fun finishOpen(
@@ -542,6 +864,7 @@ class PlaybackSessionController(
         startPositionUs: Long,
         bluRayPlaylistId: Int?
     ): Boolean {
+        sessionGeneration.incrementAndGet()
         ffmpegSession = session
         val probe = session.probe()
         currentProbe = probe
@@ -603,29 +926,39 @@ class PlaybackSessionController(
         epochCounter.set(epoch)
         if (vStream != null) {
             session.selectVideoStream(vStream.index)
-            val surface = activeSurface
-            if (surface != null) {
-                val bitDepth = resolvedVideoBitDepth(vStream.bitsPerSample, picture)
-                val configured = videoDecoder.configure(
-                    codecName = vStream.codecName,
-                    videoWidth = vStream.width,
-                    videoHeight = vStream.height,
-                    annexBCsd = session.getVideoAnnexBCsd(),
-                    outputSurface = surface,
-                    owner = activeSurfaceOwner,
-                    initialEpoch = epoch,
-                    videoBitDepth = bitDepth,
-                    requestSdrToneMapping = shouldRequestSdrToneMapping(bitDepth, picture),
-                    videoColorTransfer = picture.colorTransfer,
-                    videoColorPrimaries = picture.colorPrimaries,
-                    videoColorRange = picture.colorRange
-                )
-                if (!configured) {
-                    val label = vStream.codecName.ifBlank { "unknown" }
-                    failPipeline(
-                        PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE,
-                        "No device video decoder for $label at ${vStream.width}x${vStream.height} bitDepth=$bitDepth"
-                    )
+            val (surface, owner, reqSeq) = synchronized(surfaceIntentLock) {
+                Triple(desiredSurface, desiredSurfaceOwner, surfaceRequestSeq.incrementAndGet())
+            }
+            if (surface != null && owner != SurfaceOwnerKind.NONE) {
+                runBlocking {
+                    surfaceOpMutex.withLock {
+                        if (surfaceRequestSeq.get() == reqSeq && ffmpegSession === session) {
+                            activeSurface = surface
+                            activeSurfaceOwner = owner
+                            val bitDepth = resolvedVideoBitDepth(vStream.bitsPerSample, picture)
+                            val configured = videoDecoder.configure(
+                                codecName = vStream.codecName,
+                                videoWidth = vStream.width,
+                                videoHeight = vStream.height,
+                                annexBCsd = session.getVideoAnnexBCsd(),
+                                outputSurface = surface,
+                                owner = owner,
+                                initialEpoch = epoch,
+                                videoBitDepth = bitDepth,
+                                requestSdrToneMapping = shouldRequestSdrToneMapping(bitDepth, picture),
+                                videoColorTransfer = picture.colorTransfer,
+                                videoColorPrimaries = picture.colorPrimaries,
+                                videoColorRange = picture.colorRange
+                            )
+                            if (!configured) {
+                                val label = vStream.codecName.ifBlank { "unknown" }
+                                failPipeline(
+                                    PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE,
+                                    "No device video decoder for $label at ${vStream.width}x${vStream.height} bitDepth=$bitDepth"
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -663,6 +996,12 @@ class PlaybackSessionController(
             subOutcome = selectSubtitleTrack(defaultSub.streamIndex, minPtsUsOverride = startPositionUs)
         }
 
+        videoEofReached.set(false)
+        audioEofReached.set(false)
+        videoEofDrainTicks.set(0)
+        lastVideoFrameRenderedMs.set(0L)
+        val isAudioOnly = metadata.width <= 0
+
         updateSnapshot {
             it.copy(
                 epoch = epoch,
@@ -684,12 +1023,25 @@ class PlaybackSessionController(
                 pictureFormat = picture,
                 surfaceOwner = ownershipMachine.currentState().activeOwner,
                 failureKind = PlaybackFailureKind.NONE,
-                lastError = null
+                lastError = null,
+                endReason = null,
+                isOpening = !isAudioOnly,
+                isSeekInProgress = false,
+                isStarved = false,
+                sourceReadBytesPerSecond = meteredByteSource?.bytesPerSecond(),
+                sourceReadPendingSeconds = meteredByteSource?.pendingReadSeconds() ?: 0.0
             )
         }
 
         firstFrameDeadlineMs.set(System.currentTimeMillis() + FIRST_FRAME_TIMEOUT_MS)
         startPumpLoops(session)
+        if (!autoPlay &&
+            vStream != null &&
+            activeSurface != null &&
+            videoDecoder.isConfigured()
+        ) {
+            scheduleInternalPausedFrameRefresh(session, startPositionUs.coerceAtLeast(0L))
+        }
         return true
     }
 
@@ -734,12 +1086,51 @@ class PlaybackSessionController(
                         continue
                     }
                     if (meta.status == NativePacketStatus.EOF) {
-                        if (pausedFlag.get() && pausedSeekTargetUs.get() != Long.MIN_VALUE) {
+                        val seekTarget = pausedSeekTargetUs.get()
+                        val snapBeforeDrain = _snapshot.value
+                        val wasSeeking = snapBeforeDrain.isSeekInProgress
+                        val decodedBeforeDrain = videoDecoder.decodedFrameCount
+                        if (pausedFlag.get() && seekTarget != Long.MIN_VALUE) {
                             drainAllReadyVideoFrames(forceRenderPausedSeek = true)
                             pausedSeekTargetUs.set(Long.MIN_VALUE)
+                            pausedSeekIsInternalRefresh.set(false)
                             stepFrameCredit.set(0L)
                         } else {
                             drainAllReadyVideoFrames()
+                        }
+                        val decodedAfterDrain = videoDecoder.decodedFrameCount
+                        val nearEndTarget = if (seekTarget != Long.MIN_VALUE) seekTarget else snapBeforeDrain.positionUs
+                        if (wasSeeking &&
+                            decodedAfterDrain == decodedBeforeDrain &&
+                            snapBeforeDrain.durationUs > 0L &&
+                            nearEndTarget >= snapBeforeDrain.durationUs - PlaybackPipelineTransitionPolicy.EOF_AUDIO_MARGIN_US
+                        ) {
+                            enterEndedState(PlaybackEndReason.SEEK_TO_END)
+                            delay(50L)
+                            continue
+                        }
+                        if (wasSeeking) {
+                            updateSnapshot { it.copy(isSeekInProgress = false) }
+                        }
+                        val currentSnap = _snapshot.value
+                        if (!pausedFlag.get() &&
+                            pendingSeek.get() == null &&
+                            currentSnap.status != PlaybackPipelineStatus.ENDED
+                        ) {
+                            videoEofReached.set(true)
+                            val ticks = videoEofDrainTicks.incrementAndGet()
+                            if (PlaybackPipelineTransitionPolicy.shouldEnterNaturalEndAfterVideoEof(
+                                    selectedAudioStreamIndex = currentSnap.selectedAudioStreamIndex,
+                                    audioEofReached = audioEofReached.get(),
+                                    audioClockUs = audioOutput.currentClockUs(),
+                                    durationUs = currentSnap.durationUs,
+                                    videoEofDrainTicks = ticks
+                                )
+                            ) {
+                                enterEndedState(PlaybackEndReason.NATURAL_COMPLETION)
+                                delay(50L)
+                                continue
+                            }
                         }
                         delay(50L)
                         continue
@@ -839,14 +1230,66 @@ class PlaybackSessionController(
         watchdogJob = scope.launch {
             while (isActive && ffmpegSession === session) {
                 delay(250L)
+                val metered = meteredByteSource
+                val readRate = metered?.bytesPerSecond()
+                val pendingReadSec = metered?.pendingReadSeconds() ?: 0.0
+                if (metered != null) {
+                    updateSnapshot {
+                        it.copy(
+                            sourceReadBytesPerSecond = readRate,
+                            sourceReadPendingSeconds = pendingReadSec
+                        )
+                    }
+                }
                 val snap = _snapshot.value
+                if (snap.status == PlaybackPipelineStatus.ENDED ||
+                    snap.status == PlaybackPipelineStatus.STOPPED ||
+                    snap.status == PlaybackPipelineStatus.FAILED
+                ) {
+                    continue
+                }
+                val nowMs = System.currentTimeMillis()
+                val lastFrameMs = lastVideoFrameRenderedMs.get()
+                val sinceLastFrameMs = if (lastFrameMs > 0L) (nowMs - lastFrameMs).coerceAtLeast(0L) else 0L
+                val starvedNow = PlaybackPipelineTransitionPolicy.shouldEnterStarved(
+                    status = snap.status,
+                    isPaused = pausedFlag.get(),
+                    isOpening = snap.isOpening,
+                    isSeekInProgress = snap.isSeekInProgress,
+                    deliveryLagMs = snap.deliveryLagMs,
+                    pendingReadSeconds = pendingReadSec,
+                    hasVideo = snap.metadata.width > 0,
+                    decodedVideoFrames = snap.decodedVideoFrames,
+                    millisSinceLastVideoFrame = sinceLastFrameMs
+                )
+                if (starvedNow && !snap.isStarved) {
+                    updateSnapshot {
+                        if (it.status == PlaybackPipelineStatus.RUNNING &&
+                            !pausedFlag.get() &&
+                            !it.isOpening &&
+                            !it.isSeekInProgress
+                        ) {
+                            it.copy(status = PlaybackPipelineStatus.STARVED, isStarved = true)
+                        } else {
+                            it
+                        }
+                    }
+                } else if (!starvedNow && snap.isStarved && snap.status == PlaybackPipelineStatus.STARVED) {
+                    updateSnapshot {
+                        if (it.status == PlaybackPipelineStatus.STARVED && !pausedFlag.get()) {
+                            it.copy(status = PlaybackPipelineStatus.RUNNING, isStarved = false)
+                        } else {
+                            it
+                        }
+                    }
+                }
                 if (snap.status != PlaybackPipelineStatus.RUNNING || snap.decodedVideoFrames > 0L) continue
                 if (pausedFlag.get()) {
-                    firstFrameDeadlineMs.set(System.currentTimeMillis() + FIRST_FRAME_TIMEOUT_MS)
+                    firstFrameDeadlineMs.set(nowMs + FIRST_FRAME_TIMEOUT_MS)
                     continue
                 }
                 if (snap.metadata.width <= 0) continue
-                if (System.currentTimeMillis() < firstFrameDeadlineMs.get()) continue
+                if (nowMs < firstFrameDeadlineMs.get()) continue
                 if (!videoDecoder.isConfigured() || activeSurface == null) {
                     failPipeline(
                         PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE,
@@ -881,6 +1324,17 @@ class PlaybackSessionController(
                     if (pendingSeek.get() == null && frame.epoch >= epochCounter.get()) {
                         audioOutput.writeFloatPcm(pcmBuf, frame.byteCount, frame.ptsUs, frame.epoch)
                     }
+                } else if (frame.status == NativePacketStatus.EOF) {
+                    audioEofReached.set(true)
+                    val snapNow = _snapshot.value
+                    if (snapNow.metadata.width <= 0 &&
+                        !pausedFlag.get() &&
+                        pendingSeek.get() == null &&
+                        snapNow.status != PlaybackPipelineStatus.ENDED
+                    ) {
+                        enterEndedState(PlaybackEndReason.NATURAL_COMPLETION)
+                    }
+                    delay(50L)
                 } else {
                     delay(15L)
                 }
@@ -951,18 +1405,27 @@ class PlaybackSessionController(
                 continue
             }
             val renderedPts = result.ptsUs
+            lastVideoFrameRenderedMs.set(System.currentTimeMillis())
+            val readRate = meteredByteSource?.bytesPerSecond()
+            val pendingReadSec = meteredByteSource?.pendingReadSeconds() ?: 0.0
             if (pausedFlag.get() && pausedSeekTargetUs.get() != Long.MIN_VALUE) {
                 val target = pausedSeekTargetUs.getAndSet(Long.MIN_VALUE)
+                val wasInternalRefresh = pausedSeekIsInternalRefresh.getAndSet(false)
                 audioOutput.flushForSeek(renderedPts.coerceAtLeast(0L), keepPaused = true)
                 if (pendingSeek.get() == null) {
                     updateSnapshot {
                         it.copy(
-                            positionUs = if (target != Long.MIN_VALUE) target else renderedPts,
-                            audioClockUs = renderedPts,
+                            positionUs = if (wasInternalRefresh) it.positionUs else if (target != Long.MIN_VALUE) target else renderedPts,
+                            audioClockUs = if (wasInternalRefresh) it.audioClockUs else renderedPts,
                             displayedPtsUs = renderedPts,
                             decodedVideoFrames = videoDecoder.decodedFrameCount,
                             droppedVideoFrames = videoDecoder.droppedFrameCount,
-                            deliveryLagMs = 0L
+                            deliveryLagMs = 0L,
+                            isOpening = false,
+                            isSeekInProgress = false,
+                            isStarved = false,
+                            sourceReadBytesPerSecond = readRate,
+                            sourceReadPendingSeconds = pendingReadSec
                         )
                     }
                 }
@@ -980,14 +1443,27 @@ class PlaybackSessionController(
             if (pendingSeek.get() == null) {
                 val clockUs = audioOutput.currentClockUs()
                 val lagMs = ((clockUs - renderedPts) / 1000L).coerceAtLeast(0L)
+                val recoveredFromStarvation = lagMs < PlaybackPipelineTransitionPolicy.STARVATION_LAG_MS &&
+                    pendingReadSec < PlaybackPipelineTransitionPolicy.STARVATION_PENDING_READ_SECONDS
                 updateSnapshot {
+                    val nextStatus = if (recoveredFromStarvation && it.status == PlaybackPipelineStatus.STARVED && !pausedFlag.get()) {
+                        PlaybackPipelineStatus.RUNNING
+                    } else {
+                        it.status
+                    }
                     it.copy(
+                        status = nextStatus,
                         positionUs = clockUs.coerceAtLeast(renderedPts),
                         audioClockUs = clockUs,
                         displayedPtsUs = renderedPts,
                         decodedVideoFrames = videoDecoder.decodedFrameCount,
                         droppedVideoFrames = videoDecoder.droppedFrameCount,
-                        deliveryLagMs = lagMs
+                        deliveryLagMs = lagMs,
+                        isOpening = false,
+                        isSeekInProgress = false,
+                        isStarved = if (recoveredFromStarvation) false else it.isStarved,
+                        sourceReadBytesPerSecond = readRate,
+                        sourceReadPendingSeconds = pendingReadSec
                     )
                 }
             }
@@ -1015,7 +1491,16 @@ class PlaybackSessionController(
     }
 
     private fun failOpen(message: String): Boolean {
-        updateSnapshot { it.copy(status = PlaybackPipelineStatus.FAILED, lastError = message) }
+        updateSnapshot {
+            it.copy(
+                status = PlaybackPipelineStatus.FAILED,
+                endReason = null,
+                isOpening = false,
+                isSeekInProgress = false,
+                isStarved = false,
+                lastError = message
+            )
+        }
         return false
     }
 
@@ -1024,11 +1509,19 @@ class PlaybackSessionController(
         pausedFlag.set(true)
         audioOutput.pause()
         updateSnapshot {
-            it.copy(status = PlaybackPipelineStatus.FAILED, failureKind = kind, lastError = message)
+            it.copy(
+                status = PlaybackPipelineStatus.FAILED,
+                failureKind = kind,
+                endReason = null,
+                isOpening = false,
+                isSeekInProgress = false,
+                isStarved = false,
+                lastError = message
+            )
         }
     }
 
     private inline fun updateSnapshot(transform: (PlaybackPipelineSnapshot) -> PlaybackPipelineSnapshot) {
-        _snapshot.value = transform(_snapshot.value)
+        _snapshot.update(transform)
     }
 }

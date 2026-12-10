@@ -28,10 +28,16 @@ import com.xiongzhipeng.enchron.mediasource.CertificatePinStore
 import com.xiongzhipeng.enchron.mediasource.CleartextExposurePolicy
 import com.xiongzhipeng.enchron.mediasource.EncryptedCredentialStore
 import com.xiongzhipeng.enchron.mediasource.ServerTrustPolicy
+import com.xiongzhipeng.enchron.playback.EnvironmentContext
+import com.xiongzhipeng.enchron.playback.EnvironmentSceneRepository
+import com.xiongzhipeng.enchron.playback.ImmersiveSurroundingsEffect
+import com.xiongzhipeng.enchron.playback.ImmersiveSurroundingsEffectPolicy
 import com.xiongzhipeng.enchron.playback.PlaybackPresentation
+import com.xiongzhipeng.enchron.playback.PlaybackPresentationTransitionAppearance
 import com.xiongzhipeng.enchron.playback.PlaybackRuntime
 import com.xiongzhipeng.enchron.playback.PlaybackUserVisibleIssue
 import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineStatus
+import com.xiongzhipeng.enchron.playbackcore.SurfaceOwnerKind
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,7 +79,12 @@ enum class ResumePlaybackPolicy(val label: String) {
 
 enum class PlaybackEndBehavior(val label: String) {
     REPLAY("Replay"),
-    PLAY_NEXT("Play Next")
+    PLAY_NEXT("Play Next");
+
+    fun toPlaybackDomainBehavior(): com.xiongzhipeng.enchron.playback.PlaybackEndBehavior = when (this) {
+        REPLAY -> com.xiongzhipeng.enchron.playback.PlaybackEndBehavior.REPEAT_ONE
+        PLAY_NEXT -> com.xiongzhipeng.enchron.playback.PlaybackEndBehavior.PLAY_NEXT
+    }
 }
 
 data class EnchronAppPreferences(
@@ -101,7 +112,10 @@ interface SpatialContainerPlatformActions {
     fun restoreOrOpenPlayerWindow()
     fun minimizePlayerWindow()
     fun closePlayerWindow()
-    suspend fun openStage(style: StageStyle)
+    suspend fun openStage(
+        style: StageStyle,
+        surroundings: ImmersiveSurroundingsEffect = ImmersiveSurroundingsEffect.None
+    )
     suspend fun closeStage()
     fun launchMainBrowseActivity()
     fun finishActivity(activity: Activity)
@@ -167,7 +181,10 @@ class DefaultSpatialContainerPlatformActions(
         }
     }
 
-    override suspend fun openStage(style: StageStyle) {
+    override suspend fun openStage(
+        style: StageStyle,
+        surroundings: ImmersiveSurroundingsEffect
+    ) {
         runCatching { appContext.openStage(EnchronApplication.IMMERSIVE_STAGE_ID, style, Bundle()) }
     }
 
@@ -206,7 +223,12 @@ class EnchronContainerCoordinator(
     platformActions: SpatialContainerPlatformActions? = null,
     private val transitionStepDelayMs: Long = 150L,
     private val stageTransitionDelayMs: Long = 200L,
-    private val exitStageDelayMs: Long = 250L
+    private val exitStageDelayMs: Long = 250L,
+    private val environmentSceneRepository: EnvironmentSceneRepository? = EnvironmentSceneRepository.shared,
+    private val playbackDimmingProvider: () -> Boolean = { true },
+    private val exitScreenFadeDelayMs: Long = 280L,
+    private val enterCutoverDurationMs: Long = (PlaybackPresentationTransitionAppearance.TARGET_FADE_DURATION_SECONDS * 1000.0).toLong(),
+    private val exitCutoverDurationMs: Long = 280L
 ) {
     private val mainScope = CoroutineScope(SupervisorJob() + scopeDispatcher)
     private val stateLock = Any()
@@ -219,6 +241,8 @@ class EnchronContainerCoordinator(
     private val transitionMutex = Mutex()
     private val transitionEpoch = AtomicLong(0L)
     private val applicationAttached = AtomicBoolean(false)
+    private val stageContainerStaged = AtomicBoolean(false)
+    private val playerContainerReady = AtomicBoolean(false)
     private val activityRefs = ConcurrentHashMap<ContainerKind, WeakReference<Activity>>()
     private val activityKinds = Collections.synchronizedMap(WeakHashMap<Activity, ContainerKind>())
     private val containerObservedAlive = Collections.synchronizedSet(
@@ -240,6 +264,12 @@ class EnchronContainerCoordinator(
                 val kind = resolveContainerKind(activity) ?: return
                 activityRefs[kind] = WeakReference(activity)
                 markContainerAliveIfPresent(activity)
+                if (kind == ContainerKind.IMMERSIVE_STAGE) {
+                    stageContainerStaged.set(true)
+                }
+                if (kind == ContainerKind.PLAYER_WINDOW) {
+                    playerContainerReady.set(true)
+                }
                 if (kind == ContainerKind.PLAYER_WINDOW || kind == ContainerKind.IMMERSIVE_STAGE) {
                     syncFromPlaybackRuntimeIfAvailable()
                     val current = _residencyState.value
@@ -255,6 +285,12 @@ class EnchronContainerCoordinator(
                 val kind = resolveContainerKind(activity) ?: return
                 activityRefs[kind] = WeakReference(activity)
                 markContainerAliveIfPresent(activity)
+                if (kind == ContainerKind.IMMERSIVE_STAGE) {
+                    stageContainerStaged.set(true)
+                }
+                if (kind == ContainerKind.PLAYER_WINDOW) {
+                    playerContainerReady.set(true)
+                }
                 if (activity.isChangingConfigurations) return
                 val interactive = isDeviceInteractive()
                 if (interactive) {
@@ -271,7 +307,12 @@ class EnchronContainerCoordinator(
                 }
             }
 
-            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) {
+                val kind = resolveContainerKind(activity) ?: return
+                if (kind == ContainerKind.PLAYER_WINDOW) {
+                    playbackRuntime?.refreshPausedFrameIfNeeded()
+                }
+            }
 
             override fun onActivityPaused(activity: Activity) = Unit
 
@@ -302,6 +343,12 @@ class EnchronContainerCoordinator(
                 val kind = resolveContainerKind(activity) ?: return
                 if (activityRefs[kind]?.get() === activity) {
                     activityRefs.remove(kind)
+                }
+                if (kind == ContainerKind.IMMERSIVE_STAGE) {
+                    stageContainerStaged.set(false)
+                }
+                if (kind == ContainerKind.PLAYER_WINDOW) {
+                    playerContainerReady.set(false)
                 }
                 val containerClosed = isSpatialContainerClosed(activity)
                 containerObservedAlive.remove(activity)
@@ -347,6 +394,12 @@ class EnchronContainerCoordinator(
         activityRefs[kind] = WeakReference(activity)
         activityKinds[activity] = kind
         markContainerAliveIfPresent(activity)
+        if (kind == ContainerKind.IMMERSIVE_STAGE) {
+            stageContainerStaged.set(true)
+        }
+        if (kind == ContainerKind.PLAYER_WINDOW) {
+            playerContainerReady.set(true)
+        }
     }
 
     private fun retrieveSpatialContainer(activity: Activity): SpatialContainer? {
@@ -415,10 +468,20 @@ class EnchronContainerCoordinator(
     }
 
     fun onContainerStaged(kind: ContainerKind) {
+        if (kind == ContainerKind.IMMERSIVE_STAGE) {
+            stageContainerStaged.set(true)
+        }
+        if (kind == ContainerKind.PLAYER_WINDOW) {
+            playerContainerReady.set(true)
+            playbackRuntime?.refreshPausedFrameIfNeeded()
+        }
         dispatch(ResidencyAction.ContainerStaged(kind))
     }
 
     fun onContainerUnstaged(kind: ContainerKind) {
+        if (kind == ContainerKind.IMMERSIVE_STAGE) {
+            stageContainerStaged.set(false)
+        }
         dispatch(
             ResidencyAction.ContainerUnstagedOrStopped(
                 kind = kind,
@@ -461,8 +524,77 @@ class EnchronContainerCoordinator(
         syncPausedStateIfNeeded()
     }
 
+    fun transitionToImmersiveStage(
+        environment: CinemaEnvironmentId? = null,
+        appearance: EnvironmentAppearance? = null
+    ): PlaybackPresentation? {
+        val rt = playbackRuntime ?: return null
+        val transition = rt.beginEnterImmersiveTransition(environment, appearance) ?: return null
+        val targetPresentation = transition.targetPresentation
+        lastStagePresentation = targetPresentation
+        val targetEnv = transition.targetEnvironment.environment
+        val targetAppearance = appearance ?: rt.uiState.value.appearance
+        val prepEpoch = transitionEpoch.incrementAndGet()
+        mainScope.launch {
+            if (targetPresentation == PlaybackPresentation.DOCKED &&
+                targetEnv != null &&
+                stageTransitionDelayMs > 0L
+            ) {
+                environmentSceneRepository?.waitForPrefetch(targetEnv, targetAppearance)
+            }
+            if (transitionEpoch.get() != prepEpoch ||
+                rt.uiState.value.presentationTransition?.id != transition.id
+            ) {
+                return@launch
+            }
+            rt.allowPresentationSourceRendererRelease()
+            syncFromPlaybackRuntimeIfAvailable()
+            val emitted = dispatch(ResidencyAction.EnterImmersiveStage, targetPresentation)
+            if (emitted.none { it is ResidencyEffect.OpenStage }) {
+                rt.rollbackPresentationTransition()
+            } else {
+                syncPausedStateIfNeeded()
+            }
+        }
+        return targetPresentation
+    }
+
+    fun openEnvironmentPreview(
+        environment: CinemaEnvironmentId,
+        appearance: EnvironmentAppearance
+    ) {
+        val rt = playbackRuntime
+        rt?.setEnvironment(environment)
+        rt?.setAppearance(appearance)
+        val prepEpoch = transitionEpoch.incrementAndGet()
+        mainScope.launch {
+            if (stageTransitionDelayMs > 0L) {
+                environmentSceneRepository?.waitForPrefetch(environment, appearance)
+            }
+            if (transitionEpoch.get() != prepEpoch) return@launch
+            val target = rt?.enterImmersive(environment) ?: PlaybackPresentation.DOCKED
+            openImmersiveStage(target)
+        }
+    }
+
     fun exitImmersiveStageToPlayerWindow() {
         dispatch(ResidencyAction.ExitImmersiveStageToPlayer)
+    }
+
+    fun transitionFromImmersiveStageToWindow(): PlaybackPresentation? {
+        val rt = playbackRuntime
+        val transition = rt?.beginExitImmersiveTransition()
+        val target = transition?.targetPresentation
+            ?: rt?.uiState?.value?.presentation?.exitImmersiveTarget()
+            ?: PlaybackPresentation.WINDOW
+        if (transition == null && rt != null && rt.uiState.value.presentationTransition != null) {
+            return null
+        }
+        val emitted = dispatch(ResidencyAction.ExitImmersiveStageToPlayer, target)
+        if (emitted.none { it is ResidencyEffect.CloseStage || it is ResidencyEffect.RestoreOrOpenPlayerWindow }) {
+            rt?.rollbackPresentationTransition()
+        }
+        return target
     }
 
     fun closeImmersiveStageToBrowse() {
@@ -564,7 +696,10 @@ class EnchronContainerCoordinator(
         if (hasFinishOrphan != null) {
             when (hasFinishOrphan.kind) {
                 ContainerKind.PLAYER_WINDOW -> platformActions.closePlayerWindow()
-                ContainerKind.IMMERSIVE_STAGE -> platformActions.closeStage()
+                ContainerKind.IMMERSIVE_STAGE -> {
+                    stageContainerStaged.set(false)
+                    platformActions.closeStage()
+                }
                 ContainerKind.BROWSE -> Unit
             }
             if (ResidencyEffect.RestoreBrowseWindow in effects) {
@@ -583,10 +718,19 @@ class EnchronContainerCoordinator(
         val hasMinimizeBrowse = ResidencyEffect.MinimizeBrowseWindow in effects
         val hasRestoreBrowse = ResidencyEffect.RestoreBrowseWindow in effects
 
-        if (hasCloseStage && !hasOpenStage) {
+        val restorePlayerBeforeCloseStage = hasCloseStage && hasRestorePlayer && !hasOpenStage
+        val restoreBrowseBeforeCloseStage = hasCloseStage &&
+            hasRestoreBrowse &&
+            !hasOpenStage &&
+            targetState.appForeground == AppForegroundState.FOREGROUND
+
+        if (hasCloseStage && !hasOpenStage && !restorePlayerBeforeCloseStage && !restoreBrowseBeforeCloseStage) {
+            stageContainerStaged.set(false)
             platformActions.closeStage()
+            playbackRuntime?.commitPresentationTransition()
         }
         if (hasClosePlayer) {
+            playerContainerReady.set(false)
             platformActions.closePlayerWindow()
         }
 
@@ -607,44 +751,138 @@ class EnchronContainerCoordinator(
 
         if (hasOpenStage) {
             val style = if (presentation == PlaybackPresentation.PANORAMA) StageStyle.Full else StageStyle.Progressive
-            platformActions.openStage(style)
-            if (hasMinimizePlayer || hasMinimizeBrowse) {
-                if (stageTransitionDelayMs > 0L) delay(stageTransitionDelayMs)
-                if (transitionEpoch.get() != epoch) return
-                if (hasMinimizePlayer) {
-                    platformActions.minimizePlayerWindow()
+            val surroundings = resolveStageSurroundings(presentation)
+            val rt = playbackRuntime
+            val activeTransition = rt?.uiState?.value?.presentationTransition
+                ?.takeIf { it.targetPresentation.usesImmersiveStage }
+            val baselineFrames = rt?.currentPipelineSnapshot()?.decodedVideoFrames ?: 0L
+            stageContainerStaged.set(false)
+            platformActions.openStage(style, surroundings)
+            if (stageTransitionDelayMs > 0L) {
+                delay(stageTransitionDelayMs)
+                var waitedMs = 0L
+                while (waitedMs < STAGE_READY_TIMEOUT_MS &&
+                    transitionEpoch.get() == epoch &&
+                    (!stageContainerStaged.get() || !_residencyState.value.stageAlive)
+                ) {
+                    delay(STAGE_READY_POLL_MS)
+                    waitedMs += STAGE_READY_POLL_MS
                 }
-                if (hasMinimizeBrowse) {
-                    platformActions.minimizeBrowseWindow()
+            }
+            if (transitionEpoch.get() != epoch) return
+            if (activeTransition != null) {
+                rt.allowPresentationTargetRendererBinding()
+            }
+            val canMinimize = stageTransitionDelayMs == 0L || stageContainerStaged.get()
+            if (canMinimize && hasMinimizePlayer) {
+                platformActions.minimizePlayerWindow()
+            }
+            if (canMinimize && hasMinimizeBrowse) {
+                platformActions.minimizeBrowseWindow()
+            }
+            if (activeTransition != null) {
+                if (stageTransitionDelayMs > 0L) {
+                    waitForTargetSurfaceSettlement(
+                        rt = rt,
+                        targetOwner = SurfaceOwnerKind.STAGE,
+                        baselineDecodedFrames = baselineFrames,
+                        epoch = epoch
+                    )
+                    if (transitionEpoch.get() != epoch) return
+                }
+                rt.beginPresentationVisualCutover()
+                if (stageTransitionDelayMs > 0L && enterCutoverDurationMs > 0L) {
+                    delay(enterCutoverDurationMs)
+                    if (transitionEpoch.get() != epoch) return
                 }
             }
             if (targetState.internalTransition != InternalTransitionKind.NONE &&
                 targetState.internalTransition != InternalTransitionKind.CLOSING_TO_BROWSE
             ) {
                 dispatch(ResidencyAction.CompleteInternalTransition)
+            }
+            if (activeTransition != null) {
+                rt.commitPresentationTransition()
             }
             return
         }
 
         if (hasCloseStage && hasRestorePlayer) {
-            if (exitStageDelayMs > 0L) delay(exitStageDelayMs)
-            if (transitionEpoch.get() != epoch) return
+            val rt = playbackRuntime
+            val activeTransition = rt?.uiState?.value?.presentationTransition
+                ?.takeIf { it.previousPresentation.usesImmersiveStage && it.targetPresentation.usesPlayerWindow }
+            if (activeTransition != null && transitionStepDelayMs > 0L && exitScreenFadeDelayMs > 0L) {
+                delay(exitScreenFadeDelayMs)
+                if (transitionEpoch.get() != epoch) return
+            }
+            if (activeTransition != null) {
+                rt.allowPresentationSourceRendererRelease()
+            }
+            val baselineFrames = rt?.currentPipelineSnapshot()?.decodedVideoFrames ?: 0L
+            val hadLivePlayer = playerContainerReady.get()
             platformActions.restoreOrOpenPlayerWindow()
+            if (activeTransition != null) {
+                rt.allowPresentationTargetRendererBinding()
+            }
             if (transitionStepDelayMs > 0L) {
                 delay(transitionStepDelayMs)
+                if (!hadLivePlayer) {
+                    var waitedMs = 0L
+                    while (waitedMs < STAGE_READY_TIMEOUT_MS &&
+                        transitionEpoch.get() == epoch &&
+                        !playerContainerReady.get()
+                    ) {
+                        delay(STAGE_READY_POLL_MS)
+                        waitedMs += STAGE_READY_POLL_MS
+                    }
+                }
                 if (transitionEpoch.get() != epoch) return
+            }
+            stageContainerStaged.set(false)
+            platformActions.closeStage()
+            if (exitStageDelayMs > 0L) {
+                delay(exitStageDelayMs)
+                if (transitionEpoch.get() != epoch) return
+            }
+            rt?.refreshPausedFrameIfNeeded()
+            if (activeTransition != null) {
+                if (transitionStepDelayMs > 0L) {
+                    waitForTargetSurfaceSettlement(
+                        rt = rt,
+                        targetOwner = SurfaceOwnerKind.WINDOW,
+                        baselineDecodedFrames = baselineFrames,
+                        epoch = epoch
+                    )
+                    if (transitionEpoch.get() != epoch) return
+                }
+                rt.beginPresentationVisualCutover()
+                if (transitionStepDelayMs > 0L && exitCutoverDurationMs > 0L) {
+                    delay(exitCutoverDurationMs)
+                    if (transitionEpoch.get() != epoch) return
+                }
             }
             if (targetState.internalTransition != InternalTransitionKind.NONE &&
                 targetState.internalTransition != InternalTransitionKind.CLOSING_TO_BROWSE
             ) {
                 dispatch(ResidencyAction.CompleteInternalTransition)
             }
+            if (activeTransition != null) {
+                rt.commitPresentationTransition(restoreControlsIfPausedOrEnded = true)
+            }
             return
         }
 
         if (hasRestoreBrowse) {
-            if (targetState.appForeground == AppForegroundState.FOREGROUND) {
-                if (hasCloseStage || hasClosePlayer) {
+            if (restoreBrowseBeforeCloseStage) {
+                restoreBrowseOrLaunchMain()
+                if (transitionStepDelayMs > 0L) {
+                    delay(transitionStepDelayMs)
+                    if (transitionEpoch.get() != epoch) return
+                }
+                stageContainerStaged.set(false)
+                platformActions.closeStage()
+            } else if (targetState.appForeground == AppForegroundState.FOREGROUND) {
+                if (hasClosePlayer) {
                     if (transitionStepDelayMs > 0L) delay(transitionStepDelayMs)
                     if (transitionEpoch.get() != epoch) return
                 }
@@ -678,6 +916,58 @@ class EnchronContainerCoordinator(
         if (!restored) {
             platformActions.launchMainBrowseActivity()
         }
+    }
+
+    private fun resolveStageSurroundings(presentation: PlaybackPresentation): ImmersiveSurroundingsEffect {
+        val ui = playbackRuntime?.uiState?.value ?: return ImmersiveSurroundingsEffect.None
+        val envContext = if (presentation == PlaybackPresentation.PANORAMA) {
+            EnvironmentContext.None
+        } else {
+            val env = ui.presentationTransition?.targetEnvironment?.environment ?: ui.environment
+            EnvironmentContext.Active(
+                environment = env,
+                effect = if (env.supportsDarkAppearance) ui.appearance else null
+            )
+        }
+        return ImmersiveSurroundingsEffectPolicy.resolve(
+            presentation = presentation,
+            environmentContext = envContext,
+            transition = ui.presentationTransition,
+            sourceRendererMayRelease = ui.sourceRendererMayRelease,
+            playbackDimmingEnabled = playbackDimmingProvider()
+        )
+    }
+
+    private suspend fun waitForTargetSurfaceSettlement(
+        rt: PlaybackRuntime,
+        targetOwner: SurfaceOwnerKind,
+        baselineDecodedFrames: Long,
+        epoch: Long
+    ) {
+        val ui = rt.uiState.value
+        if (!ui.isActive || ui.externalSession != null) return
+        val initialSnap = rt.currentPipelineSnapshot()
+        if (initialSnap.metadata.width <= 0) return
+        var waitedMs = 0L
+        while (waitedMs < FIRST_FRAME_SETTLE_TIMEOUT_MS && transitionEpoch.get() == epoch) {
+            val snap = rt.currentPipelineSnapshot()
+            val ownerReady = snap.surfaceOwner == targetOwner
+            val frameReady = snap.decodedVideoFrames > baselineDecodedFrames
+            if (ownerReady && frameReady) {
+                return
+            }
+            if (snap.status == PlaybackPipelineStatus.FAILED || snap.status == PlaybackPipelineStatus.STOPPED) {
+                return
+            }
+            delay(STAGE_READY_POLL_MS)
+            waitedMs += STAGE_READY_POLL_MS
+        }
+    }
+
+    private companion object {
+        const val STAGE_READY_POLL_MS: Long = 25L
+        const val STAGE_READY_TIMEOUT_MS: Long = 1_500L
+        const val FIRST_FRAME_SETTLE_TIMEOUT_MS: Long = 1_200L
     }
 }
 
@@ -777,20 +1067,25 @@ class EnchronAppGraph(
         context = appContext,
         storageDir = storageDir
     )
-    val containerCoordinator: EnchronContainerCoordinator = EnchronContainerCoordinator(appContext, playbackRuntime)
+    private val _preferences = MutableStateFlow(preferencesStore.loadPreferences())
+    val preferences: StateFlow<EnchronAppPreferences> = _preferences.asStateFlow()
+
+    val containerCoordinator: EnchronContainerCoordinator = EnchronContainerCoordinator(
+        appContext = appContext,
+        playbackRuntime = playbackRuntime,
+        playbackDimmingProvider = { _preferences.value.lowerAmbientBrightness }
+    )
     private val graphScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _selectedTab = MutableStateFlow(EnchronPrimaryTab.FILES)
     val selectedTab: StateFlow<EnchronPrimaryTab> = _selectedTab.asStateFlow()
-
-    private val _preferences = MutableStateFlow(preferencesStore.loadPreferences())
-    val preferences: StateFlow<EnchronAppPreferences> = _preferences.asStateFlow()
 
     init {
         val loaded = _preferences.value
         playbackRuntime.setAutoHideSeconds(loaded.autoHideSeconds)
         playbackRuntime.setPlaybackShortcutsEnabled(loaded.playbackShortcutsEnabled)
         playbackRuntime.setHoldPlaybackSpeed(loaded.holdPlaybackSpeed)
+        playbackRuntime.setEndBehavior(loaded.endBehavior.toPlaybackDomainBehavior())
         graphScope.launch {
             playbackRuntime.uiState
                 .map { st ->
@@ -829,6 +1124,7 @@ class EnchronAppGraph(
         playbackRuntime.setAutoHideSeconds(current.autoHideSeconds)
         playbackRuntime.setPlaybackShortcutsEnabled(current.playbackShortcutsEnabled)
         playbackRuntime.setHoldPlaybackSpeed(current.holdPlaybackSpeed)
+        playbackRuntime.setEndBehavior(current.endBehavior.toPlaybackDomainBehavior())
         val visibility = MediaLibraryTabVisibility(
             emby = current.showEmbyTab,
             plex = current.showPlexTab,
@@ -869,7 +1165,9 @@ class EnchronAppGraph(
         storageManager.clearArtworkCache()
         storageManager.clearContainerIndexCache()
         preferencesStore.clear()
-        _preferences.value = EnchronAppPreferences()
+        val defaults = EnchronAppPreferences()
+        _preferences.value = defaults
+        playbackRuntime.setEndBehavior(defaults.endBehavior.toPlaybackDomainBehavior())
         _selectedTab.value = EnchronPrimaryTab.FILES
         containerCoordinator.closePlayerWindowToBrowse()
     }

@@ -2,6 +2,7 @@ package com.xiongzhipeng.enchron
 
 import android.app.Activity
 import android.app.Application
+import android.content.ComponentCallbacks2
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
@@ -85,6 +86,8 @@ import com.xiongzhipeng.enchron.medialibrary.MediaFileEntry
 import com.xiongzhipeng.enchron.mediaserver.MediaServerKind
 import com.xiongzhipeng.enchron.mediaserver.MediaServerScreen
 import com.xiongzhipeng.enchron.mediasource.TrackPreferenceScope
+import com.xiongzhipeng.enchron.playback.EnvironmentPrefetchOwner
+import com.xiongzhipeng.enchron.playback.EnvironmentSceneRepository
 import com.xiongzhipeng.enchron.playback.ImmersiveCinemaStage
 import com.xiongzhipeng.enchron.playback.MediaOriginKind
 import com.xiongzhipeng.enchron.playback.PlaybackQueueItem
@@ -97,6 +100,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class EnchronApplication : Application() {
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            EnvironmentSceneRepository.shared.evictAll()
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         val graph = EnchronAppGraph.get(this)
@@ -206,9 +216,8 @@ class EnchronApplication : Application() {
                         PlayerWindowScreen(
                             runtime = graph.playbackRuntime,
                             developerStatsEnabled = prefs.developerOverlayEnabled,
-                            onEnterImmersiveStage = {
-                                val target = graph.playbackRuntime.uiState.value.presentation
-                                graph.containerCoordinator.openImmersiveStage(target)
+                            onEnterImmersiveStage = { env, appearance ->
+                                graph.containerCoordinator.transitionToImmersiveStage(env, appearance)
                             },
                             onClosePlayerWindow = {
                                 graph.containerCoordinator.closePlayerWindowToBrowse()
@@ -247,18 +256,12 @@ class EnchronApplication : Application() {
                             )
                         }
                         Box(modifier = Modifier.fillMaxSize())
-                    } else if (residencyState.phase == AppResidencyPhase.CLOSING ||
-                        (!playbackState.isActive &&
-                            !residencyState.hasActiveSession &&
-                            !residencyState.environmentPreviewOpen)
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize())
                     } else {
                         ImmersiveCinemaStage(
                             runtime = graph.playbackRuntime,
                             developerStatsEnabled = prefs.developerOverlayEnabled,
                             onExitImmersiveStage = {
-                                graph.containerCoordinator.exitImmersiveStageToPlayerWindow()
+                                graph.containerCoordinator.transitionFromImmersiveStageToWindow()
                             },
                             onClosePlayback = {
                                 graph.containerCoordinator.closeImmersiveStageToBrowse()
@@ -747,6 +750,14 @@ private fun EnvironmentsGalleryScreen(
         )
     }
 
+    LaunchedEffect(centeredEnv, preferences.tidalAppearance) {
+        EnvironmentSceneRepository.shared.prefetch(
+            environments = listOf(centeredEnv),
+            owner = EnvironmentPrefetchOwner.APP,
+            appearance = preferences.tidalAppearance
+        )
+    }
+
     if (isCompact) {
         Box(
             modifier = Modifier
@@ -770,17 +781,17 @@ private fun EnvironmentsGalleryScreen(
                 onRestore = { onSetCompact(false) },
                 onToggleEnvironment = {
                     if (isEnvironmentOpen) {
-                        graph.playbackRuntime.exitImmersive()
                         if (graph.playbackRuntime.uiState.value.isActive) {
-                            graph.containerCoordinator.exitImmersiveStageToPlayerWindow()
+                            graph.containerCoordinator.transitionFromImmersiveStageToWindow()
                         } else {
+                            graph.playbackRuntime.exitImmersive()
                             graph.containerCoordinator.closeImmersiveStageToBrowse()
                         }
                     } else {
-                        graph.playbackRuntime.setEnvironment(centeredEnv)
-                        graph.playbackRuntime.setAppearance(preferences.tidalAppearance)
-                        val target = graph.playbackRuntime.enterImmersive(centeredEnv)
-                        graph.containerCoordinator.openImmersiveStage(target)
+                        graph.containerCoordinator.openEnvironmentPreview(
+                            environment = centeredEnv,
+                            appearance = preferences.tidalAppearance
+                        )
                     }
                 }
             )
@@ -840,10 +851,10 @@ private fun EnvironmentsGalleryScreen(
                 },
                 onEnterEnvironment = { envId ->
                     val env = CinemaEnvironmentId.valueOf(envId)
-                    graph.playbackRuntime.setEnvironment(env)
-                    graph.playbackRuntime.setAppearance(preferences.tidalAppearance)
-                    val target = graph.playbackRuntime.enterImmersive(env)
-                    graph.containerCoordinator.openImmersiveStage(target)
+                    graph.containerCoordinator.openEnvironmentPreview(
+                        environment = env,
+                        appearance = preferences.tidalAppearance
+                    )
                 }
             )
         }

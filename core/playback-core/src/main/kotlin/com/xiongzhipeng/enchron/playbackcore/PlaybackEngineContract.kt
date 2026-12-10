@@ -14,10 +14,18 @@ enum class PlaybackPipelineStatus {
     PREPARING,
     RUNNING,
     PAUSED,
+    ENDED,
     STARVED,
     FLUSHING,
     STOPPED,
     FAILED
+}
+
+enum class PlaybackSeekAfterBehavior {
+    PRESERVE,
+    PAUSE,
+    PLAY,
+    END
 }
 
 enum class SurfaceOwnerKind {
@@ -268,5 +276,11 @@ data class PlaybackPipelineSnapshot(
     val metadata: PlaybackMediaMetadata = PlaybackMediaMetadata(),
     val pictureFormat: VideoPictureFormat = VideoPictureFormat(),
     val failureKind: PlaybackFailureKind = PlaybackFailureKind.NONE,
-    val lastError: String? = null
+    val lastError: String? = null,
+    val endReason: PlaybackEndReason? = null,
+    val isOpening: Boolean = false,
+    val isSeekInProgress: Boolean = false,
+    val isStarved: Boolean = false,
+    val sourceReadBytesPerSecond: Long? = null,
+    val sourceReadPendingSeconds: Double = 0.0
 )

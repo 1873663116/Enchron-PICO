@@ -172,57 +172,155 @@ fun FlowGridLayout(
     }
 }
 
+object MaterialCircularIndeterminateAdvance {
+    fun segmentDegrees(animationFraction: Float): Pair<Float, Float> {
+        val fraction = animationFraction.coerceIn(0f, 1f).toDouble()
+        val playtime = floor(fraction * DesignTokens.LoadingSpinner.cycleDurationMs.toDouble())
+        var startDegrees = DesignTokens.LoadingSpinner.constantRotationDegrees.toDouble() * fraction +
+            DesignTokens.LoadingSpinner.tailDegreesOffset.toDouble()
+        var endDegrees = DesignTokens.LoadingSpinner.constantRotationDegrees.toDouble() * fraction
+        val duration = DesignTokens.LoadingSpinner.expandCollapseDurationMs.toDouble()
+        val extra = DesignTokens.LoadingSpinner.extraDegreesPerCycle.toDouble()
+        for (i in 0 until DesignTokens.LoadingSpinner.cyclesPerLoop) {
+            val expandT = ((playtime - DesignTokens.LoadingSpinner.expandDelaysMs[i]) / duration).coerceIn(0.0, 1.0)
+            val collapseT = ((playtime - DesignTokens.LoadingSpinner.collapseDelaysMs[i]) / duration).coerceIn(0.0, 1.0)
+            endDegrees += fastOutSlowIn(expandT) * extra
+            startDegrees += fastOutSlowIn(collapseT) * extra
+        }
+        return startDegrees.toFloat() to endDegrees.toFloat()
+    }
+
+    private fun fastOutSlowIn(t: Double): Double {
+        if (t <= 0.0) return 0.0
+        if (t >= 1.0) return 1.0
+        var s = t
+        for (i in 0 until 5) {
+            val u = 1.0 - s
+            val x = 3.0 * u * u * s * 0.4 + 3.0 * u * s * s * 0.2 + s * s * s - t
+            val dx = 3.0 * u * u * 0.4 - 1.2 * u * s + 2.4 * s * s
+            if (abs(x) < 1e-5 || abs(dx) < 1e-5) break
+            s -= x / dx
+        }
+        s = s.coerceIn(0.0, 1.0)
+        return 3.0 * (1.0 - s) * s * s + s * s * s
+    }
+}
+
+fun formatSourceReadRate(bytesPerSecond: Long): String {
+    val clamped = bytesPerSecond.coerceAtLeast(0L)
+    val value = clamped.toDouble()
+    return when {
+        value < 1_000.0 -> "$clamped B/s"
+        value < 1_000_000.0 -> String.format(java.util.Locale.US, "%.1f KB/s", value / 1_000.0)
+        value < 1_000_000_000.0 -> String.format(java.util.Locale.US, "%.1f MB/s", value / 1_000_000.0)
+        else -> String.format(java.util.Locale.US, "%.1f GB/s", value / 1_000_000_000.0)
+    }
+}
+
 @Composable
 fun EnchronLoadingRing(
     modifier: Modifier = Modifier,
-    size: Dp = DesignTokens.LoadingSpinner.diameter,
+    size: Dp = DesignTokens.LoadingSpinner.defaultSize,
     color: Color = DesignTokens.Theme.accent,
-    showReconnectNotice: Boolean = false
+    showBorder: Boolean = true,
+    showReconnectNotice: Boolean = false,
+    sourceReadBytesPerSecond: Long? = null,
+    statusText: String? = null
 ) {
     val transition = rememberInfiniteTransition(label = "EnchronLoadingRing")
-    val angle by transition.animateFloat(
+    val animationFraction by transition.animateFloat(
         initialValue = 0f,
-        targetValue = 360f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1350, easing = LinearEasing),
+            animation = tween(
+                durationMillis = DesignTokens.LoadingSpinner.cycleDurationMs,
+                easing = LinearEasing
+            ),
             repeatMode = RepeatMode.Restart
         ),
-        label = "EnchronLoadingRingAngle"
+        label = "EnchronLoadingRingCycle"
     )
-    val sweep by transition.animateFloat(
-        initialValue = 42f,
-        targetValue = 250f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = DesignTokens.LoadingSpinner.expandCollapseDurationMs),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "EnchronLoadingRingSweep"
-    )
+    val textScale = (size.value / DesignTokens.LoadingSpinner.defaultSize.value).coerceAtLeast(0.5f)
+    val labelFontSize = DesignTokens.LoadingSpinner.baseLabelFontSize * textScale
+    val labelStyle = PicoTheme.typography.labelMedium.copy(fontSize = labelFontSize)
+    val monospacedLabelStyle = labelStyle.copy(fontFamily = FontFamily.Monospace)
+
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)
+        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs * textScale)
     ) {
-        Canvas(modifier = Modifier.size(size)) {
-            val strokePx = DesignTokens.LoadingSpinner.strokeWidth.toPx()
-            drawCircle(
-                color = color.copy(alpha = DesignTokens.LoadingSpinner.glowOpacity),
-                style = Stroke(width = strokePx)
-            )
-            drawArc(
-                color = color.copy(alpha = DesignTokens.LoadingSpinner.foregroundOpacity),
-                startAngle = angle + DesignTokens.LoadingSpinner.tailDegreesOffset,
-                sweepAngle = sweep,
-                useCenter = false,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(DesignTokens.Surface.hudBackdrop)
+                .let { base ->
+                    if (showBorder) {
+                        base.border(DesignTokens.Stroke.subtle, DesignTokens.Surface.chromeBorder, CircleShape)
+                    } else {
+                        base
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val (startDeg, endDeg) = MaterialCircularIndeterminateAdvance.segmentDegrees(animationFraction)
+                val sweepDeg = (endDeg - startDeg).coerceAtLeast(1f)
+                val diameterPx = minOf(this.size.width, this.size.height)
+                val strokePx = diameterPx * DesignTokens.LoadingSpinner.strokeWidthFraction
+                val insetPx = diameterPx * DesignTokens.LoadingSpinner.insetFraction
+                val innerSpan = (diameterPx - insetPx * 2f).coerceAtLeast(1f)
+                val radius = innerSpan * DesignTokens.LoadingSpinner.arcRadiusFraction
+                val topLeft = Offset(center.x - radius, center.y - radius)
+                val arcSize = Size(radius * 2f, radius * 2f)
+                drawArc(
+                    color = color.copy(alpha = DesignTokens.LoadingSpinner.glowOpacity),
+                    startAngle = startDeg,
+                    sweepAngle = sweepDeg,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(
+                        width = strokePx * DesignTokens.LoadingSpinner.glowStrokeMultiplier,
+                        cap = StrokeCap.Round
+                    )
+                )
+                drawArc(
+                    color = DesignTokens.LoadingSpinner.foregroundColor.copy(
+                        alpha = DesignTokens.LoadingSpinner.foregroundOpacity
+                    ),
+                    startAngle = startDeg,
+                    sweepAngle = sweepDeg,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+            }
         }
         if (showReconnectNotice) {
             Text(
                 text = stringResource(R.string.str_reconnecting_27b803),
-                style = PicoTheme.typography.labelMedium,
+                style = labelStyle,
                 color = EnchronVibrant.secondaryText,
                 modifier = Modifier.semantics { testTag = "LoadingSpinner-reconnect-notice" }
+            )
+        }
+        if (sourceReadBytesPerSecond != null) {
+            Text(
+                text = formatSourceReadRate(sourceReadBytesPerSecond),
+                style = monospacedLabelStyle,
+                color = EnchronVibrant.secondaryText,
+                modifier = Modifier.semantics { testTag = "LoadingSpinner-read-rate" }
+            )
+        }
+        if (!statusText.isNullOrBlank()) {
+            Text(
+                text = statusText,
+                style = monospacedLabelStyle,
+                color = EnchronVibrant.secondaryText,
+                modifier = Modifier.semantics { testTag = "LoadingSpinner-status" }
             )
         }
     }
@@ -1321,7 +1419,11 @@ fun EnchronPrecisionTimeline(
     onStepFrames: (Int) -> Unit,
     onSeekTo: (Long) -> Unit,
     embedInOuterShell: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    primaryIcon: EnchronIcon = if (isPlaying) EnchronIcons.PauseFilled else EnchronIcons.PlayFilled,
+    primaryContentDescription: String = stringResource(if (isPlaying) R.string.pico_pause else R.string.pico_play),
+    primaryEnabled: Boolean = true,
+    canStepForward: Boolean = true
 ) {
     val safeFps = fps.takeIf { it > 1f } ?: 24f
     val totalSec = (durationUs / 1_000_000.0).coerceAtLeast(1.0)
@@ -1443,13 +1545,16 @@ fun EnchronPrecisionTimeline(
                 onClick = { onStepFrames(-1) }
             )
             EnchronGlassCircleButton(
-                icon = if (isPlaying) EnchronIcons.PauseFilled else EnchronIcons.PlayFilled,
-                contentDescription = stringResource(if (isPlaying) R.string.pico_pause else R.string.pico_play),
+                icon = primaryIcon,
+                contentDescription = primaryContentDescription,
+                enabled = primaryEnabled,
+                tag = "PlaybackPlayPauseButton",
                 onClick = onTogglePlayPause
             )
             EnchronGlassCircleButton(
                 icon = EnchronIcons.FrameForward,
                 contentDescription = stringResource(R.string.str_forward_f1c65e),
+                enabled = canStepForward,
                 tag = "StepForwardFrameButton",
                 onClick = { onStepFrames(1) }
             )

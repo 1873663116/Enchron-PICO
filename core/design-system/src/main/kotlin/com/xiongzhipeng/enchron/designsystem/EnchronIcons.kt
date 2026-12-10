@@ -97,6 +97,7 @@ object EnchronIcons {
 
     val PlayFilled: EnchronIcon = EnchronIcon(R.drawable.ic_enchron_play_filled)
     val PauseFilled: EnchronIcon = EnchronIcon(R.drawable.ic_enchron_pause_filled)
+    val Replay: EnchronIcon = EnchronIcon(R.drawable.ic_enchron_replay)
     val TrackPrevious: EnchronIcon = EnchronIcon(R.drawable.ic_enchron_skip_previous_filled)
     val TrackNext: EnchronIcon = EnchronIcon(R.drawable.ic_enchron_skip_next_filled)
     val SeekBack15: EnchronIcon = EnchronIcon(R.drawable.ic_enchron_seek_back_15)

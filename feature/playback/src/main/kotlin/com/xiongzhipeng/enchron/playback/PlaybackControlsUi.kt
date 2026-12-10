@@ -108,6 +108,23 @@ private enum class DeckExpansionMode {
     DOCKED_PLACEMENT
 }
 
+private fun primaryTransportIcon(action: PlaybackPrimaryTransportAction) = when (action) {
+    PlaybackPrimaryTransportAction.PAUSE -> EnchronIcons.PauseFilled
+    PlaybackPrimaryTransportAction.REPLAY -> EnchronIcons.Replay
+    PlaybackPrimaryTransportAction.PLAY_NEXT -> EnchronIcons.TrackNext
+    PlaybackPrimaryTransportAction.PLAY -> EnchronIcons.PlayFilled
+}
+
+@Composable
+private fun primaryTransportDescription(action: PlaybackPrimaryTransportAction): String = stringResource(
+    when (action) {
+        PlaybackPrimaryTransportAction.PAUSE -> com.xiongzhipeng.enchron.designsystem.R.string.pico_pause
+        PlaybackPrimaryTransportAction.REPLAY -> com.xiongzhipeng.enchron.designsystem.R.string.str_replay_c8dae6
+        PlaybackPrimaryTransportAction.PLAY_NEXT -> com.xiongzhipeng.enchron.designsystem.R.string.str_play_next_3391e4
+        PlaybackPrimaryTransportAction.PLAY -> com.xiongzhipeng.enchron.designsystem.R.string.pico_play
+    }
+)
+
 @Composable
 fun PlayerDeveloperStatsHud(
     state: PlaybackUiState,
@@ -389,6 +406,17 @@ fun PlayerTopChromeBar(
 
     LaunchedEffect(showEnvPopup, showFormatPopup, showMoreMenu) {
         onPopupVisibilityChanged(showEnvPopup || showFormatPopup || showMoreMenu)
+    }
+
+    LaunchedEffect(showEnvPopup, state.cardEnvironment, state.appearance) {
+        if (showEnvPopup && !isPanoramic) {
+            kotlinx.coroutines.delay(240L)
+            EnvironmentSceneRepository.shared.prefetch(
+                environments = listOf(CinemaEnvironmentId.QUIET_ROOM, state.cardEnvironment),
+                owner = EnvironmentPrefetchOwner.VIEWS,
+                appearance = state.appearance
+            )
+        }
     }
 
     Row(
@@ -753,6 +781,12 @@ fun WindowPlaybackBottomDeck(
 ) {
     var mediaInfoExpanded by remember(state.controlsVisible) { mutableStateOf(false) }
     val isPlaying = state.pipeline.status == PlaybackPipelineStatus.RUNNING
+    val availability = state.transportAvailability
+    val primaryIcon = primaryTransportIcon(availability.primaryAction)
+    val primaryDescription = primaryTransportDescription(availability.primaryAction)
+    val primaryEnabled = !state.isPlaybackLocked && availability.primaryActionEnabled
+    val canSkipForward = !state.isPlaybackLocked && availability.canSkipForward
+    val canStepForward = !state.isPlaybackLocked && availability.canStepForward
     val expansionMode = when {
         state.precisionTimelineExpanded && state.externalSession == null -> DeckExpansionMode.PRECISION_TIMELINE
         mediaInfoExpanded -> DeckExpansionMode.MEDIA_INFO
@@ -782,7 +816,11 @@ fun WindowPlaybackBottomDeck(
                         onTogglePlayPause = onTogglePlayPause,
                         onStepFrames = onStepFrames,
                         onSeekTo = onPrecisionSeekTo,
-                        embedInOuterShell = true
+                        embedInOuterShell = true,
+                        primaryIcon = primaryIcon,
+                        primaryContentDescription = primaryDescription,
+                        primaryEnabled = primaryEnabled,
+                        canStepForward = canStepForward
                     )
                 }
                 DeckExpansionMode.MEDIA_INFO -> {
@@ -820,16 +858,16 @@ fun WindowPlaybackBottomDeck(
                                         onClick = { onSeekRelative(-15_000_000L) }
                                     )
                                     EnchronGlassCircleButton(
-                                        icon = if (isPlaying) EnchronIcons.PauseFilled else EnchronIcons.PlayFilled,
-                                        contentDescription = stringResource(if (isPlaying) com.xiongzhipeng.enchron.designsystem.R.string.pico_pause else com.xiongzhipeng.enchron.designsystem.R.string.pico_play),
-                                        enabled = !state.isPlaybackLocked,
+                                        icon = primaryIcon,
+                                        contentDescription = primaryDescription,
+                                        enabled = primaryEnabled,
                                         tag = "PlaybackPlayPauseButton",
                                         onClick = onTogglePlayPause
                                     )
                                     EnchronGlassCircleButton(
                                         icon = EnchronIcons.SeekForward15,
                                         contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_forward_f1c65e),
-                                        enabled = !state.isPlaybackLocked,
+                                        enabled = canSkipForward,
                                         onClick = { onSeekRelative(15_000_000L) }
                                     )
                                 }
@@ -890,6 +928,12 @@ fun PlaybackControlOverlay(
     var placementExpanded by remember(state.controlsVisible) { mutableStateOf(false) }
     var showMoreMenu by remember(state.controlsVisible) { mutableStateOf(false) }
     val isPlaying = state.pipeline.status == PlaybackPipelineStatus.RUNNING
+    val availability = state.transportAvailability
+    val primaryIcon = primaryTransportIcon(availability.primaryAction)
+    val primaryDescription = primaryTransportDescription(availability.primaryAction)
+    val primaryEnabled = !state.isPlaybackLocked && availability.primaryActionEnabled
+    val canSkipForward = !state.isPlaybackLocked && availability.canSkipForward
+    val canStepForward = !state.isPlaybackLocked && availability.canStepForward
     val settingsAvailable = state.presentation == PlaybackPresentation.DOCKED
 
     val expansionMode = when {
@@ -922,7 +966,11 @@ fun PlaybackControlOverlay(
                         onTogglePlayPause = onTogglePlayPause,
                         onStepFrames = onStepFrames,
                         onSeekTo = onPrecisionSeekTo,
-                        embedInOuterShell = true
+                        embedInOuterShell = true,
+                        primaryIcon = primaryIcon,
+                        primaryContentDescription = primaryDescription,
+                        primaryEnabled = primaryEnabled,
+                        canStepForward = canStepForward
                     )
                 }
                 DeckExpansionMode.MEDIA_INFO -> {
@@ -1029,16 +1077,16 @@ fun PlaybackControlOverlay(
                                         onClick = { onSeekRelative(-15_000_000L) }
                                     )
                                     EnchronGlassCircleButton(
-                                        icon = if (isPlaying) EnchronIcons.PauseFilled else EnchronIcons.PlayFilled,
-                                        contentDescription = stringResource(if (isPlaying) com.xiongzhipeng.enchron.designsystem.R.string.pico_pause else com.xiongzhipeng.enchron.designsystem.R.string.pico_play),
-                                        enabled = !state.isPlaybackLocked,
+                                        icon = primaryIcon,
+                                        contentDescription = primaryDescription,
+                                        enabled = primaryEnabled,
                                         tag = "PlaybackPlayPauseButton",
                                         onClick = onTogglePlayPause
                                     )
                                     EnchronGlassCircleButton(
                                         icon = EnchronIcons.SeekForward15,
                                         contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_forward_f1c65e),
-                                        enabled = !state.isPlaybackLocked,
+                                        enabled = canSkipForward,
                                         onClick = { onSeekRelative(15_000_000L) }
                                     )
                                 }

@@ -4,6 +4,7 @@ import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
 import com.xiongzhipeng.enchron.mediasource.MediaByteSource
 import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineSnapshot
+import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineStatus
 import com.xiongzhipeng.enchron.playbackcore.VideoPictureFormat
 import com.xiongzhipeng.enchron.playbackcore.VideoProjectionKind
 import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
@@ -72,6 +73,21 @@ class ViewingStateStore(
             positionUs = effectivePos,
             durationUs = safeDur,
             watched = isWatched,
+            updatedAtEpochMs = nowMs
+        )
+        records[mediaId] = rec
+        persistToDisk()
+        return rec
+    }
+
+    @Synchronized
+    fun recordCompleted(mediaId: String, durationUs: Long, nowMs: Long = System.currentTimeMillis()): ViewingStateRecord {
+        val safeDur = durationUs.coerceAtLeast(0L)
+        val rec = ViewingStateRecord(
+            mediaId = mediaId,
+            positionUs = 0L,
+            durationUs = safeDur,
+            watched = true,
             updatedAtEpochMs = nowMs
         )
         records[mediaId] = rec
@@ -461,6 +477,12 @@ data class PlaybackUiState(
     val queue: List<PlaybackQueueItem> = emptyList(),
     val currentQueueIndex: Int = -1,
     val presentation: PlaybackPresentation = PlaybackPresentation.WINDOW,
+    val settledPresentation: PlaybackPresentation = PlaybackPresentation.WINDOW,
+    val presentationTransition: PlaybackPresentationTransition? = null,
+    val visualCutoverMayBegin: Boolean = true,
+    val sourceRendererMayRelease: Boolean = false,
+    val targetRendererMayBind: Boolean = true,
+    val environmentContext: EnvironmentContext = EnvironmentContext.None,
     val environment: CinemaEnvironmentId = CinemaEnvironmentId.QUIET_ROOM,
     val cardEnvironment: CinemaEnvironmentId = CinemaEnvironmentId.defaultCardEnvironment,
     val appearance: EnvironmentAppearance = EnvironmentAppearance.LIGHT,
@@ -472,6 +494,11 @@ data class PlaybackUiState(
     val autoHideSeconds: Int = 8,
     val playbackShortcutsEnabled: Boolean = true,
     val holdPlaybackSpeed: Float = 2.0f,
+    val endBehavior: PlaybackEndBehavior = PlaybackEndBehavior.REPEAT_ONE,
+    val loadingStage: PlaybackLoadingStage? = null,
+    val isWaitingForData: Boolean = false,
+    val endedRecoveryInFlight: Boolean = false,
+    val windowRigGeneration: Long = 0L,
     val controlsVisible: Boolean = true,
     val precisionTimelineExpanded: Boolean = false,
     val surfaceGesturePreview: PlaybackSurfaceGesturePreview? = null,
@@ -487,9 +514,46 @@ data class PlaybackUiState(
     val isPlaybackLocked: Boolean
         get() = activeIssue?.locksPlaybackUntilStopped == true
 
+    val isPresentationTransitionActive: Boolean
+        get() = presentationTransition != null
+
+    val isRevealingPlayerWindow: Boolean
+        get() = SpatialPlatformImmersiveExitWindowRevealPolicy.isRevealingMainWindow(presentationTransition)
+
+    val showsWindowBottomChrome: Boolean
+        get() = PlayerWindowChromeHostingPolicy.hostsPlaybackOrnament(
+            settledPresentationUsesMainWindow = settledPresentation.usesPlayerWindow,
+            isRevealingPlayerWindow = isRevealingPlayerWindow,
+            visualCutoverMayBegin = visualCutoverMayBegin
+        )
+
     val hasNextInQueue: Boolean
         get() = currentQueueIndex >= 0 && currentQueueIndex + 1 < queue.size
 
     val hasPreviousInQueue: Boolean
         get() = currentQueueIndex > 0
+
+    val productLifecycle: PlaybackProductLifecycle
+        get() = when (pipeline.status) {
+            PlaybackPipelineStatus.RUNNING -> PlaybackProductLifecycle.PLAYING
+            PlaybackPipelineStatus.PAUSED -> PlaybackProductLifecycle.PAUSED
+            PlaybackPipelineStatus.ENDED -> if (endedRecoveryInFlight) {
+                PlaybackProductLifecycle.PAUSED
+            } else {
+                PlaybackProductLifecycle.ENDED
+            }
+            PlaybackPipelineStatus.PREPARING,
+            PlaybackPipelineStatus.STARVED,
+            PlaybackPipelineStatus.FLUSHING -> PlaybackProductLifecycle.LOADING
+            PlaybackPipelineStatus.FAILED -> PlaybackProductLifecycle.FAILED
+            PlaybackPipelineStatus.IDLE,
+            PlaybackPipelineStatus.STOPPED -> PlaybackProductLifecycle.IDLE
+        }
+
+    val transportAvailability: PlaybackTransportAvailability
+        get() = PlaybackTransportAvailability(
+            lifecycle = productLifecycle,
+            endedAffordance = PlaybackEndPolicy.affordance(endBehavior, hasNextInQueue),
+            dataIsReady = !isWaitingForData
+        )
 }

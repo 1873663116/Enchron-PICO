@@ -4,8 +4,18 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import com.pico.spatial.ui.platform.containers.StageStyle
+import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
+import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
+import com.xiongzhipeng.enchron.playback.EnvironmentSceneRepository
+import com.xiongzhipeng.enchron.playback.ExternalVideoSessionDescriptor
+import com.xiongzhipeng.enchron.playback.ImmersiveSurroundingsEffect
 import com.xiongzhipeng.enchron.playback.PlaybackPresentation
+import com.xiongzhipeng.enchron.playback.PlaybackRuntime
+import com.xiongzhipeng.enchron.playback.PreparedEnvironmentScene
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -335,7 +345,7 @@ class AppResidencyStateMachineTest {
             override fun restoreOrOpenPlayerWindow() { calls.add("restoreOrOpenPlayerWindow") }
             override fun minimizePlayerWindow() { calls.add("minimizePlayerWindow") }
             override fun closePlayerWindow() { calls.add("closePlayerWindow") }
-            override suspend fun openStage(style: StageStyle) { calls.add("openStage:${style.name}") }
+            override suspend fun openStage(style: StageStyle, surroundings: ImmersiveSurroundingsEffect) { calls.add("openStage:${style.name}") }
             override suspend fun closeStage() { calls.add("closeStage") }
             override fun launchMainBrowseActivity() { calls.add("launchMainBrowseActivity") }
             override fun finishActivity(activity: Activity) { calls.add("finishActivity") }
@@ -405,7 +415,7 @@ class AppResidencyStateMachineTest {
             override fun restoreOrOpenPlayerWindow() { calls.add("restoreOrOpenPlayerWindow") }
             override fun minimizePlayerWindow() { calls.add("minimizePlayerWindow") }
             override fun closePlayerWindow() { calls.add("closePlayerWindow") }
-            override suspend fun openStage(style: StageStyle) { calls.add("openStage:${style.name}") }
+            override suspend fun openStage(style: StageStyle, surroundings: ImmersiveSurroundingsEffect) { calls.add("openStage:${style.name}") }
             override suspend fun closeStage() { calls.add("closeStage") }
             override fun launchMainBrowseActivity() { calls.add("launchMainBrowseActivity") }
             override fun finishActivity(activity: Activity) { calls.add("finishActivity") }
@@ -439,7 +449,7 @@ class AppResidencyStateMachineTest {
             override fun restoreOrOpenPlayerWindow() { calls.add("restoreOrOpenPlayerWindow") }
             override fun minimizePlayerWindow() { calls.add("minimizePlayerWindow") }
             override fun closePlayerWindow() { calls.add("closePlayerWindow") }
-            override suspend fun openStage(style: StageStyle) { calls.add("openStage:${style.name}") }
+            override suspend fun openStage(style: StageStyle, surroundings: ImmersiveSurroundingsEffect) { calls.add("openStage:${style.name}") }
             override suspend fun closeStage() { calls.add("closeStage") }
             override fun launchMainBrowseActivity() { calls.add("launchMainBrowseActivity") }
             override fun finishActivity(activity: Activity) { calls.add("finishActivity") }
@@ -495,7 +505,7 @@ class AppResidencyStateMachineTest {
             override fun restoreOrOpenPlayerWindow() { calls.add("restoreOrOpenPlayerWindow") }
             override fun minimizePlayerWindow() { calls.add("minimizePlayerWindow") }
             override fun closePlayerWindow() { calls.add("closePlayerWindow") }
-            override suspend fun openStage(style: StageStyle) { calls.add("openStage:${style.name}") }
+            override suspend fun openStage(style: StageStyle, surroundings: ImmersiveSurroundingsEffect) { calls.add("openStage:${style.name}") }
             override suspend fun closeStage() { calls.add("closeStage") }
             override fun launchMainBrowseActivity() { calls.add("launchMainBrowseActivity") }
             override fun finishActivity(activity: Activity) { calls.add("finishActivity") }
@@ -556,5 +566,200 @@ class AppResidencyStateMachineTest {
             state = next
             assertAllSixInvariants(state, "step=$step action=$action")
         }
+    }
+
+    @Test
+    fun enteringStageWaitsForStageStagedBeforeMinimizingPlayerWindow() = runBlocking {
+        val calls = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val fakeActions = object : SpatialContainerPlatformActions {
+            override fun openPlayerWindow() { calls.add("openPlayerWindow") }
+            override fun minimizeBrowseWindow() { calls.add("minimizeBrowseWindow") }
+            override fun restoreBrowseWindow(): Boolean { calls.add("restoreBrowseWindow"); return true }
+            override fun restoreOrOpenPlayerWindow() { calls.add("restoreOrOpenPlayerWindow") }
+            override fun minimizePlayerWindow() { calls.add("minimizePlayerWindow") }
+            override fun closePlayerWindow() { calls.add("closePlayerWindow") }
+            override suspend fun openStage(style: StageStyle, surroundings: ImmersiveSurroundingsEffect) { calls.add("openStage:${style.name}") }
+            override suspend fun closeStage() { calls.add("closeStage") }
+            override fun launchMainBrowseActivity() { calls.add("launchMainBrowseActivity") }
+            override fun finishActivity(activity: Activity) { calls.add("finishActivity") }
+        }
+        val dummyContext: Context = ContextWrapper(null)
+        val coordinator = EnchronContainerCoordinator(
+            appContext = dummyContext,
+            playbackRuntime = null,
+            scopeDispatcher = Dispatchers.Default,
+            platformActions = fakeActions,
+            transitionStepDelayMs = 10L,
+            stageTransitionDelayMs = 10L,
+            exitStageDelayMs = 10L
+        )
+
+        coordinator.openPlayerWindow()
+        delay(80L)
+        calls.clear()
+
+        coordinator.openImmersiveStage(PlaybackPresentation.DOCKED)
+        delay(80L)
+        assertTrue(calls.contains("openStage:Progressive"))
+        assertFalse(calls.contains("minimizePlayerWindow"))
+        assertFalse(calls.contains("minimizeBrowseWindow"))
+
+        coordinator.onContainerStaged(ContainerKind.IMMERSIVE_STAGE)
+        var elapsed = 0L
+        while (elapsed < 500L && !calls.contains("minimizePlayerWindow")) {
+            delay(15L)
+            elapsed += 15L
+        }
+        assertTrue(calls.contains("minimizePlayerWindow"))
+        assertTrue(calls.contains("minimizeBrowseWindow"))
+    }
+
+    @Test
+    fun exitingStageRestoresTargetWindowBeforeClosingStage() {
+        val calls = mutableListOf<String>()
+        val fakeActions = object : SpatialContainerPlatformActions {
+            override fun openPlayerWindow() { calls.add("openPlayerWindow") }
+            override fun minimizeBrowseWindow() { calls.add("minimizeBrowseWindow") }
+            override fun restoreBrowseWindow(): Boolean { calls.add("restoreBrowseWindow"); return true }
+            override fun restoreOrOpenPlayerWindow() { calls.add("restoreOrOpenPlayerWindow") }
+            override fun minimizePlayerWindow() { calls.add("minimizePlayerWindow") }
+            override fun closePlayerWindow() { calls.add("closePlayerWindow") }
+            override suspend fun openStage(style: StageStyle, surroundings: ImmersiveSurroundingsEffect) { calls.add("openStage:${style.name}") }
+            override suspend fun closeStage() { calls.add("closeStage") }
+            override fun launchMainBrowseActivity() { calls.add("launchMainBrowseActivity") }
+            override fun finishActivity(activity: Activity) { calls.add("finishActivity") }
+        }
+        val dummyContext: Context = ContextWrapper(null)
+        val coordinator = EnchronContainerCoordinator(
+            appContext = dummyContext,
+            playbackRuntime = null,
+            scopeDispatcher = Dispatchers.Unconfined,
+            platformActions = fakeActions,
+            transitionStepDelayMs = 0L,
+            stageTransitionDelayMs = 0L,
+            exitStageDelayMs = 0L
+        )
+
+        coordinator.openPlayerWindow()
+        coordinator.openImmersiveStage(PlaybackPresentation.DOCKED)
+        calls.clear()
+
+        coordinator.exitImmersiveStageToPlayerWindow()
+        val restorePlayerIdx = calls.indexOf("restoreOrOpenPlayerWindow")
+        val closeStageForPlayerIdx = calls.indexOf("closeStage")
+        assertTrue(restorePlayerIdx >= 0)
+        assertTrue(closeStageForPlayerIdx > restorePlayerIdx)
+
+        coordinator.openImmersiveStage(PlaybackPresentation.DOCKED)
+        calls.clear()
+
+        coordinator.closeImmersiveStageToBrowse()
+        val restoreBrowseIdx = calls.indexOf("restoreBrowseWindow")
+        val closeStageForBrowseIdx = calls.indexOf("closeStage")
+        assertTrue(restoreBrowseIdx >= 0)
+        assertTrue(closeStageForBrowseIdx > restoreBrowseIdx)
+    }
+
+    @Test
+    fun transitionToImmersiveStageWaitsForScenePrefetchBeforeOpeningStageAndPassesSurroundings() = runBlocking {
+        val calls = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val capturedSurroundings = java.util.concurrent.atomic.AtomicReference<ImmersiveSurroundingsEffect>(ImmersiveSurroundingsEffect.None)
+        val fakeActions = object : SpatialContainerPlatformActions {
+            override fun openPlayerWindow() { calls.add("openPlayerWindow") }
+            override fun minimizeBrowseWindow() { calls.add("minimizeBrowseWindow") }
+            override fun restoreBrowseWindow(): Boolean { calls.add("restoreBrowseWindow"); return true }
+            override fun restoreOrOpenPlayerWindow() { calls.add("restoreOrOpenPlayerWindow") }
+            override fun minimizePlayerWindow() { calls.add("minimizePlayerWindow") }
+            override fun closePlayerWindow() { calls.add("closePlayerWindow") }
+            override suspend fun openStage(style: StageStyle, surroundings: ImmersiveSurroundingsEffect) {
+                capturedSurroundings.set(surroundings)
+                calls.add("openStage:${style.name}")
+            }
+            override suspend fun closeStage() { calls.add("closeStage") }
+            override fun launchMainBrowseActivity() { calls.add("launchMainBrowseActivity") }
+            override fun finishActivity(activity: Activity) { calls.add("finishActivity") }
+        }
+        val gate = CompletableDeferred<Unit>()
+        val repo = EnvironmentSceneRepository(
+            dispatcher = Dispatchers.Default,
+            loader = { env, _ ->
+                calls.add("prefetchStart:${env.name}")
+                gate.await()
+                calls.add("prefetchDone:${env.name}")
+                object : PreparedEnvironmentScene {
+                    override val environment: CinemaEnvironmentId = env
+                    override fun prepareForReuse() {}
+                    override fun close() {}
+                }
+            }
+        )
+        val dummyContext: Context = ContextWrapper(null)
+        val runtime = PlaybackRuntime()
+        runtime.beginExternalVideoSession(
+            ExternalVideoSessionDescriptor(
+                sessionId = "test-session",
+                title = "Test",
+                width = 1920,
+                height = 1080,
+                fps = 60,
+                onSurfaceReady = {},
+                onSurfaceDetached = {},
+                onStopRequested = {}
+            )
+        )
+        val coordinator = EnchronContainerCoordinator(
+            appContext = dummyContext,
+            playbackRuntime = runtime,
+            scopeDispatcher = Dispatchers.Default,
+            platformActions = fakeActions,
+            transitionStepDelayMs = 10L,
+            stageTransitionDelayMs = 10L,
+            exitStageDelayMs = 10L,
+            environmentSceneRepository = repo,
+            playbackDimmingProvider = { true },
+            exitScreenFadeDelayMs = 10L,
+            enterCutoverDurationMs = 10L,
+            exitCutoverDurationMs = 10L
+        )
+        coordinator.openPlayerWindow()
+        coordinator.onContainerStaged(ContainerKind.PLAYER_WINDOW)
+        delay(60L)
+        calls.clear()
+
+        coordinator.transitionToImmersiveStage(CinemaEnvironmentId.QUIET_ROOM, EnvironmentAppearance.LIGHT)
+        delay(60L)
+        assertTrue(runtime.uiState.value.isPresentationTransitionActive)
+        assertTrue(calls.contains("prefetchStart:QUIET_ROOM"))
+        assertFalse(calls.contains("openStage:Progressive"))
+
+        gate.complete(Unit)
+        var elapsed = 0L
+        while (elapsed < 1000L && !calls.contains("openStage:Progressive")) {
+            delay(15L)
+            elapsed += 15L
+        }
+        assertTrue(calls.indexOf("prefetchDone:QUIET_ROOM") in 0 until calls.indexOf("openStage:Progressive"))
+        assertTrue(capturedSurroundings.get() is ImmersiveSurroundingsEffect.ColorMultiply)
+
+        coordinator.onContainerStaged(ContainerKind.IMMERSIVE_STAGE)
+        elapsed = 0L
+        while (elapsed < 1000L && runtime.uiState.value.isPresentationTransitionActive) {
+            delay(15L)
+            elapsed += 15L
+        }
+        assertFalse(runtime.uiState.value.isPresentationTransitionActive)
+        assertEquals(PlaybackPresentation.DOCKED, runtime.uiState.value.settledPresentation)
+        assertTrue(runtime.uiState.value.visualCutoverMayBegin)
+
+        calls.clear()
+        coordinator.transitionFromImmersiveStageToWindow()
+        elapsed = 0L
+        while (elapsed < 1000L && runtime.uiState.value.isPresentationTransitionActive) {
+            delay(15L)
+            elapsed += 15L
+        }
+        assertFalse(runtime.uiState.value.isPresentationTransitionActive)
+        assertEquals(PlaybackPresentation.WINDOW, runtime.uiState.value.settledPresentation)
+        assertTrue(calls.indexOf("restoreOrOpenPlayerWindow") in 0 until calls.indexOf("closeStage"))
     }
 }

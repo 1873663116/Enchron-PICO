@@ -295,9 +295,10 @@ class PlaybackLoadingStateMachine(
 
 class PlaybackSeekIndicationController(
     private val loadingStateMachine: PlaybackLoadingStateMachine,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val onStateChanged: (() -> Unit)? = null
 ) {
-    var seekIndicationDelayMs: Long = 200L
+    var seekIndicationDelayMs: Long = 500L
     var seekIsInProgress: Boolean = false
         private set
     private var seekToken: Long = 0L
@@ -316,6 +317,7 @@ class PlaybackSeekIndicationController(
             delay(seekIndicationDelayMs)
             if (seekToken == token && seekIsInProgress) {
                 loadingStateMachine.beginSeek(targetSeconds, technicalSessionId, runtimeGeneration)
+                onStateChanged?.invoke()
             }
         }
         return token
@@ -331,6 +333,7 @@ class PlaybackSeekIndicationController(
         delayJob?.cancel()
         delayJob = null
         loadingStateMachine.endSeek(technicalSessionId, runtimeGeneration)
+        onStateChanged?.invoke()
     }
 
     fun cancelAll() {
