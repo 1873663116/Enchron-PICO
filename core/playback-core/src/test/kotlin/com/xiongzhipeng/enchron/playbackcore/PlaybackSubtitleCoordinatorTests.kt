@@ -929,6 +929,57 @@ class PlaybackSubtitleCoordinatorTests {
         coord.closeAndWait()
     }
 
+    @Test
+    fun subtitleTextNormalizerDecodesAllCjkEncodingsAndUtf16Variants() {
+        val sampleSc = "1\r\n00:00:01,000 --> 00:00:05,000\r\n你好世界，一路顺风！\r\n"
+        val utf8Bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + sampleSc.toByteArray(Charsets.UTF_8)
+        assertEquals(sampleSc, String(SubtitleTextNormalizer.normalizeToUtf8(utf8Bom), Charsets.UTF_8))
+
+        val utf16LeBom = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + sampleSc.toByteArray(Charsets.UTF_16LE)
+        assertEquals(sampleSc, String(SubtitleTextNormalizer.normalizeToUtf8(utf16LeBom), Charsets.UTF_8))
+
+        val utf16LeBomless = sampleSc.toByteArray(Charsets.UTF_16LE)
+        assertEquals(sampleSc, String(SubtitleTextNormalizer.normalizeToUtf8(utf16LeBomless), Charsets.UTF_8))
+
+        val utf16BeBom = byteArrayOf(0xFE.toByte(), 0xFF.toByte()) + sampleSc.toByteArray(Charsets.UTF_16BE)
+        assertEquals(sampleSc, String(SubtitleTextNormalizer.normalizeToUtf8(utf16BeBom), Charsets.UTF_8))
+
+        val gb18030Bytes = sampleSc.toByteArray(java.nio.charset.Charset.forName("GB18030"))
+        assertEquals(sampleSc, String(SubtitleTextNormalizer.normalizeToUtf8(gb18030Bytes, "zh"), Charsets.UTF_8))
+
+        val sampleTc = "1\n00:00:01,000 --> 00:00:04,000\n繁體中文字幕測試\n"
+        val big5Bytes = sampleTc.toByteArray(java.nio.charset.Charset.forName("Big5"))
+        assertEquals(sampleTc, String(SubtitleTextNormalizer.normalizeToUtf8(big5Bytes, "zh-TW"), Charsets.UTF_8))
+
+        val sampleJa = "1\n00:00:01,000 --> 00:00:04,000\n日本語の字幕テスト\n"
+        val shiftJisBytes = sampleJa.toByteArray(java.nio.charset.Charset.forName("Shift_JIS"))
+        assertEquals(sampleJa, String(SubtitleTextNormalizer.normalizeToUtf8(shiftJisBytes, "ja"), Charsets.UTF_8))
+
+        val sampleKo = "1\n00:00:01,000 --> 00:00:04,000\n한국어 자막 테스트\n"
+        val eucKrBytes = sampleKo.toByteArray(java.nio.charset.Charset.forName("EUC-KR"))
+        assertEquals(sampleKo, String(SubtitleTextNormalizer.normalizeToUtf8(eucKrBytes, "ko"), Charsets.UTF_8))
+    }
+
+    @Test
+    fun subtitleTextNormalizerExtractsMovTextTx3gPayloadAndStripsStyleBoxes() {
+        val text = "象形文字测试 日本語 한국어"
+        val textBytes = text.toByteArray(Charsets.UTF_8)
+        val stylAtom = byteArrayOf(
+            0x00, 0x00, 0x00, 0x14,
+            's'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'l'.code.toByte(),
+            0x00, 0x01, 0x00, 0x00, 0x00, 0x05, 0x00, 0x01, 0x00, 0x12, 0xFF.toByte(), 0xFF.toByte()
+        )
+        val packet = byteArrayOf(
+            ((textBytes.size ushr 8) and 0xFF).toByte(),
+            (textBytes.size and 0xFF).toByte()
+        ) + textBytes + stylAtom
+        val extracted = SubtitleTextNormalizer.extractMovTextUtf8(packet, "zh")
+        assertEquals(text, String(extracted, Charsets.UTF_8))
+
+        val clearPacket = byteArrayOf(0x00, 0x00)
+        assertTrue(SubtitleTextNormalizer.extractMovTextUtf8(clearPacket).isEmpty())
+    }
+
     private class InstantVideoProvider : VideoSampleProviderPort {
         override val info = VideoSampleProviderInfo(durationSeconds = 30.0)
         override suspend fun prepare(locator: String, sourceInformation: MediaSourceInformation?, startTimeSeconds: Double) {}

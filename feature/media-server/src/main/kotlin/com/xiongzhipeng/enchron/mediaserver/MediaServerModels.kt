@@ -634,7 +634,10 @@ data class MediaServerVersion(
     val videoCodec: String = "",
     val videoRange: String = "",
     val audioSummary: String = "",
-    val subtitleSummary: String = ""
+    val subtitleSummary: String = "",
+    val playSessionId: String? = null,
+    val defaultAudioStreamIndex: Int? = null,
+    val defaultSubtitleStreamIndex: Int? = null
 )
 
 data class MediaServerItem(

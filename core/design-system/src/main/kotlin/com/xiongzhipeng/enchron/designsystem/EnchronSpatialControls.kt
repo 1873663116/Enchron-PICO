@@ -1,6 +1,7 @@
 package com.xiongzhipeng.enchron.designsystem
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -12,9 +13,11 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,7 +56,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
@@ -61,6 +66,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -104,25 +110,13 @@ fun EnchronCircleIconButton(
     size: Dp = DesignTokens.Interactive.regular,
     iconSize: Dp = DesignTokens.ButtonIcon.standardArtwork,
     transparent: Boolean = false,
-    selected: Boolean = false,
     enabled: Boolean = true,
     iconRotationDegrees: Float = 0f,
     tag: String? = null
 ) {
-    val bgColor = when {
-        selected -> DesignTokens.Theme.accent
-        transparent -> Color.Transparent
-        else -> SegmentControlDefaults.backgroundColor
-    }
-    val tintColor = when {
-        selected -> DesignTokens.Theme.accentOnDark
-        else -> EnchronVibrant.primaryText
-    }
-    val borderColor = when {
-        transparent -> Color.Transparent
-        selected -> Color.Transparent
-        else -> DesignTokens.Surface.detailLightDivider
-    }
+    val bgColor = if (transparent) Color.Transparent else SegmentControlDefaults.backgroundColor
+    val tintColor = EnchronVibrant.primaryText
+    val borderColor = if (transparent) Color.Transparent else DesignTokens.Surface.detailLightDivider
     Box(
         modifier = modifier
             .size(size)
@@ -391,6 +385,201 @@ fun EnchronSidebarSplitLayout(
         ) {
             content()
         }
+    }
+}
+
+object SidebarSwipeMath {
+    fun clampOffset(proposedPx: Float, actionWidthPx: Float): Float {
+        if (actionWidthPx <= 0f) return 0f
+        return proposedPx.coerceIn(-actionWidthPx, 0f)
+    }
+
+    fun shouldExpand(finalOffsetPx: Float, actionWidthPx: Float): Boolean {
+        if (actionWidthPx <= 0f) return false
+        return finalOffsetPx < -actionWidthPx * DesignTokens.SourceSidebar.swipeCommitThreshold
+    }
+
+    fun revealWidthPx(offsetPx: Float, actionWidthPx: Float): Float {
+        if (actionWidthPx <= 0f) return 0f
+        return (-offsetPx).coerceIn(0f, actionWidthPx)
+    }
+}
+
+@Composable
+fun EnchronSwipeToDeleteRow(
+    enabled: Boolean,
+    isExpanded: Boolean,
+    deleteContentDescription: String,
+    onSwipeBegan: () -> Unit,
+    onExpandedChange: (Boolean) -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+    deleteTag: String? = null,
+    shape: Shape = DesignTokens.ShapeToken.sourceSidebarRow,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val density = LocalDensity.current
+    val actionWidthPx = with(density) { DesignTokens.SourceSidebar.swipeActionWidth.toPx() }
+    val activationPx = with(density) { DesignTokens.SourceSidebar.swipeActivationDistance.toPx() }
+    val scope = rememberCoroutineScope()
+    val offsetAnim = remember { Animatable(0f) }
+    var dragOffsetPx by remember { mutableStateOf<Float?>(null) }
+
+    val latestEnabled by rememberUpdatedState(enabled)
+    val latestExpanded by rememberUpdatedState(isExpanded)
+    val latestOnSwipeBegan by rememberUpdatedState(onSwipeBegan)
+    val latestOnExpandedChange by rememberUpdatedState(onExpandedChange)
+
+    LaunchedEffect(enabled, isExpanded, actionWidthPx) {
+        val target = if (enabled && isExpanded) -actionWidthPx else 0f
+        if (!enabled) {
+            dragOffsetPx = null
+            offsetAnim.snapTo(0f)
+        } else if (dragOffsetPx == null) {
+            offsetAnim.animateTo(
+                targetValue = target,
+                animationSpec = EnchronTransitions.selectionFloatSpec
+            )
+        }
+    }
+
+    val currentOffsetPx = if (enabled) {
+        SidebarSwipeMath.clampOffset(dragOffsetPx ?: offsetAnim.value, actionWidthPx)
+    } else {
+        0f
+    }
+    val revealWidthDp = with(density) {
+        SidebarSwipeMath.revealWidthPx(currentOffsetPx, actionWidthPx).toDp()
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clip(shape)
+            .let { base ->
+                if (!enabled) {
+                    base
+                } else {
+                    base.pointerInput(actionWidthPx, activationPx) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(
+                                requireUnconsumed = false,
+                                pass = PointerEventPass.Initial
+                            )
+                            val pointerId = down.id
+                            val downPosition = down.position
+                            val baseOffset = if (latestExpanded) -actionWidthPx else 0f
+                            var swiping = false
+                            var ignored = false
+                            var lastClamped = baseOffset
+
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                    if (!change.pressed) {
+                                        if (swiping) {
+                                            change.consume()
+                                        }
+                                        break
+                                    }
+                                    val totalDx = change.position.x - downPosition.x
+                                    val totalDy = change.position.y - downPosition.y
+
+                                    if (!swiping && !ignored) {
+                                        val absX = abs(totalDx)
+                                        val absY = abs(totalDy)
+                                        if (absX > activationPx && absX > absY) {
+                                            if (!latestExpanded && totalDx > 0f) {
+                                                ignored = true
+                                            } else {
+                                                swiping = true
+                                                latestOnSwipeBegan()
+                                                lastClamped = SidebarSwipeMath.clampOffset(
+                                                    baseOffset + totalDx,
+                                                    actionWidthPx
+                                                )
+                                                dragOffsetPx = lastClamped
+                                                change.consume()
+                                            }
+                                        } else if (absY > activationPx && absY >= absX) {
+                                            ignored = true
+                                        }
+                                    } else if (swiping) {
+                                        lastClamped = SidebarSwipeMath.clampOffset(
+                                            baseOffset + totalDx,
+                                            actionWidthPx
+                                        )
+                                        dragOffsetPx = lastClamped
+                                        change.consume()
+                                    }
+                                }
+                            } finally {
+                                if (swiping) {
+                                    val shouldExpand = SidebarSwipeMath.shouldExpand(lastClamped, actionWidthPx)
+                                    val target = if (shouldExpand) -actionWidthPx else 0f
+                                    scope.launch {
+                                        offsetAnim.snapTo(lastClamped)
+                                        dragOffsetPx = null
+                                        offsetAnim.animateTo(
+                                            targetValue = target,
+                                            animationSpec = EnchronTransitions.selectionFloatSpec
+                                        )
+                                    }
+                                    if (latestEnabled) {
+                                        latestOnExpandedChange(shouldExpand)
+                                    }
+                                } else {
+                                    dragOffsetPx = null
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+    ) {
+        if (enabled && (isExpanded || revealWidthDp > DesignTokens.Window.zero)) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(revealWidthDp)
+                    .fillMaxHeight()
+                    .background(DesignTokens.Surface.destructiveAction)
+                    .let { base ->
+                        if (isExpanded) {
+                            base
+                                .enchronGazeHighlight()
+                                .clickable(role = Role.Button) {
+                                    onExpandedChange(false)
+                                    onDelete()
+                                }
+                        } else {
+                            base
+                        }
+                    }
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = deleteContentDescription
+                        if (deleteTag != null) testTag = deleteTag
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                EnchronIconView(
+                    icon = EnchronIcons.Delete,
+                    contentDescription = null,
+                    tint = DesignTokens.Surface.selectionHeaderText,
+                    modifier = Modifier.size(DesignTokens.ButtonIcon.standardArtwork)
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(currentOffsetPx.roundToInt(), 0) },
+            content = content
+        )
     }
 }
 

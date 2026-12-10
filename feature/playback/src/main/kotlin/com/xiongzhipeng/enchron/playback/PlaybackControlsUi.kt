@@ -43,6 +43,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -440,7 +441,6 @@ fun PlayerTopChromeBar(
                     contentDescription = stringResource(
                         if (isPanoramic) com.xiongzhipeng.enchron.designsystem.R.string.str_enter_panorama_c7e524 else com.xiongzhipeng.enchron.designsystem.R.string.str_dock_49c1e2
                     ),
-                    selected = showEnvPopup || state.presentation.usesImmersiveStage,
                     tag = "PlaybackImmersiveToggleButton",
                     onClick = {
                         if (isPanoramic) {
@@ -479,7 +479,6 @@ fun PlayerTopChromeBar(
                 EnchronFloatingGlassCircleButton(
                     icon = EnchronIcons.SettingsOutline,
                     contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_video_format_5a25e1),
-                    selected = showFormatPopup,
                     tag = "PlaybackVideoFormatButton",
                     onClick = {
                         showEnvPopup = false
@@ -515,7 +514,6 @@ fun PlayerTopChromeBar(
                 EnchronFloatingGlassCircleButton(
                     icon = EnchronIcons.More,
                     contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_more_playback_settings_21931e),
-                    selected = showMoreMenu,
                     tag = "PlaybackMenuButton",
                     onClick = {
                         showEnvPopup = false
@@ -750,14 +748,21 @@ private fun PlaybackMorphingDeckShell(
                             y = (layoutH - outgoingPlaceable.height) / 2
                         ) {
                             alpha = effectiveOutgoingAlpha
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
                         }
                     }
-                    if (effectiveIncomingAlpha > 0.001f || !isMorphing) {
+                    if (!isMorphing) {
+                        activePlaceable.placeRelative(
+                            x = (layoutW - activePlaceable.width) / 2,
+                            y = (layoutH - activePlaceable.height) / 2
+                        )
+                    } else if (effectiveIncomingAlpha > 0.001f) {
                         activePlaceable.placeRelativeWithLayer(
                             x = (layoutW - activePlaceable.width) / 2,
                             y = (layoutH - activePlaceable.height) / 2
                         ) {
-                            alpha = if (isMorphing) effectiveIncomingAlpha else 1f
+                            alpha = effectiveIncomingAlpha
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
                         }
                     }
                 }
@@ -1018,7 +1023,6 @@ fun PlaybackControlOverlay(
                                         EnchronGlassCircleButton(
                                             icon = EnchronIcons.SettingsOutline,
                                             contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_playback_settings_8bfd34),
-                                            selected = placementExpanded,
                                             iconRotationDegrees = if (placementExpanded) 360f else 0f,
                                             tag = "PlayerPanelDockedSettingsButton",
                                             onClick = {
@@ -1041,7 +1045,6 @@ fun PlaybackControlOverlay(
                                     EnchronGlassCircleButton(
                                         icon = EnchronIcons.More,
                                         contentDescription = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_more_playback_settings_21931e),
-                                        selected = showMoreMenu,
                                         tag = "PlaybackMenuButton",
                                         onClick = {
                                             showMoreMenu = !showMoreMenu
@@ -1487,7 +1490,7 @@ private fun NativePlaybackOptionsMenu(
                         }
                         MenuItem(
                             title = { Text(text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_off_ca7981)) },
-                            trailingIcon = if (state.pipeline.selectedSubtitleStreamIndex < 0) {
+                            trailingIcon = if (state.pipeline.selectedSubtitleStreamIndex == -1) {
                                 {
                                     EnchronIconView(
                                         icon = EnchronIcons.Check,
@@ -1655,7 +1658,7 @@ private fun EnvironmentQuickPickerContent(
     state: PlaybackUiState,
     onSelect: (CinemaEnvironmentId, EnvironmentAppearance?) -> Unit
 ) {
-    val cardEnv = if (state.cardEnvironment.isCardEnvironment) state.cardEnvironment else CinemaEnvironmentId.OCEAN
+    val cardEnv = CinemaEnvironmentId.TIDAL
 
     Column(
         modifier = Modifier
@@ -1897,8 +1900,7 @@ private fun PictureFormatPopupContent(
                         )
                     )
                 },
-                size = ButtonDefaults.Small,
-                colors = EnchronButtonStyles.accent()
+                size = ButtonDefaults.Small
             ) {
                 Text(text = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_apply_31e392))
             }

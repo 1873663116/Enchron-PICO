@@ -64,11 +64,13 @@ import com.xiongzhipeng.enchron.designsystem.EnchronMediaCard
 import com.xiongzhipeng.enchron.designsystem.EnchronMenuItem
 import com.xiongzhipeng.enchron.designsystem.EnchronSidebarSplitLayout
 import com.xiongzhipeng.enchron.designsystem.EnchronStatusBanner
+import com.xiongzhipeng.enchron.designsystem.EnchronSwipeToDeleteRow
 import com.xiongzhipeng.enchron.designsystem.EnchronTwinNavCapsule
 import com.xiongzhipeng.enchron.designsystem.EnchronVibrant
 import com.xiongzhipeng.enchron.designsystem.EnchronViewModeControl
 import com.xiongzhipeng.enchron.designsystem.FlowGridLayout
 import com.xiongzhipeng.enchron.designsystem.LevelContent
+import com.xiongzhipeng.enchron.designsystem.LocalArtworkStore
 import com.xiongzhipeng.enchron.designsystem.R
 import com.xiongzhipeng.enchron.designsystem.enchronContentPane
 import com.xiongzhipeng.enchron.designsystem.enchronGazeHighlight
@@ -87,22 +89,28 @@ private sealed interface FilesOverlay {
 private const val LIBRARY_ROOT_LEVEL_KEY = "library-root"
 private const val SKIPPED_DOCUMENTS_MESSAGE = "Some picked documents cannot be read."
 
+fun mediaThumbnailArtworkKey(mediaId: String): String = "media-thumb::$mediaId"
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FilesBrowserScreen(
     controller: FilesBrowsingController,
     libraryController: LibraryController,
     onPlayEntry: suspend (MediaFileEntry) -> String?,
+    viewingProgressByMediaId: Map<String, Float> = emptyMap(),
+    artworkRevision: Long = 0L,
     modifier: Modifier = Modifier
 ) {
     val state by controller.state.collectAsState()
     val libraryState by libraryController.state.collectAsState()
+    val artworkStore = LocalArtworkStore.current
     val scope = rememberCoroutineScope()
     var sidebarVisible by rememberSaveable { mutableStateOf(true) }
     var isGridMode by rememberSaveable { mutableStateOf(true) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var sidebarDeleteMode by rememberSaveable { mutableStateOf(false) }
     var selectedSourceIds by remember { mutableStateOf(emptySet<String>()) }
+    var expandedSwipeSourceId by remember { mutableStateOf<String?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showManageMenu by remember { mutableStateOf(false) }
     var showSidebarMenu by remember { mutableStateOf(false) }
@@ -115,6 +123,22 @@ fun FilesBrowserScreen(
 
     val libraryMode = libraryState.libraryMode
     val hasRemovableRemoteSources = state.sources.any { it.kind != FileSourceKind.LOCAL_FOLDER }
+    val deleteSources: (Set<String>) -> Unit = { ids ->
+        val removableIds = ids.filter { id ->
+            state.sources.any { it.id == id && it.kind != FileSourceKind.LOCAL_FOLDER }
+        }.toSet()
+        if (removableIds.isNotEmpty()) {
+            if (expandedSwipeSourceId in removableIds) {
+                expandedSwipeSourceId = null
+            }
+            val deletingSelected = !libraryMode && state.selectedSourceId in removableIds
+            controller.removeSources(removableIds)
+            if (deletingSelected) {
+                libraryController.enterLibrary()
+                libraryController.navigateToRoot()
+            }
+        }
+    }
     val context = LocalContext.current
     val resolver = context.contentResolver
     val activity = remember(context) { DocumentPicker.findActivity(context) }
@@ -229,6 +253,7 @@ fun FilesBrowserScreen(
                                             onClick = {
                                                 if (hasRemovableRemoteSources) {
                                                     showSidebarMenu = false
+                                                    expandedSwipeSourceId = null
                                                     sidebarDeleteMode = true
                                                     selectedSourceIds = emptySet()
                                                 }
@@ -272,6 +297,7 @@ fun FilesBrowserScreen(
                             modifier = Modifier
                                 .enchronGazeHighlight()
                                 .clickable {
+                                    expandedSwipeSourceId = null
                                     if (sidebarDeleteMode) {
                                         selectedSourceIds = emptySet()
                                         sidebarDeleteMode = false
@@ -290,45 +316,72 @@ fun FilesBrowserScreen(
                         state.sources.forEach { src ->
                             val isRemovable = src.kind != FileSourceKind.LOCAL_FOLDER
                             val isChecked = src.id in selectedSourceIds
-                            SideNavigationItem(
-                                selected = !sidebarDeleteMode && !libraryMode && src.id == state.selectedSourceId,
-                                leading = {
-                                    if (sidebarDeleteMode && isRemovable) {
-                                        EnchronIconView(
-                                            icon = if (isChecked) EnchronIcons.CheckCircleFilled else EnchronIcons.CircleOutline,
-                                            contentDescription = null,
-                                            tint = if (isChecked) DesignTokens.Theme.accent else EnchronVibrant.secondaryText
-                                        )
-                                    } else {
-                                        EnchronIconView(
-                                            icon = iconForSourceKind(src.kind),
-                                            contentDescription = null
-                                        )
+                            val isSwipeExpanded = expandedSwipeSourceId == src.id
+                            EnchronSwipeToDeleteRow(
+                                enabled = isRemovable && !sidebarDeleteMode,
+                                isExpanded = isSwipeExpanded,
+                                deleteContentDescription = stringResource(R.string.str_delete_93bca9, src.displayName),
+                                deleteTag = "SourceRowDelete_${src.id}",
+                                onSwipeBegan = {
+                                    if (expandedSwipeSourceId != null && expandedSwipeSourceId != src.id) {
+                                        expandedSwipeSourceId = null
                                     }
                                 },
-                                modifier = Modifier
-                                    .enchronGazeHighlight()
-                                    .clickable {
-                                        if (sidebarDeleteMode) {
-                                            if (isRemovable) {
-                                                selectedSourceIds = if (isChecked) {
-                                                    selectedSourceIds - src.id
-                                                } else {
-                                                    selectedSourceIds + src.id
-                                                }
-                                            }
-                                        } else {
-                                            libraryController.exitLibrary()
-                                            controller.selectSource(src.id)
-                                        }
+                                onExpandedChange = { expanded ->
+                                    expandedSwipeSourceId = if (expanded) {
+                                        src.id
+                                    } else if (expandedSwipeSourceId == src.id) {
+                                        null
+                                    } else {
+                                        expandedSwipeSourceId
                                     }
-                                    .semantics { testTag = "SourceRow_${src.id}" }
+                                },
+                                onDelete = { deleteSources(setOf(src.id)) }
                             ) {
-                                Text(
-                                    text = src.displayName,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                SideNavigationItem(
+                                    selected = !sidebarDeleteMode && !libraryMode && src.id == state.selectedSourceId,
+                                    leading = {
+                                        if (sidebarDeleteMode && isRemovable) {
+                                            EnchronIconView(
+                                                icon = if (isChecked) EnchronIcons.CheckCircleFilled else EnchronIcons.CircleOutline,
+                                                contentDescription = null,
+                                                tint = if (isChecked) DesignTokens.Theme.accent else EnchronVibrant.secondaryText
+                                            )
+                                        } else {
+                                            EnchronIconView(
+                                                icon = iconForSourceKind(src.kind),
+                                                contentDescription = null
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .enchronGazeHighlight(enabled = !isSwipeExpanded)
+                                        .clickable {
+                                            if (isSwipeExpanded) {
+                                                expandedSwipeSourceId = null
+                                            } else if (sidebarDeleteMode) {
+                                                if (isRemovable) {
+                                                    selectedSourceIds = if (isChecked) {
+                                                        selectedSourceIds - src.id
+                                                    } else {
+                                                        selectedSourceIds + src.id
+                                                    }
+                                                }
+                                            } else {
+                                                expandedSwipeSourceId = null
+                                                libraryController.exitLibrary()
+                                                controller.selectSource(src.id)
+                                            }
+                                        }
+                                        .semantics { testTag = "SourceRow_${src.id}" }
+                                ) {
+                                    Text(
+                                        text = src.displayName,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -366,7 +419,7 @@ fun FilesBrowserScreen(
                                 contentDescription = stringResource(R.string.str_delete_selected_sources_03b358),
                                 enabled = selectedSourceIds.isNotEmpty(),
                                 onClick = {
-                                    controller.removeSources(selectedSourceIds)
+                                    deleteSources(selectedSourceIds)
                                     selectedSourceIds = emptySet()
                                     sidebarDeleteMode = false
                                 }
@@ -374,7 +427,6 @@ fun FilesBrowserScreen(
                             EnchronCircleIconButton(
                                 icon = EnchronIcons.Check,
                                 contentDescription = stringResource(R.string.str_done_11a676),
-                                selected = true,
                                 onClick = {
                                     selectedSourceIds = emptySet()
                                     sidebarDeleteMode = false
@@ -611,18 +663,55 @@ fun FilesBrowserScreen(
                         }
                     }
 
-                    if (libraryMode) {
-                        LevelContent(
-                            levelKey = libraryState.currentFolderId ?: LIBRARY_ROOT_LEVEL_KEY,
-                            isReady = true,
-                            modifier = Modifier.weight(1f)
-                        ) {
+                    val filesLevelKey = if (libraryMode) {
+                        "library:${libraryState.currentFolderId ?: LIBRARY_ROOT_LEVEL_KEY}"
+                    } else {
+                        "source:${state.selectedSourceId.orEmpty()}:${state.currentLocation?.path.orEmpty()}"
+                    }
+                    val filesLevelReady = libraryMode || (state.currentLevelHasSettled && !state.isLoading)
+                    val filesLevelSnapshot = FilesLevelSnapshot(
+                        libraryMode = libraryMode,
+                        libraryFolders = libraryState.folders,
+                        libraryReferences = libraryState.references,
+                        librarySelection = libraryState.selection,
+                        hasSources = state.sources.isNotEmpty(),
+                        entries = filteredEntries,
+                        searchQuery = searchQuery,
+                        isGridMode = isGridMode,
+                        viewingProgressByMediaId = viewingProgressByMediaId,
+                        artworkRevision = artworkRevision
+                    )
+
+                    LevelContent(
+                        levelKey = filesLevelKey,
+                        data = filesLevelSnapshot,
+                        isReady = filesLevelReady,
+                        modifier = Modifier.weight(1f)
+                    ) { _, snap ->
+                        if (snap.libraryMode) {
                             LibraryContent(
-                                folders = libraryState.folders,
-                                references = libraryState.references,
-                                selection = libraryState.selection,
-                                isGridMode = isGridMode,
-                                searchQuery = searchQuery,
+                                folders = snap.libraryFolders,
+                                references = snap.libraryReferences,
+                                selection = snap.librarySelection,
+                                isGridMode = snap.isGridMode,
+                                searchQuery = snap.searchQuery,
+                                resolveArtworkUrl = { reference ->
+                                    if (reference.isBluRayDisc) {
+                                        null
+                                    } else {
+                                        val entryId = reference.asFileEntry(state.sources).id
+                                        artworkStore?.fileUrlIfPresent(mediaThumbnailArtworkKey(entryId))
+                                    }
+                                },
+                                resolveWatchedFraction = { reference ->
+                                    if (reference.isBluRayDisc) {
+                                        0f
+                                    } else {
+                                        val entryId = reference.asFileEntry(state.sources).id
+                                        snap.viewingProgressByMediaId[entryId] ?: 0f
+                                    }
+                                },
+                                artworkRevision = snap.artworkRevision,
                                 onOpenFolder = { folder -> libraryController.openFolder(folder.id) },
                                 onPlayReference = { reference -> playMediaEntry(reference.asFileEntry(state.sources)) },
                                 onToggleReferenceSelection = { reference ->
@@ -634,35 +723,29 @@ fun FilesBrowserScreen(
                                 onAddFolder = { pickFolder() },
                                 modifier = Modifier.fillMaxSize()
                             )
-                        }
-                    } else {
-                        LevelContent(
-                            levelKey = state.currentLocation?.path ?: "root",
-                            isReady = !state.isLoading,
-                            modifier = Modifier.weight(1f)
-                        ) {
+                        } else {
                             when {
-                                state.sources.isEmpty() -> {
+                                !snap.hasSources -> {
                                     EnchronEmptyState(
                                         icon = EnchronIcons.FolderAdd,
                                         title = stringResource(R.string.pico_no_media_sources),
                                         description = stringResource(R.string.str_this_location_does_not_currently_expose_any_63ac4a)
                                     )
                                 }
-                                filteredEntries.isEmpty() -> {
+                                snap.entries.isEmpty() -> {
                                     EnchronEmptyState(
                                         icon = EnchronIcons.Folder,
                                         title = stringResource(
-                                            if (searchQuery.isNotBlank()) R.string.pico_no_matching_files else R.string.pico_empty_folder
+                                            if (snap.searchQuery.isNotBlank()) R.string.pico_no_matching_files else R.string.pico_empty_folder
                                         ),
-                                        description = if (searchQuery.isNotBlank()) {
+                                        description = if (snap.searchQuery.isNotBlank()) {
                                             stringResource(R.string.str_no_folders_or_playable_videos_found_14a287)
                                         } else {
                                             stringResource(R.string.str_this_location_does_not_currently_expose_any_63ac4a)
                                         }
                                     )
                                 }
-                                isGridMode -> {
+                                snap.isGridMode -> {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -672,13 +755,27 @@ fun FilesBrowserScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                             minItemWidth = DesignTokens.Card.gridMin
                                         ) {
-                                            filteredEntries.forEach { entry ->
+                                            snap.entries.forEach { entry ->
+                                                val cardArtworkUrl = remember(entry.id, entry.isDirectory, entry.isBluRayDisc, snap.artworkRevision, artworkStore) {
+                                                    if (entry.isDirectory || entry.isBluRayDisc) {
+                                                        null
+                                                    } else {
+                                                        artworkStore?.fileUrlIfPresent(mediaThumbnailArtworkKey(entry.id))
+                                                    }
+                                                }
+                                                val cardWatchedFraction = if (entry.isDirectory || entry.isBluRayDisc) {
+                                                    0f
+                                                } else {
+                                                    snap.viewingProgressByMediaId[entry.id] ?: 0f
+                                                }
                                                 Box {
                                                     EnchronMediaCard(
                                                         title = entry.name,
                                                         subtitle = null,
                                                         badge = if (entry.isBluRayDisc) "BDMV" else null,
                                                         badgeAlwaysVisible = false,
+                                                        artworkUrl = cardArtworkUrl,
+                                                        watchedFraction = cardWatchedFraction,
                                                         hoverMetaLeading = if (entry.isDirectory) "Folder" else entryBadge(entry),
                                                         hoverMetaTrailing = if (entry.isDirectory) null else formatFileSize(entry.sizeBytes),
                                                         fallbackIcon = if (entry.isDirectory) EnchronIcons.Folder else EnchronIcons.VideoFile,
@@ -716,10 +813,10 @@ fun FilesBrowserScreen(
                                             .enchronVerticalScroll(rememberScrollState()),
                                         verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs)
                                     ) {
-                                        filteredEntries.forEach { entry ->
+                                        snap.entries.forEach { entry ->
                                             Box {
-                                                    val folderLabel = stringResource(R.string.pico_folder)
-                                                    ListItem(
+                                                val folderLabel = stringResource(R.string.pico_folder)
+                                                ListItem(
                                                     headlineContent = {
                                                         Text(
                                                             text = entry.name,
@@ -1169,6 +1266,19 @@ private fun iconForSourceKind(kind: FileSourceKind): EnchronIcon {
         FileSourceKind.WEBDAV -> EnchronIcons.SourceWebDav
     }
 }
+
+private data class FilesLevelSnapshot(
+    val libraryMode: Boolean,
+    val libraryFolders: List<LibraryFolder>,
+    val libraryReferences: List<MediaReference>,
+    val librarySelection: LibrarySelection,
+    val hasSources: Boolean,
+    val entries: List<MediaFileEntry>,
+    val searchQuery: String,
+    val isGridMode: Boolean,
+    val viewingProgressByMediaId: Map<String, Float> = emptyMap(),
+    val artworkRevision: Long = 0L
+)
 
 @Composable
 private fun sortKeyLabel(key: FileSortKey): String {

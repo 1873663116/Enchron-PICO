@@ -3,15 +3,21 @@ package com.xiongzhipeng.enchron.mediaserver
 import com.xiongzhipeng.enchron.mediasource.CleartextExposurePolicy
 import com.xiongzhipeng.enchron.mediasource.CredentialStore
 import com.xiongzhipeng.enchron.mediasource.InMemoryCredentialStore
+import com.xiongzhipeng.enchron.mediasource.MediaIdentity
 import com.xiongzhipeng.enchron.mediasource.ServerTrustPolicy
 import com.xiongzhipeng.enchron.mediasource.StoredCredential
 import com.xiongzhipeng.enchron.mediasource.TrackPreferenceScope
+import com.xiongzhipeng.enchron.playback.ExternalSubtitleCandidate
 import com.xiongzhipeng.enchron.playback.MediaOriginKind
+import com.xiongzhipeng.enchron.playback.PlaybackProgressEventName
 import com.xiongzhipeng.enchron.playback.PlaybackQueueItem
+import com.xiongzhipeng.enchron.playback.PlaybackSessionProgressReporter
+import com.xiongzhipeng.enchron.playback.ViewingStateAuthority
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +26,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.UUID
 
 data class MediaServerHomeShelf(
     val id: String,
@@ -217,6 +224,7 @@ class MediaServerController(
             selectedServerId = srv.id,
             selectedLibraryId = null,
             selectedItemDetail = null,
+            detailBundle = null,
             isLoading = true,
             errorMessage = null
         )
@@ -225,7 +233,7 @@ class MediaServerController(
                 val cred = credentialStore.get(srv.id)
                 fetchServerSnapshotSync(srv, cred?.accessToken, cred?.userId)
             }.onSuccess { res ->
-                if (_state.value.selectedServerId == srv.id) {
+                if (_state.value.selectedServerId == srv.id && _state.value.selectedLibraryId == null) {
                     _state.value = _state.value.copy(
                         libraries = res.libraries,
                         selectedLibraryId = null,
@@ -237,7 +245,7 @@ class MediaServerController(
                     )
                 }
             }.onFailure { err ->
-                if (_state.value.selectedServerId == srv.id) {
+                if (_state.value.selectedServerId == srv.id && _state.value.selectedLibraryId == null) {
                     _state.value = _state.value.copy(
                         isLoading = false,
                         errorMessage = err.message ?: err.javaClass.simpleName
@@ -249,6 +257,7 @@ class MediaServerController(
 
     fun selectLibrary(libraryId: String, sortAlphabeticalOverride: Boolean? = null) {
         val srv = _state.value.servers.firstOrNull { it.id == _state.value.selectedServerId } ?: return
+        loadJob?.cancel()
         val alphabetical = sortAlphabeticalOverride ?: _state.value.sortAlphabetical
         val cacheKey = "${srv.id}::$libraryId::$alphabetical"
         val cached = synchronized(libraryCache) { libraryCache[cacheKey] }
@@ -261,7 +270,7 @@ class MediaServerController(
             isLoading = cached == null,
             errorMessage = null
         )
-        scope.launch {
+        loadJob = scope.launch {
             runCatching {
                 val cred = credentialStore.get(srv.id)
                 val uid = cred?.userId?.ifBlank { srv.userId } ?: srv.userId
@@ -275,11 +284,11 @@ class MediaServerController(
                 }
             }.onSuccess { list ->
                 synchronized(libraryCache) { libraryCache[cacheKey] = list }
-                if (_state.value.selectedLibraryId == libraryId && _state.value.sortAlphabetical == alphabetical) {
+                if (_state.value.selectedServerId == srv.id && _state.value.selectedLibraryId == libraryId && _state.value.sortAlphabetical == alphabetical) {
                     _state.value = _state.value.copy(items = list, isLoading = false, errorMessage = null)
                 }
             }.onFailure { err ->
-                if (_state.value.selectedLibraryId == libraryId) {
+                if (_state.value.selectedServerId == srv.id && _state.value.selectedLibraryId == libraryId) {
                     _state.value = _state.value.copy(
                         isLoading = false,
                         errorMessage = err.message ?: err.javaClass.simpleName
@@ -481,43 +490,112 @@ class MediaServerController(
         val srv = _state.value.servers.firstOrNull { it.id == item.serverId } ?: return@withContext null
         val cred = credentialStore.get(srv.id)
         val userId = cred?.userId?.ifBlank { srv.userId } ?: srv.userId
-        val chosenVersion = when {
-            explicitVersion != null && explicitVersion.streamUrl.isNotBlank() -> explicitVersion
-            item.versions.isNotEmpty() -> item.versions.first()
+        val freshItem = when (srv.kind) {
+            MediaServerKind.EMBY, MediaServerKind.JELLYFIN -> {
+                val client = MediaBrowserClient(srv, cred?.accessToken, trustPolicy, cleartextPolicy)
+                runCatching { client.getItemDetails(userId, item.id) }.getOrNull() ?: item
+            }
+            MediaServerKind.PLEX -> {
+                val client = PlexClient(srv, cred?.accessToken, trustPolicy = trustPolicy, cleartextPolicy = cleartextPolicy)
+                runCatching { client.getItemDetails(item.id) }.getOrNull() ?: item
+            }
+        }
+        val resolvedVersions = when (srv.kind) {
+            MediaServerKind.EMBY, MediaServerKind.JELLYFIN -> {
+                val client = MediaBrowserClient(srv, cred?.accessToken, trustPolicy, cleartextPolicy)
+                runCatching { client.resolvePlaybackVersions(userId, freshItem.id) }.getOrDefault(emptyList())
+            }
+            MediaServerKind.PLEX -> freshItem.versions
+        }
+        val baseVersion = when {
+            explicitVersion != null -> {
+                resolvedVersions.firstOrNull { it.id == explicitVersion.id } ?: explicitVersion
+            }
+            resolvedVersions.isNotEmpty() -> resolvedVersions.first()
+            freshItem.versions.isNotEmpty() -> freshItem.versions.first()
             srv.kind == MediaServerKind.EMBY || srv.kind == MediaServerKind.JELLYFIN -> {
                 val client = MediaBrowserClient(srv, cred?.accessToken, trustPolicy, cleartextPolicy)
-                val resolved = runCatching { client.resolvePlaybackVersions(userId, item.id) }.getOrDefault(emptyList())
-                resolved.firstOrNull() ?: MediaServerVersion(
-                    id = item.id,
+                MediaServerVersion(
+                    id = freshItem.id,
                     name = "Direct",
                     container = "",
                     sizeBytes = 0L,
                     bitrate = 0L,
                     supportsDirectPlay = true,
-                    streamUrl = client.buildDirectPlayStreamUrl(item.id, item.id)
+                    streamUrl = client.buildDirectPlayStreamUrl(freshItem.id, freshItem.id)
                 )
             }
-            else -> {
-                val detailed = runCatching {
-                    PlexClient(srv, cred?.accessToken, trustPolicy = trustPolicy, cleartextPolicy = cleartextPolicy)
-                        .getItemDetails(item.id)
-                }.getOrNull()
-                detailed?.versions?.firstOrNull()
-            }
+            else -> null
         } ?: return@withContext null
-        buildPlaybackQueueItem(item, chosenVersion)
+        val chosenVersion = if (baseVersion.streamUrl.isNotBlank()) {
+            baseVersion
+        } else if (explicitVersion != null && explicitVersion.streamUrl.isNotBlank()) {
+            baseVersion.copy(streamUrl = explicitVersion.streamUrl)
+        } else {
+            return@withContext null
+        }
+        buildPlaybackQueueItem(freshItem, chosenVersion)
     }
 
     fun buildPlaybackQueueItem(item: MediaServerItem, version: MediaServerVersion): PlaybackQueueItem? {
         val srv = _state.value.servers.firstOrNull { it.id == item.serverId } ?: return null
         val cred = credentialStore.get(srv.id)
+        val userId = cred?.userId?.ifBlank { srv.userId } ?: srv.userId
+        val token = cred?.accessToken.orEmpty()
         val origin = when (srv.kind) {
             MediaServerKind.EMBY -> MediaOriginKind.EMBY
             MediaServerKind.JELLYFIN -> MediaOriginKind.JELLYFIN
             MediaServerKind.PLEX -> MediaOriginKind.PLEX
         }
-        val scopeKey = item.seriesId?.let { "${srv.id}::series::$it" }
-            ?: TrackPreferenceScope.scopeKeyForTitle(srv.id, item.title)
+        val provider = srv.kind.name.lowercase()
+        val scopeKey = item.seriesId?.takeIf { it.isNotBlank() }?.let { seriesId ->
+            TrackPreferenceScope.mediaServer(provider, srv.id, seriesId).storageKey
+        } ?: TrackPreferenceScope.item(MediaIdentity.emby(srv.id, item.id, version.id)).storageKey
+        val sessionId = version.playSessionId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+        val authServer = MediaServerAuthenticatedServer(
+            kind = srv.kind,
+            id = srv.id,
+            name = srv.displayName,
+            baseAddress = srv.baseUrl,
+            accessToken = token,
+            userId = userId
+        )
+        val mediaBrowserClient = if (srv.kind == MediaServerKind.EMBY || srv.kind == MediaServerKind.JELLYFIN) {
+            MediaBrowserClient(srv, token, trustPolicy, cleartextPolicy)
+        } else {
+            null
+        }
+        val plexClient = if (srv.kind == MediaServerKind.PLEX) {
+            PlexClient(srv, token, trustPolicy = trustPolicy, cleartextPolicy = cleartextPolicy)
+        } else {
+            null
+        }
+        val externalSubtitles = version.externalSubtitles.map { sub ->
+            ExternalSubtitleCandidate(
+                id = "${srv.id}:${item.id}:${version.id}:sub:${sub.streamIndex}",
+                name = sub.title.ifBlank { sub.language.ifBlank { "Subtitle #${sub.streamIndex}" } },
+                language = sub.language.takeIf { it.isNotBlank() },
+                format = sub.codec.ifBlank { "srt" },
+                serverStreamIndex = sub.streamIndex,
+                loader = {
+                    when (srv.kind) {
+                        MediaServerKind.EMBY, MediaServerKind.JELLYFIN ->
+                            mediaBrowserClient?.downloadExternalSubtitle(sub.deliveryUrl, userIdOverride = userId)
+                        MediaServerKind.PLEX ->
+                            plexClient?.downloadExternalSubtitle(sub.deliveryUrl)
+                    }
+                }
+            )
+        }
+        val reporter = createSerializedProgressReporter(
+            srv = srv,
+            authServer = authServer,
+            item = item,
+            version = version,
+            playSessionId = sessionId,
+            mediaBrowserClient = mediaBrowserClient,
+            plexClient = plexClient
+        )
         return PlaybackQueueItem(
             id = "${srv.id}:${item.id}:${version.id}",
             title = item.title,
@@ -526,34 +604,144 @@ class MediaServerController(
             originKind = origin,
             seriesScopeKey = scopeKey,
             resumePositionUs = item.resumePositionUs,
+            viewingStateAuthority = ViewingStateAuthority.MEDIA_SERVER,
+            serverDefaultAudioIndex = version.defaultAudioStreamIndex,
+            serverDefaultSubtitleIndex = version.defaultSubtitleStreamIndex,
+            externalSubtitles = externalSubtitles,
             byteSourceFactory = {
                 when (srv.kind) {
                     MediaServerKind.EMBY, MediaServerKind.JELLYFIN ->
-                        MediaBrowserClient(srv, cred?.accessToken, trustPolicy, cleartextPolicy).openStreamByteSource(version)
+                        MediaBrowserClient(srv, token, trustPolicy, cleartextPolicy).openStreamByteSource(version)
                     MediaServerKind.PLEX ->
-                        PlexClient(srv, cred?.accessToken, trustPolicy = trustPolicy, cleartextPolicy = cleartextPolicy).openStreamByteSource(version)
+                        PlexClient(srv, token, trustPolicy = trustPolicy, cleartextPolicy = cleartextPolicy).openStreamByteSource(version)
                 }
             },
-            onPlaybackProgress = { posUs, durUs, paused ->
-                scope.launch {
-                    runCatching {
-                        when (srv.kind) {
-                            MediaServerKind.EMBY, MediaServerKind.JELLYFIN ->
-                                MediaBrowserClient(srv, cred?.accessToken, trustPolicy, cleartextPolicy)
-                                    .reportPlaybackProgress(item.id, version.id, posUs, paused)
-                            MediaServerKind.PLEX ->
-                                PlexClient(srv, cred?.accessToken, trustPolicy = trustPolicy, cleartextPolicy = cleartextPolicy)
-                                    .reportTimeline(
-                                        ratingKey = item.id,
-                                        state = if (paused) "paused" else "playing",
-                                        positionMs = posUs / 1000L,
-                                        durationMs = (durUs / 1000L).coerceAtLeast(1L)
-                                    )
-                        }
+            progressReporter = reporter
+        )
+    }
+
+    private fun createSerializedProgressReporter(
+        srv: MediaServerConfig,
+        authServer: MediaServerAuthenticatedServer,
+        item: MediaServerItem,
+        version: MediaServerVersion,
+        playSessionId: String,
+        mediaBrowserClient: MediaBrowserClient?,
+        plexClient: PlexClient?
+    ): PlaybackSessionProgressReporter {
+        val queue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+        scope.launch(Dispatchers.IO) {
+            for (action in queue) {
+                try {
+                    action()
+                } catch (err: MediaServerError.HttpStatus) {
+                    if (err.statusCode == 401) {
+                        removeServer(srv.id)
+                        break
                     }
+                } catch (_: Throwable) {
                 }
             }
-        )
+        }
+        fun buildReport(
+            positionUs: Long,
+            durationUs: Long,
+            isPaused: Boolean,
+            audioStreamIndex: Int?,
+            subtitleStreamIndex: Int?,
+            event: PlaybackProgressEventName?
+        ): MediaServerPlaybackReport {
+            val mappedEvent = when (event) {
+                PlaybackProgressEventName.TIME_UPDATE -> MediaServerPlaybackReport.ProgressEvent.TIME_UPDATE
+                PlaybackProgressEventName.PAUSE -> MediaServerPlaybackReport.ProgressEvent.PAUSE
+                PlaybackProgressEventName.UNPAUSE -> MediaServerPlaybackReport.ProgressEvent.UNPAUSE
+                PlaybackProgressEventName.AUDIO_TRACK_CHANGE -> MediaServerPlaybackReport.ProgressEvent.AUDIO_TRACK_CHANGE
+                PlaybackProgressEventName.SUBTITLE_TRACK_CHANGE -> MediaServerPlaybackReport.ProgressEvent.SUBTITLE_TRACK_CHANGE
+                null -> null
+            }
+            val effectiveDurationUs = durationUs.takeIf { it > 0L } ?: item.runtimeUs.takeIf { it > 0L }
+            return MediaServerPlaybackReport(
+                itemId = item.id,
+                mediaSourceId = version.id,
+                playSessionId = playSessionId,
+                positionTicks = (positionUs.coerceAtLeast(0L)) * 10L,
+                durationTicks = effectiveDurationUs?.let { it * 10L },
+                audioStreamIndex = audioStreamIndex,
+                subtitleStreamIndex = subtitleStreamIndex,
+                isPaused = isPaused,
+                progressEvent = mappedEvent
+            )
+        }
+        return object : PlaybackSessionProgressReporter {
+            override fun onStarted(
+                positionUs: Long,
+                durationUs: Long,
+                isPaused: Boolean,
+                audioStreamIndex: Int?,
+                subtitleStreamIndex: Int?
+            ) {
+                val report = buildReport(positionUs, durationUs, isPaused, audioStreamIndex, subtitleStreamIndex, null)
+                queue.trySend {
+                    mediaBrowserClient?.sendPlayingStarted(report, authServer)
+                    plexClient?.sendPlayingStarted(report, authServer)
+                }
+            }
+
+            override fun onProgress(
+                positionUs: Long,
+                durationUs: Long,
+                isPaused: Boolean,
+                audioStreamIndex: Int?,
+                subtitleStreamIndex: Int?,
+                event: PlaybackProgressEventName
+            ) {
+                val report = buildReport(positionUs, durationUs, isPaused, audioStreamIndex, subtitleStreamIndex, event)
+                queue.trySend {
+                    mediaBrowserClient?.sendProgress(report, authServer)
+                    plexClient?.sendProgress(report, authServer)
+                }
+            }
+
+            override fun onStopped(positionUs: Long, durationUs: Long) {
+                val report = buildReport(positionUs, durationUs, isPaused = true, audioStreamIndex = null, subtitleStreamIndex = null, event = null)
+                queue.trySend {
+                    mediaBrowserClient?.sendStopped(report, authServer)
+                    plexClient?.sendStopped(report, authServer)
+                    refreshServerAfterPlayback(srv.id)
+                    queue.close()
+                }
+            }
+        }
+    }
+
+    fun refreshServerAfterPlayback(serverId: String) {
+        synchronized(libraryCache) {
+            val keysToRemove = libraryCache.keys.filter { it.startsWith("$serverId::") }
+            keysToRemove.forEach { libraryCache.remove(it) }
+        }
+        val st = _state.value
+        if (st.selectedServerId != serverId) return
+        val srv = st.servers.firstOrNull { it.id == serverId } ?: return
+        scope.launch {
+            runCatching {
+                val cred = credentialStore.get(srv.id)
+                fetchServerSnapshotSync(srv, cred?.accessToken, cred?.userId)
+            }.onSuccess { res ->
+                val cur = _state.value
+                if (cur.selectedServerId == srv.id) {
+                    _state.value = cur.copy(
+                        libraries = res.libraries,
+                        continueWatching = res.continueWatching,
+                        homeShelves = res.homeShelves,
+                        items = if (cur.selectedLibraryId == null) res.items else cur.items
+                    )
+                }
+            }
+            val currentDetail = _state.value.selectedItemDetail
+            if (currentDetail != null && currentDetail.serverId == srv.id) {
+                openItemDetail(currentDetail)
+            }
+        }
     }
 
     fun resetCleanState() {

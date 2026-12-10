@@ -57,6 +57,9 @@ internal fun LibraryContent(
     selection: LibrarySelection,
     isGridMode: Boolean,
     searchQuery: String,
+    resolveArtworkUrl: (MediaReference) -> String? = { null },
+    resolveWatchedFraction: (MediaReference) -> Float = { 0f },
+    artworkRevision: Long = 0L,
     onOpenFolder: (LibraryFolder) -> Unit,
     onPlayReference: (MediaReference) -> Unit,
     onToggleReferenceSelection: (MediaReference) -> Unit,
@@ -131,12 +134,18 @@ internal fun LibraryContent(
                         }
                     }
                     visibleReferences.forEach { reference ->
+                        val refArtworkUrl = remember(reference.id, artworkRevision) {
+                            resolveArtworkUrl(reference)
+                        }
+                        val refWatchedFraction = resolveWatchedFraction(reference)
                         Box {
                             EnchronMediaCard(
                                 title = reference.name,
                                 subtitle = null,
                                 badge = if (reference.isBluRayDisc) "BDMV" else null,
                                 badgeAlwaysVisible = false,
+                                artworkUrl = refArtworkUrl,
+                                watchedFraction = refWatchedFraction,
                                 hoverMetaLeading = referenceBadge(reference),
                                 hoverMetaTrailing = formatFileSize(reference.sizeBytes),
                                 fallbackIcon = EnchronIcons.VideoFile,
@@ -415,8 +424,7 @@ internal fun NewLibraryFolderDialog(
                             is FolderCreation.Created -> onDismiss()
                             is FolderCreation.Rejected -> errorMessage = libraryFolderErrorMessage(creation.error)
                         }
-                    },
-                    colors = EnchronButtonStyles.accent()
+                    }
                 ) {
                     Text(text = stringResource(R.string.str_create_475949))
                 }
@@ -474,8 +482,7 @@ internal fun RenameLibraryFolderDialog(
                     enabled = name.isNotBlank() && name.trim() != initialName,
                     onClick = {
                         if (onRename(name.trim())) onDismiss()
-                    },
-                    colors = EnchronButtonStyles.accent()
+                    }
                 ) {
                     Text(text = stringResource(R.string.str_rename_3064d7))
                 }

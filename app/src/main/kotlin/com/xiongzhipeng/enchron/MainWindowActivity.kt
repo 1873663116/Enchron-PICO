@@ -1,6 +1,10 @@
 package com.xiongzhipeng.enchron
 
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.ColorDrawable
+import android.os.Bundle
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -9,6 +13,18 @@ import com.xiongzhipeng.enchron.gamestreaming.MoonlightSessionState
 import com.xiongzhipeng.enchron.medialibrary.DocumentPicker
 
 class MainWindowActivity : SpatialLaunchActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window?.setFormat(PixelFormat.TRANSLUCENT)
+        window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        window?.decorView?.setBackgroundColor(Color.TRANSPARENT)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        EnchronAppGraph.get(applicationContext).playbackRuntime.flushViewingProgress(isBackground = true)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val graph = EnchronAppGraph.get(applicationContext)
         if (graph.moonlightCoordinator.state.value.session.state == MoonlightSessionState.STREAMING) {

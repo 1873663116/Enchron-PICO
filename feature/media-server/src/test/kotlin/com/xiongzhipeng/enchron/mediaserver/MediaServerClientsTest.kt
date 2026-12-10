@@ -1,5 +1,8 @@
 package com.xiongzhipeng.enchron.mediaserver
 
+import com.xiongzhipeng.enchron.playback.PlaybackProgressEventName
+import com.xiongzhipeng.enchron.playback.ViewingStateAuthority
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.boolean
@@ -274,6 +277,102 @@ class MediaServerClientsTest {
             val obj = entry.jsonObject
             val code = RemoteConnectionFailure.valueOf(obj["code"]!!.jsonPrimitive.content)
             assertEquals(obj["expectedMessage"]!!.jsonPrimitive.content, code.userMessage)
+        }
+    }
+
+    @Test
+    fun mediaServerControllerReportsSerializedStartProgressStopWithPlaySessionId() = runBlocking {
+        val server = MockWebServer()
+        val recordedPaths = mutableListOf<String>()
+        val recordedBodies = mutableListOf<String>()
+        val stopLatch = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                val body = request.body.readUtf8()
+                synchronized(recordedPaths) {
+                    recordedPaths.add(path)
+                    recordedBodies.add(body)
+                }
+                return when {
+                    path.contains("/Users/u1/Items/item-1") -> MockResponse().setBody(
+                        """{"Id":"item-1","Name":"Episode 1","Type":"Episode","SeriesId":"series-9","SeriesName":"Show","RunTimeTicks":18000000000,"UserData":{"PlaybackPositionTicks":600000000,"Played":false}}"""
+                    )
+                    path.contains("/Items/item-1/PlaybackInfo") -> MockResponse().setBody(
+                        """{"PlaySessionId":"sess-real-42","MediaSources":[{"Id":"ms-7","Name":"1080p","Container":"mkv","Size":1048576,"Bitrate":5000000,"SupportsDirectPlay":true,"DefaultAudioStreamIndex":1,"DefaultSubtitleStreamIndex":2,"MediaStreams":[]}]}"""
+                    )
+                    path.contains("/Sessions/Playing/Stopped") -> {
+                        stopLatch.countDown()
+                        MockResponse().setResponseCode(204)
+                    }
+                    path.contains("/Sessions/Playing") -> MockResponse().setResponseCode(204)
+                    else -> MockResponse().setBody("""{"Items":[]}""")
+                }
+            }
+        }
+        server.start()
+        try {
+            val credStore = com.xiongzhipeng.enchron.mediasource.InMemoryCredentialStore()
+            val controller = MediaServerController(credentialStore = credStore)
+            val baseUrl = server.url("/").toString().trimEnd('/')
+            val cfg = MediaServerConfig(
+                id = "emby-test",
+                kind = MediaServerKind.EMBY,
+                displayName = "Test Emby",
+                baseUrl = baseUrl,
+                userId = "u1"
+            )
+            credStore.put(
+                com.xiongzhipeng.enchron.mediasource.StoredCredential(
+                    sourceId = cfg.id,
+                    username = "tester",
+                    accessToken = "tok-1",
+                    userId = "u1"
+                )
+            )
+            val stateField = MediaServerController::class.java.getDeclaredField("_state")
+            stateField.isAccessible = true
+            @Suppress("UNCHECKED_CAST")
+            val stateFlow = stateField.get(controller) as kotlinx.coroutines.flow.MutableStateFlow<MediaServerUiState>
+            stateFlow.value = MediaServerUiState(servers = listOf(cfg), selectedServerId = cfg.id)
+
+            val item = MediaServerItem(
+                id = "item-1",
+                serverId = cfg.id,
+                serverKind = MediaServerKind.EMBY,
+                title = "Episode 1",
+                kind = MediaServerItemKind.EPISODE,
+                seriesId = "series-9"
+            )
+            val queueItem = controller.preparePlaybackQueueItem(item)
+            assertNotNull(queueItem)
+            assertEquals(ViewingStateAuthority.MEDIA_SERVER, queueItem?.viewingStateAuthority)
+            assertEquals(60_000_000L, queueItem?.resumePositionUs)
+            assertEquals(1, queueItem?.serverDefaultAudioIndex)
+            assertEquals(2, queueItem?.serverDefaultSubtitleIndex)
+            val reporter = queueItem?.progressReporter
+            assertNotNull(reporter)
+
+            reporter!!.onStarted(60_000_000L, 1_800_000_000L, false, 1, 2)
+            reporter.onProgress(70_000_000L, 1_800_000_000L, false, 1, 2, PlaybackProgressEventName.TIME_UPDATE)
+            reporter.onProgress(70_000_000L, 1_800_000_000L, true, 1, 2, PlaybackProgressEventName.PAUSE)
+            reporter.onStopped(70_000_000L, 1_800_000_000L)
+
+            assertTrue(stopLatch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val sessionPaths = synchronized(recordedPaths) {
+                recordedPaths.zip(recordedBodies).filter { it.first.contains("/Sessions/Playing") }
+            }
+            assertEquals(4, sessionPaths.size)
+            assertTrue(sessionPaths[0].first.endsWith("/Sessions/Playing"))
+            assertTrue(sessionPaths[0].second.contains("\"PlaySessionId\":\"sess-real-42\""))
+            assertTrue(sessionPaths[1].first.endsWith("/Sessions/Playing/Progress"))
+            assertTrue(sessionPaths[1].second.contains("\"EventName\":\"TimeUpdate\""))
+            assertTrue(sessionPaths[2].first.endsWith("/Sessions/Playing/Progress"))
+            assertTrue(sessionPaths[2].second.contains("\"EventName\":\"Pause\""))
+            assertTrue(sessionPaths[3].first.endsWith("/Sessions/Playing/Stopped"))
+            assertTrue(sessionPaths[3].second.contains("\"PositionTicks\":700000000"))
+        } finally {
+            server.shutdown()
         }
     }
 }

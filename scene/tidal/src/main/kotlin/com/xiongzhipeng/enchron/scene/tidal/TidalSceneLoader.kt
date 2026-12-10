@@ -18,8 +18,8 @@ data class LoadedTidalScene(
     val runtime: TidalEnvironmentRuntime?,
     val screenCenterMeters: Vector3,
     val screenHeightMeters: Float,
-    val authoredRootPosition: Vector3 = Vector3(0f, TidalEnvironmentDescriptor.ROOT_HEIGHT_METERS, 0f),
-    val authoredRootRotation: Quat = Quat(0f, 0f, 0f, 1f)
+    val rootAuthoredPosition: Vector3 = Vector3(0f, TidalEnvironmentDescriptor.ROOT_HEIGHT_METERS, 0f),
+    val rootAuthoredOrientation: Quat = Quat(0f, 0f, 0f, 1f)
 ) : AutoCloseable {
     private var reflectionLod: Float = TidalEnvironmentDescriptor.reflectionSpec.defaultReflectionLod
     private var reflectionGain: Float = 1f
@@ -55,8 +55,8 @@ data class LoadedTidalScene(
         runCatching {
             val tc = rootEntity.components.get(TransformComponent::class.java)
                 ?: TransformComponent().also { rootEntity.components.set(it) }
-            tc.setPosition(authoredRootPosition)
-            tc.setQuaternion(authoredRootRotation)
+            tc.setPosition(rootAuthoredPosition)
+            tc.setQuaternion(rootAuthoredOrientation)
         }
     }
 
@@ -164,10 +164,10 @@ object TidalSceneLoader {
         initialAppearance: EnvironmentAppearance
     ): LoadedTidalScene {
         applyPlacement(root)
-        val rootTc = transformOf(root)
-        val authoredPos = runCatching { rootTc?.position }.getOrNull()
+        val rootTransform = transformOf(root)
+        val authoredPosition = runCatching { rootTransform?.position }.getOrNull()
             ?: Vector3(0f, TidalEnvironmentDescriptor.ROOT_HEIGHT_METERS, 0f)
-        val authoredRot = runCatching { rootTc?.quaternion }.getOrNull()
+        val authoredOrientation = runCatching { rootTransform?.quaternion }.getOrNull()
             ?: Quat(0f, 0f, 0f, 1f)
         val runtime = runCatching { TidalEnvironmentRuntime.make(root) }.getOrNull()
         val screenHeight = TidalEnvironmentDescriptor.defaultScreenHeightMeters
@@ -182,8 +182,8 @@ object TidalSceneLoader {
             runtime = runtime,
             screenCenterMeters = center,
             screenHeightMeters = screenHeight,
-            authoredRootPosition = authoredPos,
-            authoredRootRotation = authoredRot
+            rootAuthoredPosition = authoredPosition,
+            rootAuthoredOrientation = authoredOrientation
         ).also { it.applyAppearance(initialAppearance) }
     }
 
@@ -226,7 +226,10 @@ object TidalSceneLoader {
     }
 
     internal fun applyPlacement(root: Entity) {
-        transformOf(root)?.let { tc ->
+        val rootTransform = transformOf(root) ?: runCatching {
+            TransformComponent().also { root.components.set(it) }
+        }.getOrNull()
+        rootTransform?.let { tc ->
             runCatching {
                 val p = tc.position
                 tc.setPosition(Vector3(p.x, p.y + TidalEnvironmentDescriptor.ROOT_HEIGHT_METERS, p.z))

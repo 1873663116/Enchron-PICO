@@ -1,13 +1,9 @@
 package com.xiongzhipeng.enchron.mediaserver
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -84,7 +80,6 @@ import com.xiongzhipeng.enchron.designsystem.EnchronMediaCard
 import com.xiongzhipeng.enchron.designsystem.EnchronSidebarSplitLayout
 import com.xiongzhipeng.enchron.designsystem.EnchronStatusBanner
 import com.xiongzhipeng.enchron.designsystem.EnchronTextSegmentedCapsule
-import com.xiongzhipeng.enchron.designsystem.EnchronTransitions
 import com.xiongzhipeng.enchron.designsystem.EnchronVibrant
 import com.xiongzhipeng.enchron.designsystem.FlowGridLayout
 import com.xiongzhipeng.enchron.designsystem.LevelContent
@@ -96,6 +91,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private data class MediaServerLevelSnapshot(
+    val showHomeShelves: Boolean,
+    val homeShelves: List<MediaServerHomeShelf>,
+    val items: List<MediaServerItem>,
+    val searchQuery: String
+)
 
 @Composable
 fun MediaServerScreen(
@@ -287,27 +289,15 @@ fun MediaServerScreen(
             }
         }
     ) {
-        AnimatedContent(
-            targetState = activeBundle?.item?.id,
-            transitionSpec = {
-                fadeIn(
-                    animationSpec = tween(
-                        durationMillis = DesignTokens.EmbyDetail.backdropEntranceDurationMs,
-                        easing = FastOutSlowInEasing
-                    )
-                ) togetherWith fadeOut(
-                    animationSpec = tween(
-                        durationMillis = DesignTokens.AnimationToken.levelExitDurationMs,
-                        easing = FastOutSlowInEasing
-                    )
-                )
-            },
-            label = "MediaServerDetailHandoff",
+        LevelContent(
+            levelKey = activeBundle?.item?.id,
+            data = activeBundle,
+            isReady = true,
             modifier = Modifier.fillMaxSize()
-        ) { activeDetailId ->
-            if (activeDetailId != null && activeBundle != null) {
+        ) { activeDetailId, detailBundle ->
+            if (activeDetailId != null && detailBundle != null) {
                 MediaItemDetailView(
-                    bundle = activeBundle,
+                    bundle = detailBundle,
                     onBack = { controller.closeItemDetail() },
                     onSelectSeason = { controller.selectDetailSeason(it) },
                     onOpenRelated = { controller.openItemDetail(it) },
@@ -388,14 +378,20 @@ fun MediaServerScreen(
                             )
                         }
 
+                        val mediaServerLevelSnapshot = MediaServerLevelSnapshot(
+                            showHomeShelves = state.selectedLibraryId == null && searchQuery.isBlank(),
+                            homeShelves = state.homeShelves,
+                            items = displayedItems,
+                            searchQuery = searchQuery
+                        )
                         LevelContent(
-                            levelKey = state.selectedLibraryId ?: "${activeServer.id}_home",
+                            levelKey = "${activeServer.id}:${state.selectedLibraryId ?: "home"}",
+                            data = mediaServerLevelSnapshot,
                             isReady = !state.isLoading,
                             modifier = Modifier.weight(1f)
-                        ) {
-                            val showHomeShelves = state.selectedLibraryId == null && searchQuery.isBlank()
-                            if (showHomeShelves) {
-                                if (state.homeShelves.isEmpty()) {
+                        ) { _, snap ->
+                            if (snap.showHomeShelves) {
+                                if (snap.homeShelves.isEmpty()) {
                                     EnchronEmptyState(
                                         icon = brandIcon,
                                         title = stringResource(R.string.pico_nothing_on_home),
@@ -409,7 +405,7 @@ fun MediaServerScreen(
                                             .enchronVerticalScroll(rememberScrollState()),
                                         verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xl)
                                     ) {
-                                        state.homeShelves.forEach { shelf ->
+                                        snap.homeShelves.forEach { shelf ->
                                             Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)) {
                                                 Text(
                                                     text = shelf.title,
@@ -463,14 +459,14 @@ fun MediaServerScreen(
                                         Spacer(modifier = Modifier.height(DesignTokens.Spacing.xl))
                                     }
                                 }
-                            } else if (displayedItems.isEmpty()) {
+                            } else if (snap.items.isEmpty()) {
                                 EnchronEmptyState(
                                     icon = brandIcon,
                                     title = stringResource(
-                                        if (searchQuery.isNotBlank()) R.string.pico_no_matching_titles else R.string.pico_library_is_empty
+                                        if (snap.searchQuery.isNotBlank()) R.string.pico_no_matching_titles else R.string.pico_library_is_empty
                                     ),
                                     description = stringResource(
-                                        if (searchQuery.isNotBlank()) R.string.str_no_titles_852dd4 else R.string.str_no_media_here_yet_51a5d3
+                                        if (snap.searchQuery.isNotBlank()) R.string.str_no_titles_852dd4 else R.string.str_no_media_here_yet_51a5d3
                                     )
                                 )
                             } else {
@@ -484,7 +480,7 @@ fun MediaServerScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         minItemWidth = DesignTokens.Card.posterWidth
                                     ) {
-                                        displayedItems.forEach { item ->
+                                        snap.items.forEach { item ->
                                             val rawProgress = if (item.runtimeUs > 0L) {
                                                 item.resumePositionUs.toDouble() / item.runtimeUs.toDouble()
                                             } else null
@@ -604,7 +600,6 @@ private fun InlineMediaServerSignInCard(
         }
         Button(
             enabled = canSubmit,
-            colors = EnchronButtonStyles.accent(),
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 isConnecting = true
@@ -864,7 +859,7 @@ private fun MediaItemDetailView(
                                         if (overviewExpanded) R.string.str_show_less_0264d7 else R.string.str_show_more_ba8a80
                                     ),
                                     style = PicoTheme.typography.labelLarge,
-                                    color = DesignTokens.Theme.accent,
+                                    color = DesignTokens.Surface.detailHeroTitle,
                                     modifier = Modifier.clickable { overviewExpanded = !overviewExpanded }
                                 )
                             }
@@ -915,7 +910,6 @@ private fun MediaItemDetailView(
                             if (primaryTarget != null) {
                                 Button(
                                     onClick = { onPlayTarget(primaryTarget, selectedVersion) },
-                                    colors = EnchronButtonStyles.accent(),
                                     leadingIcon = {
                                         EnchronIconView(
                                             icon = EnchronIcons.PlayFilled,
@@ -1097,12 +1091,11 @@ private fun MediaItemDetailView(
                             )
                         }
 
-                        AnimatedContent(
-                            targetState = bundle.selectedSeasonId to bundle.episodes,
-                            contentKey = { it.first },
-                            transitionSpec = EnchronTransitions.screenFade(),
-                            label = "SeasonEpisodesCrossfade"
-                        ) { (_, episodes) ->
+                        LevelContent(
+                            levelKey = bundle.episodes.firstOrNull()?.id ?: bundle.selectedSeasonId,
+                            data = bundle.episodes,
+                            isReady = true
+                        ) { _, episodes ->
                             LazyRow(
                                 horizontalArrangement = Arrangement.spacedBy(DesignTokens.Card.gridSpacing),
                                 contentPadding = PaddingValues(end = DesignTokens.Spacing.xl),

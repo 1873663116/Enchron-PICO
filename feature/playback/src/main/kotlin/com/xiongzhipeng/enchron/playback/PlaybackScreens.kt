@@ -623,6 +623,8 @@ fun ImmersiveCinemaStage(
         }
     }
 
+    val isStreamingPlayback = state.externalSession != null
+    val hasPlaybackSurface = state.isActive || isStreamingPlayback
     LaunchedEffect(
         state.presentation,
         state.targetRendererMayBind,
@@ -640,7 +642,6 @@ fun ImmersiveCinemaStage(
         }
     }
 
-    val isStreamingPlayback = state.externalSession != null
     LaunchedEffect(
         effectiveStagePresentation,
         state.environment,
@@ -652,7 +653,8 @@ fun ImmersiveCinemaStage(
         state.dockedHeightMeters,
         state.dockedDistanceMeters,
         state.dockedElevationDegrees,
-        isStreamingPlayback
+        isStreamingPlayback,
+        hasPlaybackSurface
     ) {
         if (!effectiveStagePresentation.usesImmersiveStage) return@LaunchedEffect
         val needsSceneLoad = effectiveStagePresentation == PlaybackPresentation.DOCKED &&
@@ -675,7 +677,8 @@ fun ImmersiveCinemaStage(
                 stageDistanceMeters = state.dockedDistanceMeters,
                 stageViewerHeightMeters = state.dockedHeightMeters,
                 stageElevationDegrees = state.dockedElevationDegrees,
-                enableInteractionSurface = !(effectiveStagePresentation == PlaybackPresentation.DOCKED && isStreamingPlayback)
+                enableInteractionSurface = hasPlaybackSurface && !(effectiveStagePresentation == PlaybackPresentation.DOCKED && isStreamingPlayback),
+                showVideoScreen = hasPlaybackSurface
             )
             if (effectiveStagePresentation == PlaybackPresentation.DOCKED &&
                 !state.pipeline.pictureFormat.projectionKind.isPanoramic
@@ -922,7 +925,7 @@ fun ImmersiveCinemaStage(
                             }
                         )
                     }
-                    if (state.controlsVisible || developerStatsEnabled) {
+                    if (hasPlaybackSurface && (state.controlsVisible || developerStatsEnabled)) {
                         content.addEntity(panelEntity)
                     }
                 }
@@ -946,7 +949,7 @@ fun ImmersiveCinemaStage(
                     }
                 }
                 attachments.entity(IMMERSIVE_CONTROLS_PANEL_ID)?.let { panelEntity ->
-                    val shouldShow = state.controlsVisible || developerStatsEnabled
+                    val shouldShow = hasPlaybackSurface && (state.controlsVisible || developerStatsEnabled)
                     panelEntity.components.set(
                         AccessibilityComponent(
                             label = IMMERSIVE_CONTROLS_A11Y_LABEL,

@@ -73,6 +73,9 @@ class SubtitleTrackScheduler(
     private var bitmapDecoder: NativeBitmapSubtitleDecoder? = null
     private var isBitmapMode: Boolean = false
     private var isPlainTextPackets: Boolean = false
+    private var isMovTextPackets: Boolean = false
+    private var isExternalScript: Boolean = false
+    private var activeLanguageHint: String? = null
     private var rgbaBuffer: ByteBuffer = ByteBuffer.allocateDirect(canvasWidth * canvasHeight * 4)
     private var activeBitmapFrame: SubtitleOverlayFrame? = null
     private var lastEvaluatedFrame: SubtitleOverlayFrame? = null
@@ -86,13 +89,19 @@ class SubtitleTrackScheduler(
         headerBytes: ByteArray?,
         fonts: List<Pair<String, ByteArray>> = emptyList(),
         plainTextPackets: Boolean = false,
-        extraFontDir: String? = null
+        extraFontDir: String? = null,
+        movTextPackets: Boolean = false,
+        languageHint: String? = null
     ): SubtitleTrackOutcome {
         synchronized(lock) {
             releaseRenderersLocked()
             isBitmapMode = false
             isPlainTextPackets = plainTextPackets
-            val renderer = NativeAssSubtitleRenderer.create(canvasWidth, canvasHeight, headerBytes, extraFontDir)
+            isMovTextPackets = movTextPackets
+            isExternalScript = false
+            activeLanguageHint = languageHint
+            val normalizedHeader = headerBytes?.let { SubtitleTextNormalizer.normalizeToUtf8(it, languageHint) }
+            val renderer = NativeAssSubtitleRenderer.create(canvasWidth, canvasHeight, normalizedHeader, extraFontDir)
             if (renderer == null) {
                 return stateMachine.selectTrack(trackId, supported = false)
             }
@@ -106,15 +115,20 @@ class SubtitleTrackScheduler(
         trackId: String,
         format: String,
         scriptBytes: ByteArray,
-        extraFontDir: String? = null
+        extraFontDir: String? = null,
+        languageHint: String? = null
     ): SubtitleTrackOutcome {
         synchronized(lock) {
             releaseRenderersLocked()
             isBitmapMode = false
             isPlainTextPackets = false
+            isMovTextPackets = false
+            isExternalScript = true
+            activeLanguageHint = languageHint
+            val normalizedScript = SubtitleTextNormalizer.normalizeToUtf8(scriptBytes, languageHint)
             val renderer = NativeAssSubtitleRenderer.create(canvasWidth, canvasHeight, null, extraFontDir)
                 ?: return stateMachine.selectTrack(trackId, supported = false)
-            renderer.loadExternalScript(format, scriptBytes)
+            renderer.loadExternalScript(format, normalizedScript)
             assRenderer = renderer
             return stateMachine.selectTrack(trackId, supported = true)
         }
@@ -144,7 +158,10 @@ class SubtitleTrackScheduler(
 
     fun flushForSeek() {
         synchronized(lock) {
-            assRenderer?.flushEvents()
+            if (!isExternalScript) {
+                assRenderer?.flushEvents()
+                clearRgbaBufferLocked()
+            }
             activeBitmapFrame = null
             lastEvaluatedFrame = null
             activeBitmapStartMs = -1L
@@ -178,7 +195,14 @@ class SubtitleTrackScheduler(
                     activeBitmapFrame = null
                 }
             } else {
-                assRenderer?.ingestPacket(data, ptsUs, durationUs, isPlainTextPackets)
+                val normalized = if (isMovTextPackets) {
+                    SubtitleTextNormalizer.extractMovTextUtf8(data, activeLanguageHint)
+                } else {
+                    SubtitleTextNormalizer.normalizeToUtf8(data, activeLanguageHint)
+                }
+                if (normalized.isNotEmpty()) {
+                    assRenderer?.ingestPacket(normalized, ptsUs, durationUs, isPlainTextPackets)
+                }
             }
         }
     }
@@ -229,11 +253,27 @@ class SubtitleTrackScheduler(
         }
     }
 
+    private fun clearRgbaBufferLocked() {
+        val dup = rgbaBuffer.duplicate()
+        dup.position(0)
+        val zeros = ByteArray(16384)
+        var remaining = dup.capacity()
+        while (remaining > 0) {
+            val step = minOf(remaining, zeros.size)
+            dup.put(zeros, 0, step)
+            remaining -= step
+        }
+    }
+
     private fun releaseRenderersLocked() {
         assRenderer?.close()
         assRenderer = null
         bitmapDecoder?.close()
         bitmapDecoder = null
+        isMovTextPackets = false
+        isExternalScript = false
+        activeLanguageHint = null
+        clearRgbaBufferLocked()
         activeBitmapFrame = null
         lastEvaluatedFrame = null
         activeBitmapStartMs = -1L

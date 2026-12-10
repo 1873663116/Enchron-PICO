@@ -546,4 +546,5 @@
     <string name="pico_packing_tb">トップアンドボトム</string>
     <string name="pico_media_info_unavailable">メディア情報を取得できません</string>
     <string name="pico_invalid_address">アドレスまたはポートが無効です</string>
+    <string name="pico_environment_coming_soon">近日公開</string>
 </resources>

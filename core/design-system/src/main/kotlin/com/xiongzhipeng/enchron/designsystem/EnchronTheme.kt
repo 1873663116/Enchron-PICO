@@ -1,6 +1,7 @@
 package com.xiongzhipeng.enchron.designsystem
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -84,12 +85,6 @@ object EnchronButtonStyles {
     )
 
     @Composable
-    fun accent(): ButtonColors = ButtonDefaults.buttonColors(
-        containerColor = DesignTokens.Theme.accent,
-        contentColor = DesignTokens.Theme.accentOnDark
-    )
-
-    @Composable
     fun destructive(): ButtonColors = ButtonDefaults.buttonColors(
         containerColor = DesignTokens.Surface.destructiveAction,
         contentColor = DesignTokens.Surface.selectionHeaderText
@@ -127,7 +122,8 @@ fun Modifier.enchronThickMaterialSurface(
 ): Modifier {
     return this
         .clip(shape)
-        .backgroundMaterial(true, Material.Thickest, MaterialHighlight.Hidden)
+        .background(EnchronVibrant.elevatedRowSurface)
+        .border(DesignTokens.Stroke.subtle, DesignTokens.Surface.selected, shape)
 }
 
 fun Modifier.enchronContentPane(): Modifier {

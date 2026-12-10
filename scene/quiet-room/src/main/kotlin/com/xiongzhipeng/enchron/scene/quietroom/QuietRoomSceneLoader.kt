@@ -76,7 +76,9 @@ data class LoadedQuietRoomScene(
     val screen: QuietRoomScreenGeometry,
     val floorOffsetY: Float,
     val ceilingOffsetY: Float,
-    val glowBaseline: QuietRoomGlowBaseline
+    val glowBaseline: QuietRoomGlowBaseline,
+    val rootAuthoredPosition: Vector3 = Vector3(0f, 0f, 0f),
+    val rootAuthoredOrientation: Quat = Quat(0f, 0f, 0f, 1f)
 ) : AutoCloseable {
     private var glowMaterials: List<ShaderGraphMaterial>? = null
     private var authoredScreenLightGains: Map<ShaderGraphMaterial, Float> = emptyMap()
@@ -376,6 +378,9 @@ object QuietRoomSceneLoader {
             cleanupPartial(bundle, root)
             return null
         }
+        val rootTransform = runCatching { root.components.get(TransformComponent::class.java) }.getOrNull()
+        val authoredPosition = runCatching { rootTransform?.position }.getOrNull() ?: Vector3(0f, 0f, 0f)
+        val authoredOrientation = runCatching { rootTransform?.quaternion }.getOrNull() ?: Quat(0f, 0f, 0f, 1f)
         val floorOffsetY = layerOffsetYInRoot(root, QuietRoomEnvironmentDescriptor.floorGroupEntity) ?: -0.75f
         val ceilingOffsetY = layerOffsetYInRoot(root, QuietRoomEnvironmentDescriptor.ceilingGroupEntity) ?: 7.75f
         val glowBaseline = readGlowBaseline(root, screen)
@@ -385,7 +390,9 @@ object QuietRoomSceneLoader {
             screen = screen,
             floorOffsetY = floorOffsetY,
             ceilingOffsetY = ceilingOffsetY,
-            glowBaseline = glowBaseline
+            glowBaseline = glowBaseline,
+            rootAuthoredPosition = authoredPosition,
+            rootAuthoredOrientation = authoredOrientation
         )
     }
 

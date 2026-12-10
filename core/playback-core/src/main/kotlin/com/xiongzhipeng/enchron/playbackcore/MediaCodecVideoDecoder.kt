@@ -142,6 +142,51 @@ object VideoCodecMimeMapper {
         }
         return out
     }
+
+    fun extractParameterSetCsd(mime: String, annexBBytes: ByteArray): ByteArray? {
+        if (annexBBytes.size < 5) return null
+        val nals = splitAnnexBNals(annexBBytes)
+        if (nals.isEmpty()) return null
+        val isHevc = mime == MediaFormat.MIMETYPE_VIDEO_HEVC || mime == MIMETYPE_VIDEO_MVHEVC
+        val isAvc = mime == MediaFormat.MIMETYPE_VIDEO_AVC
+        if (!isHevc && !isAvc) return null
+        var hasSps = false
+        var hasPps = false
+        val kept = mutableListOf<ByteArray>()
+        for (nal in nals) {
+            val headerIdx = when {
+                nal.size >= 4 && nal[0].toInt() == 0 && nal[1].toInt() == 0 && nal[2].toInt() == 0 && nal[3].toInt() == 1 -> 4
+                nal.size >= 3 && nal[0].toInt() == 0 && nal[1].toInt() == 0 && nal[2].toInt() == 1 -> 3
+                else -> -1
+            }
+            if (headerIdx < 0 || headerIdx >= nal.size) continue
+            val hdr = nal[headerIdx].toInt() and 0xFF
+            if (isHevc) {
+                val nalType = (hdr ushr 1) and 0x3F
+                if (nalType == 32 || nalType == 33 || nalType == 34) {
+                    if (nalType == 33) hasSps = true
+                    if (nalType == 34) hasPps = true
+                    kept.add(nal)
+                }
+            } else {
+                val nalType = hdr and 0x1F
+                if (nalType == 7 || nalType == 8) {
+                    if (nalType == 7) hasSps = true
+                    if (nalType == 8) hasPps = true
+                    kept.add(nal)
+                }
+            }
+        }
+        if (!hasSps || !hasPps || kept.isEmpty()) return null
+        val total = kept.sumOf { it.size }
+        val out = ByteArray(total)
+        var offset = 0
+        for (nal in kept) {
+            System.arraycopy(nal, 0, out, offset, nal.size)
+            offset += nal.size
+        }
+        return out
+    }
 }
 
 class MediaCodecVideoDecoder(
@@ -160,6 +205,7 @@ class MediaCodecVideoDecoder(
     private var colorPrimaries: String = "unknown"
     private var colorRange: String = "unknown"
     private var csdBytes: ByteArray? = null
+    private var csdSubmitted: Boolean = false
     private var lowLatency: Boolean = false
     private var activeSurface: Surface? = null
     private var awaitingKeyframe: Boolean = false
@@ -382,6 +428,26 @@ class MediaCodecVideoDecoder(
                 awaitingKeyframe = false
             }
             val activeCodec = codec ?: return false
+            if (!csdSubmitted) {
+                val packetCopy = data.copyOfRange(offset, offset + size)
+                val extracted = mimeType?.let { VideoCodecMimeMapper.extractParameterSetCsd(it, packetCopy) }
+                if (extracted != null) {
+                    val cfgIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
+                    if (cfgIdx < 0) return false
+                    val cfgBuf = activeCodec.getInputBuffer(cfgIdx) ?: return false
+                    cfgBuf.clear()
+                    if (extracted.size <= cfgBuf.remaining()) {
+                        cfgBuf.put(extracted)
+                        runCatching {
+                            activeCodec.queueInputBuffer(cfgIdx, 0, extracted.size, 0L, MediaCodec.BUFFER_FLAG_CODEC_CONFIG)
+                            csdBytes = extracted
+                            csdSubmitted = true
+                        }
+                    } else {
+                        runCatching { activeCodec.queueInputBuffer(cfgIdx, 0, 0, 0L, 0) }
+                    }
+                }
+            }
             val inputIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
             if (inputIdx < 0) {
                 return false
@@ -427,6 +493,35 @@ class MediaCodecVideoDecoder(
                 awaitingKeyframe = false
             }
             val activeCodec = codec ?: return VideoQueueOutcome.REJECTED
+            if (!csdSubmitted) {
+                val probeBytes = ByteArray(size)
+                val probeDup = directBuffer.duplicate()
+                probeDup.position(0)
+                probeDup.limit(size)
+                probeDup.get(probeBytes)
+                val extracted = mimeType?.let { VideoCodecMimeMapper.extractParameterSetCsd(it, probeBytes) }
+                if (extracted != null) {
+                    val cfgIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
+                    if (cfgIdx < 0) {
+                        return VideoQueueOutcome.TRY_AGAIN_LATER
+                    }
+                    val cfgBuf = activeCodec.getInputBuffer(cfgIdx) ?: return VideoQueueOutcome.TRY_AGAIN_LATER
+                    cfgBuf.clear()
+                    if (extracted.size <= cfgBuf.remaining()) {
+                        cfgBuf.put(extracted)
+                        val cfgOk = runCatching {
+                            activeCodec.queueInputBuffer(cfgIdx, 0, extracted.size, 0L, MediaCodec.BUFFER_FLAG_CODEC_CONFIG)
+                            true
+                        }.getOrDefault(false)
+                        if (cfgOk) {
+                            csdBytes = extracted
+                            csdSubmitted = true
+                        }
+                    } else {
+                        runCatching { activeCodec.queueInputBuffer(cfgIdx, 0, 0, 0L, 0) }
+                    }
+                }
+            }
             val inputIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
             if (inputIdx < 0) {
                 return VideoQueueOutcome.TRY_AGAIN_LATER
@@ -637,6 +732,7 @@ class MediaCodecVideoDecoder(
             created!!.start()
             codec = created
             activeCodecName = runCatching { created!!.name }.getOrDefault("")
+            csdSubmitted = csdBytes?.let { it.isNotEmpty() && isAnnexB(it) } == true
             true
         }.getOrElse {
             runCatching { created?.release() }
@@ -686,6 +782,7 @@ class MediaCodecVideoDecoder(
         pendingOutputIdx = -1
         pendingOutputPtsUs = Long.MIN_VALUE
         pendingOutputEpoch = 0L
+        csdSubmitted = false
         val old = codec
         codec = null
         if (old != null) {

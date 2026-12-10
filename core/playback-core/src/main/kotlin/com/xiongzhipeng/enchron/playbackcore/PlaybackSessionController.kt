@@ -109,6 +109,12 @@ class PlaybackSessionController(
     @Volatile
     private var subtitleStreamToken: Long = 0L
 
+    @Volatile
+    private var latestKeyframeBytes: ByteArray? = null
+
+    @Volatile
+    private var latestVideoAnnexBCsd: ByteArray? = null
+
     private var videoJob: Job? = null
     private var audioJob: Job? = null
     private var subtitleJob: Job? = null
@@ -117,13 +123,16 @@ class PlaybackSessionController(
 
     private companion object {
         const val FIRST_FRAME_TIMEOUT_MS = 20_000L
+        const val MAX_CACHED_KEYFRAME_BYTES = 4 * 1024 * 1024
     }
     private val externalSubtitles = mutableListOf<ExternalSubtitleEntry>()
 
     private data class ExternalSubtitleEntry(
         val id: String,
+        val streamIndex: Int,
         val name: String,
         val format: String,
+        val language: String,
         val bytes: ByteArray
     )
 
@@ -192,7 +201,12 @@ class PlaybackSessionController(
         return finishOpen(session, source.identifier, autoPlay, startPositionUs, bluRayPlaylistId = null)
     }
 
-    fun openBluRayPath(path: String, playlistId: Int? = null, autoPlay: Boolean = true): Boolean {
+    fun openBluRayPath(
+        path: String,
+        playlistId: Int? = null,
+        autoPlay: Boolean = true,
+        startPositionUs: Long = 0L
+    ): Boolean {
         stop()
         updateSnapshot {
             it.copy(
@@ -218,7 +232,7 @@ class PlaybackSessionController(
         }
         val session = NativeFfmpegSession.openByteSource(callback, reader.byteSize)
             ?: return failOpen("Failed to demux Blu-ray playlist $chosenPlaylist")
-        return finishOpen(session, "$path#playlist=$chosenPlaylist", autoPlay, 0L, bluRayPlaylistId = chosenPlaylist)
+        return finishOpen(session, "$path#playlist=$chosenPlaylist", autoPlay, startPositionUs, bluRayPlaylistId = chosenPlaylist)
     }
 
     fun attachOutputSurface(owner: SurfaceOwnerKind, surface: Surface) {
@@ -678,7 +692,7 @@ class PlaybackSessionController(
             session.releaseStream(prevStream, subtitleStreamToken)
             subtitleStreamToken = 0L
         }
-        if (streamIndex == null || streamIndex < 0) {
+        if (streamIndex == null || streamIndex == -1) {
             val outcome = subtitleScheduler.clearSelection()
             _subtitleFrame.value = null
             updateSnapshot {
@@ -690,7 +704,32 @@ class PlaybackSessionController(
             }
             return outcome
         }
-        if (session == null || probe == null) {
+        if (streamIndex <= -100) {
+            val external = externalSubtitles.firstOrNull { it.streamIndex == streamIndex }
+                ?: return SubtitleTrackOutcome.UNSUPPORTED
+            val configuredOutcome = subtitleScheduler.configureExternalTrack(
+                trackId = external.id,
+                format = external.format,
+                scriptBytes = external.bytes,
+                languageHint = external.language
+            )
+            if (configuredOutcome == SubtitleTrackOutcome.UNSUPPORTED) {
+                return configuredOutcome
+            }
+            val clockMs = audioOutput.currentClockUs() / 1000L
+            val evaluated = subtitleScheduler.evaluateAt(clockMs)
+            _subtitleFrame.value = evaluated
+            val finalOutcome = subtitleScheduler.outcome()
+            updateSnapshot {
+                it.copy(
+                    selectedSubtitleStreamIndex = streamIndex,
+                    subtitleOutcome = finalOutcome,
+                    activeSubtitleChangeId = evaluated?.changeId ?: 0L
+                )
+            }
+            return finalOutcome
+        }
+        if (streamIndex < 0 || session == null || probe == null) {
             return SubtitleTrackOutcome.NOT_SELECTED
         }
         val stream = probe.subtitleStreams.firstOrNull { it.index == streamIndex }
@@ -703,12 +742,16 @@ class PlaybackSessionController(
         val outcome = if (stream.isBitmapSubtitle) {
             subtitleScheduler.configureBitmapTrack("stream:$streamIndex", stream.codecId, extradata)
         } else {
-            val isPlain = stream.codecName != "ass" && stream.codecName != "ssa"
+            val isAssLike = stream.codecName.equals("ass", ignoreCase = true) ||
+                stream.codecName.equals("ssa", ignoreCase = true)
+            val isMovText = stream.codecName.equals("mov_text", ignoreCase = true)
             subtitleScheduler.configureAssTrack(
                 trackId = "stream:$streamIndex",
-                headerBytes = if (isPlain) null else extradata,
+                headerBytes = if (isAssLike) extradata else null,
                 fonts = fonts,
-                plainTextPackets = isPlain
+                plainTextPackets = !isAssLike,
+                movTextPackets = isMovText,
+                languageHint = stream.language
             )
         }
         val minPtsUs = minPtsUsOverride ?: audioOutput.currentClockUs()
@@ -748,15 +791,36 @@ class PlaybackSessionController(
         return finalOutcome
     }
 
-    fun addExternalSubtitle(name: String, format: String, bytes: ByteArray): SubtitleTrackOutcome {
-        val entry = ExternalSubtitleEntry("ext:${externalSubtitles.size}", name, format, bytes)
+    fun addExternalSubtitle(
+        name: String,
+        format: String,
+        bytes: ByteArray,
+        language: String = "und"
+    ): SubtitleTrackOutcome {
+        val session = ffmpegSession
+        val prevStream = _snapshot.value.selectedSubtitleStreamIndex
+        if (session != null && prevStream >= 0 && subtitleStreamToken != 0L) {
+            session.releaseStream(prevStream, subtitleStreamToken)
+            subtitleStreamToken = 0L
+        }
+        val streamIndex = -100 - (externalSubtitles.size + 1)
+        val entry = ExternalSubtitleEntry("ext:${externalSubtitles.size}", streamIndex, name, format, language, bytes)
         externalSubtitles.add(entry)
-        val outcome = subtitleScheduler.configureExternalTrack(entry.id, format, bytes)
+        val configuredOutcome = subtitleScheduler.configureExternalTrack(
+            trackId = entry.id,
+            format = format,
+            scriptBytes = bytes,
+            languageHint = language
+        )
+        val clockMs = audioOutput.currentClockUs() / 1000L
+        val evaluated = if (configuredOutcome == SubtitleTrackOutcome.UNSUPPORTED) null else subtitleScheduler.evaluateAt(clockMs)
+        _subtitleFrame.value = evaluated
+        val finalOutcome = if (configuredOutcome == SubtitleTrackOutcome.UNSUPPORTED) configuredOutcome else subtitleScheduler.outcome()
         val descriptor = PlaybackTrackDescriptor(
-            streamIndex = -100 - externalSubtitles.size,
+            streamIndex = streamIndex,
             kind = PlaybackTrackKind.SUBTITLE,
             codecName = format.lowercase(),
-            language = "und",
+            language = language,
             title = name,
             isExternal = true,
             externalId = entry.id
@@ -764,15 +828,36 @@ class PlaybackSessionController(
         updateSnapshot { snap ->
             snap.copy(
                 selectedSubtitleStreamIndex = descriptor.streamIndex,
-                subtitleOutcome = outcome,
+                subtitleOutcome = finalOutcome,
+                activeSubtitleChangeId = evaluated?.changeId ?: 0L,
                 metadata = snap.metadata.copy(subtitleTracks = snap.metadata.subtitleTracks + descriptor)
             )
         }
-        return outcome
+        return finalOutcome
     }
 
     fun setPictureFormatOverride(overrideFormat: VideoPictureFormat) {
         updateSnapshot { it.copy(pictureFormat = overrideFormat) }
+    }
+
+    fun snapshotLatestKeyframeForThumbnail(): VideoThumbnailPayload? {
+        val keyframe = latestKeyframeBytes ?: return null
+        val probe = currentProbe ?: return null
+        val vStream = probe.streams.firstOrNull { it.index == probe.defaultVideoStreamIndex } ?: return null
+        val picture = _snapshot.value.pictureFormat
+        val bitDepth = resolvedVideoBitDepth(vStream.bitsPerSample, picture)
+        return VideoThumbnailPayload(
+            codecName = vStream.codecName,
+            width = vStream.width,
+            height = vStream.height,
+            bitDepth = bitDepth,
+            annexBCsd = latestVideoAnnexBCsd?.copyOf(),
+            keyframeBytes = keyframe,
+            viewPackingKind = picture.viewPackingKind,
+            colorTransfer = picture.colorTransfer,
+            colorPrimaries = picture.colorPrimaries,
+            colorRange = picture.colorRange
+        )
     }
 
     fun stop() {
@@ -782,6 +867,8 @@ class PlaybackSessionController(
         pendingSeek.set(null)
         pausedSeekTargetUs.set(Long.MIN_VALUE)
         pausedSeekIsInternalRefresh.set(false)
+        latestKeyframeBytes = null
+        latestVideoAnnexBCsd = null
         val oldVideoJob = videoJob
         val oldAudioJob = audioJob
         val oldSubtitleJob = subtitleJob
@@ -926,6 +1013,9 @@ class PlaybackSessionController(
         epochCounter.set(epoch)
         if (vStream != null) {
             session.selectVideoStream(vStream.index)
+            val annexBCsd = session.getVideoAnnexBCsd()
+            latestVideoAnnexBCsd = annexBCsd?.copyOf()
+            latestKeyframeBytes = null
             val (surface, owner, reqSeq) = synchronized(surfaceIntentLock) {
                 Triple(desiredSurface, desiredSurfaceOwner, surfaceRequestSeq.incrementAndGet())
             }
@@ -940,7 +1030,7 @@ class PlaybackSessionController(
                                 codecName = vStream.codecName,
                                 videoWidth = vStream.width,
                                 videoHeight = vStream.height,
-                                annexBCsd = session.getVideoAnnexBCsd(),
+                                annexBCsd = annexBCsd,
                                 outputSurface = surface,
                                 owner = owner,
                                 initialEpoch = epoch,
@@ -1139,6 +1229,13 @@ class PlaybackSessionController(
                         drainAllReadyVideoFrames()
                         delay(10L)
                         continue
+                    }
+                    if (meta.isKeyframe && meta.size in 1..MAX_CACHED_KEYFRAME_BYTES) {
+                        val copy = ByteArray(meta.size)
+                        val dup = directBuf.duplicate()
+                        dup.position(0)
+                        dup.get(copy)
+                        latestKeyframeBytes = copy
                     }
                     if (videoDecoder.isAwaitingKeyframe() && !meta.isKeyframe) {
                         videoDecoder.queueDirectBuffer(

@@ -101,7 +101,7 @@ data class EnchronAppPreferences(
     val holdPlaybackSpeed: Float = 2.0f,
     val developerOverlayEnabled: Boolean = false,
     val developerDetailedMetrics: Boolean = false,
-    val defaultEnvironment: CinemaEnvironmentId = CinemaEnvironmentId.OCEAN,
+    val defaultEnvironment: CinemaEnvironmentId = CinemaEnvironmentId.defaultCardEnvironment,
     val tidalAppearance: EnvironmentAppearance = EnvironmentAppearance.LIGHT
 )
 
@@ -990,7 +990,13 @@ class EnchronAppGraph(
             connectionSecurityPrompt.requestApproval(ConnectionSecurityQuestion.CleartextCredentials(host))
         }
     )
-    val playbackRuntime: PlaybackRuntime = PlaybackRuntime(context = appContext, storageDir = storageDir)
+    val playbackRuntime: PlaybackRuntime = PlaybackRuntime(
+        context = appContext,
+        storageDir = storageDir,
+        onSaveArtworkBitmap = { key, bitmap ->
+            artworkStore.putBitmap(key, bitmap)
+        }
+    )
     val storageManager: AppStorageManager = AppStorageManager(
         artworkStore = artworkStore,
         containerIndexDirectory = containerIndexDir,

@@ -33,11 +33,20 @@ fun EnchronArtworkImage(
     contentScale: ContentScale = ContentScale.Crop
 ) {
     val store = LocalArtworkStore.current
-    var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
+    var bitmap by remember(url, store) {
+        mutableStateOf(
+            if (url.isNullOrBlank()) null else store?.peekImageBitmap(url)
+        )
+    }
 
     LaunchedEffect(url, store) {
         if (url.isNullOrBlank()) {
             bitmap = null
+            return@LaunchedEffect
+        }
+        val immediate = store?.peekImageBitmap(url)
+        if (immediate != null) {
+            bitmap = immediate
             return@LaunchedEffect
         }
         val decoded = withContext(Dispatchers.IO) {
@@ -52,6 +61,9 @@ fun EnchronArtworkImage(
                     bmp.asImageBitmap()
                 }
             }.getOrNull()
+        }
+        if (decoded != null) {
+            store?.cacheImageBitmap(url, decoded)
         }
         bitmap = decoded
     }
@@ -90,7 +102,7 @@ fun EnchronArtworkImage(
 
 private fun loadArtworkBytes(url: String): ByteArray? {
     if (url.startsWith("file://")) {
-        val f = File(url.removePrefix("file://"))
+        val f = File(url.removePrefix("file://").substringBefore('#'))
         return if (f.exists() && f.isFile) f.readBytes() else null
     }
     if (!url.startsWith("http://") && !url.startsWith("https://")) {
