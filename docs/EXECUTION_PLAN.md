@@ -21,6 +21,7 @@ Enchron PICO OS 6 v1.0 的终态目标是与当前 visionOS Enchron 实现全量
 | 主动延后至 v1.1 | `Ocean` 观影环境场景及其海面模拟计算管线 | 独立图形专项处理，不阻塞 v1.0 发布 |
 | 真机就位后补齐项 | PICO 双 6DoF 手柄的虚拟 Xbox 手柄按键映射与振感回传 | 在无真机阶段仅保留激光鼠标与界面交互，待真机到位后基于实测手柄数据补齐 |
 | 平台物理边界项 | Apple Immersive Video 专属格式不适用；真机 10-bit HDR 输出与 4K/8K 90 Hz 解码上限以真机实测为准 | 遵循 PICO OS 6 硬件与合成器实际能力，不强行模拟 |
+| PICO 平台本地化移植项 | 播放窗口底部系统 Window Bar 关闭按钮直接退出应用并返回系统主菜单；仅播放窗口左上角返回按钮重新打开浏览主页 | 遵循 PICO OS 6 `WindowContainer` 生命周期与原生进退场过渡语义，不与 visionOS 对齐 |
 
 ## 2. 仓库格局、外置盘规范与模块架构
 
@@ -122,7 +123,7 @@ flowchart LR
     PortalPlay -->|"关闭播放"| Browse
 ```
 
-- **窗口交接纪律。** 从浏览页进入播放窗时，通过 `SpatialNavigator.minimizeWindowContainer` 收起浏览窗而非销毁它；关闭播放窗时调用 `restoreWindowContainer` 原位恢复浏览页尺寸与导航栈。进入 `ImmersiveStage` 时收起播放窗，退出沉浸按原路恢复。
+- **窗口交接纪律（PICO 平台本地化移植）。** 从浏览页进入播放窗时，先打开 `PlayerWindowContainer` 并等待窗口就绪，再调用 `closeWindowContainer` 关闭 `BrowseWindowContainer`，由系统为双窗触发原生进退场动画。通过播放窗左上角返回按钮退出播放时，先打开 `BrowseWindowContainer` 再关闭 `PlayerWindowContainer`，保证主页继承直立朝向并播放原生进场动画。通过播放窗底部系统 Window Bar 关闭按钮退出时，停止播放并刷盘进度后直接返回系统主菜单，不自动弹出浏览主页。进入 `ImmersiveStage` 时通过 `minimizeWindowContainer` 收起播放窗，退出沉浸按原路恢复。
 - **视频网格驱动契约。** PICO `VideoComponent` 按网格渲染视频，平面与 Docked 挂载平面 `MeshResource`，180 度与 360 度全景挂载半球或整球 `MeshResource`，立体打包通过 `VideoDimensionMode` 与 `DisplayMode` 配置。
 - **沉浸度与手部控制。** `QuietRoom` 与 `Tidal` 采用 `StageStyle.PROGRESSIVE` 并接入 `StageImmersionManager` 与 `SurroundingsEffect`，全景播放默认 `StageStyle.FULL`。
 

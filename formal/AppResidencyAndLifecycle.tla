@@ -213,6 +213,9 @@ SystemBackgroundOrHome ==
             /\ stageAlive' = FALSE
             /\ internalTransition' = "none"
             /\ UNCHANGED <<residency, browseVisible, playerWindowAlive>>
+       [] residency = "browsing" ->
+            /\ browseVisible' = TRUE
+            /\ UNCHANGED <<residency, playerWindowAlive, stageAlive, internalTransition>>
        [] OTHER ->
             /\ UNCHANGED <<residency, browseVisible, playerWindowAlive, stageAlive, internalTransition>>
   /\ UNCHANGED <<processLive, orphanPlayerLaunched>>
@@ -226,10 +229,11 @@ OSSystemDestroyPlayerWindow ==
   /\ playerWindowAlive' = FALSE
   /\ stageAlive' = FALSE
   /\ audioActive' = FALSE
-  /\ residency' = "closing"
-  /\ appForeground' = IF appForeground = "screen_off" THEN "screen_off" ELSE "foreground"
-  /\ internalTransition' = "closing_to_browse"
-  /\ UNCHANGED <<browseVisible, processLive, orphanPlayerLaunched>>
+  /\ browseVisible' = FALSE
+  /\ residency' = "browsing"
+  /\ appForeground' = IF appForeground = "screen_off" THEN "screen_off" ELSE "background_interactive"
+  /\ internalTransition' = "none"
+  /\ UNCHANGED <<processLive, orphanPlayerLaunched>>
 
 OSSystemDestroyStageWhileSuspended ==
   /\ processLive
@@ -262,6 +266,9 @@ ReturnToForeground ==
               /\ residency' = "paused_window"
               /\ playerWindowAlive' = TRUE
               /\ UNCHANGED <<browseVisible, stageAlive, internalTransition>>
+       [] residency = "browsing" ->
+            /\ browseVisible' = TRUE
+            /\ UNCHANGED <<residency, playerWindowAlive, stageAlive, internalTransition>>
        [] OTHER ->
             /\ UNCHANGED <<residency, browseVisible, playerWindowAlive, stageAlive, internalTransition>>
   /\ UNCHANGED <<processLive, orphanPlayerLaunched>>

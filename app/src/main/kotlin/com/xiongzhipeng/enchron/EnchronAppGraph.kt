@@ -140,8 +140,9 @@ class DefaultSpatialContainerPlatformActions(
             appContext.minimizeWindowContainer(EnchronApplication.BROWSE_WINDOW_ID)
         }.getOrDefault(false)
         if (!minimized) {
-            val browseActivity = browseActivityProvider() ?: return
-            runCatching { browseActivity.moveTaskToBack(true) }
+            runCatching {
+                appContext.closeWindowContainer(EnchronApplication.BROWSE_WINDOW_ID)
+            }
         }
     }
 
@@ -723,13 +724,18 @@ class EnchronContainerCoordinator(
             hasRestoreBrowse &&
             !hasOpenStage &&
             targetState.appForeground == AppForegroundState.FOREGROUND
+        val restoreBrowseBeforeClosePlayer = hasClosePlayer &&
+            hasRestoreBrowse &&
+            !hasOpenPlayer &&
+            !hasCloseStage &&
+            targetState.appForeground == AppForegroundState.FOREGROUND
 
         if (hasCloseStage && !hasOpenStage && !restorePlayerBeforeCloseStage && !restoreBrowseBeforeCloseStage) {
             stageContainerStaged.set(false)
             platformActions.closeStage()
             playbackRuntime?.commitPresentationTransition()
         }
-        if (hasClosePlayer) {
+        if (hasClosePlayer && !restoreBrowseBeforeClosePlayer) {
             playerContainerReady.set(false)
             platformActions.closePlayerWindow()
         }
@@ -881,6 +887,14 @@ class EnchronContainerCoordinator(
                 }
                 stageContainerStaged.set(false)
                 platformActions.closeStage()
+            } else if (restoreBrowseBeforeClosePlayer) {
+                restoreBrowseOrLaunchMain()
+                if (transitionStepDelayMs > 0L) {
+                    delay(transitionStepDelayMs)
+                    if (transitionEpoch.get() != epoch) return
+                }
+                playerContainerReady.set(false)
+                platformActions.closePlayerWindow()
             } else if (targetState.appForeground == AppForegroundState.FOREGROUND) {
                 if (hasClosePlayer) {
                     if (transitionStepDelayMs > 0L) delay(transitionStepDelayMs)

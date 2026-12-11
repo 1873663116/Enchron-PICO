@@ -280,28 +280,35 @@ class AppResidencyStateMachineTest {
     }
 
     @Test
-    fun playerWindowDestroyedWhileFinishingClosesToBrowse() {
+    fun playerWindowDestroyedWhileFinishingExitsWithoutRestoringBrowse() {
         var state = AppResidencyReducer.reduce(
             AppResidencyState(),
             ResidencyAction.OpenPlaybackWindow
         ).first
         state = AppResidencyReducer.reduce(state, ResidencyAction.CompleteInternalTransition).first
 
-        val (closing, effects) = AppResidencyReducer.reduce(
+        val (exited, effects) = AppResidencyReducer.reduce(
             state,
             ResidencyAction.ContainerDestroyed(ContainerKind.PLAYER_WINDOW, isFinishing = true)
         )
-        assertEquals(AppResidencyPhase.CLOSING, closing.phase)
-        assertFalse(closing.playerWindowAlive)
-        assertFalse(closing.audioActive)
-        assertEquals(
-            listOf(ResidencyEffect.StopPlaybackAndFlushProgress, ResidencyEffect.RestoreBrowseWindow),
-            effects
+        assertEquals(AppResidencyPhase.BROWSING, exited.phase)
+        assertEquals(AppForegroundState.BACKGROUND_INTERACTIVE, exited.appForeground)
+        assertFalse(exited.browseVisible)
+        assertFalse(exited.playerWindowAlive)
+        assertFalse(exited.audioActive)
+        assertFalse(exited.hasActiveSession)
+        assertEquals(listOf(ResidencyEffect.StopPlaybackAndFlushProgress), effects)
+        assertAllSixInvariants(exited, "playerWindowDestroyed")
+
+        val (reopened, reopenEffects) = AppResidencyReducer.reduce(
+            exited,
+            ResidencyAction.ReturnToForeground(isInteractive = true)
         )
-        val (browsing, _) = AppResidencyReducer.reduce(closing, ResidencyAction.CompleteClosingToBrowse)
-        assertEquals(AppResidencyPhase.BROWSING, browsing.phase)
-        assertTrue(browsing.browseVisible)
-        assertAllSixInvariants(browsing, "playerWindowDestroyed")
+        assertEquals(AppResidencyPhase.BROWSING, reopened.phase)
+        assertEquals(AppForegroundState.FOREGROUND, reopened.appForeground)
+        assertTrue(reopened.browseVisible)
+        assertTrue(reopenEffects.isEmpty())
+        assertAllSixInvariants(reopened, "playerWindowDestroyedReopen")
     }
 
     @Test
@@ -435,12 +442,14 @@ class AppResidencyStateMachineTest {
         coordinator.closePlayerWindowToBrowse()
         assertTrue(calls.contains("restoreBrowseWindow"))
         assertTrue(calls.contains("launchMainBrowseActivity"))
+        assertTrue(calls.contains("closePlayerWindow"))
+        assertTrue(calls.indexOf("launchMainBrowseActivity") < calls.indexOf("closePlayerWindow"))
         assertEquals(AppResidencyPhase.BROWSING, coordinator.residencyState.value.phase)
         assertTrue(coordinator.residencyState.value.browseVisible)
     }
 
     @Test
-    fun playerWindowClosedByWindowBarAfterStopRestoresBrowseLikeBackButton() {
+    fun playerWindowClosedByWindowBarAfterStopExitsWithoutRestoringBrowse() {
         val calls = mutableListOf<String>()
         val fakeActions = object : SpatialContainerPlatformActions {
             override fun openPlayerWindow() { calls.add("openPlayerWindow") }
@@ -485,11 +494,11 @@ class AppResidencyStateMachineTest {
                 isFinishing = true
             )
         )
-        assertTrue(calls.contains("restoreBrowseWindow"))
-        assertTrue(calls.contains("launchMainBrowseActivity"))
+        assertFalse(calls.contains("restoreBrowseWindow"))
+        assertFalse(calls.contains("launchMainBrowseActivity"))
         assertEquals(AppResidencyPhase.BROWSING, coordinator.residencyState.value.phase)
-        assertEquals(AppForegroundState.FOREGROUND, coordinator.residencyState.value.appForeground)
-        assertTrue(coordinator.residencyState.value.browseVisible)
+        assertEquals(AppForegroundState.BACKGROUND_INTERACTIVE, coordinator.residencyState.value.appForeground)
+        assertFalse(coordinator.residencyState.value.browseVisible)
         assertFalse(coordinator.residencyState.value.playerWindowAlive)
         assertFalse(coordinator.residencyState.value.hasActiveSession)
         assertAllSixInvariants(coordinator.residencyState.value, "windowBarCloseAfterStop")

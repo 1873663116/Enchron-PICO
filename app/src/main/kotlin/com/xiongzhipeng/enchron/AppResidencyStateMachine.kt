@@ -676,22 +676,20 @@ object AppResidencyReducer {
                         val nextForeground = if (state.appForeground == AppForegroundState.SCREEN_OFF) {
                             AppForegroundState.SCREEN_OFF
                         } else {
-                            AppForegroundState.FOREGROUND
+                            AppForegroundState.BACKGROUND_INTERACTIVE
                         }
                         val next = state.copy(
-                            phase = AppResidencyPhase.CLOSING,
+                            phase = AppResidencyPhase.BROWSING,
                             appForeground = nextForeground,
+                            browseVisible = false,
                             playerWindowAlive = false,
                             stageAlive = false,
                             environmentPreviewOpen = false,
                             audioActive = false,
                             hasActiveSession = false,
-                            internalTransition = InternalTransitionKind.CLOSING_TO_BROWSE
+                            internalTransition = InternalTransitionKind.NONE
                         )
-                        next to listOf(
-                            ResidencyEffect.StopPlaybackAndFlushProgress,
-                            ResidencyEffect.RestoreBrowseWindow
-                        )
+                        next to listOf(ResidencyEffect.StopPlaybackAndFlushProgress)
                     } else {
                         val next = state.copy(
                             playerWindowAlive = false,
