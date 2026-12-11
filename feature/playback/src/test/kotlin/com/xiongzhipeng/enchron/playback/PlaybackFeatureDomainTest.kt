@@ -980,6 +980,120 @@ class PlaybackFeatureDomainTest {
     }
 
     @Test
+    fun immersiveGestureMapperDeadzoneAndProgressiveTravel() {
+        val quietRoomZ = -29285.0
+        val smallTremor = ImmersiveSurfaceGestureMapper.mapTranslation(
+            startHitX = 0.0,
+            startHitY = 0.0,
+            startHitZ = quietRoomZ,
+            currentHitX = 100.0,
+            currentHitY = 30.0,
+            currentHitZ = quietRoomZ,
+            viewportWidthPx = 2560.0,
+            alreadyCrossedDeadzone = false
+        )
+        assertFalse(smallTremor.crossedDeadzone)
+        assertEquals(0.0, smallTremor.horizontal, 1e-6)
+
+        val quarterAngle = ImmersiveSurfaceGestureMapper.WINDOW_EQUIVALENT_ANGULAR_WIDTH_RADIANS * 0.25
+        val quietRoomQuarter = ImmersiveSurfaceGestureMapper.mapTranslation(
+            startHitX = 0.0,
+            startHitY = 0.0,
+            startHitZ = quietRoomZ,
+            currentHitX = -quietRoomZ * kotlin.math.tan(quarterAngle),
+            currentHitY = 0.0,
+            currentHitZ = quietRoomZ,
+            viewportWidthPx = 2560.0,
+            alreadyCrossedDeadzone = false
+        )
+        assertTrue(quietRoomQuarter.crossedDeadzone)
+        val previewQuietQuarter = PlaybackSurfaceGesturePreview.compute(
+            originSeconds = 100.0,
+            durationSeconds = 500.0,
+            translation = quietRoomQuarter.horizontal,
+            width = PlaybackSurfaceSeekTravel.IMMERSIVE_WIDTH
+        )
+        val windowQuarter = PlaybackSurfaceGesturePreview.compute(
+            originSeconds = 100.0,
+            durationSeconds = 500.0,
+            translation = PlaybackSurfaceSeekTravel.WINDOW_WIDTH * 0.25,
+            width = PlaybackSurfaceSeekTravel.WINDOW_WIDTH
+        )
+        assertEquals(windowQuarter.offsetSeconds, previewQuietQuarter.offsetSeconds, 1e-6)
+
+        val oceanZ = -75000.0
+        val oceanQuarter = ImmersiveSurfaceGestureMapper.mapTranslation(
+            startHitX = 0.0,
+            startHitY = 0.0,
+            startHitZ = oceanZ,
+            currentHitX = -oceanZ * kotlin.math.tan(quarterAngle),
+            currentHitY = 0.0,
+            currentHitZ = oceanZ,
+            viewportWidthPx = 2560.0,
+            alreadyCrossedDeadzone = false
+        )
+        assertEquals(quietRoomQuarter.horizontal, oceanQuarter.horizontal, 1e-3)
+
+        val halfAngle = ImmersiveSurfaceGestureMapper.WINDOW_EQUIVALENT_ANGULAR_WIDTH_RADIANS * 0.50
+        val quietRoomHalf = ImmersiveSurfaceGestureMapper.mapTranslation(
+            startHitX = 0.0,
+            startHitY = 0.0,
+            startHitZ = quietRoomZ,
+            currentHitX = -quietRoomZ * kotlin.math.tan(halfAngle),
+            currentHitY = 0.0,
+            currentHitZ = quietRoomZ,
+            viewportWidthPx = 2560.0,
+            alreadyCrossedDeadzone = true
+        )
+        val previewMax = PlaybackSurfaceGesturePreview.compute(
+            originSeconds = 100.0,
+            durationSeconds = 500.0,
+            translation = quietRoomHalf.horizontal,
+            width = PlaybackSurfaceSeekTravel.IMMERSIVE_WIDTH
+        )
+        assertEquals(30.0, previewMax.offsetSeconds, 1e-6)
+
+        val sidePanoramaQuarter = ImmersiveSurfaceGestureMapper.mapTranslation(
+            startHitX = 20000.0,
+            startHitY = 0.0,
+            startHitZ = -2.0,
+            currentHitX = 20000.0,
+            currentHitY = 0.0,
+            currentHitZ = 20000.0 * kotlin.math.tan(quarterAngle),
+            viewportWidthPx = 2560.0,
+            alreadyCrossedDeadzone = false
+        )
+        assertTrue(sidePanoramaQuarter.crossedDeadzone)
+        assertEquals(quietRoomQuarter.horizontal, sidePanoramaQuarter.horizontal, 25.0)
+
+        val smallViewportMove = ImmersiveSurfaceGestureMapper.mapTranslation(
+            startHitX = 500.0,
+            startHitY = 500.0,
+            startHitZ = 0.0,
+            currentHitX = 510.0,
+            currentHitY = 500.0,
+            currentHitZ = 0.0,
+            viewportWidthPx = 2560.0,
+            alreadyCrossedDeadzone = false
+        )
+        assertFalse(smallViewportMove.crossedDeadzone)
+        assertEquals(0.0, smallViewportMove.horizontal, 1e-6)
+
+        val returnNearZero = ImmersiveSurfaceGestureMapper.mapTranslation(
+            startHitX = 500.0,
+            startHitY = 500.0,
+            startHitZ = 0.0,
+            currentHitX = 504.0,
+            currentHitY = 500.0,
+            currentHitZ = 0.0,
+            viewportWidthPx = 2560.0,
+            alreadyCrossedDeadzone = true
+        )
+        assertTrue(returnNearZero.crossedDeadzone)
+        assertEquals(15.0, returnNearZero.horizontal, 1e-6)
+    }
+
+    @Test
     fun playbackUserVisibleIssuePolicies() {
         assertEquals(23, PlaybackIssueCategory.entries.size)
         val vc1 = PlaybackDomainIssue.UnsupportedVideoCodec(PlaybackUnsupportedVideoCodec.fromCodecName("vc1"))
@@ -1593,5 +1707,58 @@ class PlaybackFeatureDomainTest {
             hdrType = PlaybackHdrType.SDR,
             resolution = VideoResolution(1920, 1080)
         ).pixelAspectRatio)
+    }
+
+    @Test
+    fun immersiveSeekFeedbackPlacementMatchesUpstreamDockedAndPanoramaGeometry() {
+        val quietRoomScreen = ImmersiveSeekFeedbackScreenPose(
+            center = com.xiongzhipeng.enchron.environment.Vec3f(0f, 3.0f, -12.0f),
+            forward = com.xiongzhipeng.enchron.environment.Vec3f(0f, 0f, 1f),
+            rotation = com.xiongzhipeng.enchron.environment.Quat4f.IDENTITY,
+            widthMeters = 14.222222f,
+            heightMeters = 8.0f
+        )
+        val docked = ImmersiveSeekFeedbackPlacement.resolve(
+            isPanorama = false,
+            screenPose = quietRoomScreen,
+            dockedElevationDegrees = 0f
+        )
+        val expectedMeshScale = 14.222222f
+        assertEquals(0f, docked.position.x, 1e-4f)
+        assertEquals(3.0f, docked.position.y, 1e-4f)
+        assertEquals(-12.0f + 0.04f * expectedMeshScale, docked.position.z, 1e-4f)
+        assertEquals(
+            expectedMeshScale * ImmersiveSeekFeedbackPlacement.PICO_ATTACHMENT_SCALE_TO_VISIONOS,
+            docked.scale,
+            1e-4f
+        )
+
+        val oceanScreen = ImmersiveSeekFeedbackScreenPose(
+            center = com.xiongzhipeng.enchron.environment.Vec3f(0f, 9.0f, -30.0f),
+            forward = com.xiongzhipeng.enchron.environment.Vec3f(0f, 0f, 1f),
+            rotation = com.xiongzhipeng.enchron.environment.Quat4f.IDENTITY,
+            widthMeters = 35.555557f,
+            heightMeters = 20.0f
+        )
+        val dockedOcean = ImmersiveSeekFeedbackPlacement.resolve(
+            isPanorama = false,
+            screenPose = oceanScreen,
+            dockedElevationDegrees = 0f
+        )
+        assertEquals(dockedOcean.scale / docked.scale, 20.0f / 8.0f, 1e-4f)
+
+        val panorama = ImmersiveSeekFeedbackPlacement.resolve(
+            isPanorama = true,
+            screenPose = quietRoomScreen,
+            dockedElevationDegrees = 25f
+        )
+        assertEquals(0f, panorama.position.x, 1e-4f)
+        assertEquals(ImmersiveSeekFeedbackPlacement.PANORAMA_EYE_HEIGHT_METERS, panorama.position.y, 1e-4f)
+        assertEquals(-2.0f, panorama.position.z, 1e-4f)
+        assertEquals(
+            2.43f * ImmersiveSeekFeedbackPlacement.PICO_ATTACHMENT_SCALE_TO_VISIONOS,
+            panorama.scale,
+            1e-4f
+        )
     }
 }

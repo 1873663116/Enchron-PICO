@@ -20,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,6 +59,8 @@ import com.xiongzhipeng.enchron.designsystem.EnchronLoadingRing
 import com.xiongzhipeng.enchron.designsystem.EnchronTransitions
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
+import com.xiongzhipeng.enchron.environment.Quat4f
+import com.xiongzhipeng.enchron.environment.Vec3f
 import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineStatus
 import com.xiongzhipeng.enchron.playbackcore.SubtitleOverlayFrame
 import com.xiongzhipeng.enchron.playbackcore.SurfaceOwnerKind
@@ -95,14 +98,6 @@ fun PlayerWindowScreen(
     val isAudioOnly = state.externalSession == null &&
         state.pipeline.metadata.width <= 0 &&
         state.pipeline.metadata.audioTracks.isNotEmpty()
-    var seekFeedbackSeconds by remember { mutableStateOf<Int?>(null) }
-
-    LaunchedEffect(seekFeedbackSeconds) {
-        if (seekFeedbackSeconds != null) {
-            delay(900L)
-            seekFeedbackSeconds = null
-        }
-    }
 
     val hasDecodedFirstFrame = state.pipeline.decodedVideoFrames > 0L
     LaunchedEffect(state.isActive, hasDecodedFirstFrame, state.environment, state.appearance, state.pipeline.pictureFormat.projectionKind) {
@@ -188,22 +183,13 @@ fun PlayerWindowScreen(
             )
         }
 
-        val activeSeekDelta = seekFeedbackSeconds
         val activeSurfacePreview = state.surfaceGesturePreview
         if (activeSurfacePreview != null) {
             PlaybackSurfaceSeekFeedbackOverlay(
                 preview = activeSurfacePreview,
-                modifier = Modifier.align(Alignment.Center)
-            )
-        } else if (state.surfaceGesturePhase == PlaybackSurfaceGesturePhase.HOLDING) {
-            PlaybackSurfaceHoldSpeedBadge(
-                speed = state.pipeline.playbackRate,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = DesignTokens.Spacing.xxxl)
-            )
-        } else if (activeSeekDelta != null) {
-            SurfaceSeekFeedbackBadge(
-                deltaSeconds = activeSeekDelta,
-                modifier = Modifier.align(Alignment.Center)
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(z = DesignTokens.Spacing.sm)
             )
         }
 
@@ -276,7 +262,6 @@ fun PlayerWindowScreen(
                     onTogglePlayPause = { runtime.togglePlayPause() },
                     onSeekTo = { runtime.seekTo(it) },
                     onSeekRelative = { deltaUs ->
-                        seekFeedbackSeconds = (deltaUs / 1_000_000L).toInt()
                         runtime.seekRelative(deltaUs)
                     },
                     onStepFrames = { runtime.stepFrames(it) },
@@ -580,21 +565,14 @@ fun ImmersiveCinemaStage(
     val rig = remember { SpatialVideoRig() }
     val localContext = LocalContext.current
     var acquiredSurface by remember(rig) { mutableStateOf<android.view.Surface?>(null) }
-    var seekFeedbackSeconds by remember { mutableStateOf<Int?>(null) }
     var isStageSceneLoading by remember { mutableStateOf(false) }
     var loadedStageEnvironment by remember { mutableStateOf<CinemaEnvironmentId?>(null) }
     var stageSceneLoadToken by remember { mutableStateOf(0) }
+    var stagePoseRevision by remember { mutableIntStateOf(0) }
 
     val effectiveStagePresentation = state.presentationTransition?.targetPresentation
         ?.takeIf { it.usesImmersiveStage }
         ?: state.presentation
-
-    LaunchedEffect(seekFeedbackSeconds) {
-        if (seekFeedbackSeconds != null) {
-            delay(900L)
-            seekFeedbackSeconds = null
-        }
-    }
 
     DisposableEffect(rig, localContext) {
         val cur = runtime.uiState.value
@@ -680,6 +658,7 @@ fun ImmersiveCinemaStage(
                 enableInteractionSurface = hasPlaybackSurface && !(effectiveStagePresentation == PlaybackPresentation.DOCKED && isStreamingPlayback),
                 showVideoScreen = hasPlaybackSurface
             )
+            stagePoseRevision += 1
             if (effectiveStagePresentation == PlaybackPresentation.DOCKED &&
                 !state.pipeline.pictureFormat.projectionKind.isPanoramic
             ) {
@@ -811,8 +790,6 @@ fun ImmersiveCinemaStage(
                         val activePreview = state.surfaceGesturePreview
                         if (activePreview != null) {
                             PlaybackSurfaceSeekFeedbackOverlay(preview = activePreview)
-                        } else if (state.surfaceGesturePhase == PlaybackSurfaceGesturePhase.HOLDING) {
-                            PlaybackSurfaceHoldSpeedBadge(speed = state.pipeline.playbackRate)
                         }
                     }
                 }
@@ -834,10 +811,6 @@ fun ImmersiveCinemaStage(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)
                         ) {
-                            val activeImmersiveSeek = seekFeedbackSeconds
-                            if (activeImmersiveSeek != null) {
-                                SurfaceSeekFeedbackBadge(deltaSeconds = activeImmersiveSeek)
-                            }
                             if (developerStatsEnabled) {
                                 PlayerDeveloperStatsHud(state = state)
                             }
@@ -851,9 +824,8 @@ fun ImmersiveCinemaStage(
                                     onTogglePlayPause = { runtime.togglePlayPause() },
                                     onSeekTo = { runtime.seekTo(it) },
                                     onSeekRelative = { deltaUs ->
-                        seekFeedbackSeconds = (deltaUs / 1_000_000L).toInt()
-                        runtime.seekRelative(deltaUs)
-                    },
+                                        runtime.seekRelative(deltaUs)
+                                    },
                                     onStepFrames = { runtime.stepFrames(it) },
                                     onTogglePrecisionTimeline = { runtime.togglePrecisionTimeline() },
                                     onOpenMenu = { runtime.openMenu(it) },
@@ -887,12 +859,8 @@ fun ImmersiveCinemaStage(
                     }
                 }
                 attachments.entity(IMMERSIVE_SEEK_FEEDBACK_PANEL_ID)?.let { feedbackEntity ->
-                    feedbackEntity.components.set(
-                        TransformComponent().apply {
-                            setPosition(Vector3(0f, 1.55f, -1.60f))
-                        }
-                    )
-                    if (state.surfaceGesturePreview != null || state.surfaceGesturePhase == PlaybackSurfaceGesturePhase.HOLDING) {
+                    positionImmersiveSeekFeedbackEntity(feedbackEntity, state, rig.activeDockedScreenPose)
+                    if (state.surfaceGesturePreview != null) {
                         content.addEntity(feedbackEntity)
                     }
                 }
@@ -940,8 +908,11 @@ fun ImmersiveCinemaStage(
                     }
                 }
                 attachments.entity(IMMERSIVE_SEEK_FEEDBACK_PANEL_ID)?.let { feedbackEntity ->
-                    val showFeedback = state.surfaceGesturePreview != null ||
-                        state.surfaceGesturePhase == PlaybackSurfaceGesturePhase.HOLDING
+                    val poseRevision = stagePoseRevision
+                    if (poseRevision >= 0) {
+                        positionImmersiveSeekFeedbackEntity(feedbackEntity, state, rig.activeDockedScreenPose)
+                    }
+                    val showFeedback = state.surfaceGesturePreview != null
                     if (showFeedback && !feedbackEntity.hasParent()) {
                         content.addEntity(feedbackEntity)
                     } else if (!showFeedback && feedbackEntity.hasParent()) {
@@ -1017,10 +988,8 @@ private fun Modifier.enchronImmersiveSurfaceGesture(
 ): Modifier = pointerInput(context, targetEntity, runtime) {
     val owner = UUID.randomUUID()
     var activePointerId: Long? = null
-    var startDevicePos: Offset3D = Offset3D.Zero
     var startHitPos: Offset3D = Offset3D.Zero
-    var startScreenX = 0f
-    var startScreenY = 0f
+    var crossedDeadzone = false
 
     detectSpatialPointerEvent(
         context = context,
@@ -1030,6 +999,7 @@ private fun Modifier.enchronImmersiveSurfaceGesture(
             if (activePointerId != null) {
                 runtime.cancelSurfaceGesture(owner)
                 activePointerId = null
+                crossedDeadzone = false
             }
             return@detectSpatialPointerEvent false
         }
@@ -1040,42 +1010,36 @@ private fun Modifier.enchronImmersiveSurfaceGesture(
                 return@detectSpatialPointerEvent false
             }
             activePointerId = down.pointerId.value
-            startDevicePos = down.inputDevicePose.rawPosition
             startHitPos = down.position3D
-            startScreenX = down.x
-            startScreenY = down.y
+            crossedDeadzone = false
             return@detectSpatialPointerEvent true
         }
         val tracked = pointers.firstOrNull { it.pointerId.value == currentId }
         if (tracked == null) {
             runtime.cancelSurfaceGesture(owner)
             activePointerId = null
+            crossedDeadzone = false
             return@detectSpatialPointerEvent false
         }
         if (tracked.isUpEvent() || !tracked.pressed) {
             runtime.endSurfaceGesture(owner)
             activePointerId = null
+            crossedDeadzone = false
             return@detectSpatialPointerEvent true
         }
-        val devDx = (tracked.inputDevicePose.rawPosition.x - startDevicePos.x).toDouble()
-        val devDy = (tracked.inputDevicePose.rawPosition.y - startDevicePos.y).toDouble()
-        val hitDx = (tracked.position3D.x - startHitPos.x).toDouble()
-        val hitDy = (tracked.position3D.y - startHitPos.y).toDouble()
-        val (h, v) = when {
-            abs(devDx) > 1e-4 || abs(devDy) > 1e-4 -> {
-                val scale = PlaybackSurfaceSeekTravel.IMMERSIVE_WIDTH / 0.70
-                (devDx * scale) to (devDy * scale)
-            }
-            abs(hitDx) > 1e-4 || abs(hitDy) > 1e-4 -> {
-                val scale = PlaybackSurfaceSeekTravel.IMMERSIVE_WIDTH / 4.0
-                (hitDx * scale) to (hitDy * scale)
-            }
-            else -> {
-                val scale = PlaybackSurfaceSeekTravel.IMMERSIVE_WIDTH / size.width.toDouble().coerceAtLeast(1.0)
-                ((tracked.x - startScreenX).toDouble() * scale) to ((tracked.y - startScreenY).toDouble() * scale)
-            }
-        }
-        runtime.updateSurfaceGesture(h, v, owner)
+        val currentHitPos = tracked.position3D
+        val mapped = ImmersiveSurfaceGestureMapper.mapTranslation(
+            startHitX = startHitPos.x.toDouble(),
+            startHitY = startHitPos.y.toDouble(),
+            startHitZ = startHitPos.z.toDouble(),
+            currentHitX = currentHitPos.x.toDouble(),
+            currentHitY = currentHitPos.y.toDouble(),
+            currentHitZ = currentHitPos.z.toDouble(),
+            viewportWidthPx = size.width.toDouble(),
+            alreadyCrossedDeadzone = crossedDeadzone
+        )
+        crossedDeadzone = mapped.crossedDeadzone
+        runtime.updateSurfaceGesture(mapped.horizontal, mapped.vertical, owner)
         true
     }
 }
@@ -1125,6 +1089,35 @@ private fun positionImmersiveLoadingEntity(
         )
         tc.setQuaternion(Quat(Vector3(1f, 0f, 0f), theta))
     }
+}
+
+private fun positionImmersiveSeekFeedbackEntity(
+    entity: com.pico.spatial.core.ecs.Entity,
+    state: PlaybackUiState,
+    dockedScreenPose: DockedScreenPose?
+) {
+    val isPanorama = state.presentation == PlaybackPresentation.PANORAMA ||
+        state.pipeline.pictureFormat.projectionKind.isPanoramic
+    val screenPose = dockedScreenPose?.let { pose ->
+        ImmersiveSeekFeedbackScreenPose(
+            center = Vec3f(pose.center.x, pose.center.y, pose.center.z),
+            forward = Vec3f(pose.forward.x, pose.forward.y, pose.forward.z),
+            rotation = Quat4f(pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w),
+            widthMeters = pose.widthMeters,
+            heightMeters = pose.heightMeters
+        )
+    }
+    val resolved = ImmersiveSeekFeedbackPlacement.resolve(
+        isPanorama = isPanorama,
+        screenPose = screenPose,
+        dockedElevationDegrees = state.dockedElevationDegrees
+    )
+    val tc = entity.components.get(TransformComponent::class.java) ?: TransformComponent().also {
+        entity.components.set(it)
+    }
+    tc.setPosition(Vector3(resolved.position.x, resolved.position.y, resolved.position.z))
+    tc.setQuaternion(Quat(resolved.rotation.x, resolved.rotation.y, resolved.rotation.z, resolved.rotation.w))
+    tc.setScaleVector(Vector3(resolved.scale, resolved.scale, resolved.scale))
 }
 
 private const val IMMERSIVE_EYE_HEIGHT_Y: Float = 1.60f

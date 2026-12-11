@@ -1,5 +1,7 @@
 package com.xiongzhipeng.enchron.playback
 
+import com.xiongzhipeng.enchron.environment.Quat4f
+import com.xiongzhipeng.enchron.environment.Vec3f
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,12 +15,16 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 enum class PlaybackLoadingVisibility {
     NONE,
@@ -668,6 +674,76 @@ object PlaybackSurfaceSeekTravel {
     }
 }
 
+data class MappedImmersiveTranslation(
+    val horizontal: Double,
+    val vertical: Double,
+    val crossedDeadzone: Boolean
+)
+
+object ImmersiveSurfaceGestureMapper {
+    const val WINDOW_EQUIVALENT_ANGULAR_WIDTH_RADIANS: Double = 0.54
+    const val ENTRY_DEADZONE_FRACTION: Double = 0.01
+
+    fun mapTranslation(
+        startHitX: Double,
+        startHitY: Double,
+        startHitZ: Double,
+        currentHitX: Double,
+        currentHitY: Double,
+        currentHitZ: Double,
+        viewportWidthPx: Double,
+        alreadyCrossedDeadzone: Boolean
+    ): MappedImmersiveTranslation {
+        val normalizedX: Double
+        val normalizedY: Double
+        val startRadius = sqrt(startHitX * startHitX + startHitY * startHitY + startHitZ * startHitZ)
+        val currentRadius = sqrt(currentHitX * currentHitX + currentHitY * currentHitY + currentHitZ * currentHitZ)
+        val isSpatialHit = abs(startHitZ) > 1.0 || abs(currentHitZ) > 1.0 || startRadius > max(viewportWidthPx * 2.0, 4096.0)
+        if (isSpatialHit && startRadius > 1.0 && currentRadius > 1.0) {
+            val fx = startHitX / startRadius
+            val fy = startHitY / startRadius
+            val fz = startHitZ / startRadius
+            val horizLen = hypot(fx, fz)
+            val rx: Double
+            val rz: Double
+            if (horizLen > 1e-4) {
+                rx = -fz / horizLen
+                rz = fx / horizLen
+            } else {
+                rx = 1.0
+                rz = 0.0
+            }
+            val vx = -rz * fy
+            val vy = rz * fx - rx * fz
+            val vz = rx * fy
+            val ux = currentHitX / currentRadius
+            val uy = currentHitY / currentRadius
+            val uz = currentHitZ / currentRadius
+            val forwardDot = (ux * fx + uy * fy + uz * fz).coerceAtLeast(1e-4)
+            val rightDot = ux * rx + uz * rz
+            val downDot = ux * vx + uy * vy + uz * vz
+            val angleX = atan2(rightDot, forwardDot)
+            val angleY = atan2(downDot, forwardDot)
+            normalizedX = angleX / WINDOW_EQUIVALENT_ANGULAR_WIDTH_RADIANS
+            normalizedY = angleY / WINDOW_EQUIVALENT_ANGULAR_WIDTH_RADIANS
+        } else {
+            val safeWidth = max(viewportWidthPx, 1.0)
+            normalizedX = (currentHitX - startHitX) / safeWidth
+            normalizedY = (currentHitY - startHitY) / safeWidth
+        }
+        val magnitude = hypot(normalizedX, normalizedY)
+        val crossed = alreadyCrossedDeadzone || magnitude >= ENTRY_DEADZONE_FRACTION
+        if (!crossed) {
+            return MappedImmersiveTranslation(0.0, 0.0, false)
+        }
+        return MappedImmersiveTranslation(
+            horizontal = normalizedX * PlaybackSurfaceSeekTravel.IMMERSIVE_WIDTH,
+            vertical = normalizedY * PlaybackSurfaceSeekTravel.IMMERSIVE_WIDTH,
+            crossedDeadzone = true
+        )
+    }
+}
+
 object PlaybackSurfaceSeekFeedbackGeometry {
     const val WIDTH: Double = 320.0
     const val VIEWPORT_SECONDS: Double = 60.0
@@ -693,6 +769,66 @@ object PlaybackSurfaceSeekFeedbackGeometry {
         val rounded = abs(seconds).roundToInt()
         val sign = if (seconds < 0.0) "−" else "+"
         return "$sign$rounded S"
+    }
+}
+
+data class ImmersiveSeekFeedbackScreenPose(
+    val center: Vec3f,
+    val forward: Vec3f,
+    val rotation: Quat4f,
+    val widthMeters: Float,
+    val heightMeters: Float
+)
+
+data class ImmersiveSeekFeedbackTransform(
+    val position: Vec3f,
+    val rotation: Quat4f,
+    val scale: Float
+)
+
+object ImmersiveSeekFeedbackPlacement {
+    const val PICO_ATTACHMENT_SCALE_TO_VISIONOS: Float = 0.832f
+    const val DOCKED_LOCAL_LIFT_METERS: Float = 0.04f
+    const val PANORAMA_FORWARD_OFFSET_METERS: Float = -2.0f
+    const val PANORAMA_PANEL_SCALE: Float = 2.43f
+    const val PANORAMA_EYE_HEIGHT_METERS: Float = 1.60f
+
+    fun resolve(
+        isPanorama: Boolean,
+        screenPose: ImmersiveSeekFeedbackScreenPose?,
+        dockedElevationDegrees: Float
+    ): ImmersiveSeekFeedbackTransform {
+        if (isPanorama) {
+            return ImmersiveSeekFeedbackTransform(
+                position = Vec3f(0f, PANORAMA_EYE_HEIGHT_METERS, PANORAMA_FORWARD_OFFSET_METERS),
+                rotation = Quat4f.IDENTITY,
+                scale = PANORAMA_PANEL_SCALE * PICO_ATTACHMENT_SCALE_TO_VISIONOS
+            )
+        }
+        if (screenPose != null && screenPose.widthMeters > 0f && screenPose.heightMeters > 0f) {
+            val meshScale = max(screenPose.widthMeters, screenPose.heightMeters)
+            val lift = DOCKED_LOCAL_LIFT_METERS * meshScale
+            return ImmersiveSeekFeedbackTransform(
+                position = Vec3f(
+                    screenPose.center.x + screenPose.forward.x * lift,
+                    screenPose.center.y + screenPose.forward.y * lift,
+                    screenPose.center.z + screenPose.forward.z * lift
+                ),
+                rotation = screenPose.rotation,
+                scale = meshScale * PICO_ATTACHMENT_SCALE_TO_VISIONOS
+            )
+        }
+        val theta = Math.toRadians(dockedElevationDegrees.toDouble()).toFloat()
+        val fallbackDistance = 2.0f
+        return ImmersiveSeekFeedbackTransform(
+            position = Vec3f(
+                0f,
+                PANORAMA_EYE_HEIGHT_METERS + fallbackDistance * sin(theta),
+                -fallbackDistance * cos(theta)
+            ),
+            rotation = Quat4f.fromAxisAngle(theta, Vec3f(1f, 0f, 0f)),
+            scale = PANORAMA_PANEL_SCALE * PICO_ATTACHMENT_SCALE_TO_VISIONOS
+        )
     }
 }
 

@@ -84,6 +84,13 @@ ALLOWED_WRAPPER_CALLS = Counter(
             path=Path(
                 "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt"
             ),
+            enclosing_function="PlaybackSurfaceSeekFeedbackOverlay",
+            callee="enchronGlassPanel",
+        ): 1,
+        WrapperCallIdentity(
+            path=Path(
+                "feature/playback/src/main/kotlin/com/xiongzhipeng/enchron/playback/PlaybackControlsUi.kt"
+            ),
             enclosing_function="PlaybackMorphingDeckShell",
             callee="enchronGlassPanel",
         ): 1,

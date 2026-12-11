@@ -255,7 +255,7 @@ class PlaybackRuntime(
         override fun seekFromSurfaceGesture(targetSeconds: Double, wasPlaying: Boolean) {
             if (_uiState.value.isPlaybackLocked) return
             val targetUs = (targetSeconds * 1_000_000.0).toLong().coerceAtLeast(0L)
-            seekTo(targetUs, event = PlaybackSeekEvent.SKIP)
+            seekTo(targetUs, event = PlaybackSeekEvent.SKIP, summonControls = false)
         }
 
         override fun discardSurfaceTransportIntent() {
@@ -651,10 +651,14 @@ class PlaybackRuntime(
         flushViewingProgress()
     }
 
-    fun seekTo(targetUs: Long, event: PlaybackSeekEvent = PlaybackSeekEvent.PROGRESS_BAR): Boolean {
+    fun seekTo(
+        targetUs: Long,
+        event: PlaybackSeekEvent = PlaybackSeekEvent.PROGRESS_BAR,
+        summonControls: Boolean = true
+    ): Boolean {
         val st = _uiState.value
         if (st.isPlaybackLocked) return false
-        if (!st.precisionTimelineExpanded && event != PlaybackSeekEvent.PRECISION_TIMELINE) {
+        if (summonControls && !st.precisionTimelineExpanded && event != PlaybackSeekEvent.PRECISION_TIMELINE) {
             summonControls()
         }
         val durationUs = st.pipeline.durationUs

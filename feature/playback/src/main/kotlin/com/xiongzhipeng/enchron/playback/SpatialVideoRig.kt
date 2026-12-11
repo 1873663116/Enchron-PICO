@@ -79,6 +79,14 @@ object StagePoseMetrics {
     var values: Map<String, Float> = emptyMap()
 }
 
+data class DockedScreenPose(
+    val center: Vector3,
+    val forward: Vector3,
+    val rotation: Quat,
+    val widthMeters: Float,
+    val heightMeters: Float
+)
+
 class SpatialVideoRig(
     private val widthPx: Int = 1920,
     private val heightPx: Int = 1080
@@ -89,6 +97,9 @@ class SpatialVideoRig(
     val subtitleEntity: Entity = Entity()
     val interactionRootEntity: Entity = Entity()
     val surfaceRenderTexture: SurfaceRenderTexture = SurfaceRenderTexture(widthPx, heightPx, 0, 0L)
+    @Volatile
+    var activeDockedScreenPose: DockedScreenPose? = null
+        private set
 
     private val interactionChildEntities: MutableList<Entity> = mutableListOf()
     private val interactionShapes: MutableList<ShapeResource> = mutableListOf()
@@ -252,6 +263,7 @@ class SpatialVideoRig(
     ) {
         if (closed) return
         if (showVideoScreen && (presentation == PlaybackPresentation.PANORAMA || pictureFormat.projectionKind.isPanoramic)) {
+            activeDockedScreenPose = null
             clearSceneAttachments()
             val spanDegrees = pictureFormat.horizontalFieldOfViewDegrees.toFloat().coerceIn(30f, 360f)
             val domeRadius = if (spanDegrees < 360f) 8.0f else 10.0f
@@ -373,6 +385,13 @@ class SpatialVideoRig(
             y = pose.positionMeters.y,
             z = pose.positionMeters.z + 0.04f
         )
+        activeDockedScreenPose = DockedScreenPose(
+            center = Vector3(pose.positionMeters.x, pose.positionMeters.y, pose.positionMeters.z),
+            forward = Vector3(0f, 0f, 1f),
+            rotation = Quat(0f, 0f, 0f, 1f),
+            widthMeters = pose.widthMeters,
+            heightMeters = pose.heightMeters
+        )
     }
 
     private fun applyDockedStage(
@@ -469,6 +488,13 @@ class SpatialVideoRig(
             z = center.z + forward.z * 0.04f,
             rotation = screenRotation
         )
+        activeDockedScreenPose = DockedScreenPose(
+            center = center,
+            forward = forward,
+            rotation = screenRotation,
+            widthMeters = halfWidth * 2f,
+            heightMeters = halfHeight * 2f
+        )
         val metrics = stage.applyScreen(
             center = center,
             forward = forward,
@@ -501,6 +527,7 @@ class SpatialVideoRig(
             runCatching { subtitleEntity.removeFromParent() }
         }
         stagedScreenWidthMeters = 0f
+        activeDockedScreenPose = null
         clearInteractionSurface()
     }
 

@@ -704,6 +704,7 @@ object DesignTokens {
         val majorTickColor: Color = Color.Black.copy(alpha = 0.52f)
         val playheadColor: Color = Color(0xFF1C1C1E)
         val playheadShadow: Color = Color.White.copy(alpha = 0.65f)
+        val playheadShadowOffsetX: Dp = 1.5.dp
         val filmStripHighlight: Color = Color.White.copy(alpha = 0.16f)
         val filmStripBase: Color = Color.Black.copy(alpha = 0.08f)
         val filmStripBand: Color = Color.Black.copy(alpha = 0.06f)
@@ -723,19 +724,9 @@ object DesignTokens {
 
     object SurfaceSeekFeedback {
         val width: Dp = 320.dp
-        val rulerHeight: Dp = 28.dp
-        val majorTickHeight: Dp = 18.dp
-        val minorTickHeight: Dp = 10.dp
-        val tickWidth: Dp = 2.dp
-        val originIndicatorWidth: Dp = 3.dp
-        val originIndicatorHeight: Dp = 24.dp
+        val height: Dp = PrecisionTimeline.rulerHeight * 2
         val cardShape: RoundedCornerShape = ShapeToken.element
-        val immersivePanelWidthDp: Dp = 440.dp
-        val immersivePanelHeightDp: Dp = 140.dp
-        val labelColor: Color = Color.White
-        val minorTickColor: Color = Color.White.copy(alpha = 0.45f)
-        val majorTickColor: Color = Color.White.copy(alpha = 0.85f)
-        val activeRangeColor: Color = Color.White
-        val railColor: Color = Color.White.copy(alpha = 0.25f)
+        val immersivePanelWidthDp: Dp = width
+        val immersivePanelHeightDp: Dp = height
     }
 }
