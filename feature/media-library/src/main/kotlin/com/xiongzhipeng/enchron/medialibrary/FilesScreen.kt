@@ -185,13 +185,6 @@ fun FilesBrowserScreen(
         val q = searchQuery.trim()
         if (q.isEmpty()) state.entries else state.entries.filter { it.name.contains(q, ignoreCase = true) }
     }
-    val displayedCount = if (libraryMode) {
-        val folders = libraryState.folders.filter { MediaLibrarySearch.matches(it, searchQuery) }
-        val references = libraryState.references.filter { MediaLibrarySearch.matches(it, searchQuery) }
-        folders.size + references.size
-    } else {
-        filteredEntries.size
-    }
 
     EnchronSidebarSplitLayout(
         sidebarVisible = sidebarVisible,
@@ -650,19 +643,6 @@ fun FilesBrowserScreen(
                         )
                     }
 
-                    if (displayedCount > 0) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            Text(
-                                text = pluralStringResource(R.plurals.str_lld_items_d79826, displayedCount, displayedCount),
-                                style = PicoTheme.typography.labelMedium,
-                                color = EnchronVibrant.secondaryText
-                            )
-                        }
-                    }
-
                     val filesLevelKey = if (libraryMode) {
                         "library:${libraryState.currentFolderId ?: LIBRARY_ROOT_LEVEL_KEY}"
                     } else {
@@ -688,196 +668,224 @@ fun FilesBrowserScreen(
                         isReady = filesLevelReady,
                         modifier = Modifier.weight(1f)
                     ) { _, snap ->
-                        if (snap.libraryMode) {
-                            LibraryContent(
-                                folders = snap.libraryFolders,
-                                references = snap.libraryReferences,
-                                selection = snap.librarySelection,
-                                isGridMode = snap.isGridMode,
-                                searchQuery = snap.searchQuery,
-                                resolveArtworkUrl = { reference ->
-                                    if (reference.isBluRayDisc) {
-                                        null
-                                    } else {
-                                        val entryId = reference.asFileEntry(state.sources).id
-                                        artworkStore?.fileUrlIfPresent(mediaThumbnailArtworkKey(entryId))
-                                    }
-                                },
-                                resolveWatchedFraction = { reference ->
-                                    if (reference.isBluRayDisc) {
-                                        0f
-                                    } else {
-                                        val entryId = reference.asFileEntry(state.sources).id
-                                        snap.viewingProgressByMediaId[entryId] ?: 0f
-                                    }
-                                },
-                                artworkRevision = snap.artworkRevision,
-                                onOpenFolder = { folder -> libraryController.openFolder(folder.id) },
-                                onPlayReference = { reference -> playMediaEntry(reference.asFileEntry(state.sources)) },
-                                onToggleReferenceSelection = { reference ->
-                                    libraryController.toggleReferenceSelection(reference.id)
-                                },
-                                onRenameFolder = { folder -> libraryRenameTarget = folder },
-                                onRemoveFolder = { folder -> libraryFolderRemoveTarget = folder },
-                                onRemoveReference = { reference -> libraryController.removeReferences(setOf(reference.id)) },
-                                onAddFolder = { pickFolder() },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            when {
-                                !snap.hasSources -> {
-                                    EnchronEmptyState(
-                                        icon = EnchronIcons.FolderAdd,
-                                        title = stringResource(R.string.pico_no_media_sources),
-                                        description = stringResource(R.string.str_this_location_does_not_currently_expose_any_63ac4a)
-                                    )
-                                }
-                                snap.entries.isEmpty() -> {
-                                    EnchronEmptyState(
-                                        icon = EnchronIcons.Folder,
-                                        title = stringResource(
-                                            if (snap.searchQuery.isNotBlank()) R.string.pico_no_matching_files else R.string.pico_empty_folder
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md)
+                        ) {
+                            val snapDisplayedCount = snap.displayedCount
+                            if (snapDisplayedCount > 0) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    Text(
+                                        text = pluralStringResource(
+                                            R.plurals.str_lld_items_d79826,
+                                            snapDisplayedCount,
+                                            snapDisplayedCount
                                         ),
-                                        description = if (snap.searchQuery.isNotBlank()) {
-                                            stringResource(R.string.str_no_folders_or_playable_videos_found_14a287)
-                                        } else {
-                                            stringResource(R.string.str_this_location_does_not_currently_expose_any_63ac4a)
-                                        }
+                                        style = PicoTheme.typography.labelMedium,
+                                        color = EnchronVibrant.secondaryText
                                     )
                                 }
-                                snap.isGridMode -> {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .enchronVerticalScroll(rememberScrollState())
-                                    ) {
-                                        FlowGridLayout(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            minItemWidth = DesignTokens.Card.gridMin
-                                        ) {
-                                            snap.entries.forEach { entry ->
-                                                val cardArtworkUrl = remember(entry.id, entry.isDirectory, entry.isBluRayDisc, snap.artworkRevision, artworkStore) {
-                                                    if (entry.isDirectory || entry.isBluRayDisc) {
-                                                        null
-                                                    } else {
-                                                        artworkStore?.fileUrlIfPresent(mediaThumbnailArtworkKey(entry.id))
-                                                    }
-                                                }
-                                                val cardWatchedFraction = if (entry.isDirectory || entry.isBluRayDisc) {
-                                                    0f
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                            ) {
+                                if (snap.libraryMode) {
+                                    LibraryContent(
+                                        folders = snap.libraryFolders,
+                                        references = snap.libraryReferences,
+                                        selection = snap.librarySelection,
+                                        isGridMode = snap.isGridMode,
+                                        searchQuery = snap.searchQuery,
+                                        resolveArtworkUrl = { reference ->
+                                            if (reference.isBluRayDisc) {
+                                                null
+                                            } else {
+                                                val entryId = reference.asFileEntry(state.sources).id
+                                                artworkStore?.fileUrlIfPresent(mediaThumbnailArtworkKey(entryId))
+                                            }
+                                        },
+                                        resolveWatchedFraction = { reference ->
+                                            if (reference.isBluRayDisc) {
+                                                0f
+                                            } else {
+                                                val entryId = reference.asFileEntry(state.sources).id
+                                                snap.viewingProgressByMediaId[entryId] ?: 0f
+                                            }
+                                        },
+                                        artworkRevision = snap.artworkRevision,
+                                        onOpenFolder = { folder -> libraryController.openFolder(folder.id) },
+                                        onPlayReference = { reference -> playMediaEntry(reference.asFileEntry(state.sources)) },
+                                        onToggleReferenceSelection = { reference ->
+                                            libraryController.toggleReferenceSelection(reference.id)
+                                        },
+                                        onRenameFolder = { folder -> libraryRenameTarget = folder },
+                                        onRemoveFolder = { folder -> libraryFolderRemoveTarget = folder },
+                                        onRemoveReference = { reference -> libraryController.removeReferences(setOf(reference.id)) },
+                                        onAddFolder = { pickFolder() },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    when {
+                                        !snap.hasSources -> {
+                                            EnchronEmptyState(
+                                                icon = EnchronIcons.FolderAdd,
+                                                title = stringResource(R.string.pico_no_media_sources),
+                                                description = stringResource(R.string.str_this_location_does_not_currently_expose_any_63ac4a)
+                                            )
+                                        }
+                                        snap.entries.isEmpty() -> {
+                                            EnchronEmptyState(
+                                                icon = EnchronIcons.Folder,
+                                                title = stringResource(
+                                                    if (snap.searchQuery.isNotBlank()) R.string.pico_no_matching_files else R.string.pico_empty_folder
+                                                ),
+                                                description = if (snap.searchQuery.isNotBlank()) {
+                                                    stringResource(R.string.str_no_folders_or_playable_videos_found_14a287)
                                                 } else {
-                                                    snap.viewingProgressByMediaId[entry.id] ?: 0f
+                                                    stringResource(R.string.str_this_location_does_not_currently_expose_any_63ac4a)
                                                 }
-                                                Box {
-                                                    EnchronMediaCard(
-                                                        title = entry.name,
-                                                        subtitle = null,
-                                                        badge = if (entry.isBluRayDisc) "BDMV" else null,
-                                                        badgeAlwaysVisible = false,
-                                                        artworkUrl = cardArtworkUrl,
-                                                        watchedFraction = cardWatchedFraction,
-                                                        hoverMetaLeading = if (entry.isDirectory) "Folder" else entryBadge(entry),
-                                                        hoverMetaTrailing = if (entry.isDirectory) null else formatFileSize(entry.sizeBytes),
-                                                        fallbackIcon = if (entry.isDirectory) EnchronIcons.Folder else EnchronIcons.VideoFile,
-                                                        cardWidth = DesignTokens.Card.gridMin,
-                                                        cardHeight = DesignTokens.Card.thumbnailHeight,
-                                                        tag = "FileCard_${entry.name}",
-                                                        onClick = {
-                                                            if (entry.isDirectory) {
-                                                                controller.openDirectory(entry)
+                                            )
+                                        }
+                                        snap.isGridMode -> {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .enchronVerticalScroll(rememberScrollState())
+                                            ) {
+                                                FlowGridLayout(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    minItemWidth = DesignTokens.Card.gridMin
+                                                ) {
+                                                    snap.entries.forEach { entry ->
+                                                        val cardArtworkUrl = remember(entry.id, entry.isDirectory, entry.isBluRayDisc, snap.artworkRevision, artworkStore) {
+                                                            if (entry.isDirectory || entry.isBluRayDisc) {
+                                                                null
                                                             } else {
-                                                                playMediaEntry(entry)
+                                                                artworkStore?.fileUrlIfPresent(mediaThumbnailArtworkKey(entry.id))
                                                             }
-                                                        },
-                                                        onLongClick = { contextMenuEntryId = entry.id }
-                                                    )
-                                                    if (contextMenuEntryId == entry.id) {
-                                                        SourceEntryContextMenu(
-                                                            onDismiss = { contextMenuEntryId = null },
-                                                            onAddToLibrary = {
-                                                                contextMenuEntryId = null
-                                                                libraryController.addFile(entry.sourceId, entry.path)
+                                                        }
+                                                        val cardWatchedFraction = if (entry.isDirectory || entry.isBluRayDisc) {
+                                                            0f
+                                                        } else {
+                                                            snap.viewingProgressByMediaId[entry.id] ?: 0f
+                                                        }
+                                                        Box {
+                                                            EnchronMediaCard(
+                                                                title = entry.name,
+                                                                subtitle = null,
+                                                                badge = if (entry.isBluRayDisc) "BDMV" else null,
+                                                                badgeAlwaysVisible = false,
+                                                                artworkUrl = cardArtworkUrl,
+                                                                watchedFraction = cardWatchedFraction,
+                                                                hoverMetaLeading = if (entry.isDirectory) "Folder" else entryBadge(entry),
+                                                                hoverMetaTrailing = if (entry.isDirectory) null else formatFileSize(entry.sizeBytes),
+                                                                fallbackIcon = if (entry.isDirectory) EnchronIcons.Folder else EnchronIcons.VideoFile,
+                                                                cardWidth = DesignTokens.Card.gridMin,
+                                                                cardHeight = DesignTokens.Card.thumbnailHeight,
+                                                                tag = "FileCard_${entry.name}",
+                                                                onClick = {
+                                                                    if (entry.isDirectory) {
+                                                                        controller.openDirectory(entry)
+                                                                    } else {
+                                                                        playMediaEntry(entry)
+                                                                    }
+                                                                },
+                                                                onLongClick = { contextMenuEntryId = entry.id }
+                                                            )
+                                                            if (contextMenuEntryId == entry.id) {
+                                                                SourceEntryContextMenu(
+                                                                    onDismiss = { contextMenuEntryId = null },
+                                                                    onAddToLibrary = {
+                                                                        contextMenuEntryId = null
+                                                                        libraryController.addFile(entry.sourceId, entry.path)
+                                                                    }
+                                                                )
                                                             }
-                                                        )
+                                                        }
                                                     }
                                                 }
+                                                Spacer(modifier = Modifier.height(DesignTokens.Spacing.xl))
                                             }
                                         }
-                                        Spacer(modifier = Modifier.height(DesignTokens.Spacing.xl))
-                                    }
-                                }
-                                else -> {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .enchronVerticalScroll(rememberScrollState()),
-                                        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs)
-                                    ) {
-                                        snap.entries.forEach { entry ->
-                                            Box {
-                                                val folderLabel = stringResource(R.string.pico_folder)
-                                                ListItem(
-                                                    headlineContent = {
-                                                        Text(
-                                                            text = entry.name,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    },
-                                                    supportingContent = {
-                                                        Text(
-                                                            text = if (entry.isDirectory) {
-                                                                folderLabel
+                                        else -> {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .enchronVerticalScroll(rememberScrollState()),
+                                                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs)
+                                            ) {
+                                                snap.entries.forEach { entry ->
+                                                    Box {
+                                                        val folderLabel = stringResource(R.string.pico_folder)
+                                                        ListItem(
+                                                            headlineContent = {
+                                                                Text(
+                                                                    text = entry.name,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            },
+                                                            supportingContent = {
+                                                                Text(
+                                                                    text = if (entry.isDirectory) {
+                                                                        folderLabel
+                                                                    } else {
+                                                                        "${entryBadge(entry)} · ${formatFileSize(entry.sizeBytes)}"
+                                                                    }
+                                                                )
+                                                            },
+                                                            leadingContent = {
+                                                                EnchronIconView(
+                                                                    icon = if (entry.isDirectory) EnchronIcons.Folder else EnchronIcons.VideoFile,
+                                                                    contentDescription = null,
+                                                                    modifier = Modifier.size(DesignTokens.ButtonIcon.mediumArtwork)
+                                                                )
+                                                            },
+                                                            trailingContent = if (entry.isDirectory) {
+                                                                {
+                                                                    EnchronIconView(
+                                                                        icon = EnchronIcons.ChevronRight,
+                                                                        contentDescription = null,
+                                                                        modifier = Modifier.size(DesignTokens.ButtonIcon.compactArtwork)
+                                                                    )
+                                                                }
                                                             } else {
-                                                                "${entryBadge(entry)} · ${formatFileSize(entry.sizeBytes)}"
-                                                            }
+                                                                null
+                                                            },
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .enchronGazeHighlight()
+                                                                .combinedClickable(
+                                                                    onClick = {
+                                                                        if (entry.isDirectory) {
+                                                                            controller.openDirectory(entry)
+                                                                        } else {
+                                                                            playMediaEntry(entry)
+                                                                        }
+                                                                    },
+                                                                    onLongClick = { contextMenuEntryId = entry.id }
+                                                                )
+                                                                .semantics { testTag = "FileCard_${entry.name}" }
                                                         )
-                                                    },
-                                                    leadingContent = {
-                                                        EnchronIconView(
-                                                            icon = if (entry.isDirectory) EnchronIcons.Folder else EnchronIcons.VideoFile,
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(DesignTokens.ButtonIcon.mediumArtwork)
-                                                        )
-                                                    },
-                                                    trailingContent = if (entry.isDirectory) {
-                                                        {
-                                                            EnchronIconView(
-                                                                icon = EnchronIcons.ChevronRight,
-                                                                contentDescription = null,
-                                                                modifier = Modifier.size(DesignTokens.ButtonIcon.compactArtwork)
+                                                        if (contextMenuEntryId == entry.id) {
+                                                            SourceEntryContextMenu(
+                                                                onDismiss = { contextMenuEntryId = null },
+                                                                onAddToLibrary = {
+                                                                    contextMenuEntryId = null
+                                                                    libraryController.addFile(entry.sourceId, entry.path)
+                                                                }
                                                             )
                                                         }
-                                                    } else {
-                                                        null
-                                                    },
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .enchronGazeHighlight()
-                                                        .combinedClickable(
-                                                            onClick = {
-                                                                if (entry.isDirectory) {
-                                                                    controller.openDirectory(entry)
-                                                                } else {
-                                                                    playMediaEntry(entry)
-                                                                }
-                                                            },
-                                                            onLongClick = { contextMenuEntryId = entry.id }
-                                                        )
-                                                        .semantics { testTag = "FileCard_${entry.name}" }
-                                                )
-                                                if (contextMenuEntryId == entry.id) {
-                                                    SourceEntryContextMenu(
-                                                        onDismiss = { contextMenuEntryId = null },
-                                                        onAddToLibrary = {
-                                                            contextMenuEntryId = null
-                                                            libraryController.addFile(entry.sourceId, entry.path)
-                                                        }
-                                                    )
+                                                    }
                                                 }
+                                                Spacer(modifier = Modifier.height(DesignTokens.Spacing.xl))
                                             }
                                         }
-                                        Spacer(modifier = Modifier.height(DesignTokens.Spacing.xl))
                                     }
                                 }
                             }
@@ -1278,7 +1286,15 @@ private data class FilesLevelSnapshot(
     val isGridMode: Boolean,
     val viewingProgressByMediaId: Map<String, Float> = emptyMap(),
     val artworkRevision: Long = 0L
-)
+) {
+    val displayedCount: Int
+        get() = if (libraryMode) {
+            libraryFolders.count { MediaLibrarySearch.matches(it, searchQuery) } +
+                libraryReferences.count { MediaLibrarySearch.matches(it, searchQuery) }
+        } else {
+            entries.size
+        }
+}
 
 @Composable
 private fun sortKeyLabel(key: FileSortKey): String {
