@@ -1508,6 +1508,11 @@
       "reason": "PICO-native E2E infrastructure meta-tests verifying multi-modal oracles, compile-time gates, SHA256 target binding, and faultable services."
     },
     {
+      "path": "scripts/console/tests/test_perf_bridge.py",
+      "category": "platform-local",
+      "reason": "Unit tests for PICO Perfetto trace recording, PerfettoSQL slice percentiles, live metrics, resource snapshots, and mock-service startup delay forwarding."
+    },
+    {
       "path": "scripts/verification/run_emulator_baseline.py",
       "category": "platform-local",
       "reason": "PICO emulator baseline & M3 canary runner routed strictly through console engine and harness.ControllerClient."

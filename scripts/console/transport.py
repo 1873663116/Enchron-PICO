@@ -4,12 +4,15 @@ from __future__ import annotations
 import argparse
 import base64
 import contextlib
+import datetime
 import fcntl
 import http.client
 import io
 import json
+import math
 import os
 import random
+import re
 import shlex
 import shutil
 import socket
@@ -27,6 +30,7 @@ from typing import Any, Iterator, Sequence
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 TOOLCHAIN_ENV = Path(os.environ.get("PICO_TOOLCHAIN_ROOT", "/Volumes/Cortisol/DevSpace/PicoToolchain")) / "env.sh"
 DEBUG_PACKAGE = "com.xiongzhipeng.enchron.debug"
+DEFAULT_PERF_PBTX = REPOSITORY_ROOT / "config/perf/enchron_default.pbtx"
 PROBE_PORT = 18765
 STAGED_MEDIA_ROOT = "/sdcard/Download/EnchronTestMedia"
 
@@ -983,95 +987,38 @@ def handle_verb(
                 return ok_response(parsed)
 
             if verb == "perf-trace":
-                perf_action = str(arguments.get("action") or "gfxinfo")
+                perf_action = str(arguments.get("action") or "gfxinfo").lower()
+                if perf_action == "record":
+                    return _run_perf_trace_record(
+                        serial,
+                        arguments,
+                        timeout_seconds,
+                        env,
+                        spatial_diagnose_default=False,
+                    )
                 if perf_action == "spatial-trace":
-                    seconds = int(arguments.get("seconds", 3))
-                    cmd = ["pico-cli", "perf", "spatial-trace", "-d", serial, "--duration", str(seconds), "--format", "json"]
-                    proc = _run(cmd, timeout_seconds=max(timeout_seconds, seconds + 30.0), env=env)
-                    parsed = _parse_json_stdout(proc.stdout)
-                    if proc.returncode == 0 and parsed is not None:
-                        return ok_response(parsed)
-                proc = _run(
-                    ["adb", "-s", serial, "shell", "dumpsys", "gfxinfo", DEBUG_PACKAGE, "framestats"],
-                    timeout_seconds=15.0,
-                    env=env,
-                )
-                intervals_ms: list[float] = []
-                if proc.returncode == 0:
-                    in_profile = False
-                    prev_vsync: int | None = None
-                    for line in proc.stdout.splitlines():
-                        s = line.strip()
-                        if s == "---PROFILEDATA---":
-                            in_profile = not in_profile
-                            prev_vsync = None
-                            continue
-                        if not in_profile or not s or s.startswith("Flags"):
-                            continue
-                        cols = s.split(",")
-                        if len(cols) >= 3:
-                            try:
-                                vsync_ns = int(cols[1])
-                                if prev_vsync is not None and vsync_ns > prev_vsync:
-                                    dt_ms = (vsync_ns - prev_vsync) / 1_000_000.0
-                                    if 1.0 <= dt_ms <= 2000.0:
-                                        intervals_ms.append(round(dt_ms, 3))
-                                prev_vsync = vsync_ns
-                            except ValueError:
-                                continue
-                perf_source = "gfxinfo"
-                live_summary: dict[str, Any] | None = None
-                if not intervals_ms:
-                    seconds = max(3, int(arguments.get("seconds", 3)))
-                    with tempfile.TemporaryDirectory(prefix="pico-live-") as td:
-                        report_path = Path(td) / "live.json"
-                        live_proc = _run(
-                            [
-                                "pico-cli", "perf", "live", "run",
-                                "--package", DEBUG_PACKAGE,
-                                "--device", serial,
-                                "-t", str(seconds),
-                                "--save",
-                                "-o", str(report_path),
-                            ],
-                            timeout_seconds=max(timeout_seconds, seconds + 25.0),
-                            env=env,
+                    return _run_perf_trace_record(
+                        serial,
+                        arguments,
+                        timeout_seconds,
+                        env,
+                        spatial_diagnose_default=True,
+                    )
+                if perf_action == "live":
+                    return _run_perf_trace_live(serial, arguments, timeout_seconds, env)
+                if perf_action == "resource-snapshot":
+                    pkg = str(arguments.get("package") or DEBUG_PACKAGE)
+                    snap = _collect_resource_snapshot(serial, pkg, env)
+                    if snap.get("pid") is None:
+                        return attach_failure(
+                            "app-not-running",
+                            f"target package {pkg} is not running",
+                            extra_payload=snap,
                         )
-                        if live_proc.returncode == 0 and report_path.is_file():
-                            live_doc = json.loads(report_path.read_text(encoding="utf-8"))
-                            perf_source = "pico-perf-live"
-                            live_summary = live_doc.get("summary")
-                            for sample in live_doc.get("rawData") or []:
-                                if not isinstance(sample, dict):
-                                    continue
-                                fps_val = sample.get("appFps") or sample.get("sysFps")
-                                if isinstance(fps_val, (int, float)) and fps_val > 0:
-                                    intervals_ms.append(round(1000.0 / float(fps_val), 3))
-                mem_proc = _run(
-                    ["adb", "-s", serial, "shell", "dumpsys", "meminfo", DEBUG_PACKAGE],
-                    timeout_seconds=15.0,
-                    env=env,
-                )
-                rss_mb: float | None = None
-                if mem_proc.returncode == 0:
-                    for line in mem_proc.stdout.splitlines():
-                        if "TOTAL PSS:" in line or "TOTAL:" in line:
-                            parts = line.split()
-                            for token in parts:
-                                if token.isdigit():
-                                    rss_mb = round(int(token) / 1024.0, 2)
-                                    break
-                            if rss_mb is not None:
-                                break
-                return ok_response(
-                    {
-                        "source": perf_source,
-                        "frameIntervalsMs": intervals_ms,
-                        "sampleCount": len(intervals_ms),
-                        "totalPssMb": rss_mb,
-                        "liveSummary": live_summary,
-                    }
-                )
+                    return ok_response(snap)
+                if perf_action in ("gfxinfo", "sample"):
+                    return _run_perf_trace_gfxinfo(serial, arguments, timeout_seconds, env)
+                return attach_failure("contract-mismatch", f"unsupported perf-trace action: {perf_action}")
 
             if verb == "runtime-audit":
                 rc, parsed, text = run_accessibility_contract(REPOSITORY_ROOT, "audit", runtime=True)
@@ -1122,6 +1069,14 @@ def handle_verb(
                     return ok_response({"provider": provider, "stopped": True})
                 if action == "start":
                     svc = pool.start(provider, recipe=recipe, paired=paired)
+                    effective_recipe = (recipe if recipe != "healthy" else "auth-denied") if provider == "smb" else recipe
+                    if provider == "moonlight":
+                        svc.state.set_recipe(effective_recipe, delay_ms=delay_ms, paired=paired)
+                        state_snap = dict(svc.state.snapshot())
+                    else:
+                        state_snap = dict(svc.set_recipe(effective_recipe, delay_ms=delay_ms))
+                    if "delayMs" not in state_snap and hasattr(svc.state, "delay_ms"):
+                        state_snap["delayMs"] = int(svc.state.delay_ms)
                     rev = _run(
                         ["adb", "-s", serial, "reverse", f"tcp:{svc.port}", f"tcp:{svc.port}"],
                         timeout_seconds=15.0,
@@ -1147,7 +1102,9 @@ def handle_verb(
                             "httpsPort": getattr(svc, "https_port", None),
                             "url": url,
                             "recipe": recipe,
+                            "delayMs": delay_ms,
                             "credentials": svc.credentials,
+                            "state": state_snap,
                         }
                     )
                 svc = pool.get(provider)
@@ -1156,11 +1113,16 @@ def handle_verb(
                 if action == "fault":
                     if provider == "moonlight" and "paired" in arguments:
                         svc.state.set_recipe(recipe, delay_ms=delay_ms, paired=bool(arguments["paired"]))
-                        snap = svc.state.snapshot()
+                        snap = dict(svc.state.snapshot())
                     else:
-                        snap = svc.set_recipe(recipe, delay_ms=delay_ms)
+                        snap = dict(svc.set_recipe(recipe, delay_ms=delay_ms))
+                    if "delayMs" not in snap and hasattr(svc.state, "delay_ms"):
+                        snap["delayMs"] = int(svc.state.delay_ms)
                     return ok_response({"provider": provider, "port": svc.port, "state": snap})
-                return ok_response({"provider": provider, "port": svc.port, "state": svc.state.snapshot()})
+                cur_snap = dict(svc.state.snapshot())
+                if "delayMs" not in cur_snap and hasattr(svc.state, "delay_ms"):
+                    cur_snap["delayMs"] = int(svc.state.delay_ms)
+                return ok_response({"provider": provider, "port": svc.port, "state": cur_snap})
 
             if verb == "chaos":
                 steps = max(1, int(arguments.get("steps") or 50))
@@ -1484,14 +1446,963 @@ def ensure_emulator_online(
     }
 
 
+class _PerfQueryError(RuntimeError):
+    pass
+
+
+def percentile_linear(sorted_vals: Sequence[float], pct: float) -> float:
+    if not sorted_vals:
+        return 0.0
+    if len(sorted_vals) == 1:
+        return float(sorted_vals[0])
+    clamped = min(1.0, max(0.0, float(pct)))
+    idx = (len(sorted_vals) - 1) * clamped
+    lo = math.floor(idx)
+    hi = math.ceil(idx)
+    if lo == hi:
+        return float(sorted_vals[lo])
+    frac = idx - lo
+    return float(sorted_vals[lo]) * (1.0 - frac) + float(sorted_vals[hi]) * frac
+
+
+def parse_meminfo_snapshot(text: str) -> dict[str, float | None]:
+    if not text or "No process found" in text:
+        return {
+            "totalPssMb": None,
+            "nativeHeapMb": None,
+            "dalvikHeapMb": None,
+            "graphicsMb": None,
+        }
+    total_match = re.search(r"TOTAL\s+PSS:\s*(\d+)", text) or re.search(
+        r"^\s*TOTAL:?\s+(\d+)\b", text, re.MULTILINE
+    )
+    if total_match is None:
+        return {
+            "totalPssMb": None,
+            "nativeHeapMb": None,
+            "dalvikHeapMb": None,
+            "graphicsMb": None,
+        }
+    total_pss_mb = round(int(total_match.group(1)) / 1024.0, 2)
+
+    native_match = re.search(r"^\s*Native Heap\s+(\d+)\b", text, re.MULTILINE) or re.search(
+        r"^\s*Native Heap:\s*(\d+)\b", text, re.MULTILINE
+    )
+    native_mb = round(int(native_match.group(1)) / 1024.0, 2) if native_match else 0.0
+
+    dalvik_match = re.search(r"^\s*Dalvik Heap\s+(\d+)\b", text, re.MULTILINE) or re.search(
+        r"^\s*(?:Dalvik|Java) Heap:\s*(\d+)\b", text, re.MULTILINE
+    )
+    dalvik_mb = round(int(dalvik_match.group(1)) / 1024.0, 2) if dalvik_match else 0.0
+
+    gfx_summary = re.search(r"^\s*Graphics:\s*(\d+)\b", text, re.MULTILINE)
+    if gfx_summary is not None:
+        graphics_mb = round(int(gfx_summary.group(1)) / 1024.0, 2)
+    else:
+        gfx_rows = re.findall(
+            r"^\s*(?:Gfx dev|EGL mtrack|GL mtrack)\s+(\d+)\b", text, re.MULTILINE
+        )
+        graphics_mb = round(sum(int(v) for v in gfx_rows) / 1024.0, 2) if gfx_rows else 0.0
+
+    return {
+        "totalPssMb": total_pss_mb,
+        "nativeHeapMb": native_mb,
+        "dalvikHeapMb": dalvik_mb,
+        "graphicsMb": graphics_mb,
+    }
+
+
+def parse_cpu_temp_c(text: str) -> float | None:
+    if not text:
+        return None
+    candidates: list[float] = []
+    for m in re.finditer(
+        r"Temperature\{mValue=([-+]?\d+(?:\.\d+)?),\s*mType=(\d+),\s*mName=([^,}]+)",
+        text,
+    ):
+        raw_val = float(m.group(1))
+        m_type = int(m.group(2))
+        m_name = m.group(3).strip().lower()
+        if m_type == 0 or m_name.startswith(("cpu", "cpuss", "soc", "ap", "tsens")):
+            val = raw_val / 1000.0 if abs(raw_val) > 200.0 else raw_val
+            if 0.0 < val < 150.0:
+                candidates.append(val)
+    for line in text.splitlines():
+        kv = re.match(
+            r"^\s*(?:cpu|cpuss|soc|ap|tsens)[A-Za-z0-9_-]*\s*[=:]\s*([-+]?\d+(?:\.\d+)?)\s*$",
+            line,
+            re.IGNORECASE,
+        )
+        if kv:
+            raw_val = float(kv.group(1))
+            val = raw_val / 1000.0 if abs(raw_val) > 200.0 else raw_val
+            if 0.0 < val < 150.0:
+                candidates.append(val)
+    return round(max(candidates), 2) if candidates else None
+
+
+def _parse_proc_count(stdout: str) -> int:
+    lines = [ln.strip() for ln in stdout.splitlines() if ln.strip()]
+    if not lines:
+        return 0
+    if len(lines) == 1 and lines[0].isdigit():
+        return int(lines[0])
+    return len(lines)
+
+
+def _first_int(sources: Sequence[dict[str, Any]], key: str) -> int | None:
+    for src in sources:
+        val = src.get(key)
+        if isinstance(val, bool):
+            continue
+        if isinstance(val, (int, float)):
+            return int(val)
+    return None
+
+
+def _collect_resource_snapshot(serial: str, pkg: str, env: dict[str, str]) -> dict[str, Any]:
+    pid_proc = _run(["adb", "-s", serial, "shell", "pidof", pkg], timeout_seconds=10.0, env=env)
+    pid: int | None = None
+    if pid_proc.returncode == 0 and pid_proc.stdout.strip():
+        for tok in pid_proc.stdout.split():
+            if tok.isdigit():
+                pid = int(tok)
+                break
+
+    mem_proc = _run(["adb", "-s", serial, "shell", "dumpsys", "meminfo", pkg], timeout_seconds=15.0, env=env)
+    mem = parse_meminfo_snapshot(mem_proc.stdout if mem_proc.returncode == 0 else "")
+
+    fd_count = 0
+    thread_count = 0
+    if pid is not None:
+        q_pkg = shlex.quote(pkg)
+        fd_proc = _run(
+            [
+                "adb", "-s", serial, "shell",
+                f"(ls -1 /proc/{pid}/fd 2>/dev/null || run-as {q_pkg} ls -1 /proc/{pid}/fd 2>/dev/null) | wc -l",
+            ],
+            timeout_seconds=10.0,
+            env=env,
+        )
+        if fd_proc.returncode == 0:
+            fd_count = _parse_proc_count(fd_proc.stdout)
+        task_proc = _run(
+            [
+                "adb", "-s", serial, "shell",
+                f"(ls -1 /proc/{pid}/task 2>/dev/null || run-as {q_pkg} ls -1 /proc/{pid}/task 2>/dev/null) | wc -l",
+            ],
+            timeout_seconds=10.0,
+            env=env,
+        )
+        if task_proc.returncode == 0:
+            thread_count = _parse_proc_count(task_proc.stdout)
+
+    probe_reachable = False
+    active_decoders: int | None = None
+    active_surfaces: int | None = None
+    inflight_seek_gen: int | None = None
+    try:
+        probe_doc = _probe_http_with_retry(serial, env, "playbackProbe", timeout_seconds=3.0)
+        if isinstance(probe_doc, dict) and probe_doc.get("commandResult", {}).get("ok") is not False:
+            probe_reachable = True
+            sources = [
+                s
+                for s in (
+                    probe_doc.get("commandResult"),
+                    probe_doc.get("playback"),
+                    probe_doc,
+                )
+                if isinstance(s, dict)
+            ]
+            active_decoders = _first_int(sources, "activeVideoDecoders")
+            active_surfaces = _first_int(sources, "activeSurfaces")
+            inflight_seek_gen = _first_int(sources, "inflightSeekGeneration")
+            if fd_count == 0:
+                probe_fd = _first_int(sources, "openFdCount")
+                if probe_fd is not None and probe_fd > 0:
+                    fd_count = probe_fd
+            if thread_count == 0:
+                probe_threads = _first_int(sources, "threadCount")
+                if probe_threads is not None and probe_threads > 0:
+                    thread_count = probe_threads
+    except Exception:
+        probe_reachable = False
+
+    return {
+        "action": "resource-snapshot",
+        "source": "resource-snapshot",
+        "package": pkg,
+        "pid": pid,
+        "totalPssMb": mem["totalPssMb"],
+        "nativeHeapMb": mem["nativeHeapMb"],
+        "dalvikHeapMb": mem["dalvikHeapMb"],
+        "graphicsMb": mem["graphicsMb"],
+        "fdCount": fd_count,
+        "threadCount": thread_count,
+        "activeVideoDecoders": active_decoders,
+        "activeSurfaces": active_surfaces,
+        "inflightSeekGeneration": inflight_seek_gen,
+        "probeReachable": probe_reachable,
+    }
+
+
+def extract_trace_session_id(stdout: str) -> str | None:
+    if not stdout:
+        return None
+    m = re.search(r"\[TraceLoad\]\s*Session:\s*(\S+)", stdout)
+    if m:
+        return m.group(1).strip()
+    parsed = _parse_json_stdout(stdout)
+    if isinstance(parsed, dict):
+        sid = parsed.get("sessionId") or (
+            parsed.get("data", {}).get("sessionId") if isinstance(parsed.get("data"), dict) else None
+        )
+        if isinstance(sid, str) and sid.strip():
+            return sid.strip()
+    return None
+
+
+def _tokenize_rfc4180(text: str) -> list[list[tuple[str, bool]]]:
+    rows: list[list[tuple[str, bool]]] = []
+    cur_row: list[tuple[str, bool]] = []
+    buf: list[str] = []
+    in_quotes = False
+    was_quoted = False
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if in_quotes:
+            if ch == '"':
+                if i + 1 < n and text[i + 1] == '"':
+                    buf.append('"')
+                    i += 2
+                    continue
+                in_quotes = False
+                i += 1
+                continue
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == '"' and not buf and not was_quoted:
+            in_quotes = True
+            was_quoted = True
+            i += 1
+            continue
+        if ch == ",":
+            cur_row.append(("".join(buf), was_quoted))
+            buf = []
+            was_quoted = False
+            i += 1
+            continue
+        if ch in ("\r", "\n"):
+            if ch == "\r" and i + 1 < n and text[i + 1] == "\n":
+                i += 1
+            if cur_row or buf or was_quoted:
+                cur_row.append(("".join(buf), was_quoted))
+                rows.append(cur_row)
+                cur_row = []
+                buf = []
+                was_quoted = False
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    if cur_row or buf or was_quoted:
+        cur_row.append(("".join(buf), was_quoted))
+        rows.append(cur_row)
+    return rows
+
+
+def _coerce_csv_cell(val: str, was_quoted: bool) -> Any:
+    if val == "[NULL]":
+        return None
+    if was_quoted:
+        return val
+    stripped = val.strip()
+    if not stripped or stripped == "[NULL]":
+        return None
+    try:
+        return int(stripped)
+    except ValueError:
+        pass
+    try:
+        return float(stripped)
+    except ValueError:
+        return stripped
+
+
+def parse_trace_processor_csv(stdout: str) -> list[dict[str, Any]]:
+    stripped = stdout.strip()
+    if not stripped:
+        return []
+    if stripped[0] in ("{", "["):
+        try:
+            decoded = json.loads(stripped)
+            if isinstance(decoded, list):
+                return [r for r in decoded if isinstance(r, dict)]
+            if isinstance(decoded, dict):
+                data = decoded.get("data")
+                rows = data.get("rows") if isinstance(data, dict) else decoded.get("rows")
+                if isinstance(rows, list):
+                    return [r for r in rows if isinstance(r, dict)]
+                return [decoded]
+        except json.JSONDecodeError:
+            pass
+    tokenized = _tokenize_rfc4180(stripped)
+    if len(tokenized) < 2:
+        return []
+    headers = [cell for cell, _ in tokenized[0]]
+    out: list[dict[str, Any]] = []
+    for row in tokenized[1:]:
+        if len(row) == 1 and row[0][0] == "" and not row[0][1] and len(headers) > 1:
+            continue
+        item: dict[str, Any] = {}
+        for idx, header in enumerate(headers):
+            if idx < len(row):
+                cell_val, quoted = row[idx]
+                item[header] = _coerce_csv_cell(cell_val, quoted)
+            else:
+                item[header] = None
+        out.append(item)
+    return out
+
+
+def aggregate_enchron_slices(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    grouped_ms: dict[str, list[float]] = {}
+    pre_aggregated: list[dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        raw_name = row.get("name")
+        if not isinstance(raw_name, str) or not raw_name.startswith("enchron."):
+            continue
+        if "count" in row and ("totalMs" in row or "total_ms" in row):
+            cnt = int(row.get("count") or 0)
+            if cnt <= 0:
+                continue
+            tot = float(row.get("totalMs", row.get("total_ms", 0.0)) or 0.0)
+            mn = float(row.get("minMs", row.get("min_ms", 0.0)) or 0.0)
+            avg = float(row.get("avgMs", row.get("avg_ms", tot / cnt)) or 0.0)
+            p50 = float(row.get("p50Ms", row.get("p50_ms", avg)) or 0.0)
+            p95 = float(row.get("p95Ms", row.get("p95_ms", avg)) or 0.0)
+            mx = float(row.get("maxMs", row.get("max_ms", p95)) or 0.0)
+            pre_aggregated.append(
+                {
+                    "name": raw_name,
+                    "count": cnt,
+                    "totalMs": round(tot, 3),
+                    "minMs": round(mn, 3),
+                    "avgMs": round(avg, 3),
+                    "p50Ms": round(p50, 3),
+                    "p95Ms": round(p95, 3),
+                    "maxMs": round(mx, 3),
+                }
+            )
+            continue
+        if row.get("dur_ms") is not None:
+            dur_ms = float(row["dur_ms"])
+        elif row.get("dur_ns") is not None:
+            dur_ms = float(row["dur_ns"]) / 1_000_000.0
+        elif row.get("dur") is not None:
+            dur_ms = float(row["dur"]) / 1_000_000.0
+        else:
+            continue
+        if dur_ms < 0.0:
+            continue
+        grouped_ms.setdefault(raw_name, []).append(dur_ms)
+
+    results = list(pre_aggregated)
+    for name, vals in grouped_ms.items():
+        ordered = sorted(vals)
+        cnt = len(ordered)
+        total_ms = sum(ordered)
+        results.append(
+            {
+                "name": name,
+                "count": cnt,
+                "totalMs": round(total_ms, 3),
+                "minMs": round(ordered[0], 3),
+                "avgMs": round(total_ms / cnt, 3),
+                "p50Ms": round(percentile_linear(ordered, 0.50), 3),
+                "p95Ms": round(percentile_linear(ordered, 0.95), 3),
+                "maxMs": round(ordered[-1], 3),
+            }
+        )
+    results.sort(key=lambda item: (-float(item["totalMs"]), str(item["name"])))
+    return results
+
+
+def _sql_quote(raw: str) -> str:
+    return raw.replace("'", "''")
+
+
+def _enchron_slices_sql() -> str:
+    return (
+        "SELECT s.name AS name, s.dur AS dur_ns "
+        "FROM slice s "
+        "WHERE s.name LIKE 'enchron.%' AND s.dur >= 0 "
+        "ORDER BY s.name ASC, s.ts ASC;"
+    )
+
+
+def _main_thread_running_sql(pkg: str) -> str:
+    q_pkg = _sql_quote(pkg)
+    return (
+        "WITH main_threads AS ("
+        f" SELECT t.utid FROM thread t JOIN process p ON t.upid = p.upid"
+        f" WHERE p.name = '{q_pkg}' AND (t.is_main_thread = 1 OR t.tid = p.pid OR t.name = p.name OR t.name = 'main')"
+        "), main_running AS ("
+        " SELECT ts.utid, ts.ts, ts.dur FROM thread_state ts"
+        " JOIN main_threads mt ON ts.utid = mt.utid"
+        " WHERE ts.state = 'Running' AND ts.dur > 0"
+        "), top_slices AS ("
+        " SELECT s.id, s.name, s.ts, s.dur, s.ts + s.dur AS end_ts, tt.utid"
+        " FROM slice s JOIN thread_track tt ON s.track_id = tt.id"
+        " JOIN main_threads mt ON tt.utid = mt.utid"
+        " WHERE s.depth = 0 AND s.dur > 0"
+        "), slice_running AS ("
+        " SELECT tsl.id, tsl.name, tsl.dur AS slice_dur_ns,"
+        " COALESCE(SUM(MAX(0, MIN(mr.ts + mr.dur, tsl.end_ts) - MAX(mr.ts, tsl.ts))), 0) AS running_ns"
+        " FROM top_slices tsl LEFT JOIN main_running mr"
+        " ON mr.utid = tsl.utid AND mr.ts < tsl.end_ts AND mr.ts + mr.dur > tsl.ts"
+        " GROUP BY tsl.id, tsl.name, tsl.dur"
+        "), best_slice AS ("
+        " SELECT name, slice_dur_ns, running_ns FROM slice_running"
+        " ORDER BY running_ns DESC, slice_dur_ns DESC LIMIT 1"
+        "), quantum_stats AS ("
+        " SELECT COALESCE(MAX(dur), 0) AS max_quantum_ns,"
+        " COALESCE(SUM(dur), 0) AS total_running_ns,"
+        " COUNT(*) AS quantum_count FROM main_running"
+        ") SELECT"
+        " qs.max_quantum_ns / 1e6 AS max_quantum_ms,"
+        " qs.total_running_ns / 1e6 AS total_running_ms,"
+        " qs.quantum_count AS quantum_count,"
+        " COALESCE(bs.running_ns, 0) / 1e6 AS max_top_slice_running_ms,"
+        " MAX(COALESCE(bs.running_ns, 0), qs.max_quantum_ns) / 1e6 AS max_slice_running_ms,"
+        " COALESCE(bs.slice_dur_ns, qs.max_quantum_ns) / 1e6 AS max_slice_dur_ms,"
+        " bs.name AS max_slice_name"
+        " FROM quantum_stats qs LEFT JOIN best_slice bs ON 1 = 1;"
+    )
+
+
+def _critical_lock_wait_sql(pkg: str) -> str:
+    q_pkg = _sql_quote(pkg)
+    return (
+        "WITH app_threads AS ("
+        f" SELECT t.utid, t.is_main_thread, t.tid, p.pid FROM thread t"
+        f" JOIN process p ON t.upid = p.upid WHERE p.name = '{q_pkg}'"
+        "), enchron_roots AS ("
+        " SELECT s.id, s.ts, s.dur, s.ts + s.dur AS end_ts, tt.utid"
+        " FROM slice s JOIN thread_track tt ON s.track_id = tt.id"
+        " JOIN app_threads at ON tt.utid = at.utid"
+        " WHERE s.name LIKE 'enchron.%' AND s.dur > 0"
+        "), fallback_roots AS ("
+        " SELECT s.id, s.ts, s.dur, s.ts + s.dur AS end_ts, tt.utid"
+        " FROM slice s JOIN thread_track tt ON s.track_id = tt.id"
+        " JOIN app_threads at ON tt.utid = at.utid"
+        " WHERE (at.is_main_thread = 1 OR at.tid = at.pid) AND s.depth = 0 AND s.dur > 0"
+        " AND NOT EXISTS (SELECT 1 FROM enchron_roots)"
+        "), critical_slices AS ("
+        " SELECT id, ts, dur, end_ts, utid FROM enchron_roots"
+        " UNION ALL SELECT id, ts, dur, end_ts, utid FROM fallback_roots"
+        "), contention_slices AS ("
+        " SELECT COALESCE(SUM(MAX(0, MIN(cs.end_ts, ls.ts + ls.dur) - MAX(cs.ts, ls.ts))), 0) AS contention_ns"
+        " FROM critical_slices cs JOIN thread_track tt ON tt.utid = cs.utid"
+        " JOIN slice ls ON ls.track_id = tt.id AND ls.dur > 0"
+        " AND ls.ts < cs.end_ts AND ls.ts + ls.dur > cs.ts"
+        " AND (ls.name LIKE 'monitor contention%' OR ls.name LIKE 'Lock contention%' OR ls.name LIKE 'futex%')"
+        "), kernel_lock_wait AS ("
+        " SELECT COALESCE(SUM(MAX(0, MIN(cs.end_ts, ts.ts + ts.dur) - MAX(cs.ts, ts.ts))), 0) AS kernel_lock_ns"
+        " FROM critical_slices cs JOIN thread_state ts ON ts.utid = cs.utid"
+        " AND ts.dur > 0 AND ts.ts < cs.end_ts AND ts.ts + ts.dur > cs.ts"
+        " AND ((ts.state = 'D' AND COALESCE(ts.io_wait, 0) = 0)"
+        " OR ts.blocked_function GLOB '*futex*' OR ts.blocked_function GLOB '*mutex*'"
+        " OR ts.blocked_function GLOB '*rwsem*')"
+        "), critical_totals AS ("
+        " SELECT COALESCE(SUM(dur), 0) AS critical_ns, COUNT(*) AS critical_count FROM critical_slices"
+        ") SELECT"
+        " ct.critical_ns / 1e6 AS critical_total_ms,"
+        " ct.critical_count AS critical_slice_count,"
+        " csl.contention_ns / 1e6 AS contention_slice_ms,"
+        " klw.kernel_lock_ns / 1e6 AS kernel_lock_ms,"
+        " MAX(csl.contention_ns, klw.kernel_lock_ns) / 1e6 AS lock_wait_ms,"
+        " CASE WHEN ct.critical_ns > 0"
+        " THEN ROUND(CAST(MAX(csl.contention_ns, klw.kernel_lock_ns) AS DOUBLE) / ct.critical_ns, 6)"
+        " ELSE 0.0 END AS lock_wait_share"
+        " FROM critical_totals ct CROSS JOIN contention_slices csl CROSS JOIN kernel_lock_wait klw;"
+    )
+
+
+def _parse_main_thread_running(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    row = rows[0] if rows and isinstance(rows[0], dict) else {}
+    max_q = round(float(row.get("max_quantum_ms") or 0.0), 3)
+    max_top = round(float(row.get("max_top_slice_running_ms") or 0.0), 3)
+    raw_max_slice = row.get("max_slice_running_ms")
+    max_single = round(float(raw_max_slice if raw_max_slice is not None else max(max_top, max_q)), 3)
+    max_dur = round(float(row.get("max_slice_dur_ms") or max_single), 3)
+    total_run = round(float(row.get("total_running_ms") or 0.0), 3)
+    q_cnt = int(row.get("quantum_count") or 0)
+    slice_name = row.get("max_slice_name")
+    return {
+        "maxSingleSliceRunningMs": max_single,
+        "maxTopSliceRunningMs": max_top,
+        "maxSingleSliceDurMs": max_dur,
+        "maxSingleSliceName": str(slice_name) if isinstance(slice_name, str) and slice_name else None,
+        "maxQuantumRunningMs": max_q,
+        "totalRunningMs": total_run,
+        "quantumCount": q_cnt,
+    }
+
+
+def _parse_lock_wait(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    row = rows[0] if rows and isinstance(rows[0], dict) else {}
+    crit_total = round(float(row.get("critical_total_ms") or 0.0), 3)
+    crit_cnt = int(row.get("critical_slice_count") or 0)
+    cont_ms = round(float(row.get("contention_slice_ms") or 0.0), 3)
+    kern_ms = round(float(row.get("kernel_lock_ms") or 0.0), 3)
+    wait_ms = round(float(row.get("lock_wait_ms") if row.get("lock_wait_ms") is not None else max(cont_ms, kern_ms)), 3)
+    if row.get("lock_wait_share") is not None:
+        share = round(float(row["lock_wait_share"]), 6)
+    elif crit_total > 0.0:
+        share = round(min(1.0, wait_ms / crit_total), 6)
+    else:
+        share = 0.0
+    return {
+        "criticalTotalMs": crit_total,
+        "criticalSliceCount": crit_cnt,
+        "contentionSliceMs": cont_ms,
+        "kernelLockMs": kern_ms,
+        "lockWaitMs": wait_ms,
+        "criticalLockWaitShare": share,
+    }
+
+
+def _query_perfetto_sql(
+    session_id: str | None,
+    trace_path: Path,
+    sql: str,
+    env: dict[str, str],
+    timeout_seconds: float = 30.0,
+) -> tuple[list[dict[str, Any]], str]:
+    if session_id:
+        q_proc = _run(
+            ["pico-cli", "perf", "trace", "query", "--session", session_id, "--sql", sql],
+            timeout_seconds=timeout_seconds,
+            env=env,
+        )
+        if q_proc.returncode == 0:
+            parsed = _parse_json_stdout(q_proc.stdout)
+            if isinstance(parsed, dict) and parsed.get("success") is not False:
+                data = parsed.get("data")
+                rows = data.get("rows") if isinstance(data, dict) else parsed.get("rows")
+                if isinstance(rows, list):
+                    return [r for r in rows if isinstance(r, dict)], "pico-cli"
+    tps_proc = _run(
+        ["trace_processor_shell", "-Q", sql, str(trace_path)],
+        timeout_seconds=max(timeout_seconds, 45.0),
+        env=env,
+    )
+    if tps_proc.returncode != 0:
+        raise _PerfQueryError(
+            f"trace_processor_shell query failed (rc={tps_proc.returncode}): "
+            f"{tps_proc.stderr.strip() or tps_proc.stdout.strip()[:300]}"
+        )
+    return parse_trace_processor_csv(tps_proc.stdout), "trace_processor_shell"
+
+
+def _resolve_pbtx_arg(raw_pbtx: Any) -> str:
+    if raw_pbtx:
+        s = str(raw_pbtx).strip()
+        if s == "default":
+            return s
+        cand = Path(s)
+        if not cand.is_absolute():
+            cand = REPOSITORY_ROOT / cand
+        return str(cand)
+    if DEFAULT_PERF_PBTX.is_file():
+        return str(DEFAULT_PERF_PBTX)
+    return "default"
+
+
+def _resolve_perf_output_path(arguments: dict[str, Any], prefix: str, suffix: str) -> Path:
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    metric_key = re.sub(r"[^A-Za-z0-9_.-]+", "-", str(arguments.get("metricKey") or "")).strip("-")
+    stem = f"{prefix}-{metric_key}-{stamp}" if metric_key else f"{prefix}-{stamp}"
+    if arguments.get("outputPath"):
+        out = Path(str(arguments["outputPath"]))
+        if not out.is_absolute():
+            out = REPOSITORY_ROOT / out
+    elif arguments.get("outputDir"):
+        base = Path(str(arguments["outputDir"]))
+        if not base.is_absolute():
+            base = REPOSITORY_ROOT / base
+        out = base / f"{stem}{suffix}"
+    else:
+        out = REPOSITORY_ROOT / "TestEvidence/perf" / f"{stem}{suffix}"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def _run_perf_trace_record(
+    serial: str,
+    arguments: dict[str, Any],
+    timeout_seconds: float,
+    env: dict[str, str],
+    *,
+    spatial_diagnose_default: bool = False,
+) -> dict[str, Any]:
+    pkg = str(arguments.get("package") or DEBUG_PACKAGE)
+    seconds = max(1, int(arguments.get("seconds", 5)))
+    nominal_fps = int(round(float(arguments.get("nominalFps", 90))))
+    spatial_diagnose = bool(
+        arguments["spatialDiagnose"]
+        if "spatialDiagnose" in arguments and arguments["spatialDiagnose"] is not None
+        else spatial_diagnose_default
+    )
+    pbtx_arg = _resolve_pbtx_arg(arguments.get("pbtx"))
+    trace_path = _resolve_perf_output_path(arguments, "trace", ".perfetto-trace")
+
+    rec_proc = _run(
+        [
+            "pico-cli", "perf", "trace", "record",
+            "--device", serial,
+            "--package", pkg,
+            "--pbtx", pbtx_arg,
+            "-t", str(seconds),
+            "-o", str(trace_path),
+        ],
+        timeout_seconds=max(timeout_seconds, seconds + 30.0),
+        env=env,
+    )
+    if rec_proc.returncode != 0 or not trace_path.is_file() or trace_path.stat().st_size == 0:
+        return attach_failure(
+            "runner-crashed",
+            f"pico-cli perf trace record failed (rc={rec_proc.returncode}): "
+            f"{rec_proc.stderr.strip() or rec_proc.stdout.strip()[:300]}",
+        )
+
+    load_proc = _run(
+        [
+            "pico-cli", "perf", "trace", "load",
+            "--spatial-diagnose", "true" if spatial_diagnose else "false",
+            str(trace_path),
+        ],
+        timeout_seconds=max(timeout_seconds, 60.0),
+        env=env,
+    )
+    parsed_sid = extract_trace_session_id(load_proc.stdout)
+    session_id = parsed_sid if load_proc.returncode == 0 else None
+    if load_proc.returncode != 0 and parsed_sid:
+        _run(["pico-cli", "perf", "session", "close", parsed_sid], timeout_seconds=15.0, env=env)
+
+    app_overview: dict[str, Any] | None = None
+    app_busy_runnings: dict[str, Any] | None = None
+    spatial_overview: dict[str, Any] | None = None
+    query_backend = "pico-cli" if session_id else "trace_processor_shell"
+    session_closed = False
+
+    try:
+        try:
+            if session_id:
+                ov_proc = _run(
+                    [
+                        "pico-cli", "perf", "trace", "analysis", "frame.appOverview",
+                        "--session", session_id,
+                        "--package", pkg,
+                        "--fps", str(nominal_fps),
+                    ],
+                    timeout_seconds=30.0,
+                    env=env,
+                )
+                if ov_proc.returncode == 0:
+                    app_overview = _parse_json_stdout(ov_proc.stdout)
+
+                busy_proc = _run(
+                    [
+                        "pico-cli", "perf", "trace", "analysis", "frame.appBusyRunnings",
+                        "--session", session_id,
+                        "--package", pkg,
+                        "--fps", str(nominal_fps),
+                    ],
+                    timeout_seconds=30.0,
+                    env=env,
+                )
+                if busy_proc.returncode == 0:
+                    app_busy_runnings = _parse_json_stdout(busy_proc.stdout)
+
+                sp_proc = _run(
+                    [
+                        "pico-cli", "perf", "trace", "analysis", "frame.spatialOverview",
+                        "--session", session_id,
+                    ],
+                    timeout_seconds=30.0,
+                    env=env,
+                )
+                if sp_proc.returncode == 0:
+                    spatial_overview = _parse_json_stdout(sp_proc.stdout)
+
+            slice_rows, b1 = _query_perfetto_sql(session_id, trace_path, _enchron_slices_sql(), env)
+            main_rows, b2 = _query_perfetto_sql(session_id, trace_path, _main_thread_running_sql(pkg), env)
+            lock_rows, b3 = _query_perfetto_sql(session_id, trace_path, _critical_lock_wait_sql(pkg), env)
+            if "trace_processor_shell" in (b1, b2, b3):
+                query_backend = "trace_processor_shell"
+        finally:
+            if session_id:
+                close_proc = _run(
+                    ["pico-cli", "perf", "session", "close", session_id],
+                    timeout_seconds=15.0,
+                    env=env,
+                )
+                session_closed = close_proc.returncode == 0
+    except _PerfQueryError as exc:
+        return attach_failure("runner-crashed", str(exc))
+
+    enchron_slices = aggregate_enchron_slices(slice_rows)
+    main_running = _parse_main_thread_running(main_rows)
+    lock_wait = _parse_lock_wait(lock_rows)
+    resource_snap = _collect_resource_snapshot(serial, pkg, env)
+
+    return ok_response(
+        {
+            "action": str(arguments.get("action") or "record"),
+            "source": "perfetto",
+            "package": pkg,
+            "seconds": seconds,
+            "nominalFps": nominal_fps,
+            "pbtxPath": pbtx_arg,
+            "tracePath": str(trace_path),
+            "traceBytes": trace_path.stat().st_size,
+            "queryBackend": query_backend,
+            "sessionClosed": session_closed,
+            "appOverview": app_overview,
+            "appBusyRunnings": app_busy_runnings,
+            "spatialOverview": spatial_overview,
+            "enchronSlices": enchron_slices,
+            "enchronSlicesByName": {item["name"]: item for item in enchron_slices},
+            "topLimiterSlice": enchron_slices[0]["name"] if enchron_slices else None,
+            "mainThreadRunning": main_running,
+            "maxMainThreadRunningMs": main_running["maxSingleSliceRunningMs"],
+            "lockWait": lock_wait,
+            "criticalLockWaitShare": lock_wait["criticalLockWaitShare"],
+            "resourceSnapshot": resource_snap,
+            "totalPssMb": resource_snap["totalPssMb"],
+            "frameIntervalsMs": [],
+            "sampleCount": 0,
+        }
+    )
+
+
+def _read_cpu_temp_c(serial: str, env: dict[str, str]) -> float | None:
+    proc = _run(
+        [
+            "adb", "-s", serial, "shell",
+            "dumpsys thermalservice 2>/dev/null; "
+            "for z in /sys/class/thermal/thermal_zone*; do "
+            "[ -r \"$z/type\" ] && [ -r \"$z/temp\" ] && "
+            "printf '%s=%s\\n' \"$(cat \"$z/type\" 2>/dev/null)\" \"$(cat \"$z/temp\" 2>/dev/null)\"; "
+            "done",
+        ],
+        timeout_seconds=10.0,
+        env=env,
+    )
+    return parse_cpu_temp_c(proc.stdout if proc.returncode == 0 else "")
+
+
+def _run_perf_trace_live(
+    serial: str,
+    arguments: dict[str, Any],
+    timeout_seconds: float,
+    env: dict[str, str],
+) -> dict[str, Any]:
+    pkg = str(arguments.get("package") or DEBUG_PACKAGE)
+    seconds = max(1, int(arguments.get("seconds", 5)))
+    _run(
+        ["adb", "-s", serial, "shell", "setprop", "debug.sprt.fps.log", "1"],
+        timeout_seconds=10.0,
+        env=env,
+    )
+    report_path = _resolve_perf_output_path(arguments, "live", ".json")
+    live_proc = _run(
+        [
+            "pico-cli", "perf", "live", "run",
+            "--device", serial,
+            "--package", pkg,
+            "-t", str(seconds),
+            "--save",
+            "-o", str(report_path),
+        ],
+        timeout_seconds=max(timeout_seconds, seconds + 25.0),
+        env=env,
+    )
+    live_doc: dict[str, Any] | None = None
+    if report_path.is_file() and report_path.stat().st_size > 0:
+        try:
+            decoded = json.loads(report_path.read_text(encoding="utf-8"))
+            if isinstance(decoded, dict):
+                live_doc = decoded
+        except json.JSONDecodeError:
+            live_doc = None
+    if live_doc is None:
+        live_doc = _parse_json_stdout(live_proc.stdout)
+    if live_proc.returncode != 0 or not isinstance(live_doc, dict):
+        return attach_failure(
+            "runner-crashed",
+            f"pico-cli perf live run failed (rc={live_proc.returncode}): "
+            f"{live_proc.stderr.strip() or live_proc.stdout.strip()[:300]}",
+        )
+
+    raw_summary = live_doc.get("summary")
+    summary_src = dict(raw_summary) if isinstance(raw_summary, dict) else {}
+    intervals_ms: list[float] = []
+    raw_series = live_doc.get("rawData") or live_doc.get("rawTimeseries") or []
+    if isinstance(raw_series, list):
+        for sample in raw_series:
+            if not isinstance(sample, dict):
+                continue
+            fps_val = sample.get("appFps") or sample.get("sysFps")
+            if isinstance(fps_val, (int, float)) and fps_val > 0:
+                intervals_ms.append(round(1000.0 / float(fps_val), 3))
+
+    mem_proc = _run(
+        ["adb", "-s", serial, "shell", "dumpsys", "meminfo", pkg],
+        timeout_seconds=15.0,
+        env=env,
+    )
+    mem = parse_meminfo_snapshot(mem_proc.stdout if mem_proc.returncode == 0 else "")
+    mem_pss = summary_src["memPss"] if "memPss" in summary_src else mem["totalPssMb"]
+    cpu_temp = summary_src["cpuTemp"] if "cpuTemp" in summary_src else _read_cpu_temp_c(serial, env)
+
+    structured_summary = {
+        "sysFps": summary_src.get("sysFps"),
+        "appFps": summary_src.get("appFps"),
+        "appCpu": summary_src.get("appCpu"),
+        "systemCpu": summary_src.get("systemCpu"),
+        "gpuUsage": summary_src.get("gpuUsage"),
+        "gpuFreq": summary_src.get("gpuFreq"),
+        "cpuTemp": cpu_temp,
+        "gpuTemp": summary_src.get("gpuTemp"),
+        "memPss": mem_pss,
+    }
+    return ok_response(
+        {
+            "action": "live",
+            "source": "pico-perf-live",
+            "package": pkg,
+            "seconds": seconds,
+            "reportPath": str(report_path),
+            "sysFps": structured_summary["sysFps"],
+            "appFps": structured_summary["appFps"],
+            "appCpu": structured_summary["appCpu"],
+            "systemCpu": structured_summary["systemCpu"],
+            "gpuUsage": structured_summary["gpuUsage"],
+            "gpuFreq": structured_summary["gpuFreq"],
+            "cpuTemp": structured_summary["cpuTemp"],
+            "gpuTemp": structured_summary["gpuTemp"],
+            "memPss": structured_summary["memPss"],
+            "totalPssMb": mem["totalPssMb"] if mem["totalPssMb"] is not None else (mem_pss if isinstance(mem_pss, (int, float)) else None),
+            "summary": structured_summary,
+            "liveSummary": raw_summary,
+            "diagnosis": live_doc.get("diagnosis"),
+            "frameIntervalsMs": intervals_ms,
+            "sampleCount": len(intervals_ms),
+        }
+    )
+
+
+def _run_perf_trace_gfxinfo(
+    serial: str,
+    arguments: dict[str, Any],
+    timeout_seconds: float,
+    env: dict[str, str],
+) -> dict[str, Any]:
+    pkg = str(arguments.get("package") or DEBUG_PACKAGE)
+    proc = _run(
+        ["adb", "-s", serial, "shell", "dumpsys", "gfxinfo", pkg, "framestats"],
+        timeout_seconds=15.0,
+        env=env,
+    )
+    intervals_ms: list[float] = []
+    if proc.returncode == 0:
+        in_profile = False
+        prev_vsync: int | None = None
+        for line in proc.stdout.splitlines():
+            s = line.strip()
+            if s == "---PROFILEDATA---":
+                in_profile = not in_profile
+                prev_vsync = None
+                continue
+            if not in_profile or not s or s.startswith("Flags"):
+                continue
+            cols = s.split(",")
+            if len(cols) >= 3:
+                try:
+                    vsync_ns = int(cols[1])
+                    if prev_vsync is not None and vsync_ns > prev_vsync:
+                        dt_ms = (vsync_ns - prev_vsync) / 1_000_000.0
+                        if 1.0 <= dt_ms <= 2000.0:
+                            intervals_ms.append(round(dt_ms, 3))
+                    prev_vsync = vsync_ns
+                except ValueError:
+                    continue
+    perf_source = "gfxinfo"
+    live_summary: dict[str, Any] | None = None
+    if not intervals_ms:
+        seconds = max(3, int(arguments.get("seconds", 3)))
+        _run(
+            ["adb", "-s", serial, "shell", "setprop", "debug.sprt.fps.log", "1"],
+            timeout_seconds=10.0,
+            env=env,
+        )
+        with tempfile.TemporaryDirectory(prefix="pico-live-") as td:
+            report_path = Path(td) / "live.json"
+            live_proc = _run(
+                [
+                    "pico-cli", "perf", "live", "run",
+                    "--device", serial,
+                    "--package", pkg,
+                    "-t", str(seconds),
+                    "--save",
+                    "-o", str(report_path),
+                ],
+                timeout_seconds=max(timeout_seconds, seconds + 25.0),
+                env=env,
+            )
+            if live_proc.returncode == 0 and report_path.is_file():
+                live_doc = json.loads(report_path.read_text(encoding="utf-8"))
+                perf_source = "pico-perf-live"
+                live_summary = live_doc.get("summary")
+                for sample in live_doc.get("rawData") or []:
+                    if not isinstance(sample, dict):
+                        continue
+                    fps_val = sample.get("appFps") or sample.get("sysFps")
+                    if isinstance(fps_val, (int, float)) and fps_val > 0:
+                        intervals_ms.append(round(1000.0 / float(fps_val), 3))
+    mem_proc = _run(
+        ["adb", "-s", serial, "shell", "dumpsys", "meminfo", pkg],
+        timeout_seconds=15.0,
+        env=env,
+    )
+    mem = parse_meminfo_snapshot(mem_proc.stdout if mem_proc.returncode == 0 else "")
+    return ok_response(
+        {
+            "source": perf_source,
+            "frameIntervalsMs": intervals_ms,
+            "sampleCount": len(intervals_ms),
+            "totalPssMb": mem["totalPssMb"],
+            "liveSummary": live_summary,
+        }
+    )
+
+
 def probe_host_tools() -> dict[str, bool]:
-    import shutil
     env = toolchain_env()
     path = env.get("PATH")
     return {
         "spatialCli": shutil.which("pico-cli", path=path) is not None,
         "deviceBridge": shutil.which("adb", path=path) is not None,
         "java": shutil.which("java", path=path) is not None,
+        "traceProcessor": shutil.which("trace_processor_shell", path=path) is not None,
     }
 
 

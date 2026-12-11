@@ -272,11 +272,30 @@ VERBS: dict[str, Verb] = {
             tier="e2e",
             capabilities=frozenset({"python", "emulator"}),
             lane="device",
-            parameter=("action", "seconds", "metricKey", "nominalFps"),
-            choices={"action": ("sample", "spatial-trace", "gfxinfo")},
+            parameter=(
+                "action",
+                "seconds",
+                "metricKey",
+                "nominalFps",
+                "package",
+                "pbtx",
+                "outputPath",
+                "outputDir",
+                "spatialDiagnose",
+            ),
+            choices={
+                "action": (
+                    "record",
+                    "live",
+                    "resource-snapshot",
+                    "sample",
+                    "spatial-trace",
+                    "gfxinfo",
+                )
+            },
             evidence="perf-trace.json",
             schema="enchron.console.perf-trace@1",
-            budget_ms=90_000,
+            budget_ms=180_000,
         ),
         Verb(
             name="device.runtime-audit",

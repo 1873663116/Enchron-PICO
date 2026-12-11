@@ -11,12 +11,13 @@ def probe_host(root: Path | None = None) -> MachineProfile:
     caps: set[str] = {"python"}
     if platform.system() == "Darwin":
         caps.add("mac")
-    if root and (root / "gradlew").is_file():
+    tools = transport.probe_host_tools()
+    if (root and (root / "gradlew").is_file()) or tools.get("java"):
         caps.add("gradle")
-    else:
-        tools = transport.probe_host_tools()
-        if tools["java"]:
-            caps.add("gradle")
+    if tools.get("spatialCli"):
+        caps.add("spatial-cli")
+    if tools.get("traceProcessor"):
+        caps.add("trace-processor")
     return MachineProfile(capabilities=frozenset(caps), target=None, physical=None)
 
 
@@ -25,12 +26,14 @@ def probe(root: Path | None = None) -> MachineProfile:
     if platform.system() == "Darwin":
         caps.add("mac")
     tools = transport.probe_host_tools()
-    if (root and (root / "gradlew").is_file()) or tools["java"]:
+    if (root and (root / "gradlew").is_file()) or tools.get("java"):
         caps.add("gradle")
-    if tools["spatialCli"]:
+    if tools.get("spatialCli"):
         caps.add("spatial-cli")
-    if tools["deviceBridge"]:
+    if tools.get("deviceBridge"):
         caps.add("device-bridge")
+    if tools.get("traceProcessor"):
+        caps.add("trace-processor")
     env = transport.toolchain_env()
     serial = transport.resolve_device_serial(env=env)
     physical: str | None = None
@@ -57,8 +60,15 @@ def synthetic(name: str) -> MachineProfile:
         "linux": MachineProfile(frozenset({"python"}), None),
         "host": MachineProfile(frozenset({"python", "gradle"}), None),
         "mac": MachineProfile(frozenset({"python", "mac", "gradle"}), None),
-        "emulator": MachineProfile(frozenset({"python", "mac", "gradle", "spatial-cli", "device-bridge", "emulator", "simulator", "probe"}), "emulator-5554"),
-        "device": MachineProfile(frozenset({"python", "mac", "gradle", "spatial-cli", "device-bridge", "emulator", "simulator", "device", "probe"}), "pico-device-0", "pico-device-0"),
+        "emulator": MachineProfile(
+            frozenset({"python", "mac", "gradle", "spatial-cli", "device-bridge", "trace-processor", "emulator", "simulator", "probe"}),
+            "emulator-5554",
+        ),
+        "device": MachineProfile(
+            frozenset({"python", "mac", "gradle", "spatial-cli", "device-bridge", "trace-processor", "emulator", "simulator", "device", "probe"}),
+            "pico-device-0",
+            "pico-device-0",
+        ),
     }
     if name not in profiles:
         raise ValueError(f"unknown synthetic machine profile: {name}")
