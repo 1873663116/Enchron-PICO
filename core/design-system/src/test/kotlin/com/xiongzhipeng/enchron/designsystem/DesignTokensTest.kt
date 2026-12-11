@@ -71,21 +71,40 @@ class DesignTokensTest {
 
     @Test
     fun loadingSpinnerMathMatchesUpstreamMaterialCircularIndeterminateAdvance() {
-        val (start0, sweep0) = EnchronLoadingSpinnerMath.segmentDegrees(0f)
+        val (start0, end0) = MaterialCircularIndeterminateAdvance.segmentDegrees(0f)
         assertEquals(-20f, start0, 0.01f)
-        assertEquals(20f, sweep0, 0.01f)
+        assertEquals(20f, end0 - start0, 0.01f)
 
-        val (startPeak, sweepPeak) = EnchronLoadingSpinnerMath.segmentDegrees(667f / 5400f)
+        val (startPeak, endPeak) = MaterialCircularIndeterminateAdvance.segmentDegrees(667f / 5400f)
         assertEquals(1520f * (667f / 5400f) - 20f, startPeak, 0.05f)
-        assertEquals(270f, sweepPeak, 0.05f)
+        assertEquals(270f, endPeak - startPeak, 0.05f)
 
-        val (startCollapse, sweepCollapse) = EnchronLoadingSpinnerMath.segmentDegrees(1334f / 5400f)
+        val (startCollapse, endCollapse) = MaterialCircularIndeterminateAdvance.segmentDegrees(1334f / 5400f)
         assertEquals(1520f * (1334f / 5400f) - 20f + 250f, startCollapse, 0.05f)
-        assertEquals(20f, sweepCollapse, 0.05f)
+        assertEquals(20f, endCollapse - startCollapse, 0.05f)
 
-        val (startEnd, sweepEnd) = EnchronLoadingSpinnerMath.segmentDegrees(1f)
+        val (startEnd, endEnd) = MaterialCircularIndeterminateAdvance.segmentDegrees(1f)
         assertEquals(2500f, startEnd, 0.05f)
-        assertEquals(20f, sweepEnd, 0.05f)
+        assertEquals(20f, endEnd - startEnd, 0.05f)
         assertEquals(((start0 % 360f) + 360f) % 360f, ((startEnd % 360f) + 360f) % 360f, 0.05f)
+    }
+
+    @Test
+    fun loadingSpinnerStatusCyclingAndSkeletonPulseMatchUpstreamSemantics() {
+        assertEquals(null, resolveLoadingSpinnerStatusLine(emptyList(), 0))
+        assertEquals(null, resolveLoadingSpinnerStatusLine(listOf("", "   "), 0))
+        val lines = listOf("Desktop", "Video", "40.0 Mbps")
+        assertEquals("Desktop", resolveLoadingSpinnerStatusLine(lines, 0))
+        assertEquals("Video", resolveLoadingSpinnerStatusLine(lines, 1))
+        assertEquals("40.0 Mbps", resolveLoadingSpinnerStatusLine(lines, 2))
+        assertEquals("Desktop", resolveLoadingSpinnerStatusLine(lines, 3))
+
+        assertEquals(1f, resolveSkeletonPulseAlpha(0f, reduceMotion = false), 0.0001f)
+        assertEquals(DesignTokens.Card.skeletonMinimumOpacity, resolveSkeletonPulseAlpha(1f, reduceMotion = false), 0.0001f)
+        assertEquals(1f, resolveSkeletonPulseAlpha(0.75f, reduceMotion = true), 0.0001f)
+        assertTrue(DesignTokens.Window.loadingOverlayFrontOffsetZ > DesignTokens.Window.zero)
+        assertTrue(DesignTokens.Window.loadingOverlayFrontOffsetZ < DesignTokens.Window.augmentFrontOffsetZ)
+        assertTrue(DesignTokens.LoadingSpinner.defaultSize < DesignTokens.LoadingSpinner.dockedSize)
+        assertTrue(DesignTokens.LoadingSpinner.dockedSize < DesignTokens.LoadingSpinner.panoramaSize)
     }
 }

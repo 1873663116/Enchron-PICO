@@ -394,14 +394,27 @@ class PlaybackPipelineCoreTest {
                 isPaused = false,
                 isOpening = true,
                 isSeekInProgress = false,
-                deliveryLagMs = 900L,
+                deliveryLagMs = 1200L,
                 pendingReadSeconds = 2.0,
                 hasVideo = true,
                 decodedVideoFrames = 10L,
                 millisSinceLastVideoFrame = 2000L
             )
         )
-        assertTrue(
+        assertFalse(
+            PlaybackPipelineTransitionPolicy.shouldEnterStarved(
+                status = PlaybackPipelineStatus.RUNNING,
+                isPaused = false,
+                isOpening = false,
+                isSeekInProgress = false,
+                deliveryLagMs = 0L,
+                pendingReadSeconds = 2.0,
+                hasVideo = true,
+                decodedVideoFrames = 10L,
+                millisSinceLastVideoFrame = 40L
+            )
+        )
+        assertFalse(
             PlaybackPipelineTransitionPolicy.shouldEnterStarved(
                 status = PlaybackPipelineStatus.RUNNING,
                 isPaused = false,
@@ -421,10 +434,84 @@ class PlaybackPipelineCoreTest {
                 isOpening = false,
                 isSeekInProgress = false,
                 deliveryLagMs = 0L,
-                pendingReadSeconds = 0.6,
+                pendingReadSeconds = 0.0,
                 hasVideo = true,
                 decodedVideoFrames = 10L,
-                millisSinceLastVideoFrame = 100L
+                millisSinceLastVideoFrame = 1000L
+            )
+        )
+        assertTrue(
+            PlaybackPipelineTransitionPolicy.shouldEnterStarved(
+                status = PlaybackPipelineStatus.RUNNING,
+                isPaused = false,
+                isOpening = false,
+                isSeekInProgress = false,
+                deliveryLagMs = 1000L,
+                pendingReadSeconds = 0.0,
+                hasVideo = true,
+                decodedVideoFrames = 10L,
+                millisSinceLastVideoFrame = 450L
+            )
+        )
+        assertTrue(
+            PlaybackPipelineTransitionPolicy.shouldEnterStarved(
+                status = PlaybackPipelineStatus.RUNNING,
+                isPaused = false,
+                isOpening = false,
+                isSeekInProgress = false,
+                deliveryLagMs = 0L,
+                pendingReadSeconds = 1.6,
+                hasVideo = false,
+                decodedVideoFrames = 0L,
+                millisSinceLastVideoFrame = 0L
+            )
+        )
+        assertFalse(
+            PlaybackPipelineTransitionPolicy.shouldExitStarved(
+                status = PlaybackPipelineStatus.STARVED,
+                isPaused = false,
+                deliveryLagMs = 100L,
+                pendingReadSeconds = 0.0,
+                hasVideo = true,
+                decodedVideoFrames = 11L,
+                starvedBaselineDecodedFrames = 10L,
+                millisSinceLastVideoFrame = 40L
+            )
+        )
+        assertFalse(
+            PlaybackPipelineTransitionPolicy.shouldExitStarved(
+                status = PlaybackPipelineStatus.STARVED,
+                isPaused = false,
+                deliveryLagMs = 500L,
+                pendingReadSeconds = 0.0,
+                hasVideo = true,
+                decodedVideoFrames = 14L,
+                starvedBaselineDecodedFrames = 10L,
+                millisSinceLastVideoFrame = 40L
+            )
+        )
+        assertTrue(
+            PlaybackPipelineTransitionPolicy.shouldExitStarved(
+                status = PlaybackPipelineStatus.STARVED,
+                isPaused = false,
+                deliveryLagMs = 200L,
+                pendingReadSeconds = 1.2,
+                hasVideo = true,
+                decodedVideoFrames = 12L,
+                starvedBaselineDecodedFrames = 10L,
+                millisSinceLastVideoFrame = 40L
+            )
+        )
+        assertTrue(
+            PlaybackPipelineTransitionPolicy.shouldExitStarved(
+                status = PlaybackPipelineStatus.STARVED,
+                isPaused = false,
+                deliveryLagMs = 100L,
+                pendingReadSeconds = 0.1,
+                hasVideo = false,
+                decodedVideoFrames = 0L,
+                starvedBaselineDecodedFrames = 0L,
+                millisSinceLastVideoFrame = 0L
             )
         )
     }

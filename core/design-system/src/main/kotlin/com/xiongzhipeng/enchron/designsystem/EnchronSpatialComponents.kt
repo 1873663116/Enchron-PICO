@@ -1,6 +1,11 @@
 package com.xiongzhipeng.enchron.designsystem
 
+import android.graphics.BlendMode
+import android.graphics.BlurMaskFilter
+import android.graphics.Paint
+import android.graphics.RectF
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -36,6 +41,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -90,7 +96,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -100,10 +109,12 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -206,13 +217,6 @@ fun FlowGridLayout(
     }
 }
 
-object EnchronLoadingSpinnerMath {
-    fun segmentDegrees(animationFraction: Float): Pair<Float, Float> {
-        val (startDegrees, endDegrees) = MaterialCircularIndeterminateAdvance.segmentDegrees(animationFraction)
-        return startDegrees to (endDegrees - startDegrees)
-    }
-}
-
 object MaterialCircularIndeterminateAdvance {
     fun segmentDegrees(animationFraction: Float): Pair<Float, Float> {
         val fraction = animationFraction.coerceIn(0f, 1f).toDouble()
@@ -258,6 +262,162 @@ fun formatSourceReadRate(bytesPerSecond: Long): String {
     }
 }
 
+fun resolveLoadingSpinnerStatusLine(lines: List<String>, tickIndex: Int): String? {
+    val nonBlank = lines.filter { it.isNotBlank() }
+    if (nonBlank.isEmpty()) return null
+    val index = ((tickIndex % nonBlank.size) + nonBlank.size) % nonBlank.size
+    return nonBlank[index]
+}
+
+enum class EnchronSkeletonVariant {
+    VIDEO,
+    FOLDER,
+    POSTER,
+    EPISODE
+}
+
+fun resolveSkeletonPulseAlpha(fraction: Float, reduceMotion: Boolean): Float {
+    if (reduceMotion) return 1f
+    val clamped = fraction.coerceIn(0f, 1f)
+    return 1f - (1f - DesignTokens.Card.skeletonMinimumOpacity) * clamped
+}
+
+@Composable
+fun EnchronSkeletonCard(
+    variant: EnchronSkeletonVariant,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val reduceMotion = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        }.getOrDefault(false)
+    }
+    val pulseAlpha = if (reduceMotion) {
+        1f
+    } else {
+        val transition = rememberInfiniteTransition(label = "EnchronSkeletonCard")
+        val fraction by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = DesignTokens.AnimationToken.skeletonCycleMs,
+                    easing = FastOutSlowInEasing
+                ),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "EnchronSkeletonPulse"
+        )
+        resolveSkeletonPulseAlpha(fraction, reduceMotion = false)
+    }
+    val surfaceShape = DesignTokens.ShapeToken.card
+    val barShape = DesignTokens.ShapeToken.badge
+    Column(
+        modifier = modifier
+            .alpha(pulseAlpha)
+            .clearAndSetSemantics {},
+        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)
+    ) {
+        when (variant) {
+            EnchronSkeletonVariant.POSTER -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(DesignTokens.Card.skeletonPosterAspectRatio)
+                        .clip(surfaceShape)
+                        .background(DesignTokens.Card.skeletonSurfaceColor)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(DesignTokens.Card.skeletonTitleWidthFraction)
+                        .height(DesignTokens.Card.skeletonTitleHeight)
+                        .clip(barShape)
+                        .background(DesignTokens.Card.skeletonBarColor)
+                )
+            }
+            EnchronSkeletonVariant.VIDEO -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(DesignTokens.Card.skeletonVideoAspectRatio)
+                        .clip(surfaceShape)
+                        .background(DesignTokens.Card.skeletonSurfaceColor)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(DesignTokens.Card.skeletonTitleWidthFraction)
+                        .height(DesignTokens.Card.skeletonTitleHeight)
+                        .clip(barShape)
+                        .background(DesignTokens.Card.skeletonBarColor)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(DesignTokens.Card.skeletonSubtitleWidthFraction)
+                        .height(DesignTokens.Card.skeletonSubtitleHeight)
+                        .clip(barShape)
+                        .background(DesignTokens.Card.skeletonBarColor)
+                )
+            }
+            EnchronSkeletonVariant.FOLDER -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(DesignTokens.Card.fileCardHeight)
+                        .clip(surfaceShape)
+                        .background(DesignTokens.Card.skeletonSurfaceColor)
+                        .padding(DesignTokens.Card.paddingH),
+                    contentAlignment = Alignment.BottomStart
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(DesignTokens.Card.skeletonTitleWidthFraction)
+                                .height(DesignTokens.Card.skeletonTitleHeight)
+                                .clip(barShape)
+                                .background(DesignTokens.Card.skeletonBarColor)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(DesignTokens.Card.skeletonSubtitleWidthFraction)
+                                .height(DesignTokens.Card.skeletonSubtitleHeight)
+                                .clip(barShape)
+                                .background(DesignTokens.Card.skeletonBarColor)
+                        )
+                    }
+                }
+            }
+            EnchronSkeletonVariant.EPISODE -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(DesignTokens.Card.skeletonVideoAspectRatio)
+                        .clip(surfaceShape)
+                        .background(DesignTokens.Card.skeletonSurfaceColor)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(DesignTokens.Card.skeletonSubtitleWidthFraction)
+                        .height(DesignTokens.Card.skeletonSubtitleHeight)
+                        .clip(barShape)
+                        .background(DesignTokens.Card.skeletonBarColor)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(DesignTokens.Card.skeletonTitleWidthFraction)
+                        .height(DesignTokens.Card.skeletonTitleHeight)
+                        .clip(barShape)
+                        .background(DesignTokens.Card.skeletonBarColor)
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun EnchronLoadingRing(
     modifier: Modifier = Modifier,
@@ -266,7 +426,10 @@ fun EnchronLoadingRing(
     showBorder: Boolean = true,
     showReconnectNotice: Boolean = false,
     sourceReadBytesPerSecond: Long? = null,
-    statusText: String? = null
+    statusText: String? = null,
+    sourceReadBytesPerSecondProvider: (() -> Long?)? = null,
+    sourceReadPendingSecondsProvider: (() -> Double)? = null,
+    statusLinesProvider: (() -> List<String>)? = null
 ) {
     val transition = rememberInfiniteTransition(label = "EnchronLoadingRing")
     val animationFraction by transition.animateFloat(
@@ -281,12 +444,71 @@ fun EnchronLoadingRing(
         ),
         label = "EnchronLoadingRingCycle"
     )
+    val latestBytesProvider by rememberUpdatedState(sourceReadBytesPerSecondProvider)
+    val latestPendingProvider by rememberUpdatedState(sourceReadPendingSecondsProvider)
+    val latestStatusProvider by rememberUpdatedState(statusLinesProvider)
+
+    var polledBytesPerSecond by remember { mutableStateOf(sourceReadBytesPerSecondProvider?.invoke()) }
+    var polledPendingSeconds by remember { mutableStateOf(sourceReadPendingSecondsProvider?.invoke() ?: 0.0) }
+    var statusTickIndex by remember { mutableIntStateOf(0) }
+    var polledStatusLines by remember { mutableStateOf(statusLinesProvider?.invoke().orEmpty()) }
+
+    val hasTelemetryProviders = sourceReadBytesPerSecondProvider != null || sourceReadPendingSecondsProvider != null
+    LaunchedEffect(hasTelemetryProviders) {
+        if (!hasTelemetryProviders) return@LaunchedEffect
+        while (true) {
+            polledBytesPerSecond = latestBytesProvider?.invoke()
+            polledPendingSeconds = latestPendingProvider?.invoke() ?: 0.0
+            delay(DesignTokens.LoadingSpinner.telemetryPollIntervalMs)
+        }
+    }
+
+    val hasStatusProvider = statusLinesProvider != null
+    LaunchedEffect(hasStatusProvider) {
+        if (!hasStatusProvider) return@LaunchedEffect
+        statusTickIndex = 0
+        while (true) {
+            polledStatusLines = latestStatusProvider?.invoke().orEmpty()
+            delay(DesignTokens.LoadingSpinner.statusCycleIntervalMs)
+            statusTickIndex += 1
+        }
+    }
+
+    val effectiveBytesPerSecond = if (sourceReadBytesPerSecondProvider != null) {
+        polledBytesPerSecond
+    } else {
+        sourceReadBytesPerSecond
+    }
+    val effectiveReconnectNotice = if (sourceReadPendingSecondsProvider != null) {
+        polledPendingSeconds >= DesignTokens.LoadingSpinner.reconnectThresholdSeconds
+    } else {
+        showReconnectNotice
+    }
+    val effectiveStatusText = if (statusLinesProvider != null) {
+        resolveLoadingSpinnerStatusLine(polledStatusLines, statusTickIndex)
+    } else {
+        statusText
+    }
+
+    val glowPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            blendMode = BlendMode.SCREEN
+        }
+    }
+    val glowArcRect = remember { RectF() }
+    var cachedBlurRadiusPx by remember { mutableFloatStateOf(-1f) }
+
     val textScale = (size.value / DesignTokens.LoadingSpinner.defaultSize.value).coerceAtLeast(0.5f)
     val labelFontSize = DesignTokens.LoadingSpinner.baseLabelFontSize * textScale
     val labelStyle = PicoTheme.typography.labelMedium.copy(fontSize = labelFontSize)
     val monospacedLabelStyle = labelStyle.copy(fontFamily = FontFamily.Monospace)
     Column(
-        modifier = modifier,
+        modifier = modifier.padding(
+            horizontal = DesignTokens.Spacing.md,
+            vertical = DesignTokens.Spacing.xs
+        ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs * textScale)
     ) {
@@ -314,18 +536,22 @@ fun EnchronLoadingRing(
                 val radius = innerSpan * DesignTokens.LoadingSpinner.arcRadiusFraction
                 val topLeft = Offset(center.x - radius, center.y - radius)
                 val arcSize = Size(radius * 2f, radius * 2f)
-                drawArc(
-                    color = color.copy(alpha = DesignTokens.LoadingSpinner.glowOpacity),
-                    startAngle = startDeg,
-                    sweepAngle = sweepDeg,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(
-                        width = strokePx * DesignTokens.LoadingSpinner.glowStrokeMultiplier,
-                        cap = StrokeCap.Round
-                    )
+                val blurRadiusPx = (strokePx * DesignTokens.LoadingSpinner.glowBlurRadiusMultiplier).coerceAtLeast(1f)
+                if (abs(cachedBlurRadiusPx - blurRadiusPx) > 0.5f) {
+                    glowPaint.maskFilter = BlurMaskFilter(blurRadiusPx, BlurMaskFilter.Blur.NORMAL)
+                    cachedBlurRadiusPx = blurRadiusPx
+                }
+                glowPaint.color = color.copy(alpha = DesignTokens.LoadingSpinner.glowOpacity).toArgb()
+                glowPaint.strokeWidth = strokePx * DesignTokens.LoadingSpinner.glowStrokeMultiplier
+                glowArcRect.set(
+                    topLeft.x,
+                    topLeft.y,
+                    topLeft.x + arcSize.width,
+                    topLeft.y + arcSize.height
                 )
+                drawIntoCanvas { canvas ->
+                    canvas.nativeCanvas.drawArc(glowArcRect, startDeg, sweepDeg, false, glowPaint)
+                }
                 drawArc(
                     color = DesignTokens.LoadingSpinner.foregroundColor.copy(
                         alpha = DesignTokens.LoadingSpinner.foregroundOpacity
@@ -339,29 +565,54 @@ fun EnchronLoadingRing(
                 )
             }
         }
-        if (showReconnectNotice) {
-            Text(
-                text = stringResource(R.string.str_reconnecting_27b803),
-                style = labelStyle,
-                color = EnchronVibrant.secondaryText,
-                modifier = Modifier.semantics { testTag = "LoadingSpinner-reconnect-notice" }
-            )
-        }
-        if (sourceReadBytesPerSecond != null) {
-            Text(
-                text = formatSourceReadRate(sourceReadBytesPerSecond),
-                style = monospacedLabelStyle,
-                color = EnchronVibrant.secondaryText,
-                modifier = Modifier.semantics { testTag = "LoadingSpinner-read-rate" }
-            )
-        }
-        if (!statusText.isNullOrBlank()) {
-            Text(
-                text = statusText,
-                style = monospacedLabelStyle,
-                color = EnchronVibrant.secondaryText,
-                modifier = Modifier.semantics { testTag = "LoadingSpinner-status" }
-            )
+        val hasSubLabels = effectiveReconnectNotice ||
+            effectiveBytesPerSecond != null ||
+            !effectiveStatusText.isNullOrBlank()
+        if (hasSubLabels) {
+            val pillShape = RoundedCornerShape(DesignTokens.LoadingSpinner.labelPillCornerRadius * textScale)
+            Column(
+                modifier = Modifier
+                    .clip(pillShape)
+                    .background(DesignTokens.Surface.hudBackdrop)
+                    .let { base ->
+                        if (showBorder) {
+                            base.border(DesignTokens.Stroke.subtle, DesignTokens.Surface.chromeBorder, pillShape)
+                        } else {
+                            base
+                        }
+                    }
+                    .padding(
+                        horizontal = DesignTokens.LoadingSpinner.labelPillPaddingH * textScale,
+                        vertical = DesignTokens.LoadingSpinner.labelPillPaddingV * textScale
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs * textScale)
+            ) {
+                if (effectiveReconnectNotice) {
+                    Text(
+                        text = stringResource(R.string.str_reconnecting_27b803),
+                        style = labelStyle,
+                        color = DesignTokens.LoadingSpinner.labelForegroundColor,
+                        modifier = Modifier.semantics { testTag = "LoadingSpinner-reconnect-notice" }
+                    )
+                }
+                if (effectiveBytesPerSecond != null) {
+                    Text(
+                        text = formatSourceReadRate(effectiveBytesPerSecond),
+                        style = monospacedLabelStyle,
+                        color = DesignTokens.LoadingSpinner.labelForegroundColor,
+                        modifier = Modifier.semantics { testTag = "LoadingSpinner-read-rate" }
+                    )
+                }
+                if (!effectiveStatusText.isNullOrBlank()) {
+                    Text(
+                        text = effectiveStatusText,
+                        style = monospacedLabelStyle,
+                        color = DesignTokens.LoadingSpinner.labelForegroundColor,
+                        modifier = Modifier.semantics { testTag = "LoadingSpinner-status" }
+                    )
+                }
+            }
         }
     }
 }

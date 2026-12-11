@@ -80,6 +80,12 @@ object StagePoseMetrics {
     var values: Map<String, Float> = emptyMap()
 }
 
+data class SpatialOverlayPose(
+    val position: Vector3,
+    val rotation: Quat,
+    val scale: Float = 1f
+)
+
 class SpatialVideoRig(
     private val widthPx: Int = 1920,
     private val heightPx: Int = 1080
@@ -90,6 +96,9 @@ class SpatialVideoRig(
     val subtitleEntity: Entity = Entity()
     val interactionRootEntity: Entity = Entity()
     val surfaceRenderTexture: SurfaceRenderTexture = SurfaceRenderTexture(widthPx, heightPx, 0, 0L)
+    @Volatile
+    var dockedLoadingAnchorPose: SpatialOverlayPose? = null
+        private set
 
     private val interactionChildEntities: MutableList<Entity> = mutableListOf()
     private val interactionShapes: MutableList<ShapeResource> = mutableListOf()
@@ -156,6 +165,7 @@ class SpatialVideoRig(
         cornerRadiusMeters: Float = DesignTokens.Window.windowCornerRadiusMeters,
         centerOffset: Vector3 = Vector3(0f, 0f, 0f)
     ) {
+        dockedLoadingAnchorPose = null
         clearSceneAttachments()
         val safeW = widthMeters.coerceIn(0.05f, 4.0f)
         val safeH = heightMeters.coerceIn(0.05f, 2.4f)
@@ -263,6 +273,7 @@ class SpatialVideoRig(
                 name = "stage-panorama-$spanDegrees"
             )
             attachVideoMesh(domeMesh, pictureFormat, enableBlurReflection = false, cullFront = false)
+            dockedLoadingAnchorPose = null
             setEntityPosition(screenEntity, 0f, 1.5f, 0f)
             setEntityPosition(interactionRootEntity, 0f, 1.5f, 0f)
             setEntityRotation(interactionRootEntity, 0f)
@@ -375,6 +386,16 @@ class SpatialVideoRig(
             y = pose.positionMeters.y,
             z = pose.positionMeters.z + 0.04f
         )
+        val dockedDistance = abs(pose.positionMeters.z).coerceAtLeast(1.8f)
+        dockedLoadingAnchorPose = SpatialOverlayPose(
+            position = Vector3(
+                pose.positionMeters.x,
+                pose.positionMeters.y,
+                pose.positionMeters.z + 0.05f
+            ),
+            rotation = Quat(0f, 0f, 0f, 1f),
+            scale = (dockedDistance / 1.8f).coerceIn(1f, 10f)
+        )
     }
 
     private fun applyDockedStage(
@@ -471,6 +492,15 @@ class SpatialVideoRig(
             z = center.z + forward.z * 0.04f,
             rotation = screenRotation
         )
+        dockedLoadingAnchorPose = SpatialOverlayPose(
+            position = Vector3(
+                center.x + forward.x * 0.05f,
+                center.y + forward.y * 0.05f,
+                center.z + forward.z * 0.05f
+            ),
+            rotation = screenRotation,
+            scale = (pose.effectiveDistance / 1.8f).coerceIn(1f, 10f)
+        )
         val metrics = stage.applyScreen(
             center = center,
             forward = forward,
@@ -496,6 +526,7 @@ class SpatialVideoRig(
     }
 
     private fun detachVideoScreen() {
+        dockedLoadingAnchorPose = null
         if (screenEntity.hasParent()) {
             runCatching { screenEntity.removeFromParent() }
         }

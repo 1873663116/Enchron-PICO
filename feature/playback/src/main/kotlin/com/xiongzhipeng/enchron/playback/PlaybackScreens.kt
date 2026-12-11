@@ -75,7 +75,8 @@ fun PlayerWindowScreen(
     onEnterImmersiveStage: (CinemaEnvironmentId?, EnvironmentAppearance?) -> Unit,
     onClosePlayerWindow: () -> Unit,
     modifier: Modifier = Modifier,
-    developerStatsEnabled: Boolean = false
+    developerStatsEnabled: Boolean = false,
+    suppressLoadingOverlay: Boolean = false
 ) {
     val state by runtime.uiState.collectAsState()
     val subtitleFrame by runtime.subtitleFrame.collectAsState()
@@ -169,21 +170,32 @@ fun PlayerWindowScreen(
         } else {
             PlaybackLoadingVisibility.NONE
         }
-        val isStreamingConnecting = state.externalSession != null &&
-            state.pipeline.surfaceOwner == SurfaceOwnerKind.NONE
-        val showWindowLoading = WindowPlaybackLoadingVisibility.shouldShow(
+        val externalSession = state.externalSession
+        val isStreamingConnecting = externalSession != null && (
+            externalSession.isLoadingProvider?.invoke()
+                ?: (state.pipeline.surfaceOwner == SurfaceOwnerKind.NONE)
+            )
+        val showWindowLoading = !suppressLoadingOverlay && WindowPlaybackLoadingVisibility.shouldShow(
             hasPlaybackError = state.activeIssue != null,
             loadingVisibility = if (isStreamingConnecting) PlaybackLoadingVisibility.LOADING else loadingVisibility,
             isPresentationTransitionActive = state.isPresentationTransitionActive
         )
         if (showWindowLoading) {
             EnchronLoadingRing(
-                sourceReadBytesPerSecond = if (isStreamingConnecting) null else state.pipeline.sourceReadBytesPerSecond,
-                showReconnectNotice = !isStreamingConnecting &&
-                    state.pipeline.sourceReadPendingSeconds >= DesignTokens.LoadingSpinner.reconnectThresholdSeconds,
+                sourceReadBytesPerSecondProvider = if (isStreamingConnecting) {
+                    null
+                } else {
+                    { runtime.uiState.value.pipeline.sourceReadBytesPerSecond }
+                },
+                sourceReadPendingSecondsProvider = if (isStreamingConnecting) {
+                    null
+                } else {
+                    { runtime.uiState.value.pipeline.sourceReadPendingSeconds }
+                },
+                statusLinesProvider = if (isStreamingConnecting) externalSession?.statusLinesProvider else null,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .offset(z = DesignTokens.Spacing.sm)
+                    .offset(z = DesignTokens.Window.loadingOverlayFrontOffsetZ)
                     .semantics { testTag = "PlayerUI-loading-spinner" }
             )
         }
@@ -721,12 +733,12 @@ fun ImmersiveCinemaStage(
         }
     }
 
-    val showImmersiveLoading = (isStageSceneLoading && !state.isPresentationTransitionActive) ||
-        ImmersivePlaybackStallIndicatorPlacement.isVisible(
-            loadingStage = state.loadingStage,
-            presentation = state.presentation,
-            transitionIsActive = state.isPresentationTransitionActive
-        )
+    val showImmersiveLoading = ImmersivePlaybackStallIndicatorPlacement.isVisible(
+        loadingStage = state.loadingStage,
+        presentation = state.presentation,
+        transitionIsActive = state.isPresentationTransitionActive
+    )
+    var lastAppliedLoadingPose by remember(rig) { mutableStateOf<SpatialOverlayPose?>(null) }
 
     LaunchedEffect(rig, subtitleFrame) {
         rig.updateSubtitleOverlayAsync(subtitleFrame)
@@ -789,11 +801,9 @@ fun ImmersiveCinemaStage(
                                 size = if (isPanorama) {
                                     DesignTokens.LoadingSpinner.panoramaSize
                                 } else {
-                                    DesignTokens.LoadingSpinner.defaultSize
+                                    DesignTokens.LoadingSpinner.dockedSize
                                 },
-                                sourceReadBytesPerSecond = if (isStageSceneLoading) null else state.pipeline.sourceReadBytesPerSecond,
-                                showReconnectNotice = !isStageSceneLoading &&
-                                    state.pipeline.sourceReadPendingSeconds >= DesignTokens.LoadingSpinner.reconnectThresholdSeconds,
+                                sourceReadBytesPerSecondProvider = { runtime.uiState.value.pipeline.sourceReadBytesPerSecond },
                                 modifier = Modifier.semantics { testTag = "PlayerUI-immersive-loading-spinner" }
                             )
                         }
@@ -881,7 +891,12 @@ fun ImmersiveCinemaStage(
             initial = { content, attachments ->
                 content.addEntity(rig.rootEntity)
                 attachments.entity(IMMERSIVE_LOADING_INDICATOR_PANEL_ID)?.let { loadingEntity ->
-                    positionImmersiveLoadingEntity(loadingEntity, state)
+                    lastAppliedLoadingPose = applyImmersiveLoadingPoseIfChanged(
+                        entity = loadingEntity,
+                        rig = rig,
+                        state = state,
+                        previousPose = lastAppliedLoadingPose
+                    )
                     if (showImmersiveLoading) {
                         content.addEntity(loadingEntity)
                     }
@@ -932,10 +947,17 @@ fun ImmersiveCinemaStage(
             },
             update = { content, attachments ->
                 attachments.entity(IMMERSIVE_LOADING_INDICATOR_PANEL_ID)?.let { loadingEntity ->
-                    positionImmersiveLoadingEntity(loadingEntity, state)
-                    if (showImmersiveLoading && !loadingEntity.hasParent()) {
-                        content.addEntity(loadingEntity)
-                    } else if (!showImmersiveLoading && loadingEntity.hasParent()) {
+                    if (showImmersiveLoading) {
+                        lastAppliedLoadingPose = applyImmersiveLoadingPoseIfChanged(
+                            entity = loadingEntity,
+                            rig = rig,
+                            state = state,
+                            previousPose = lastAppliedLoadingPose
+                        )
+                        if (!loadingEntity.hasParent()) {
+                            content.addEntity(loadingEntity)
+                        }
+                    } else if (loadingEntity.hasParent()) {
                         loadingEntity.removeFromParent()
                     }
                 }
@@ -1101,34 +1123,64 @@ private fun Modifier.enchronPanoramicDragRotation(
     }
 }
 
-private fun positionImmersiveLoadingEntity(
-    entity: com.pico.spatial.core.ecs.Entity,
+private fun resolveImmersiveLoadingPose(
+    rig: SpatialVideoRig,
     state: PlaybackUiState
-) {
+): SpatialOverlayPose {
     val isPanorama = state.presentation == PlaybackPresentation.PANORAMA ||
         state.pipeline.pictureFormat.projectionKind.isPanoramic
+    if (isPanorama) {
+        return SpatialOverlayPose(
+            position = Vector3(0f, IMMERSIVE_PANORAMA_LOADING_Y, IMMERSIVE_PANORAMA_LOADING_Z),
+            rotation = Quat(0f, 0f, 0f, 1f)
+        )
+    }
+    rig.dockedLoadingAnchorPose?.let { return it }
+    val theta = Math.toRadians(state.dockedElevationDegrees.toDouble()).toFloat()
+    val distance = (state.dockedDistanceMeters - IMMERSIVE_DOCKED_LOADING_LIFT_METERS).coerceAtLeast(0.5f)
+    return SpatialOverlayPose(
+        position = Vector3(
+            0f,
+            IMMERSIVE_EYE_HEIGHT_Y + distance * sin(theta),
+            -distance * cos(theta)
+        ),
+        rotation = Quat(Vector3(1f, 0f, 0f), theta),
+        scale = (distance / 1.8f).coerceIn(1f, 10f)
+    )
+}
+
+private fun applyImmersiveLoadingPoseIfChanged(
+    entity: com.pico.spatial.core.ecs.Entity,
+    rig: SpatialVideoRig,
+    state: PlaybackUiState,
+    previousPose: SpatialOverlayPose?
+): SpatialOverlayPose {
+    val target = resolveImmersiveLoadingPose(rig, state)
+    if (previousPose != null && posesApproximatelyEqual(previousPose, target)) {
+        return previousPose
+    }
     val tc = entity.components.get(TransformComponent::class.java) ?: TransformComponent().also {
         entity.components.set(it)
     }
-    if (isPanorama) {
-        tc.setPosition(Vector3(0f, IMMERSIVE_PANORAMA_LOADING_Y, IMMERSIVE_PANORAMA_LOADING_Z))
-        tc.setQuaternion(Quat(0f, 0f, 0f, 1f))
-    } else {
-        val theta = Math.toRadians(state.dockedElevationDegrees.toDouble()).toFloat()
-        val distance = IMMERSIVE_DOCKED_LOADING_DISTANCE
-        tc.setPosition(
-            Vector3(
-                0f,
-                IMMERSIVE_EYE_HEIGHT_Y + distance * sin(theta),
-                -distance * cos(theta)
-            )
-        )
-        tc.setQuaternion(Quat(Vector3(1f, 0f, 0f), theta))
-    }
+    tc.setPosition(target.position)
+    tc.setQuaternion(target.rotation)
+    tc.setScaleVector(Vector3(target.scale, target.scale, 1f))
+    return target
+}
+
+private fun posesApproximatelyEqual(a: SpatialOverlayPose, b: SpatialOverlayPose): Boolean {
+    return abs(a.position.x - b.position.x) < 1e-4f &&
+        abs(a.position.y - b.position.y) < 1e-4f &&
+        abs(a.position.z - b.position.z) < 1e-4f &&
+        abs(a.rotation.x - b.rotation.x) < 1e-4f &&
+        abs(a.rotation.y - b.rotation.y) < 1e-4f &&
+        abs(a.rotation.z - b.rotation.z) < 1e-4f &&
+        abs(a.rotation.w - b.rotation.w) < 1e-4f &&
+        abs(a.scale - b.scale) < 1e-4f
 }
 
 private const val IMMERSIVE_EYE_HEIGHT_Y: Float = 1.60f
-private const val IMMERSIVE_DOCKED_LOADING_DISTANCE: Float = 1.75f
+private const val IMMERSIVE_DOCKED_LOADING_LIFT_METERS: Float = 0.05f
 private const val IMMERSIVE_PANORAMA_LOADING_Y: Float = 1.46f
 private const val IMMERSIVE_PANORAMA_LOADING_Z: Float = -6.00f
 private const val IMMERSIVE_LOADING_INDICATOR_PANEL_ID: String = "immersive_loading_indicator_panel"

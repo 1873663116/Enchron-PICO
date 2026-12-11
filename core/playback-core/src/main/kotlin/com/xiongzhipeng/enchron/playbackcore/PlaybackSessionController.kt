@@ -100,6 +100,7 @@ class PlaybackSessionController(
     private val audioEofReached = AtomicBoolean(false)
     private val videoEofDrainTicks = AtomicInteger(0)
     private val lastVideoFrameRenderedMs = AtomicLong(0L)
+    private val starvedBaselineDecodedFrames = AtomicLong(0L)
     private val readVideoPacketsCount = AtomicLong(0L)
     private val queuedVideoPacketsCount = AtomicLong(0L)
     private val lastVideoPacketStatusRef = AtomicReference("")
@@ -944,6 +945,7 @@ class PlaybackSessionController(
         decodedCountAtLastSeek.set(0L)
         videoEofDrainTicks.set(0)
         lastVideoFrameRenderedMs.set(0L)
+        starvedBaselineDecodedFrames.set(0L)
         readVideoPacketsCount.set(0L)
         queuedVideoPacketsCount.set(0L)
         lastVideoPacketStatusRef.set("")
@@ -1155,6 +1157,7 @@ class PlaybackSessionController(
         decodedCountAtLastSeek.set(0L)
         videoEofDrainTicks.set(0)
         lastVideoFrameRenderedMs.set(0L)
+        starvedBaselineDecodedFrames.set(0L)
         readVideoPacketsCount.set(0L)
         queuedVideoPacketsCount.set(0L)
         lastVideoPacketStatusRef.set("")
@@ -1493,21 +1496,34 @@ class PlaybackSessionController(
                                 val snapNow = _snapshot.value
                                 val nowNs = System.nanoTime()
                                 val pendingReadSec = meteredByteSource?.pendingReadSeconds() ?: 0.0
-                                val recoveredFromStarvation = snapNow.isStarved &&
-                                    lagMs < PlaybackPipelineTransitionPolicy.STARVATION_LAG_MS &&
-                                    pendingReadSec < PlaybackPipelineTransitionPolicy.STARVATION_PENDING_READ_SECONDS
+                                val nowMs = System.currentTimeMillis()
+                                val lastFrameMs = lastVideoFrameRenderedMs.get()
+                                val sinceLastFrameMs = if (lastFrameMs > 0L) (nowMs - lastFrameMs).coerceAtLeast(0L) else 0L
+                                val liveDecoded = videoDecoder.decodedFrameCount
+                                val shouldClearStarved = snapNow.isStarved &&
+                                    PlaybackPipelineTransitionPolicy.shouldExitStarved(
+                                        status = snapNow.status,
+                                        isPaused = pausedFlag.get(),
+                                        deliveryLagMs = lagMs,
+                                        pendingReadSeconds = pendingReadSec,
+                                        hasVideo = snapNow.metadata.width > 0,
+                                        decodedVideoFrames = liveDecoded,
+                                        starvedBaselineDecodedFrames = starvedBaselineDecodedFrames.get(),
+                                        millisSinceLastVideoFrame = sinceLastFrameMs
+                                    )
                                 val isStateTransition = isFirstFrame ||
                                     snapNow.isOpening ||
                                     snapNow.isSeekInProgress ||
-                                    recoveredFromStarvation ||
+                                    shouldClearStarved ||
                                     consumedStepCredit ||
                                     pausedFlag.get()
                                 val throttleElapsed = nowNs - lastSnapshotPublishNanos.get() >= SNAPSHOT_PUBLISH_INTERVAL_NS
                                 if (isStateTransition || throttleElapsed) {
                                     lastSnapshotPublishNanos.set(nowNs)
                                     val readRate = meteredByteSource?.bytesPerSecond()
-                                    val shouldClearStarved = lagMs < PlaybackPipelineTransitionPolicy.STARVATION_LAG_MS &&
-                                        pendingReadSec < PlaybackPipelineTransitionPolicy.STARVATION_PENDING_READ_SECONDS
+                                    if (shouldClearStarved) {
+                                        starvedBaselineDecodedFrames.set(0L)
+                                    }
                                     updateSnapshot {
                                         val nextStatus = if (shouldClearStarved && it.status == PlaybackPipelineStatus.STARVED && !pausedFlag.get()) {
                                             PlaybackPipelineStatus.RUNNING
@@ -1571,35 +1587,52 @@ class PlaybackSessionController(
                 val lastFrameMs = lastVideoFrameRenderedMs.get()
                 val sinceLastFrameMs = if (lastFrameMs > 0L) (nowMs - lastFrameMs).coerceAtLeast(0L) else 0L
                 val liveDecodedFrames = videoDecoder.decodedFrameCount
-                val starvedNow = PlaybackPipelineTransitionPolicy.shouldEnterStarved(
-                    status = snap.status,
-                    isPaused = pausedFlag.get(),
-                    isOpening = snap.isOpening,
-                    isSeekInProgress = snap.isSeekInProgress,
-                    deliveryLagMs = snap.deliveryLagMs,
-                    pendingReadSeconds = pendingReadSec,
-                    hasVideo = snap.metadata.width > 0,
-                    decodedVideoFrames = liveDecodedFrames,
-                    millisSinceLastVideoFrame = sinceLastFrameMs
-                )
-                if (starvedNow && !snap.isStarved) {
-                    updateSnapshot {
-                        if (it.status == PlaybackPipelineStatus.RUNNING &&
-                            !pausedFlag.get() &&
-                            !it.isOpening &&
-                            !it.isSeekInProgress
-                        ) {
-                            it.copy(status = PlaybackPipelineStatus.STARVED, isStarved = true)
-                        } else {
-                            it
+                val hasVideo = snap.metadata.width > 0
+                if (!snap.isStarved) {
+                    val enterStarved = PlaybackPipelineTransitionPolicy.shouldEnterStarved(
+                        status = snap.status,
+                        isPaused = pausedFlag.get(),
+                        isOpening = snap.isOpening,
+                        isSeekInProgress = snap.isSeekInProgress,
+                        deliveryLagMs = snap.deliveryLagMs,
+                        pendingReadSeconds = pendingReadSec,
+                        hasVideo = hasVideo,
+                        decodedVideoFrames = liveDecodedFrames,
+                        millisSinceLastVideoFrame = sinceLastFrameMs
+                    )
+                    if (enterStarved) {
+                        starvedBaselineDecodedFrames.set(liveDecodedFrames)
+                        updateSnapshot {
+                            if (it.status == PlaybackPipelineStatus.RUNNING &&
+                                !pausedFlag.get() &&
+                                !it.isOpening &&
+                                !it.isSeekInProgress
+                            ) {
+                                it.copy(status = PlaybackPipelineStatus.STARVED, isStarved = true)
+                            } else {
+                                it
+                            }
                         }
                     }
-                } else if (!starvedNow && snap.isStarved && snap.status == PlaybackPipelineStatus.STARVED) {
-                    updateSnapshot {
-                        if (it.status == PlaybackPipelineStatus.STARVED && !pausedFlag.get()) {
-                            it.copy(status = PlaybackPipelineStatus.RUNNING, isStarved = false)
-                        } else {
-                            it
+                } else if (snap.status == PlaybackPipelineStatus.STARVED) {
+                    val exitStarved = PlaybackPipelineTransitionPolicy.shouldExitStarved(
+                        status = snap.status,
+                        isPaused = pausedFlag.get(),
+                        deliveryLagMs = snap.deliveryLagMs,
+                        pendingReadSeconds = pendingReadSec,
+                        hasVideo = hasVideo,
+                        decodedVideoFrames = liveDecodedFrames,
+                        starvedBaselineDecodedFrames = starvedBaselineDecodedFrames.get(),
+                        millisSinceLastVideoFrame = sinceLastFrameMs
+                    )
+                    if (exitStarved) {
+                        starvedBaselineDecodedFrames.set(0L)
+                        updateSnapshot {
+                            if (it.status == PlaybackPipelineStatus.STARVED && !pausedFlag.get()) {
+                                it.copy(status = PlaybackPipelineStatus.RUNNING, isStarved = false)
+                            } else {
+                                it
+                            }
                         }
                     }
                 }
