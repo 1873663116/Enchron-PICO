@@ -1,5 +1,6 @@
 package com.xiongzhipeng.enchron.mediaserver
 
+import com.xiongzhipeng.enchron.mediasource.BufferedMediaByteSource
 import com.xiongzhipeng.enchron.mediasource.CleartextDecision
 import com.xiongzhipeng.enchron.mediasource.CleartextExposurePolicy
 import com.xiongzhipeng.enchron.mediasource.MediaByteSource
@@ -1097,7 +1098,7 @@ class MediaBrowserClient(
             clientOverride = customClient,
             identifier = "${kind.rawValue}:${config.id}:${version.id}"
         )
-        return ResilientMediaByteSource(raw)
+        return BufferedMediaByteSource(ResilientMediaByteSource(raw), maxConcurrentReads = 4)
     }
 
     fun buildDirectPlayStreamUrl(itemId: String, mediaSourceId: String): String {

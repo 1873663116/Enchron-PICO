@@ -4,11 +4,14 @@ import android.app.Activity
 import android.app.Application
 import android.content.ComponentCallbacks2
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -80,6 +84,7 @@ import com.xiongzhipeng.enchron.designsystem.EnchronIconView
 import com.xiongzhipeng.enchron.designsystem.EnchronIcons
 import com.xiongzhipeng.enchron.designsystem.EnchronLoadingRing
 import com.xiongzhipeng.enchron.designsystem.EnchronTheme
+import com.xiongzhipeng.enchron.designsystem.EnchronTransitions
 import com.xiongzhipeng.enchron.designsystem.EnchronVibrant
 import com.xiongzhipeng.enchron.designsystem.EnchronWindowMinimizeCapsule
 import com.xiongzhipeng.enchron.designsystem.LevelContent
@@ -655,14 +660,38 @@ private fun WindowContainerScope.EnchronBrowseShell(
                                 }
                             }
 
-                            if (isResolvingPlaybackRequest) {
+                            AnimatedVisibility(
+                                visible = isResolvingPlaybackRequest,
+                                enter = EnchronTransitions.chromeFadeIn,
+                                exit = EnchronTransitions.chromeFadeOut,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .semantics { testTag = "PlayerUI-requestResolution-spinner" },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    EnchronLoadingRing()
+                                    Column(
+                                        modifier = Modifier
+                                            .clip(DesignTokens.ShapeToken.card)
+                                            .background(EnchronVibrant.elevatedRowSurface)
+                                            .border(
+                                                DesignTokens.Stroke.subtle,
+                                                DesignTokens.Surface.chromeBorder,
+                                                DesignTokens.ShapeToken.card
+                                            )
+                                            .padding(DesignTokens.Spacing.xl),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.lg)
+                                    ) {
+                                        EnchronLoadingRing()
+                                        Text(
+                                            text = stringResource(R.string.str_connecting_72021e),
+                                            style = PicoTheme.typography.titleSmall,
+                                            color = EnchronVibrant.secondaryText
+                                        )
+                                    }
                                 }
                             }
                         }

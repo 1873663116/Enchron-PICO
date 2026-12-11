@@ -8,7 +8,10 @@ import android.util.Log
 import android.view.Surface
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.withLock
 
 enum class VideoQueueOutcome {
     QUEUED,
@@ -19,6 +22,7 @@ enum class VideoQueueOutcome {
 
 enum class VideoDrainKind {
     NONE,
+    EARLY_WAIT,
     SKIPPED_FOR_SEEK,
     RENDERED
 }
@@ -74,6 +78,47 @@ object VideoPacketDeliveryPolicy {
             return false
         }
         return hasSurface && isDecoderConfigured && !isFailed
+    }
+
+    fun shouldHoldForEarlyPresentation(
+        deltaUs: Long,
+        lowLatencyImmediate: Boolean,
+        isPaused: Boolean,
+        decodedFrameCount: Long,
+        frameEpoch: Long,
+        currentEpoch: Long
+    ): Boolean {
+        return !lowLatencyImmediate &&
+            !isPaused &&
+            decodedFrameCount > 0L &&
+            frameEpoch >= currentEpoch &&
+            deltaUs > 15_000L &&
+            deltaUs < 500_000L
+    }
+
+    fun earlyWaitDelayMs(ptsUs: Long, audioClockUs: Long): Long {
+        return ((ptsUs - audioClockUs - 6_000L) / 1000L).coerceIn(1L, 10L)
+    }
+
+    fun computeRenderTimestampNs(nowNs: Long, ptsUs: Long, audioClockUs: Long): Long {
+        return nowNs + (ptsUs - audioClockUs).coerceIn(0L, 45_000L) * 1_000L
+    }
+
+    fun videoLeadBudgetUs(
+        nominalFps: Double,
+        isRemoteSource: Boolean,
+        secondsSinceDeliveryStart: Double?,
+        reorderDepth: Int = 4,
+        memoryPressure: RendererLeadBudget.MemoryPressure = RendererLeadBudget.MemoryPressure.NORMAL
+    ): Long {
+        val safeFps = if (nominalFps.isFinite() && nominalFps > 1.0) nominalFps else 60.0
+        val leadFrames = RendererLeadBudget.frames(
+            reorderDepth = reorderDepth,
+            isRemoteSource = isRemoteSource,
+            secondsSinceDeliveryStart = secondsSinceDeliveryStart,
+            memoryPressure = memoryPressure
+        )
+        return (leadFrames * 1_000_000.0 / safeFps).toLong().coerceIn(250_000L, 1_500_000L)
     }
 }
 
@@ -193,7 +238,9 @@ class MediaCodecVideoDecoder(
     private val ownershipMachine: SpatialSurfaceOwnershipMachine = SpatialSurfaceOwnershipMachine()
 ) : AutoCloseable {
 
-    private val lock = Any()
+    private val lifecycleLock = ReentrantReadWriteLock()
+    private val inputLock = Any()
+    private val outputLock = Any()
     private var codec: MediaCodec? = null
     private var activeCodecName: String = ""
     private var mimeType: String? = null
@@ -208,15 +255,33 @@ class MediaCodecVideoDecoder(
     private var csdSubmitted: Boolean = false
     private var lowLatency: Boolean = false
     private var activeSurface: Surface? = null
+    @Volatile
     private var awaitingKeyframe: Boolean = false
     private var skippedNonKeyframeCount: Int = 0
-    private var queuedPacketCount: Long = 0L
+    private val queuedPacketCount = AtomicLong(0L)
     private var consecutiveDrops: Int = 0
     private var pendingOutputIdx: Int = -1
     private var pendingOutputPtsUs: Long = Long.MIN_VALUE
     private var pendingOutputEpoch: Long = 0L
     private val currentEpoch = AtomicLong(1L)
-    private val ptsToEpoch = ConcurrentHashMap<Long, Long>()
+    private val ptsToEpoch = ConcurrentHashMap<Long, ConcurrentLinkedQueue<Long>>()
+
+    private fun recordPtsEpoch(ptsUs: Long, epoch: Long) {
+        ptsToEpoch.compute(ptsUs) { _, existing ->
+            val queue = existing ?: ConcurrentLinkedQueue()
+            queue.add(epoch)
+            queue
+        }
+    }
+
+    private fun consumePtsEpoch(ptsUs: Long): Long? {
+        var resolved: Long? = null
+        ptsToEpoch.computeIfPresent(ptsUs) { _, queue ->
+            resolved = queue.poll()
+            if (queue.isEmpty()) null else queue
+        }
+        return resolved
+    }
 
     @Volatile
     var decodedFrameCount: Long = 0L
@@ -234,19 +299,19 @@ class MediaCodecVideoDecoder(
     var lastOutputCode: Int = 0
         private set
 
-    fun currentCodecName(): String = synchronized(lock) { activeCodecName }
-    fun currentQueuedCount(): Long = synchronized(lock) { queuedPacketCount }
+    fun currentCodecName(): String = lifecycleLock.readLock().withLock { activeCodecName }
+    fun currentQueuedCount(): Long = queuedPacketCount.get()
 
-    fun isConfigured(): Boolean = synchronized(lock) { codec != null }
+    fun isConfigured(): Boolean = lifecycleLock.readLock().withLock { codec != null }
 
-    fun isAwaitingKeyframe(): Boolean = synchronized(lock) { awaitingKeyframe }
+    fun isAwaitingKeyframe(): Boolean = awaitingKeyframe
 
     fun releaseCodec() {
-        synchronized(lock) {
+        lifecycleLock.writeLock().withLock {
             releaseCodecLocked()
             activeCodecName = ""
             ptsToEpoch.clear()
-            queuedPacketCount = 0L
+            queuedPacketCount.set(0L)
             consecutiveDrops = 0
             skippedNonKeyframeCount = 0
             awaitingKeyframe = false
@@ -268,9 +333,9 @@ class MediaCodecVideoDecoder(
         videoColorPrimaries: String = "unknown",
         videoColorRange: String = "unknown"
     ): Boolean {
-        synchronized(lock) {
+        return lifecycleLock.writeLock().withLock {
             releaseCodecLocked()
-            val mapped = VideoCodecMimeMapper.mimeForCodecName(codecName) ?: return false
+            val mapped = VideoCodecMimeMapper.mimeForCodecName(codecName) ?: return@withLock false
             mimeType = mapped
             width = videoWidth.coerceAtLeast(16)
             height = videoHeight.coerceAtLeast(16)
@@ -286,7 +351,7 @@ class MediaCodecVideoDecoder(
             ptsToEpoch.clear()
             awaitingKeyframe = true
             skippedNonKeyframeCount = 0
-            queuedPacketCount = 0L
+            queuedPacketCount.set(0L)
             consecutiveDrops = 0
             decodedFrameCount = 0L
             droppedFrameCount = 0L
@@ -297,7 +362,7 @@ class MediaCodecVideoDecoder(
                     ownershipMachine.completeDynamicSwitch(true)
                 }
             }
-            return startCodecLocked(outputSurface)
+            startCodecLocked(outputSurface)
         }
     }
 
@@ -306,7 +371,7 @@ class MediaCodecVideoDecoder(
         newSurface: Surface,
         flushBeforeSwitch: Boolean = false
     ): Boolean {
-        synchronized(lock) {
+        return lifecycleLock.writeLock().withLock {
             val previousSurface = activeSurface
             val prevState = ownershipMachine.attach(owner)
             activeSurface = newSurface
@@ -315,12 +380,12 @@ class MediaCodecVideoDecoder(
                 if (prevState.phase == SurfaceOwnershipPhase.SWITCHING_DYNAMIC) {
                     ownershipMachine.completeDynamicSwitch(true)
                 }
-                return startCodecLocked(newSurface)
+                return@withLock startCodecLocked(newSurface)
             }
             val needsSurfaceSwap = prevState.phase == SurfaceOwnershipPhase.SWITCHING_DYNAMIC ||
                 previousSurface !== newSurface
             if (!needsSurfaceSwap) {
-                return true
+                return@withLock true
             }
             releasePendingOutputBufferLocked(activeCodec)
             if (flushBeforeSwitch) {
@@ -341,7 +406,7 @@ class MediaCodecVideoDecoder(
             if (prevState.phase == SurfaceOwnershipPhase.SWITCHING_DYNAMIC) {
                 val after = ownershipMachine.completeDynamicSwitch(switched)
                 if (switched) {
-                    return true
+                    return@withLock true
                 }
                 if (after.phase == SurfaceOwnershipPhase.FALLBACK_REBUILD) {
                     releaseCodecLocked()
@@ -351,12 +416,12 @@ class MediaCodecVideoDecoder(
                     skippedNonKeyframeCount = 0
                     consecutiveDrops = 0
                     ownershipMachine.completeFallbackRebuild()
-                    return rebuilt
+                    return@withLock rebuilt
                 }
-                return false
+                return@withLock false
             }
             if (switched) {
-                return true
+                return@withLock true
             }
             releaseCodecLocked()
             val rebuilt = startCodecLocked(newSurface)
@@ -364,12 +429,12 @@ class MediaCodecVideoDecoder(
             awaitingKeyframe = true
             skippedNonKeyframeCount = 0
             consecutiveDrops = 0
-            return rebuilt
+            rebuilt
         }
     }
 
     fun detachSurface(owner: SurfaceOwnerKind, surface: Surface? = null) {
-        synchronized(lock) {
+        lifecycleLock.writeLock().withLock {
             if (ownershipMachine.currentState().activeOwner != owner) {
                 return
             }
@@ -383,7 +448,7 @@ class MediaCodecVideoDecoder(
     }
 
     fun flushForSeek(newEpoch: Long) {
-        synchronized(lock) {
+        lifecycleLock.writeLock().withLock {
             currentEpoch.set(newEpoch)
             ptsToEpoch.clear()
             val activeCodec = codec
@@ -416,60 +481,62 @@ class MediaCodecVideoDecoder(
         epoch: Long,
         timeoutUs: Long = 10_000L
     ): Boolean {
-        synchronized(lock) {
-            if (epoch < currentEpoch.get()) {
-                return true
-            }
-            if (awaitingKeyframe && !isKeyframe) {
-                skippedNonKeyframeCount++
-                if (skippedNonKeyframeCount <= 120) {
-                    return true
+        return lifecycleLock.readLock().withLock {
+            synchronized(inputLock) {
+                if (epoch < currentEpoch.get()) {
+                    return@withLock true
                 }
-                awaitingKeyframe = false
-            }
-            val activeCodec = codec ?: return false
-            if (!csdSubmitted) {
-                val packetCopy = data.copyOfRange(offset, offset + size)
-                val extracted = mimeType?.let { VideoCodecMimeMapper.extractParameterSetCsd(it, packetCopy) }
-                if (extracted != null) {
-                    val cfgIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
-                    if (cfgIdx < 0) return false
-                    val cfgBuf = activeCodec.getInputBuffer(cfgIdx) ?: return false
-                    cfgBuf.clear()
-                    if (extracted.size <= cfgBuf.remaining()) {
-                        cfgBuf.put(extracted)
-                        runCatching {
-                            activeCodec.queueInputBuffer(cfgIdx, 0, extracted.size, 0L, MediaCodec.BUFFER_FLAG_CODEC_CONFIG)
-                            csdBytes = extracted
-                            csdSubmitted = true
+                if (awaitingKeyframe && !isKeyframe) {
+                    skippedNonKeyframeCount++
+                    if (skippedNonKeyframeCount <= 120) {
+                        return@withLock true
+                    }
+                    awaitingKeyframe = false
+                }
+                val activeCodec = codec ?: return@withLock false
+                if (!csdSubmitted) {
+                    val packetCopy = data.copyOfRange(offset, offset + size)
+                    val extracted = mimeType?.let { VideoCodecMimeMapper.extractParameterSetCsd(it, packetCopy) }
+                    if (extracted != null) {
+                        val cfgIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
+                        if (cfgIdx < 0) return@withLock false
+                        val cfgBuf = activeCodec.getInputBuffer(cfgIdx) ?: return@withLock false
+                        cfgBuf.clear()
+                        if (extracted.size <= cfgBuf.remaining()) {
+                            cfgBuf.put(extracted)
+                            runCatching {
+                                activeCodec.queueInputBuffer(cfgIdx, 0, extracted.size, 0L, MediaCodec.BUFFER_FLAG_CODEC_CONFIG)
+                                csdBytes = extracted
+                                csdSubmitted = true
+                            }
+                        } else {
+                            runCatching { activeCodec.queueInputBuffer(cfgIdx, 0, 0, 0L, 0) }
                         }
-                    } else {
-                        runCatching { activeCodec.queueInputBuffer(cfgIdx, 0, 0, 0L, 0) }
                     }
                 }
+                val inputIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
+                if (inputIdx < 0) {
+                    return@withLock false
+                }
+                val inputBuf = activeCodec.getInputBuffer(inputIdx) ?: return@withLock false
+                inputBuf.clear()
+                if (size > inputBuf.remaining()) {
+                    Log.e("EnchronVideoDecoder", "Input packet ($size bytes) exceeds $activeCodecName buffer (${inputBuf.remaining()} bytes)")
+                    runCatching { activeCodec.queueInputBuffer(inputIdx, 0, 0, 0L, 0) }
+                    return@withLock false
+                }
+                inputBuf.put(data, offset, size)
+                val flags = if (isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                val clampedPtsUs = ptsUs.coerceAtLeast(0L)
+                recordPtsEpoch(clampedPtsUs, epoch)
+                activeCodec.queueInputBuffer(inputIdx, 0, size, clampedPtsUs, flags)
+                queuedPacketCount.incrementAndGet()
+                if (isKeyframe) {
+                    awaitingKeyframe = false
+                    skippedNonKeyframeCount = 0
+                }
+                true
             }
-            val inputIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
-            if (inputIdx < 0) {
-                return false
-            }
-            val inputBuf = activeCodec.getInputBuffer(inputIdx) ?: return false
-            inputBuf.clear()
-            if (size > inputBuf.remaining()) {
-                Log.e("EnchronVideoDecoder", "Input packet ($size bytes) exceeds $activeCodecName buffer (${inputBuf.remaining()} bytes)")
-                runCatching { activeCodec.queueInputBuffer(inputIdx, 0, 0, 0L, 0) }
-                return false
-            }
-            inputBuf.put(data, offset, size)
-            val flags = if (isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
-            val clampedPtsUs = ptsUs.coerceAtLeast(0L)
-            ptsToEpoch[clampedPtsUs] = epoch
-            activeCodec.queueInputBuffer(inputIdx, 0, size, clampedPtsUs, flags)
-            queuedPacketCount++
-            if (isKeyframe) {
-                awaitingKeyframe = false
-                skippedNonKeyframeCount = 0
-            }
-            return true
         }
     }
 
@@ -481,80 +548,82 @@ class MediaCodecVideoDecoder(
         epoch: Long,
         timeoutUs: Long = 10_000L
     ): VideoQueueOutcome {
-        synchronized(lock) {
-            if (epoch < currentEpoch.get()) {
-                return VideoQueueOutcome.DISCARDED
-            }
-            if (awaitingKeyframe && !isKeyframe) {
-                skippedNonKeyframeCount++
-                if (skippedNonKeyframeCount <= 120) {
-                    return VideoQueueOutcome.DISCARDED
+        return lifecycleLock.readLock().withLock {
+            synchronized(inputLock) {
+                if (epoch < currentEpoch.get()) {
+                    return@withLock VideoQueueOutcome.DISCARDED
                 }
-                awaitingKeyframe = false
-            }
-            val activeCodec = codec ?: return VideoQueueOutcome.REJECTED
-            if (!csdSubmitted) {
-                val probeBytes = ByteArray(size)
-                val probeDup = directBuffer.duplicate()
-                probeDup.position(0)
-                probeDup.limit(size)
-                probeDup.get(probeBytes)
-                val extracted = mimeType?.let { VideoCodecMimeMapper.extractParameterSetCsd(it, probeBytes) }
-                if (extracted != null) {
-                    val cfgIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
-                    if (cfgIdx < 0) {
-                        return VideoQueueOutcome.TRY_AGAIN_LATER
+                if (awaitingKeyframe && !isKeyframe) {
+                    skippedNonKeyframeCount++
+                    if (skippedNonKeyframeCount <= 120) {
+                        return@withLock VideoQueueOutcome.DISCARDED
                     }
-                    val cfgBuf = activeCodec.getInputBuffer(cfgIdx) ?: return VideoQueueOutcome.TRY_AGAIN_LATER
-                    cfgBuf.clear()
-                    if (extracted.size <= cfgBuf.remaining()) {
-                        cfgBuf.put(extracted)
-                        val cfgOk = runCatching {
-                            activeCodec.queueInputBuffer(cfgIdx, 0, extracted.size, 0L, MediaCodec.BUFFER_FLAG_CODEC_CONFIG)
-                            true
-                        }.getOrDefault(false)
-                        if (cfgOk) {
-                            csdBytes = extracted
-                            csdSubmitted = true
+                    awaitingKeyframe = false
+                }
+                val activeCodec = codec ?: return@withLock VideoQueueOutcome.REJECTED
+                if (!csdSubmitted) {
+                    val probeBytes = ByteArray(size)
+                    val probeDup = directBuffer.duplicate()
+                    probeDup.position(0)
+                    probeDup.limit(size)
+                    probeDup.get(probeBytes)
+                    val extracted = mimeType?.let { VideoCodecMimeMapper.extractParameterSetCsd(it, probeBytes) }
+                    if (extracted != null) {
+                        val cfgIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
+                        if (cfgIdx < 0) {
+                            return@withLock VideoQueueOutcome.TRY_AGAIN_LATER
                         }
-                    } else {
-                        runCatching { activeCodec.queueInputBuffer(cfgIdx, 0, 0, 0L, 0) }
+                        val cfgBuf = activeCodec.getInputBuffer(cfgIdx) ?: return@withLock VideoQueueOutcome.TRY_AGAIN_LATER
+                        cfgBuf.clear()
+                        if (extracted.size <= cfgBuf.remaining()) {
+                            cfgBuf.put(extracted)
+                            val cfgOk = runCatching {
+                                activeCodec.queueInputBuffer(cfgIdx, 0, extracted.size, 0L, MediaCodec.BUFFER_FLAG_CODEC_CONFIG)
+                                true
+                            }.getOrDefault(false)
+                            if (cfgOk) {
+                                csdBytes = extracted
+                                csdSubmitted = true
+                            }
+                        } else {
+                            runCatching { activeCodec.queueInputBuffer(cfgIdx, 0, 0, 0L, 0) }
+                        }
                     }
                 }
+                val inputIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
+                if (inputIdx < 0) {
+                    return@withLock VideoQueueOutcome.TRY_AGAIN_LATER
+                }
+                val inputBuf = activeCodec.getInputBuffer(inputIdx) ?: return@withLock VideoQueueOutcome.TRY_AGAIN_LATER
+                inputBuf.clear()
+                if (size > inputBuf.remaining()) {
+                    Log.e("EnchronVideoDecoder", "Direct packet ($size bytes) exceeds $activeCodecName buffer (${inputBuf.remaining()} bytes)")
+                    runCatching { activeCodec.queueInputBuffer(inputIdx, 0, 0, 0L, 0) }
+                    return@withLock VideoQueueOutcome.REJECTED
+                }
+                val dup = directBuffer.duplicate()
+                dup.position(0)
+                dup.limit(size)
+                inputBuf.put(dup)
+                val flags = if (isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                val clampedPtsUs = ptsUs.coerceAtLeast(0L)
+                recordPtsEpoch(clampedPtsUs, epoch)
+                val queuedOk = runCatching {
+                    activeCodec.queueInputBuffer(inputIdx, 0, size, clampedPtsUs, flags)
+                    true
+                }.onFailure { err ->
+                    Log.w("EnchronVideoDecoder", "queueInputBuffer failed on $activeCodecName: ${err.message}")
+                }.getOrDefault(false)
+                if (!queuedOk) {
+                    return@withLock VideoQueueOutcome.REJECTED
+                }
+                queuedPacketCount.incrementAndGet()
+                if (isKeyframe) {
+                    awaitingKeyframe = false
+                    skippedNonKeyframeCount = 0
+                }
+                VideoQueueOutcome.QUEUED
             }
-            val inputIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
-            if (inputIdx < 0) {
-                return VideoQueueOutcome.TRY_AGAIN_LATER
-            }
-            val inputBuf = activeCodec.getInputBuffer(inputIdx) ?: return VideoQueueOutcome.TRY_AGAIN_LATER
-            inputBuf.clear()
-            if (size > inputBuf.remaining()) {
-                Log.e("EnchronVideoDecoder", "Direct packet ($size bytes) exceeds $activeCodecName buffer (${inputBuf.remaining()} bytes)")
-                runCatching { activeCodec.queueInputBuffer(inputIdx, 0, 0, 0L, 0) }
-                return VideoQueueOutcome.REJECTED
-            }
-            val dup = directBuffer.duplicate()
-            dup.position(0)
-            dup.limit(size)
-            inputBuf.put(dup)
-            val flags = if (isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
-            val clampedPtsUs = ptsUs.coerceAtLeast(0L)
-            ptsToEpoch[clampedPtsUs] = epoch
-            val queuedOk = runCatching {
-                activeCodec.queueInputBuffer(inputIdx, 0, size, clampedPtsUs, flags)
-                true
-            }.onFailure { err ->
-                Log.w("EnchronVideoDecoder", "queueInputBuffer failed on $activeCodecName: ${err.message}")
-            }.getOrDefault(false)
-            if (!queuedOk) {
-                return VideoQueueOutcome.REJECTED
-            }
-            queuedPacketCount++
-            if (isKeyframe) {
-                awaitingKeyframe = false
-                skippedNonKeyframeCount = 0
-            }
-            return VideoQueueOutcome.QUEUED
         }
     }
 
@@ -588,86 +657,115 @@ class MediaCodecVideoDecoder(
         audioClockUs: Long,
         isPaused: Boolean,
         lowLatencyImmediate: Boolean = false,
-        renderAtOrAfterPtsUs: Long = Long.MIN_VALUE
+        renderAtOrAfterPtsUs: Long = Long.MIN_VALUE,
+        dequeueTimeoutUs: Long = 0L
     ): VideoDrainResult {
-        synchronized(lock) {
-            val activeCodec = codec ?: return VideoDrainResult(VideoDrainKind.NONE)
-            val outIdx: Int
-            val ptsUs: Long
-            val frameEpoch: Long
-            if (pendingOutputIdx >= 0) {
-                outIdx = pendingOutputIdx
-                ptsUs = pendingOutputPtsUs
-                frameEpoch = pendingOutputEpoch
-                val deltaUs = ptsUs - audioClockUs
-                if (!lowLatencyImmediate && !isPaused && decodedFrameCount > 0L && frameEpoch >= currentEpoch.get() && deltaUs > 15_000L && deltaUs < 500_000L) {
-                    return VideoDrainResult(VideoDrainKind.NONE)
-                }
-                pendingOutputIdx = -1
-                pendingOutputPtsUs = Long.MIN_VALUE
-                pendingOutputEpoch = 0L
-            } else {
-                val info = MediaCodec.BufferInfo()
-                var dequeued = MediaCodec.INFO_TRY_AGAIN_LATER
-                for (attempt in 0 until 3) {
-                    dequeued = runCatching { activeCodec.dequeueOutputBuffer(info, 2_000L) }.getOrDefault(-99)
-                    lastOutputCode = dequeued
-                    if (dequeued != MediaCodec.INFO_OUTPUT_FORMAT_CHANGED &&
-                        dequeued != MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED
+        return lifecycleLock.readLock().withLock {
+            synchronized(outputLock) {
+                val activeCodec = codec ?: return@withLock VideoDrainResult(VideoDrainKind.NONE)
+                val outIdx: Int
+                val ptsUs: Long
+                val frameEpoch: Long
+                if (pendingOutputIdx >= 0) {
+                    outIdx = pendingOutputIdx
+                    ptsUs = pendingOutputPtsUs
+                    frameEpoch = pendingOutputEpoch
+                    val deltaUs = ptsUs - audioClockUs
+                    if (VideoPacketDeliveryPolicy.shouldHoldForEarlyPresentation(
+                            deltaUs = deltaUs,
+                            lowLatencyImmediate = lowLatencyImmediate,
+                            isPaused = isPaused,
+                            decodedFrameCount = decodedFrameCount,
+                            frameEpoch = frameEpoch,
+                            currentEpoch = currentEpoch.get()
+                        )
                     ) {
-                        break
+                        return@withLock VideoDrainResult(VideoDrainKind.EARLY_WAIT, ptsUs)
+                    }
+                    pendingOutputIdx = -1
+                    pendingOutputPtsUs = Long.MIN_VALUE
+                    pendingOutputEpoch = 0L
+                } else {
+                    val info = MediaCodec.BufferInfo()
+                    var dequeued = MediaCodec.INFO_TRY_AGAIN_LATER
+                    for (attempt in 0 until 3) {
+                        dequeued = runCatching { activeCodec.dequeueOutputBuffer(info, dequeueTimeoutUs) }.getOrDefault(-99)
+                        lastOutputCode = dequeued
+                        if (dequeued != MediaCodec.INFO_OUTPUT_FORMAT_CHANGED &&
+                            dequeued != MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED
+                        ) {
+                            break
+                        }
+                    }
+                    if (dequeued < 0) {
+                        return@withLock VideoDrainResult(VideoDrainKind.NONE)
+                    }
+                    outIdx = dequeued
+                    ptsUs = info.presentationTimeUs
+                    frameEpoch = consumePtsEpoch(ptsUs) ?: (currentEpoch.get() - 1L)
+                    val deltaUs = ptsUs - audioClockUs
+                    if (VideoPacketDeliveryPolicy.shouldHoldForEarlyPresentation(
+                            deltaUs = deltaUs,
+                            lowLatencyImmediate = lowLatencyImmediate,
+                            isPaused = isPaused,
+                            decodedFrameCount = decodedFrameCount,
+                            frameEpoch = frameEpoch,
+                            currentEpoch = currentEpoch.get()
+                        )
+                    ) {
+                        pendingOutputIdx = outIdx
+                        pendingOutputPtsUs = ptsUs
+                        pendingOutputEpoch = frameEpoch
+                        return@withLock VideoDrainResult(VideoDrainKind.EARLY_WAIT, ptsUs)
                     }
                 }
-                if (dequeued < 0) {
-                    return VideoDrainResult(VideoDrainKind.NONE)
+                val canRender = ownershipMachine.currentState().canSubmitDecodedFrame && activeSurface != null
+                if (frameEpoch < currentEpoch.get() || !canRender) {
+                    runCatching { activeCodec.releaseOutputBuffer(outIdx, false) }
+                    droppedFrameCount++
+                    return@withLock VideoDrainResult(VideoDrainKind.NONE)
                 }
-                outIdx = dequeued
-                ptsUs = info.presentationTimeUs
-                frameEpoch = ptsToEpoch.remove(ptsUs) ?: (currentEpoch.get() - 1L)
+                if (renderAtOrAfterPtsUs != Long.MIN_VALUE && ptsUs < renderAtOrAfterPtsUs) {
+                    runCatching { activeCodec.releaseOutputBuffer(outIdx, false) }
+                    return@withLock VideoDrainResult(VideoDrainKind.SKIPPED_FOR_SEEK, ptsUs)
+                }
                 val deltaUs = ptsUs - audioClockUs
-                if (!lowLatencyImmediate && !isPaused && decodedFrameCount > 0L && frameEpoch >= currentEpoch.get() && deltaUs > 15_000L && deltaUs < 500_000L) {
-                    pendingOutputIdx = outIdx
-                    pendingOutputPtsUs = ptsUs
-                    pendingOutputEpoch = frameEpoch
-                    return VideoDrainResult(VideoDrainKind.NONE)
+                val shouldDrop = !lowLatencyImmediate &&
+                    !isPaused &&
+                    decodedFrameCount > 0L &&
+                    consecutiveDrops < 2 &&
+                    deltaUs < -250_000L
+                if (shouldDrop) {
+                    runCatching { activeCodec.releaseOutputBuffer(outIdx, false) }
+                    droppedFrameCount++
+                    consecutiveDrops++
+                    return@withLock VideoDrainResult(VideoDrainKind.NONE)
                 }
+                val useScheduledTimestamp = !lowLatencyImmediate && !isPaused && decodedFrameCount > 0L
+                val released = runCatching {
+                    if (useScheduledTimestamp) {
+                        val renderTimestampNs = VideoPacketDeliveryPolicy.computeRenderTimestampNs(
+                            nowNs = System.nanoTime(),
+                            ptsUs = ptsUs,
+                            audioClockUs = audioClockUs
+                        )
+                        activeCodec.releaseOutputBuffer(outIdx, renderTimestampNs)
+                    } else {
+                        activeCodec.releaseOutputBuffer(outIdx, true)
+                    }
+                    true
+                }.onFailure { err ->
+                    Log.w("EnchronVideoDecoder", "releaseOutputBuffer failed on $activeCodecName: ${err.message}")
+                    runCatching { activeCodec.releaseOutputBuffer(outIdx, false) }
+                }.getOrDefault(false)
+                if (!released) {
+                    return@withLock VideoDrainResult(VideoDrainKind.NONE)
+                }
+                consecutiveDrops = 0
+                decodedFrameCount++
+                lastDisplayedPtsUs = ptsUs
+                VideoDrainResult(VideoDrainKind.RENDERED, ptsUs)
             }
-            val canRender = ownershipMachine.currentState().canSubmitDecodedFrame && activeSurface != null
-            if (frameEpoch < currentEpoch.get() || !canRender) {
-                runCatching { activeCodec.releaseOutputBuffer(outIdx, false) }
-                droppedFrameCount++
-                return VideoDrainResult(VideoDrainKind.NONE)
-            }
-            if (renderAtOrAfterPtsUs != Long.MIN_VALUE && ptsUs < renderAtOrAfterPtsUs) {
-                runCatching { activeCodec.releaseOutputBuffer(outIdx, false) }
-                return VideoDrainResult(VideoDrainKind.SKIPPED_FOR_SEEK, ptsUs)
-            }
-            val deltaUs = ptsUs - audioClockUs
-            val shouldDrop = !lowLatencyImmediate &&
-                !isPaused &&
-                decodedFrameCount > 0L &&
-                consecutiveDrops < 2 &&
-                deltaUs < -250_000L
-            if (shouldDrop) {
-                runCatching { activeCodec.releaseOutputBuffer(outIdx, false) }
-                droppedFrameCount++
-                consecutiveDrops++
-                return VideoDrainResult(VideoDrainKind.NONE)
-            }
-            val released = runCatching {
-                activeCodec.releaseOutputBuffer(outIdx, true)
-                true
-            }.onFailure { err ->
-                Log.w("EnchronVideoDecoder", "releaseOutputBuffer failed on $activeCodecName: ${err.message}")
-                runCatching { activeCodec.releaseOutputBuffer(outIdx, false) }
-            }.getOrDefault(false)
-            if (!released) {
-                return VideoDrainResult(VideoDrainKind.NONE)
-            }
-            consecutiveDrops = 0
-            decodedFrameCount++
-            lastDisplayedPtsUs = ptsUs
-            return VideoDrainResult(VideoDrainKind.RENDERED, ptsUs)
         }
     }
 
@@ -792,11 +890,12 @@ class MediaCodecVideoDecoder(
     }
 
     override fun close() {
-        synchronized(lock) {
+        lifecycleLock.writeLock().withLock {
             releaseCodecLocked()
             ownershipMachine.detach(ownershipMachine.currentState().activeOwner)
             activeSurface = null
             ptsToEpoch.clear()
+            queuedPacketCount.set(0L)
         }
     }
 }

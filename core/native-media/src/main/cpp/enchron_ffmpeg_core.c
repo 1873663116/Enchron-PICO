@@ -27,7 +27,7 @@
 #include <libavutil/stereo3d.h>
 #include <libswresample/swresample.h>
 
-#define ENCHRON_AVIO_BUFFER_SIZE 65536
+#define ENCHRON_AVIO_BUFFER_SIZE 262144
 #define ENCHRON_MAX_QUEUE_PACKETS 512
 #define ENCHRON_MAX_FORWARD_BYTES (64LL * 1024LL * 1024LL)
 #define ENCHRON_MAX_SUBTITLE_HISTORY_PACKETS 2048

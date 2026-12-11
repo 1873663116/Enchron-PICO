@@ -1,5 +1,6 @@
 package com.xiongzhipeng.enchron.mediaserver
 
+import com.xiongzhipeng.enchron.mediasource.BufferedMediaByteSource
 import com.xiongzhipeng.enchron.mediasource.CleartextDecision
 import com.xiongzhipeng.enchron.mediasource.CleartextExposurePolicy
 import com.xiongzhipeng.enchron.mediasource.MediaByteSource
@@ -836,7 +837,7 @@ class PlexClient(
             clientOverride = customClient,
             identifier = "plex:${config.id}:${version.id}"
         )
-        return ResilientMediaByteSource(raw)
+        return BufferedMediaByteSource(ResilientMediaByteSource(raw), maxConcurrentReads = 4)
     }
 
     private fun parseMetadataArray(array: JsonArray?): List<MediaServerItem> {

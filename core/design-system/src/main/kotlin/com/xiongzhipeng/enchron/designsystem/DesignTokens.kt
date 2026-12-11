@@ -31,6 +31,7 @@ object DesignTokens {
         val augmentTopOffsetY: Dp = (-24).dp
         val augmentBottomOffsetY: Dp = (-20).dp
         val augmentFrontOffsetZ: Dp = 48.dp
+        val loadingOverlayFrontOffsetZ: Dp = Spacing.xl
         val playerTopChromePaddingH: Dp = 24.dp
         val playerTopChromePaddingTop: Dp = 20.dp
         const val windowCornerRadiusMeters: Float = 0.024f
@@ -194,17 +195,22 @@ object DesignTokens {
     }
 
     object LoadingSpinner {
-        val diameter: Dp = 44.dp
         val defaultSize: Dp = 56.dp
+        val dockedSize: Dp = 148.dp
         val panoramaSize: Dp = 336.dp
-        val strokeWidth: Dp = 3.5.dp
         const val strokeWidthFraction: Float = 0.06f
         const val insetFraction: Float = 0.16f
         const val arcRadiusFraction: Float = 0.38f
         const val glowStrokeMultiplier: Float = 4f
+        const val glowBlurRadiusMultiplier: Float = 2f
         const val reconnectThresholdSeconds: Double = 3.0
+        const val telemetryPollIntervalMs: Long = 1_000L
+        const val statusCycleIntervalMs: Long = 1_500L
         val baseLabelFontSize = 12.sp
-        val dockedPanelSize: Dp = 220.dp
+        val labelPillPaddingH: Dp = 10.dp
+        val labelPillPaddingV: Dp = 3.dp
+        val labelPillCornerRadius: Dp = Radius.small
+        val labelForegroundColor: Color = Color.White.copy(alpha = 0.9f)
         val panoramaPanelSize: Dp = 520.dp
         val foregroundColor: Color = Color.White
         const val glowOpacity: Float = 0.15f
@@ -385,6 +391,14 @@ object DesignTokens {
         const val gridRevealLayoutDelayMs: Int = 16
         const val gridRevealPrefetchCount: Int = 24
         val placeholderIconSize: Dp = 45.dp
+        const val skeletonVideoAspectRatio: Float = 16f / 9f
+        const val skeletonPosterAspectRatio: Float = 2f / 3f
+        val skeletonTitleHeight: Dp = 14.dp
+        val skeletonSubtitleHeight: Dp = 11.dp
+        const val skeletonTitleWidthFraction: Float = 0.72f
+        const val skeletonSubtitleWidthFraction: Float = 0.48f
+        val skeletonSurfaceColor: Color = Color.White.copy(alpha = 0.08f)
+        val skeletonBarColor: Color = Color.White.copy(alpha = 0.14f)
     }
 
     object EnvironmentCard {

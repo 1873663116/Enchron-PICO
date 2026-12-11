@@ -74,7 +74,7 @@ class PlaybackRuntime(
     private var starvationIncidentSeq: Long = 0L
     private var lastHandledNaturalEndEpoch: Long = -1L
 
-    fun currentPipelineSnapshot() = controller.snapshot.value
+    fun currentPipelineSnapshot() = controller.liveSnapshot()
 
     private fun syncLoadingStateToUi() {
         val loadingState = synchronized(loadingLock) { loadingStateMachine.state }
@@ -197,6 +197,10 @@ class PlaybackRuntime(
     private var lastObservedPositionUs: Long = 0L
     private var lastObservedDurationUs: Long = 0L
     private var lastAccumulatorPositionUs: Long = Long.MIN_VALUE
+    private var lastViewingProgressPersistMs: Long = Long.MIN_VALUE
+    private var lastViewingProgressItemId: String? = null
+    private var lastViewingProgressPositionUs: Long = Long.MIN_VALUE
+    private var lastViewingProgressPaused: Boolean = false
     private val externalSubtitleServerIndexes = HashMap<Int, Int>()
     private var externalSubtitleJob: Job? = null
     private val artworkCaptureMutex = Mutex()
@@ -328,12 +332,42 @@ class PlaybackRuntime(
                     }
                 } else {
                     if (item != null && snap.durationUs > 0L && snap.positionUs > 0L) {
-                        viewingStateStore.recordProgress(item.id, snap.positionUs, snap.durationUs)
-                        item.onPlaybackProgress?.invoke(
-                            snap.positionUs,
-                            snap.durationUs,
-                            snap.status == PlaybackPipelineStatus.PAUSED
-                        )
+                        val isPaused = snap.status == PlaybackPipelineStatus.PAUSED
+                        val nowElapsedMs = SystemClock.elapsedRealtime()
+                        val shouldPersist = synchronized(sessionLock) {
+                            val itemChanged = lastViewingProgressItemId != item.id
+                            val due = if (isPaused) {
+                                itemChanged ||
+                                    !lastViewingProgressPaused ||
+                                    snap.positionUs != lastViewingProgressPositionUs
+                            } else {
+                                itemChanged ||
+                                    lastViewingProgressPersistMs == Long.MIN_VALUE ||
+                                    (nowElapsedMs - lastViewingProgressPersistMs) >= VIEWING_PROGRESS_PERSIST_INTERVAL_MS
+                            }
+                            if (due) {
+                                lastViewingProgressItemId = item.id
+                                lastViewingProgressPersistMs = nowElapsedMs
+                                lastViewingProgressPositionUs = snap.positionUs
+                                lastViewingProgressPaused = isPaused
+                                true
+                            } else {
+                                if (!isPaused) {
+                                    lastViewingProgressPaused = false
+                                }
+                                false
+                            }
+                        }
+                        if (shouldPersist) {
+                            viewingStateStore.recordProgress(item.id, snap.positionUs, snap.durationUs)
+                            if (item.progressReporter == null) {
+                                item.onPlaybackProgress?.invoke(
+                                    snap.positionUs,
+                                    snap.durationUs,
+                                    isPaused
+                                )
+                            }
+                        }
                     }
                     if (snap.status == PlaybackPipelineStatus.FAILED && snap.failureKind != PlaybackFailureKind.NONE) {
                         _uiState.update { cur ->
@@ -635,13 +669,21 @@ class PlaybackRuntime(
 
     fun flushViewingProgress() {
         val item = _uiState.value.currentItem ?: return
-        val snap = controller.snapshot.value
+        val snap = controller.liveSnapshot()
         if (snap.status == PlaybackPipelineStatus.ENDED && snap.endReason == PlaybackEndReason.SEEK_TO_END) {
             return
         }
         if (snap.durationUs > 0L && snap.positionUs > 0L) {
+            synchronized(sessionLock) {
+                lastViewingProgressItemId = item.id
+                lastViewingProgressPersistMs = SystemClock.elapsedRealtime()
+                lastViewingProgressPositionUs = snap.positionUs
+                lastViewingProgressPaused = true
+            }
             viewingStateStore.recordProgress(item.id, snap.positionUs, snap.durationUs)
-            item.onPlaybackProgress?.invoke(snap.positionUs, snap.durationUs, true)
+            if (item.progressReporter == null) {
+                item.onPlaybackProgress?.invoke(snap.positionUs, snap.durationUs, true)
+            }
         }
     }
 
@@ -1404,6 +1446,12 @@ class PlaybackRuntime(
             lastHandledNaturalEndEpoch = -1L
         }
         finalizeActiveSessionBeforeTransition()
+        synchronized(sessionLock) {
+            lastViewingProgressPersistMs = Long.MIN_VALUE
+            lastViewingProgressItemId = null
+            lastViewingProgressPositionUs = Long.MIN_VALUE
+            lastViewingProgressPaused = false
+        }
         endExternalVideoSessionInternal()
         controller.stop()
         val snap = controller.snapshot.value
@@ -1469,6 +1517,10 @@ class PlaybackRuntime(
             lastObservedPositionUs = 0L
             lastObservedDurationUs = 0L
             lastAccumulatorPositionUs = Long.MIN_VALUE
+            lastViewingProgressPersistMs = Long.MIN_VALUE
+            lastViewingProgressItemId = null
+            lastViewingProgressPositionUs = Long.MIN_VALUE
+            lastViewingProgressPaused = false
             externalSubtitleServerIndexes.clear()
         }
     }
@@ -1866,6 +1918,7 @@ class PlaybackRuntime(
     companion object {
         const val CONTROLS_AUTO_HIDE_MS: Long = 8_000L
         const val PERIODIC_REPORT_INTERVAL_SECONDS: Double = 10.0
+        private const val VIEWING_PROGRESS_PERSIST_INTERVAL_MS: Long = 5_000L
         private const val MAX_ARTWORK_DIMENSION: Int = 640
 
         @Volatile

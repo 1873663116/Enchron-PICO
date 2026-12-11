@@ -580,7 +580,9 @@ data class ExternalVideoSessionDescriptor(
     val fps: Int,
     val onSurfaceReady: (android.view.Surface) -> Unit,
     val onSurfaceDetached: () -> Unit,
-    val onStopRequested: () -> Unit
+    val onStopRequested: () -> Unit,
+    val isLoadingProvider: (() -> Boolean)? = null,
+    val statusLinesProvider: (() -> List<String>)? = null
 )
 
 enum class PlayerMenuRoute {

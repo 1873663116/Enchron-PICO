@@ -59,6 +59,8 @@ import com.xiongzhipeng.enchron.designsystem.EnchronIconView
 import com.xiongzhipeng.enchron.designsystem.EnchronIcons
 import com.xiongzhipeng.enchron.designsystem.EnchronMediaCard
 import com.xiongzhipeng.enchron.designsystem.EnchronSidebarSplitLayout
+import com.xiongzhipeng.enchron.designsystem.EnchronSkeletonCard
+import com.xiongzhipeng.enchron.designsystem.EnchronSkeletonVariant
 import com.xiongzhipeng.enchron.designsystem.EnchronStatusBanner
 import com.xiongzhipeng.enchron.designsystem.EnchronTextSegmentedCapsule
 import com.xiongzhipeng.enchron.designsystem.EnchronVibrant
@@ -335,55 +337,64 @@ fun GameStreamingScreen(
                             modifier = Modifier.fillMaxWidth(),
                             minItemWidth = DesignTokens.Card.gridMin
                         ) {
-                            PriorityAppSlot(
-                                label = stringResource(R.string.pico_steam_big_picture),
-                                app = steamApp,
-                                onLaunch = { app ->
-                                    coordinator.startStream(selectedHost.id, app)
-                                    onLaunchStreamWindow()
-                                }
-                            )
-                            PriorityAppSlot(
-                                label = stringResource(R.string.str_entry_f48d33),
-                                app = desktopApp,
-                                onLaunch = { app ->
-                                    coordinator.startStream(selectedHost.id, app)
-                                    onLaunchStreamWindow()
-                                }
-                            )
-                            otherApps.forEach { app ->
-                                Box {
-                                    EnchronMediaCard(
-                                        title = app.title,
-                                        subtitle = null,
-                                        hoverMetaLeading = if (app.isHdrSupported) stringResource(R.string.pico_hdr) else null,
-                                        fallbackIcon = EnchronIcons.DesktopHost,
-                                        cardWidth = DesignTokens.Card.gridMin,
-                                        cardHeight = DesignTokens.Card.thumbnailHeight,
-                                        tag = "MoonlightApp_${app.id}",
-                                        onClick = {
-                                            coordinator.startStream(selectedHost.id, app)
-                                            onLaunchStreamWindow()
-                                        },
-                                        onLongClick = { contextMenuAppId = app.id }
+                            if (state.isLoadingApps && state.apps.isEmpty()) {
+                                repeat(3) {
+                                    EnchronSkeletonCard(
+                                        variant = EnchronSkeletonVariant.POSTER,
+                                        modifier = Modifier.fillMaxWidth()
                                     )
-                                    if (contextMenuAppId == app.id) {
-                                        Menu(
-                                            onDismissRequest = { contextMenuAppId = null },
-                                            positionProvider = rememberMenuPositionProvider(
-                                                horizontalPlacement = HorizontalPlacement.alignStart(),
-                                                verticalPlacement = VerticalPlacement.below(offset = DesignTokens.Spacing.xxs)
-                                            )
-                                        ) {
-                                            MenuItem(
-                                                title = { Text(text = stringResource(R.string.str_entry_330223)) },
-                                                leadingIcon = { EnchronIconView(icon = EnchronIcons.Delete, contentDescription = null) },
-                                                modifier = Modifier.semantics { testTag = "Stream-AppCard-remove-${app.id}" },
-                                                onClick = {
-                                                    hiddenAppIds = hiddenAppIds + app.id
-                                                    contextMenuAppId = null
-                                                }
-                                            )
+                                }
+                            } else {
+                                PriorityAppSlot(
+                                    label = stringResource(R.string.pico_steam_big_picture),
+                                    app = steamApp,
+                                    onLaunch = { app ->
+                                        coordinator.startStream(selectedHost.id, app)
+                                        onLaunchStreamWindow()
+                                    }
+                                )
+                                PriorityAppSlot(
+                                    label = stringResource(R.string.str_entry_f48d33),
+                                    app = desktopApp,
+                                    onLaunch = { app ->
+                                        coordinator.startStream(selectedHost.id, app)
+                                        onLaunchStreamWindow()
+                                    }
+                                )
+                                otherApps.forEach { app ->
+                                    Box {
+                                        EnchronMediaCard(
+                                            title = app.title,
+                                            subtitle = null,
+                                            hoverMetaLeading = if (app.isHdrSupported) stringResource(R.string.pico_hdr) else null,
+                                            fallbackIcon = EnchronIcons.DesktopHost,
+                                            cardWidth = DesignTokens.Card.gridMin,
+                                            cardHeight = DesignTokens.Card.thumbnailHeight,
+                                            tag = "MoonlightApp_${app.id}",
+                                            onClick = {
+                                                coordinator.startStream(selectedHost.id, app)
+                                                onLaunchStreamWindow()
+                                            },
+                                            onLongClick = { contextMenuAppId = app.id }
+                                        )
+                                        if (contextMenuAppId == app.id) {
+                                            Menu(
+                                                onDismissRequest = { contextMenuAppId = null },
+                                                positionProvider = rememberMenuPositionProvider(
+                                                    horizontalPlacement = HorizontalPlacement.alignStart(),
+                                                    verticalPlacement = VerticalPlacement.below(offset = DesignTokens.Spacing.xxs)
+                                                )
+                                            ) {
+                                                MenuItem(
+                                                    title = { Text(text = stringResource(R.string.str_entry_330223)) },
+                                                    leadingIcon = { EnchronIconView(icon = EnchronIcons.Delete, contentDescription = null) },
+                                                    modifier = Modifier.semantics { testTag = "Stream-AppCard-remove-${app.id}" },
+                                                    onClick = {
+                                                        hiddenAppIds = hiddenAppIds + app.id
+                                                        contextMenuAppId = null
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -622,13 +633,21 @@ private fun AddMoonlightHostSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = stringResource(
-                            if (state.isDiscovering) R.string.pico_scanning_lan else R.string.pico_lan_discovery
-                        ),
-                        style = PicoTheme.typography.bodyMedium,
-                        color = EnchronVibrant.secondaryText
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (state.isDiscovering) {
+                            CircularProgressIndicator()
+                        }
+                        Text(
+                            text = stringResource(
+                                if (state.isDiscovering) R.string.pico_scanning_lan else R.string.pico_lan_discovery
+                            ),
+                            style = PicoTheme.typography.bodyMedium,
+                            color = EnchronVibrant.secondaryText
+                        )
+                    }
                     Button(
                         onClick = {
                             if (state.isDiscovering) coordinator.stopDiscovery() else coordinator.startDiscovery()

@@ -388,6 +388,7 @@ fun MediaServerScreen(
                             levelKey = "${activeServer.id}:${state.selectedLibraryId ?: "home"}",
                             data = mediaServerLevelSnapshot,
                             isReady = !state.isLoading,
+                            placeholder = {},
                             modifier = Modifier.weight(1f)
                         ) { _, snap ->
                             if (snap.showHomeShelves) {
@@ -981,8 +982,6 @@ private fun MediaItemDetailView(
                                         }
                                     }
                                 }
-                            } else if (bundle.isLoading) {
-                                CircularProgressIndicator()
                             }
                         }
 

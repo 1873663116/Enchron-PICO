@@ -46,6 +46,7 @@ import com.xiongzhipeng.enchron.scene.quietroom.QuietRoomEnvironmentDescriptor
 import com.xiongzhipeng.enchron.scene.tidal.LoadedTidalScene
 import com.xiongzhipeng.enchron.scene.tidal.TidalEnvironmentDescriptor
 import java.nio.ByteBuffer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -87,6 +88,12 @@ data class DockedScreenPose(
     val heightMeters: Float
 )
 
+data class SpatialOverlayPose(
+    val position: Vector3,
+    val rotation: Quat,
+    val scale: Float = 1f
+)
+
 class SpatialVideoRig(
     private val widthPx: Int = 1920,
     private val heightPx: Int = 1080
@@ -99,6 +106,9 @@ class SpatialVideoRig(
     val surfaceRenderTexture: SurfaceRenderTexture = SurfaceRenderTexture(widthPx, heightPx, 0, 0L)
     @Volatile
     var activeDockedScreenPose: DockedScreenPose? = null
+        private set
+    @Volatile
+    var dockedLoadingAnchorPose: SpatialOverlayPose? = null
         private set
 
     private val interactionChildEntities: MutableList<Entity> = mutableListOf()
@@ -127,6 +137,7 @@ class SpatialVideoRig(
     @Volatile
     private var closed: Boolean = false
     private var lastSubtitleChangeId: Long = -1L
+    @Volatile
     private var pendingSubtitleFrame: SubtitleOverlayFrame? = null
     private var stagedScreenWidthMeters: Float = 0f
     private var blurReflectionEnabled: Boolean = false
@@ -166,6 +177,8 @@ class SpatialVideoRig(
         cornerRadiusMeters: Float = DesignTokens.Window.windowCornerRadiusMeters,
         centerOffset: Vector3 = Vector3(0f, 0f, 0f)
     ) {
+        activeDockedScreenPose = null
+        dockedLoadingAnchorPose = null
         clearSceneAttachments()
         val safeW = widthMeters.coerceIn(0.05f, 4.0f)
         val safeH = heightMeters.coerceIn(0.05f, 2.4f)
@@ -274,6 +287,7 @@ class SpatialVideoRig(
                 name = "stage-panorama-$spanDegrees"
             )
             attachVideoMesh(domeMesh, pictureFormat, enableBlurReflection = false, cullFront = false)
+            dockedLoadingAnchorPose = null
             setEntityPosition(screenEntity, 0f, 1.5f, 0f)
             setEntityPosition(interactionRootEntity, 0f, 1.5f, 0f)
             setEntityRotation(interactionRootEntity, 0f)
@@ -393,6 +407,16 @@ class SpatialVideoRig(
             widthMeters = pose.widthMeters,
             heightMeters = pose.heightMeters
         )
+        val dockedDistance = abs(pose.positionMeters.z).coerceAtLeast(1.8f)
+        dockedLoadingAnchorPose = SpatialOverlayPose(
+            position = Vector3(
+                pose.positionMeters.x,
+                pose.positionMeters.y,
+                pose.positionMeters.z + 0.05f
+            ),
+            rotation = Quat(0f, 0f, 0f, 1f),
+            scale = (dockedDistance / 1.8f).coerceIn(1f, 10f)
+        )
     }
 
     private fun applyDockedStage(
@@ -496,6 +520,15 @@ class SpatialVideoRig(
             widthMeters = halfWidth * 2f,
             heightMeters = halfHeight * 2f
         )
+        dockedLoadingAnchorPose = SpatialOverlayPose(
+            position = Vector3(
+                center.x + forward.x * 0.05f,
+                center.y + forward.y * 0.05f,
+                center.z + forward.z * 0.05f
+            ),
+            rotation = screenRotation,
+            scale = (pose.effectiveDistance / 1.8f).coerceIn(1f, 10f)
+        )
         val metrics = stage.applyScreen(
             center = center,
             forward = forward,
@@ -521,6 +554,7 @@ class SpatialVideoRig(
     }
 
     private fun detachVideoScreen() {
+        dockedLoadingAnchorPose = null
         if (screenEntity.hasParent()) {
             runCatching { screenEntity.removeFromParent() }
         }
@@ -674,6 +708,64 @@ class SpatialVideoRig(
         }
         frameChoreographer = null
         lastFrameNanos = 0L
+    }
+
+    suspend fun updateSubtitleOverlayAsync(frame: SubtitleOverlayFrame?) {
+        pendingSubtitleFrame = frame
+        if (closed) return
+        if (subtitleMaterial == null) return
+        if (frame == null) {
+            if (lastSubtitleChangeId != 0L) {
+                lastSubtitleChangeId = 0L
+                val mc = subtitleEntity.components.get(ModelComponent::class.java)
+                if (mc != null) {
+                    mc.isVisible = false
+                }
+            }
+            return
+        }
+        if (frame.changeId == lastSubtitleChangeId) return
+        val bitmap = withContext(Dispatchers.Default) {
+            if (closed || pendingSubtitleFrame?.changeId != frame.changeId) {
+                return@withContext null
+            }
+            runCatching {
+                val created = Bitmap.createBitmap(frame.canvasWidth, frame.canvasHeight, Bitmap.Config.ARGB_8888)
+                created.copyPixelsFromBuffer(ByteBuffer.wrap(frame.rgbaBytes))
+                if (closed || pendingSubtitleFrame?.changeId != frame.changeId || !currentCoroutineContext().isActive) {
+                    created.recycle()
+                    null
+                } else {
+                    created
+                }
+            }.getOrNull()
+        } ?: return
+        try {
+            val currentMat = subtitleMaterial
+            if (closed || currentMat == null || pendingSubtitleFrame?.changeId != frame.changeId) {
+                return
+            }
+            if (frame.changeId == lastSubtitleChangeId) {
+                return
+            }
+            lastSubtitleChangeId = frame.changeId
+            runCatching {
+                val tex = TextureResource.create(bitmap)
+                if (closed || subtitleMaterial !== currentMat || pendingSubtitleFrame?.changeId != frame.changeId) {
+                    runCatching { tex.close() }
+                    return@runCatching
+                }
+                currentMat.setBaseColorTexture(tex)
+                lastSubtitleTexture?.close()
+                lastSubtitleTexture = tex
+                subtitleEntity.components.get(ModelComponent::class.java)?.let { it.isVisible = true }
+                Unit
+            }
+        } finally {
+            if (!bitmap.isRecycled) {
+                bitmap.recycle()
+            }
+        }
     }
 
     fun updateSubtitleOverlay(frame: SubtitleOverlayFrame?) {

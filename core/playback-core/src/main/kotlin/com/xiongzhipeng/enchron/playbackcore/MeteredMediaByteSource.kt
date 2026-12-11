@@ -108,9 +108,14 @@ data class ResolvedSeekPlan(
 object PlaybackPipelineTransitionPolicy {
     const val EOF_AUDIO_MARGIN_US: Long = 1_000_000L
     const val EOF_DRAIN_TICK_LIMIT: Int = 4
-    const val STARVATION_LAG_MS: Long = 500L
-    const val STARVATION_PENDING_READ_SECONDS: Double = 0.5
+    const val STARVATION_LAG_MS: Long = 1_000L
+    const val STARVATION_LAG_EXIT_MS: Long = 350L
+    const val STARVATION_LAG_CONFIRM_FRAME_MS: Long = 400L
+    const val STARVATION_PENDING_READ_SECONDS: Double = 1.5
+    const val STARVATION_PENDING_READ_EXIT_SECONDS: Double = 0.25
     const val STARVATION_FRAME_STALL_MS: Long = 1_000L
+    const val STARVATION_FRAME_RECOVER_MS: Long = 350L
+    const val STARVATION_RECOVERY_MIN_FRAMES: Long = 2L
     const val ENDED_FRAME_REFRESH_MARGIN_US: Long = 500_000L
 
     fun resolveSeek(
@@ -180,10 +185,37 @@ object PlaybackPipelineTransitionPolicy {
         millisSinceLastVideoFrame: Long
     ): Boolean {
         if (isPaused || isOpening || isSeekInProgress) return false
-        if (status != PlaybackPipelineStatus.RUNNING && status != PlaybackPipelineStatus.STARVED) return false
-        if (deliveryLagMs >= STARVATION_LAG_MS) return true
-        if (pendingReadSeconds >= STARVATION_PENDING_READ_SECONDS) return true
-        return hasVideo && decodedVideoFrames > 0L && millisSinceLastVideoFrame >= STARVATION_FRAME_STALL_MS
+        if (status != PlaybackPipelineStatus.RUNNING) return false
+        if (hasVideo) {
+            if (decodedVideoFrames <= 0L) return false
+            if (millisSinceLastVideoFrame >= STARVATION_FRAME_STALL_MS) return true
+            return deliveryLagMs >= STARVATION_LAG_MS &&
+                (millisSinceLastVideoFrame >= STARVATION_LAG_CONFIRM_FRAME_MS ||
+                    pendingReadSeconds >= STARVATION_PENDING_READ_SECONDS)
+        }
+        return deliveryLagMs >= STARVATION_LAG_MS ||
+            pendingReadSeconds >= STARVATION_PENDING_READ_SECONDS
+    }
+
+    fun shouldExitStarved(
+        status: PlaybackPipelineStatus,
+        isPaused: Boolean,
+        deliveryLagMs: Long,
+        pendingReadSeconds: Double,
+        hasVideo: Boolean,
+        decodedVideoFrames: Long,
+        starvedBaselineDecodedFrames: Long,
+        millisSinceLastVideoFrame: Long
+    ): Boolean {
+        if (isPaused || status != PlaybackPipelineStatus.STARVED) return false
+        if (hasVideo) {
+            val advancedFrames = decodedVideoFrames - starvedBaselineDecodedFrames
+            return advancedFrames >= STARVATION_RECOVERY_MIN_FRAMES &&
+                millisSinceLastVideoFrame < STARVATION_FRAME_RECOVER_MS &&
+                deliveryLagMs < STARVATION_LAG_EXIT_MS
+        }
+        return deliveryLagMs < STARVATION_LAG_EXIT_MS &&
+            pendingReadSeconds < STARVATION_PENDING_READ_EXIT_SECONDS
     }
 
     fun shouldFlushBeforeSurfaceSwitch(

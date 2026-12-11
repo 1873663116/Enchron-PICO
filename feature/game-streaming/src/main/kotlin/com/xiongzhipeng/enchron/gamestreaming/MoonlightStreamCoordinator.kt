@@ -34,6 +34,7 @@ data class GameStreamingUiState(
     val settings: MoonlightStreamSettings = MoonlightStreamSettings(),
     val session: StreamSessionMetrics = StreamSessionMetrics(),
     val isDiscovering: Boolean = false,
+    val isLoadingApps: Boolean = false,
     val pendingPin: String? = null,
     val statusMessage: String? = null
 )
@@ -177,13 +178,22 @@ class MoonlightStreamCoordinator(
 
     fun refreshAppList(hostId: String): List<MoonlightAppEntry> {
         val host = hostStore.get(hostId) ?: return emptyList()
+        _state.value = _state.value.copy(selectedHostId = hostId, isLoadingApps = true)
         return runCatching {
             val id = ensureClientIdentity()
             val apps = httpClient.fetchAppList(host, id)
-            _state.value = _state.value.copy(selectedHostId = hostId, apps = apps, statusMessage = null)
+            _state.value = _state.value.copy(
+                selectedHostId = hostId,
+                apps = apps,
+                isLoadingApps = false,
+                statusMessage = null
+            )
             apps
         }.onFailure { err ->
-            _state.value = _state.value.copy(statusMessage = "App list failed: ${err.message}")
+            _state.value = _state.value.copy(
+                isLoadingApps = false,
+                statusMessage = "App list failed: ${err.message}"
+            )
         }.getOrDefault(emptyList())
     }
 
@@ -230,6 +240,15 @@ class MoonlightStreamCoordinator(
                 },
                 onStopRequested = {
                     disconnectStream(quitHostApp = false)
+                },
+                isLoadingProvider = {
+                    val current = _state.value.session
+                    current.state == MoonlightSessionState.CONNECTING ||
+                        current.state == MoonlightSessionState.RECONNECTING ||
+                        (current.state == MoonlightSessionState.STREAMING && current.decodedFrames == 0L)
+                },
+                statusLinesProvider = {
+                    buildStreamingStatusLines(_state.value.session)
                 }
             ),
             presentation = presentation
@@ -530,4 +549,25 @@ class MoonlightStreamCoordinator(
             }
         }
     }
+}
+
+fun buildStreamingStatusLines(session: StreamSessionMetrics): List<String> {
+    val lines = mutableListOf<String>()
+    if (session.activeAppTitle.isNotBlank()) {
+        lines.add(session.activeAppTitle)
+    }
+    if (session.stageName.isNotBlank()) {
+        lines.add(session.stageName)
+    }
+    if (session.bitrateKbps > 0) {
+        val mbps = session.bitrateKbps / 1000.0
+        lines.add(String.format(java.util.Locale.US, "%.1f Mbps", mbps))
+    }
+    if (session.rttMs > 0) {
+        lines.add("${session.rttMs} ms")
+    }
+    if (session.fps > 0) {
+        lines.add("${session.fps} fps")
+    }
+    return lines
 }
