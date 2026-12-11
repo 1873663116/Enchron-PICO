@@ -2,6 +2,7 @@ package com.xiongzhipeng.enchron.playback
 
 import android.graphics.Bitmap
 import android.os.Looper
+import android.os.Trace
 import android.view.Choreographer
 import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.DirectionalLightComponent
@@ -46,6 +47,8 @@ import com.xiongzhipeng.enchron.scene.quietroom.QuietRoomEnvironmentDescriptor
 import com.xiongzhipeng.enchron.scene.tidal.LoadedTidalScene
 import com.xiongzhipeng.enchron.scene.tidal.TidalEnvironmentDescriptor
 import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -55,6 +58,25 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
+
+private val PLAYBACK_RIG_TRACE_AVAILABLE: Boolean = try {
+    Trace.isEnabled()
+    true
+} catch (_: Throwable) {
+    false
+}
+
+private fun beginRigTrace(section: String) {
+    if (PLAYBACK_RIG_TRACE_AVAILABLE) {
+        Trace.beginSection(section)
+    }
+}
+
+private fun endRigTrace() {
+    if (PLAYBACK_RIG_TRACE_AVAILABLE) {
+        Trace.endSection()
+    }
+}
 
 object RenderDiagnostics {
     @Volatile
@@ -115,8 +137,10 @@ class SpatialVideoRig(
     private val interactionShapes: MutableList<ShapeResource> = mutableListOf()
     private val interactionPhysicsMaterials: MutableList<PhysicsMaterialResource> = mutableListOf()
     private var interactionConfigKey: String = ""
+    private val surfaceRegistered = AtomicBoolean(true)
 
     init {
+        liveSurfaces.incrementAndGet()
         rootEntity.addChild(interactionRootEntity)
     }
 
@@ -749,18 +773,7 @@ class SpatialVideoRig(
                 return
             }
             lastSubtitleChangeId = frame.changeId
-            runCatching {
-                val tex = TextureResource.create(bitmap)
-                if (closed || subtitleMaterial !== currentMat || pendingSubtitleFrame?.changeId != frame.changeId) {
-                    runCatching { tex.close() }
-                    return@runCatching
-                }
-                currentMat.setBaseColorTexture(tex)
-                lastSubtitleTexture?.close()
-                lastSubtitleTexture = tex
-                subtitleEntity.components.get(ModelComponent::class.java)?.let { it.isVisible = true }
-                Unit
-            }
+            applySubtitleFrame(currentMat, bitmap, frame.changeId, verifyAsyncCurrent = true)
         } finally {
             if (!bitmap.isRecycled) {
                 bitmap.recycle()
@@ -783,16 +796,42 @@ class SpatialVideoRig(
         }
         if (frame.changeId == lastSubtitleChangeId) return
         lastSubtitleChangeId = frame.changeId
-        runCatching {
-            val bitmap = Bitmap.createBitmap(frame.canvasWidth, frame.canvasHeight, Bitmap.Config.ARGB_8888)
-            bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(frame.rgbaBytes))
-            val tex = TextureResource.create(bitmap)
-            mat.setBaseColorTexture(tex)
-            lastSubtitleTexture?.close()
-            lastSubtitleTexture = tex
-            bitmap.recycle()
-            subtitleEntity.components.get(ModelComponent::class.java)?.let { it.isVisible = true }
-            Unit
+        val bitmap = runCatching {
+            val created = Bitmap.createBitmap(frame.canvasWidth, frame.canvasHeight, Bitmap.Config.ARGB_8888)
+            created.copyPixelsFromBuffer(ByteBuffer.wrap(frame.rgbaBytes))
+            created
+        }.getOrNull() ?: return
+        try {
+            applySubtitleFrame(mat, bitmap, frame.changeId, verifyAsyncCurrent = false)
+        } finally {
+            if (!bitmap.isRecycled) {
+                bitmap.recycle()
+            }
+        }
+    }
+
+    private fun applySubtitleFrame(
+        currentMat: UnlitMaterial,
+        bitmap: Bitmap,
+        changeId: Long,
+        verifyAsyncCurrent: Boolean
+    ) {
+        beginRigTrace("enchron.sub.textureUpload")
+        try {
+            runCatching {
+                val tex = TextureResource.create(bitmap)
+                if (verifyAsyncCurrent && (closed || subtitleMaterial !== currentMat || pendingSubtitleFrame?.changeId != changeId)) {
+                    runCatching { tex.close() }
+                    return@runCatching
+                }
+                currentMat.setBaseColorTexture(tex)
+                lastSubtitleTexture?.close()
+                lastSubtitleTexture = tex
+                subtitleEntity.components.get(ModelComponent::class.java)?.let { it.isVisible = true }
+                Unit
+            }
+        } finally {
+            endRigTrace()
         }
     }
 
@@ -1127,5 +1166,14 @@ class SpatialVideoRig(
         runCatching { rootEntity.removeFromParent() }
         runCatching { rootEntity.destroy(true) }
         runCatching { surfaceRenderTexture.close() }
+        if (surfaceRegistered.compareAndSet(true, false)) {
+            liveSurfaces.decrementAndGet()
+        }
+    }
+
+    companion object {
+        private val liveSurfaces = AtomicInteger(0)
+
+        fun activeSurfaceCount(): Int = liveSurfaces.get()
     }
 }

@@ -1,5 +1,6 @@
 package com.xiongzhipeng.enchron.scene.tidal
 
+import android.os.Trace
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.TransformComponent
@@ -117,9 +118,18 @@ class TidalEnvironmentRuntime internal constructor(
 
     fun advance(deltaSeconds: Double) {
         if (deltaSeconds.isNaN() || deltaSeconds.isInfinite()) return
-        timeline.advance(deltaSeconds)
-        write(timeline.sample(), forceDarkMix = false)
-        clock.tick()?.let { orbit.write(it) }
+        if (TIDAL_TRACE_AVAILABLE) {
+            Trace.beginSection("enchron.tidal.updateFrame")
+        }
+        try {
+            timeline.advance(deltaSeconds)
+            write(timeline.sample(), forceDarkMix = false)
+            clock.tick()?.let { orbit.write(it) }
+        } finally {
+            if (TIDAL_TRACE_AVAILABLE) {
+                Trace.endSection()
+            }
+        }
     }
 
     fun prepareForReuse() {

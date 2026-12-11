@@ -1,5 +1,6 @@
 #include "enchron_subtitle_core.h"
 #include "enchron_strbuf.h"
+#include "enchron_trace.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -687,6 +688,7 @@ int enchron_ass_render_frame(
         *info_out = cached;
         return cached.has_frame;
     }
+    enchron_trace_begin("enchron.sub.assRender");
     bool same_dst = (r->last_rgba_dst == rgba_dst);
     int detect_change = 0;
     ASS_Image *img = ass_render_frame(r->renderer, r->track, (long long)time_ms, &detect_change);
@@ -706,6 +708,7 @@ int enchron_ass_render_frame(
         r->last_rgba_dst = rgba_dst;
         ass_compute_static_interval(r, time_ms);
         *info_out = info;
+        enchron_trace_end();
         return 0;
     }
     if (detect_change == 0 && r->last_has_frame && same_dst) {
@@ -716,6 +719,7 @@ int enchron_ass_render_frame(
         info.content_height = r->last_max_y - r->last_min_y;
         ass_compute_static_interval(r, time_ms);
         *info_out = info;
+        enchron_trace_end();
         return 1;
     }
     if (!same_dst) {
@@ -787,6 +791,7 @@ int enchron_ass_render_frame(
     r->last_rgba_dst = rgba_dst;
     ass_compute_static_interval(r, time_ms);
     *info_out = info;
+    enchron_trace_end();
     return info.has_frame;
 }
 
@@ -856,9 +861,11 @@ int enchron_bitmap_sub_decode(
     if (rgba_cap < needed) {
         return -2;
     }
+    enchron_trace_begin("enchron.sub.assRender");
     AVPacket *pkt = av_packet_alloc();
     if (!pkt || av_new_packet(pkt, (int)packet_len) < 0) {
         if (pkt) av_packet_free(&pkt);
+        enchron_trace_end();
         return -1;
     }
     memcpy(pkt->data, packet_data, packet_len);
@@ -877,6 +884,7 @@ int enchron_bitmap_sub_decode(
     info.canvas_height = d->canvas_height;
     if (ret < 0 || !got_sub) {
         *info_out = info;
+        enchron_trace_end();
         return 0;
     }
     memset(rgba_dst, 0, needed);
@@ -997,6 +1005,7 @@ int enchron_bitmap_sub_decode(
     }
     avsubtitle_free(&sub);
     *info_out = info;
+    enchron_trace_end();
     return info.event_code;
 }
 

@@ -12,6 +12,8 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.NoActionBar">
 
+        <profileable android:shell="true" />
+
         <activity
             android:name=".MainWindowActivity"
             android:configChanges="screenLayout|screenSize|smallestScreenSize|orientation|keyboard|keyboardHidden"

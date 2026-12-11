@@ -1,4 +1,5 @@
 #include "enchron_jni_common.h"
+#include "enchron_trace.h"
 
 #include <fcntl.h>
 #include <poll.h>
@@ -345,6 +346,7 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeSmb2Bridge_nativePreadFile(
     if (!tmp) {
         return -1;
     }
+    enchron_trace_begin("enchron.smb2.pread");
     pthread_mutex_lock(&s->lock);
     int total = 0;
     while (total < length) {
@@ -368,6 +370,7 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeSmb2Bridge_nativePreadFile(
         (*env)->SetByteArrayRegion(env, buffer, 0, total, (const jbyte *)tmp);
     }
     free(tmp);
+    enchron_trace_end();
     return (jint)total;
 }
 

@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.Trace
 import com.pico.spatial.core.container.SpatialContainer
 import com.pico.spatial.ui.platform.containers.StageStyle
 import com.pico.spatial.ui.platform.containers.closeStage as closePlatformStage
@@ -27,6 +28,8 @@ import com.xiongzhipeng.enchron.mediaserver.MediaServerController
 import com.xiongzhipeng.enchron.mediasource.CertificatePinStore
 import com.xiongzhipeng.enchron.mediasource.CleartextExposurePolicy
 import com.xiongzhipeng.enchron.mediasource.EncryptedCredentialStore
+import com.xiongzhipeng.enchron.mediasource.MediaSourceTrace
+import com.xiongzhipeng.enchron.mediasource.MediaTraceBridge
 import com.xiongzhipeng.enchron.mediasource.ServerTrustPolicy
 import com.xiongzhipeng.enchron.playback.EnvironmentContext
 import com.xiongzhipeng.enchron.playback.EnvironmentSceneRepository
@@ -60,6 +63,44 @@ import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+
+private val APP_TRACE_AVAILABLE: Boolean = try {
+    Trace.isEnabled()
+    true
+} catch (_: Throwable) {
+    false
+}
+
+private fun beginAppTrace(section: String) {
+    if (APP_TRACE_AVAILABLE) {
+        Trace.beginSection(section)
+    }
+}
+
+private fun endAppTrace() {
+    if (APP_TRACE_AVAILABLE) {
+        Trace.endSection()
+    }
+}
+
+private fun beginAppAsyncTrace(section: String, cookie: Int) {
+    if (APP_TRACE_AVAILABLE) {
+        Trace.beginAsyncSection(section, cookie)
+    }
+}
+
+private fun endAppAsyncTrace(section: String, cookie: Int) {
+    if (APP_TRACE_AVAILABLE) {
+        Trace.endAsyncSection(section, cookie)
+    }
+}
+
+private object AndroidAppMediaTraceBridge : MediaTraceBridge {
+    override fun beginSection(name: String) = beginAppTrace(name)
+    override fun endSection() = endAppTrace()
+    override fun beginAsyncSection(name: String, cookie: Int) = beginAppAsyncTrace(name, cookie)
+    override fun endAsyncSection(name: String, cookie: Int) = endAppAsyncTrace(name, cookie)
+}
 
 enum class EnchronPrimaryTab {
     FILES,
@@ -644,11 +685,7 @@ class EnchronContainerCoordinator(
         return effects
     }
 
-    private fun executeEffects(
-        effects: List<ResidencyEffect>,
-        targetState: AppResidencyState,
-        presentation: PlaybackPresentation
-    ) {
+    private fun runImmediateEffects(effects: List<ResidencyEffect>) {
         for (effect in effects) {
             when (effect) {
                 ResidencyEffect.PausePlaybackAndFlushProgress -> {
@@ -670,20 +707,44 @@ class EnchronContainerCoordinator(
                 else -> Unit
             }
         }
+    }
 
+    private fun executeEffects(
+        effects: List<ResidencyEffect>,
+        targetState: AppResidencyState,
+        presentation: PlaybackPresentation
+    ) {
         val hasSpatialEffects = effects.any {
             it !is ResidencyEffect.PausePlaybackAndFlushProgress &&
                 it !is ResidencyEffect.StopPlaybackAndFlushProgress &&
                 it !is ResidencyEffect.FlushViewingProgress
         }
-        if (!hasSpatialEffects) return
+        if (!hasSpatialEffects) {
+            runImmediateEffects(effects)
+            return
+        }
 
         val epoch = transitionEpoch.incrementAndGet()
-        mainScope.launch {
-            transitionMutex.withLock {
-                if (transitionEpoch.get() != epoch) return@withLock
-                executeSpatialEffectsLocked(effects, targetState, presentation, epoch)
+        val traceCookie = epoch.toInt()
+        val traceEnded = AtomicBoolean(false)
+        val endTraceOnce = {
+            if (traceEnded.compareAndSet(false, true)) {
+                endAppAsyncTrace("enchron.container.transition", traceCookie)
             }
+        }
+        beginAppAsyncTrace("enchron.container.transition", traceCookie)
+        try {
+            runImmediateEffects(effects)
+            val job = mainScope.launch {
+                transitionMutex.withLock {
+                    if (transitionEpoch.get() != epoch) return@withLock
+                    executeSpatialEffectsLocked(effects, targetState, presentation, epoch)
+                }
+            }
+            job.invokeOnCompletion { endTraceOnce() }
+        } catch (t: Throwable) {
+            endTraceOnce()
+            throw t
         }
     }
 
@@ -1101,6 +1162,7 @@ class EnchronAppGraph(
     val selectedTab: StateFlow<EnchronPrimaryTab> = _selectedTab.asStateFlow()
 
     init {
+        MediaSourceTrace.bridge = AndroidAppMediaTraceBridge
         val loaded = _preferences.value
         playbackRuntime.setAutoHideSeconds(loaded.autoHideSeconds)
         playbackRuntime.setPlaybackShortcutsEnabled(loaded.playbackShortcutsEnabled)

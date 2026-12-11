@@ -95,4 +95,5 @@ target_link_libraries(enchron_native
     z
     m
     log
+    android
 )

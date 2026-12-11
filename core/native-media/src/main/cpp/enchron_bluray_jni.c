@@ -1,4 +1,5 @@
 #include "enchron_jni_common.h"
+#include "enchron_trace.h"
 #include "vendor/BluRayDiscBridge.h"
 
 #include <stdatomic.h>
@@ -294,11 +295,13 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeBluRayBridge_nativeRead(
     if (!tmp) {
         return -1;
     }
+    enchron_trace_begin("enchron.bluray.read");
     int got = PBBlurayRead(reader, tmp, (int)count);
     if (got > 0) {
         (*env)->SetByteArrayRegion(env, buffer, offset, got, (const jbyte *)tmp);
     }
     free(tmp);
+    enchron_trace_end();
     return (jint)got;
 }
 
@@ -315,7 +318,10 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeBluRayBridge_nativeSeekBytes(
     if (!reader || offset < 0) {
         return -1;
     }
-    return (jlong)PBBluraySeekBytes(reader, (uint64_t)offset);
+    enchron_trace_begin("enchron.bluray.read");
+    jlong pos = (jlong)PBBluraySeekBytes(reader, (uint64_t)offset);
+    enchron_trace_end();
+    return pos;
 }
 
 JNIEXPORT jlong JNICALL

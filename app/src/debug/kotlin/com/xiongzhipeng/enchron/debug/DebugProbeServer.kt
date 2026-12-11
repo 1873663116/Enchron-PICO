@@ -36,8 +36,10 @@ import com.xiongzhipeng.enchron.playback.PlaybackPresentation
 import com.xiongzhipeng.enchron.playback.PlaybackQueueItem
 import com.xiongzhipeng.enchron.playback.PlaybackRuntime
 import com.xiongzhipeng.enchron.playback.PlayerMenuRoute
+import com.xiongzhipeng.enchron.playback.SpatialVideoRig
 import com.xiongzhipeng.enchron.playback.WindowPlaybackLoadingVisibility
 import com.xiongzhipeng.enchron.playbackcore.AudioTrackClockOutput
+import com.xiongzhipeng.enchron.playbackcore.MediaCodecVideoDecoder
 import com.xiongzhipeng.enchron.playbackcore.VideoPictureFormat
 import com.xiongzhipeng.enchron.playbackcore.VideoProjectionKind
 import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
@@ -66,6 +68,9 @@ object DebugProbeServer {
 
     @Volatile
     private var appContextRef: Context? = null
+
+    @Volatile
+    private var settledSeekEpoch: Long = 0L
 
     private val resetCounter = AtomicInteger(0)
     private val lastCommand = AtomicReference("none")
@@ -924,9 +929,12 @@ object DebugProbeServer {
                 out.put("packing", pack.name)
             }
             "playbackProbe" -> {
+                val pb = graph.playbackRuntime.uiState.value
+                val snap = graph.playbackRuntime.currentPipelineSnapshot()
                 out.put("ok", true)
                 out.put("audio", DebugAudioPcmMeter.snapshot())
                 out.put("transitionTrace", DebugTransitionTraceRing.snapshot())
+                putResourceCounters(out, computeInflightSeekGeneration(pb.isActive, snap))
             }
             "trustCertificate" -> {
                 val host = params["host"].orEmpty()
@@ -1093,9 +1101,11 @@ object DebugProbeServer {
         }
         root.put("nativeLibraries", nativeObj)
 
+        var inflightSeekGeneration = 0
         if (graph != null) {
             val pb = graph.playbackRuntime.uiState.value
             val p = graph.playbackRuntime.currentPipelineSnapshot()
+            inflightSeekGeneration = computeInflightSeekGeneration(pb.isActive, p)
             val pbObj = JSONObject()
             pbObj.put("isActive", pb.isActive)
             pbObj.put("queueSize", pb.queue.size)
@@ -1146,6 +1156,7 @@ object DebugProbeServer {
             pbObj.put("loadingVisible", loadingVisible)
             pbObj.put("isOpening", p.isOpening)
             pbObj.put("isSeekInProgress", p.isSeekInProgress)
+            putResourceCounters(pbObj, inflightSeekGeneration)
             pbObj.put("isStarved", p.isStarved)
             pbObj.put("sourceReadBytesPerSecond", p.sourceReadBytesPerSecond ?: JSONObject.NULL)
             pbObj.put("sourceReadPendingSeconds", p.sourceReadPendingSeconds)
@@ -1297,8 +1308,37 @@ object DebugProbeServer {
             resObj.put("orphanBlockedCount", res.orphanBlockedCount)
             root.put("residency", resObj)
         }
+        putResourceCounters(root, inflightSeekGeneration)
         return root
     }
+
+    private fun computeInflightSeekGeneration(
+        isActive: Boolean,
+        snap: com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineSnapshot
+    ): Int {
+        if (!isActive || !snap.isSeekInProgress) {
+            settledSeekEpoch = snap.epoch
+            return 0
+        }
+        return maxOf(1, (snap.epoch - settledSeekEpoch).toInt())
+    }
+
+    private fun putResourceCounters(target: JSONObject, inflightSeekGeneration: Int) {
+        target.put("activeVideoDecoders", MediaCodecVideoDecoder.activeVideoDecoderCount())
+        target.put("activeSurfaces", SpatialVideoRig.activeSurfaceCount())
+        target.put("inflightSeekGeneration", inflightSeekGeneration)
+        target.put("openFdCount", countOpenFds())
+        target.put("threadCount", countProcessThreads())
+    }
+
+    private fun countOpenFds(): Int =
+        runCatching { File("/proc/self/fd").list()?.size ?: 0 }.getOrDefault(0)
+
+    private fun countProcessThreads(): Int =
+        runCatching { File("/proc/self/task").list()?.size }
+            .getOrNull()
+            ?.takeIf { it > 0 }
+            ?: Thread.activeCount()
 
     private fun runServerLoop(context: Context) {
         try {
