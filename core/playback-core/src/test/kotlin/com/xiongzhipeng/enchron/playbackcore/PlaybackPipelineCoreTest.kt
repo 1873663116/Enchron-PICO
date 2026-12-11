@@ -8,7 +8,12 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 class PlaybackPipelineCoreTest {
     @Test
@@ -615,5 +620,279 @@ class PlaybackPipelineCoreTest {
         val avcCsd = VideoCodecMimeMapper.extractParameterSetCsd("video/avc", avcAud + avcSps + avcPps + avcIdr)
         assertNotNull(avcCsd)
         assertArrayEquals(avcSps + avcPps, avcCsd)
+    }
+
+    @Test
+    fun earlyWaitPolicyAndScheduledRenderTimestampRespectPresentationWindow() {
+        val earlyResult = VideoDrainResult(VideoDrainKind.EARLY_WAIT, ptsUs = 1_030_000L)
+        assertEquals(VideoDrainKind.EARLY_WAIT, earlyResult.kind)
+        assertEquals(1_030_000L, earlyResult.ptsUs)
+
+        assertTrue(
+            VideoPacketDeliveryPolicy.shouldHoldForEarlyPresentation(
+                deltaUs = 15_001L,
+                lowLatencyImmediate = false,
+                isPaused = false,
+                decodedFrameCount = 1L,
+                frameEpoch = 2L,
+                currentEpoch = 2L
+            )
+        )
+        assertTrue(
+            VideoPacketDeliveryPolicy.shouldHoldForEarlyPresentation(
+                deltaUs = 499_999L,
+                lowLatencyImmediate = false,
+                isPaused = false,
+                decodedFrameCount = 5L,
+                frameEpoch = 2L,
+                currentEpoch = 2L
+            )
+        )
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldHoldForEarlyPresentation(
+                deltaUs = 15_000L,
+                lowLatencyImmediate = false,
+                isPaused = false,
+                decodedFrameCount = 5L,
+                frameEpoch = 2L,
+                currentEpoch = 2L
+            )
+        )
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldHoldForEarlyPresentation(
+                deltaUs = 500_000L,
+                lowLatencyImmediate = false,
+                isPaused = false,
+                decodedFrameCount = 5L,
+                frameEpoch = 2L,
+                currentEpoch = 2L
+            )
+        )
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldHoldForEarlyPresentation(
+                deltaUs = 30_000L,
+                lowLatencyImmediate = false,
+                isPaused = true,
+                decodedFrameCount = 5L,
+                frameEpoch = 2L,
+                currentEpoch = 2L
+            )
+        )
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldHoldForEarlyPresentation(
+                deltaUs = 30_000L,
+                lowLatencyImmediate = true,
+                isPaused = false,
+                decodedFrameCount = 5L,
+                frameEpoch = 2L,
+                currentEpoch = 2L
+            )
+        )
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldHoldForEarlyPresentation(
+                deltaUs = 30_000L,
+                lowLatencyImmediate = false,
+                isPaused = false,
+                decodedFrameCount = 0L,
+                frameEpoch = 2L,
+                currentEpoch = 2L
+            )
+        )
+        assertFalse(
+            VideoPacketDeliveryPolicy.shouldHoldForEarlyPresentation(
+                deltaUs = 30_000L,
+                lowLatencyImmediate = false,
+                isPaused = false,
+                decodedFrameCount = 5L,
+                frameEpoch = 1L,
+                currentEpoch = 2L
+            )
+        )
+
+        assertEquals(1L, VideoPacketDeliveryPolicy.earlyWaitDelayMs(ptsUs = 1_006_000L, audioClockUs = 1_000_000L))
+        assertEquals(4L, VideoPacketDeliveryPolicy.earlyWaitDelayMs(ptsUs = 1_010_000L, audioClockUs = 1_000_000L))
+        assertEquals(10L, VideoPacketDeliveryPolicy.earlyWaitDelayMs(ptsUs = 1_016_000L, audioClockUs = 1_000_000L))
+        assertEquals(10L, VideoPacketDeliveryPolicy.earlyWaitDelayMs(ptsUs = 1_250_000L, audioClockUs = 1_000_000L))
+
+        val nowNs = 5_000_000_000L
+        assertEquals(
+            nowNs,
+            VideoPacketDeliveryPolicy.computeRenderTimestampNs(nowNs, ptsUs = 995_000L, audioClockUs = 1_000_000L)
+        )
+        assertEquals(
+            nowNs + 12_000_000L,
+            VideoPacketDeliveryPolicy.computeRenderTimestampNs(nowNs, ptsUs = 1_012_000L, audioClockUs = 1_000_000L)
+        )
+        assertEquals(
+            nowNs + 45_000_000L,
+            VideoPacketDeliveryPolicy.computeRenderTimestampNs(nowNs, ptsUs = 1_090_000L, audioClockUs = 1_000_000L)
+        )
+    }
+
+    @Test
+    fun videoLeadBudgetRampsFromRendererLeadBudgetAndClampsAcrossFrameRates() {
+        RendererLeadBudget.setFixedFramesOverride(null)
+        assertEquals(
+            250_000L,
+            VideoPacketDeliveryPolicy.videoLeadBudgetUs(
+                nominalFps = 60.0,
+                isRemoteSource = false,
+                secondsSinceDeliveryStart = 0.0
+            )
+        )
+        assertEquals(
+            533_333L,
+            VideoPacketDeliveryPolicy.videoLeadBudgetUs(
+                nominalFps = 60.0,
+                isRemoteSource = false,
+                secondsSinceDeliveryStart = 2.0
+            )
+        )
+        assertEquals(
+            800_000L,
+            VideoPacketDeliveryPolicy.videoLeadBudgetUs(
+                nominalFps = 60.0,
+                isRemoteSource = true,
+                secondsSinceDeliveryStart = 2.0
+            )
+        )
+        assertEquals(
+            1_333_333L,
+            VideoPacketDeliveryPolicy.videoLeadBudgetUs(
+                nominalFps = 24.0,
+                isRemoteSource = false,
+                secondsSinceDeliveryStart = 2.0
+            )
+        )
+        assertEquals(
+            1_500_000L,
+            VideoPacketDeliveryPolicy.videoLeadBudgetUs(
+                nominalFps = 24.0,
+                isRemoteSource = true,
+                secondsSinceDeliveryStart = 2.0
+            )
+        )
+        assertEquals(
+            400_000L,
+            VideoPacketDeliveryPolicy.videoLeadBudgetUs(
+                nominalFps = 60.0,
+                isRemoteSource = false,
+                secondsSinceDeliveryStart = 2.0,
+                memoryPressure = RendererLeadBudget.MemoryPressure.WARNING
+            )
+        )
+        assertEquals(
+            266_666L,
+            VideoPacketDeliveryPolicy.videoLeadBudgetUs(
+                nominalFps = 60.0,
+                isRemoteSource = false,
+                secondsSinceDeliveryStart = 2.0,
+                memoryPressure = RendererLeadBudget.MemoryPressure.CRITICAL
+            )
+        )
+    }
+
+    @Test
+    fun decoderConcurrentLocksAndControllerLiveSnapshotRemainThreadSafe() {
+        val decoder = MediaCodecVideoDecoder()
+        val direct = ByteBuffer.allocateDirect(64)
+        val payload = ByteArray(16)
+        val failure = AtomicReference<Throwable?>(null)
+        val startGate = CountDownLatch(1)
+        val doneGate = CountDownLatch(3)
+        val pool = Executors.newFixedThreadPool(3)
+        try {
+            pool.execute {
+                try {
+                    startGate.await(5, TimeUnit.SECONDS)
+                    for (i in 1..200) {
+                        val outcome = decoder.queueDirectBuffer(
+                            directBuffer = direct,
+                            size = 16,
+                            ptsUs = i * 16_666L,
+                            isKeyframe = i % 30 == 1,
+                            epoch = i.toLong()
+                        )
+                        assertTrue(
+                            outcome == VideoQueueOutcome.DISCARDED ||
+                                outcome == VideoQueueOutcome.REJECTED
+                        )
+                        decoder.queueInput(
+                            data = payload,
+                            offset = 0,
+                            size = payload.size,
+                            ptsUs = i * 16_666L,
+                            isKeyframe = true,
+                            epoch = i.toLong()
+                        )
+                    }
+                } catch (t: Throwable) {
+                    failure.compareAndSet(null, t)
+                } finally {
+                    doneGate.countDown()
+                }
+            }
+            pool.execute {
+                try {
+                    startGate.await(5, TimeUnit.SECONDS)
+                    for (i in 1..200) {
+                        val res = decoder.drainOutputForSeek(
+                            audioClockUs = i * 16_666L,
+                            isPaused = false,
+                            dequeueTimeoutUs = 0L
+                        )
+                        assertEquals(VideoDrainKind.NONE, res.kind)
+                        assertNull(decoder.drainOutput(audioClockUs = i * 16_666L, isPaused = false))
+                    }
+                } catch (t: Throwable) {
+                    failure.compareAndSet(null, t)
+                } finally {
+                    doneGate.countDown()
+                }
+            }
+            pool.execute {
+                try {
+                    startGate.await(5, TimeUnit.SECONDS)
+                    for (i in 1..200) {
+                        decoder.flushForSeek(i.toLong())
+                        assertFalse(decoder.isConfigured())
+                        assertEquals("", decoder.currentCodecName())
+                        assertEquals(0L, decoder.currentQueuedCount())
+                    }
+                    decoder.releaseCodec()
+                } catch (t: Throwable) {
+                    failure.compareAndSet(null, t)
+                } finally {
+                    doneGate.countDown()
+                }
+            }
+            startGate.countDown()
+            assertTrue(doneGate.await(10, TimeUnit.SECONDS))
+            assertNull(failure.get())
+        } finally {
+            pool.shutdownNow()
+            decoder.close()
+        }
+
+        val controller = PlaybackSessionController()
+        try {
+            controller.setPlaybackRate(1.5f)
+            controller.setVolume(0.5f, muted = true)
+            val idleLive = controller.liveSnapshot()
+            assertEquals(1.5f, idleLive.playbackRate, 1e-4f)
+            assertEquals(0.5f, idleLive.volume, 1e-4f)
+            assertTrue(idleLive.isMuted)
+            assertEquals(0L, idleLive.decodedVideoFrames)
+            assertEquals(0L, idleLive.droppedVideoFrames)
+            assertEquals(0L, idleLive.readVideoPackets)
+            assertEquals(0L, idleLive.queuedVideoPackets)
+
+            controller.enterEndedState(PlaybackEndReason.NATURAL_COMPLETION)
+            val endedLive = controller.liveSnapshot()
+            assertEquals(PlaybackPipelineStatus.ENDED, endedLive.status)
+            assertEquals(PlaybackEndReason.NATURAL_COMPLETION, endedLive.endReason)
+        } finally {
+            controller.close()
+        }
     }
 }

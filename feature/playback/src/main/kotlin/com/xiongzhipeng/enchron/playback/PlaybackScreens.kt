@@ -541,7 +541,7 @@ private fun WindowVideoRigBinding(
     }
 
     LaunchedEffect(rig, subtitleFrame) {
-        rig.updateSubtitleOverlay(subtitleFrame)
+        rig.updateSubtitleOverlayAsync(subtitleFrame)
     }
 
     LaunchedEffect(rig, dragYawRadians, dragPitchRadians, dragRotationEnabled) {
@@ -728,8 +728,8 @@ fun ImmersiveCinemaStage(
             transitionIsActive = state.isPresentationTransitionActive
         )
 
-    LaunchedEffect(subtitleFrame) {
-        rig.updateSubtitleOverlay(subtitleFrame)
+    LaunchedEffect(rig, subtitleFrame) {
+        rig.updateSubtitleOverlayAsync(subtitleFrame)
     }
 
     val density = LocalDensity.current

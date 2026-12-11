@@ -46,6 +46,7 @@ import com.xiongzhipeng.enchron.scene.quietroom.QuietRoomEnvironmentDescriptor
 import com.xiongzhipeng.enchron.scene.tidal.LoadedTidalScene
 import com.xiongzhipeng.enchron.scene.tidal.TidalEnvironmentDescriptor
 import java.nio.ByteBuffer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -116,6 +117,7 @@ class SpatialVideoRig(
     @Volatile
     private var closed: Boolean = false
     private var lastSubtitleChangeId: Long = -1L
+    @Volatile
     private var pendingSubtitleFrame: SubtitleOverlayFrame? = null
     private var stagedScreenWidthMeters: Float = 0f
     private var frameChoreographer: Choreographer? = null
@@ -646,6 +648,64 @@ class SpatialVideoRig(
         }
         frameChoreographer = null
         lastFrameNanos = 0L
+    }
+
+    suspend fun updateSubtitleOverlayAsync(frame: SubtitleOverlayFrame?) {
+        pendingSubtitleFrame = frame
+        if (closed) return
+        if (subtitleMaterial == null) return
+        if (frame == null) {
+            if (lastSubtitleChangeId != 0L) {
+                lastSubtitleChangeId = 0L
+                val mc = subtitleEntity.components.get(ModelComponent::class.java)
+                if (mc != null) {
+                    mc.isVisible = false
+                }
+            }
+            return
+        }
+        if (frame.changeId == lastSubtitleChangeId) return
+        val bitmap = withContext(Dispatchers.Default) {
+            if (closed || pendingSubtitleFrame?.changeId != frame.changeId) {
+                return@withContext null
+            }
+            runCatching {
+                val created = Bitmap.createBitmap(frame.canvasWidth, frame.canvasHeight, Bitmap.Config.ARGB_8888)
+                created.copyPixelsFromBuffer(ByteBuffer.wrap(frame.rgbaBytes))
+                if (closed || pendingSubtitleFrame?.changeId != frame.changeId || !currentCoroutineContext().isActive) {
+                    created.recycle()
+                    null
+                } else {
+                    created
+                }
+            }.getOrNull()
+        } ?: return
+        try {
+            val currentMat = subtitleMaterial
+            if (closed || currentMat == null || pendingSubtitleFrame?.changeId != frame.changeId) {
+                return
+            }
+            if (frame.changeId == lastSubtitleChangeId) {
+                return
+            }
+            lastSubtitleChangeId = frame.changeId
+            runCatching {
+                val tex = TextureResource.create(bitmap)
+                if (closed || subtitleMaterial !== currentMat || pendingSubtitleFrame?.changeId != frame.changeId) {
+                    runCatching { tex.close() }
+                    return@runCatching
+                }
+                currentMat.setBaseColorTexture(tex)
+                lastSubtitleTexture?.close()
+                lastSubtitleTexture = tex
+                subtitleEntity.components.get(ModelComponent::class.java)?.let { it.isVisible = true }
+                Unit
+            }
+        } finally {
+            if (!bitmap.isRecycled) {
+                bitmap.recycle()
+            }
+        }
     }
 
     fun updateSubtitleOverlay(frame: SubtitleOverlayFrame?) {

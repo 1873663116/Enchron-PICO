@@ -1,5 +1,6 @@
 package com.xiongzhipeng.enchron.medialibrary
 
+import com.xiongzhipeng.enchron.mediasource.BufferedMediaByteSource
 import com.xiongzhipeng.enchron.mediasource.CleartextDecision
 import com.xiongzhipeng.enchron.mediasource.CleartextExposurePolicy
 import com.xiongzhipeng.enchron.mediasource.CredentialStore
@@ -784,7 +785,7 @@ class SmbDataSourceAdapter(
             domain = domain,
             port = port
         )
-        return ResilientMediaByteSource(raw)
+        return BufferedMediaByteSource(ResilientMediaByteSource(raw), maxConcurrentReads = 1)
     }
 
     companion object {
@@ -1470,7 +1471,7 @@ class WebDavDataSourceAdapter(
             headers = authHeaders(),
             knownLength = knownLength
         )
-        return ResilientMediaByteSource(raw)
+        return BufferedMediaByteSource(ResilientMediaByteSource(raw), maxConcurrentReads = 4)
     }
 
     private fun mapPropfindEntries(
