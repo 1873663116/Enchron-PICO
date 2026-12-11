@@ -673,6 +673,23 @@ fun ImmersiveCinemaStage(
         }
     }
 
+    val preparedEnvironments by EnvironmentSceneRepository.shared.preparedEnvironments.collectAsState()
+    val stageHasVideoFrame = state.pipeline.surfaceOwner == SurfaceOwnerKind.STAGE &&
+        state.pipeline.decodedVideoFrames > 0L
+    LaunchedEffect(
+        rig,
+        stagePoseRevision,
+        stageHasVideoFrame,
+        state.visualCutoverMayBegin,
+        state.environment,
+        preparedEnvironments
+    ) {
+        if (stagePoseRevision > 0 && stageHasVideoFrame && state.visualCutoverMayBegin) {
+            delay(80L)
+            rig.refreshReflectionSampling()
+        }
+    }
+
     LaunchedEffect(
         rig,
         state.presentationTransition,

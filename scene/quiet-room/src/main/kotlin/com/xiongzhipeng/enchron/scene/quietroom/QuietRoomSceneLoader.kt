@@ -4,6 +4,7 @@ import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.LoadType
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.ecs.VideoComponent
 import com.pico.spatial.core.ecs.resource.AssetBundle
 import com.pico.spatial.core.ecs.resource.ShaderGraphMaterial
 import com.pico.spatial.core.math.Quat
@@ -378,6 +379,7 @@ object QuietRoomSceneLoader {
             cleanupPartial(bundle, root)
             return null
         }
+        stripEmbeddedVideoComponents(root)
         val rootTransform = runCatching { root.components.get(TransformComponent::class.java) }.getOrNull()
         val authoredPosition = runCatching { rootTransform?.position }.getOrNull() ?: Vector3(0f, 0f, 0f)
         val authoredOrientation = runCatching { rootTransform?.quaternion }.getOrNull() ?: Quat(0f, 0f, 0f, 1f)
@@ -394,6 +396,20 @@ object QuietRoomSceneLoader {
             rootAuthoredPosition = authoredPosition,
             rootAuthoredOrientation = authoredOrientation
         )
+    }
+
+    private fun stripEmbeddedVideoComponents(entity: Entity) {
+        runCatching {
+            if (entity.components.has(VideoComponent::class.java)) {
+                entity.components.remove(VideoComponent::class.java)
+                entity.components.get(ModelComponent::class.java)?.let { it.isVisible = false }
+                entity.components.get(TransformComponent::class.java)?.setScaleVector(Vector3(0.0001f, 0.0001f, 0.0001f))
+            }
+        }
+        val children = runCatching { entity.getChildren() }.getOrNull() ?: return
+        for (child in children) {
+            stripEmbeddedVideoComponents(child)
+        }
     }
 
     private fun cleanupPartial(bundle: AssetBundle?, root: Entity?) {

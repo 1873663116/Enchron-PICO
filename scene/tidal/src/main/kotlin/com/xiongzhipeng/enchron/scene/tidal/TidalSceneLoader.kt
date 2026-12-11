@@ -4,6 +4,7 @@ import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.LoadType
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.ecs.VideoComponent
 import com.pico.spatial.core.ecs.resource.AssetBundle
 import com.pico.spatial.core.ecs.resource.ShaderGraphMaterial
 import com.pico.spatial.core.math.Quat
@@ -251,14 +252,32 @@ object TidalSceneLoader {
         val preview = runCatching { root.findEntity(TidalEnvironmentDescriptor.PREVIEW_SCREEN_ENTITY) }.getOrNull()
         if (preview == null) {
             logger.warning("preview screen '${TidalEnvironmentDescriptor.PREVIEW_SCREEN_ENTITY}' missing; skipping")
-            return
+        } else {
+            transformOf(preview)?.let { tc ->
+                val s = TidalEnvironmentDescriptor.PREVIEW_SCREEN_HIDDEN_SCALE
+                runCatching { tc.setScaleVector(Vector3(s, s, s)) }
+            }
+            runCatching {
+                preview.components.get(ModelComponent::class.java)?.let { it.isVisible = false }
+            }
         }
-        transformOf(preview)?.let { tc ->
-            val s = TidalEnvironmentDescriptor.PREVIEW_SCREEN_HIDDEN_SCALE
-            runCatching { tc.setScaleVector(Vector3(s, s, s)) }
-        }
+        stripEmbeddedVideoComponents(root)
+    }
+
+    private fun stripEmbeddedVideoComponents(entity: Entity) {
         runCatching {
-            preview.components.get(ModelComponent::class.java)?.let { it.isVisible = false }
+            if (entity.components.has(VideoComponent::class.java)) {
+                entity.components.remove(VideoComponent::class.java)
+                entity.components.get(ModelComponent::class.java)?.let { it.isVisible = false }
+                transformOf(entity)?.let { tc ->
+                    val s = TidalEnvironmentDescriptor.PREVIEW_SCREEN_HIDDEN_SCALE
+                    tc.setScaleVector(Vector3(s, s, s))
+                }
+            }
+        }
+        val children = runCatching { entity.getChildren() }.getOrNull() ?: return
+        for (child in children) {
+            stripEmbeddedVideoComponents(child)
         }
     }
 

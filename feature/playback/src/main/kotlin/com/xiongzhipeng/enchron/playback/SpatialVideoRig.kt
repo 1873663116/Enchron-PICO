@@ -129,6 +129,7 @@ class SpatialVideoRig(
     private var lastSubtitleChangeId: Long = -1L
     private var pendingSubtitleFrame: SubtitleOverlayFrame? = null
     private var stagedScreenWidthMeters: Float = 0f
+    private var blurReflectionEnabled: Boolean = false
     private var frameChoreographer: Choreographer? = null
     private var lastFrameNanos: Long = 0L
     private val frameCallback = object : Choreographer.FrameCallback {
@@ -754,6 +755,18 @@ class SpatialVideoRig(
         tidalScene?.let { runCatching { it.clearScreen() } }
     }
 
+    fun refreshReflectionSampling() {
+        if (closed || !blurReflectionEnabled) return
+        val vc = videoComponent ?: return
+        val mat = videoMaterial ?: return
+        if (!screenEntity.hasParent()) return
+        vc.setTextureSampleMode(VideoTextureSampleMode.NONE)
+        vc.setMaterial(mat)
+        vc.setTextureSampleMode(VideoTextureSampleMode.RAW_AND_BLURRED)
+        vc.setTextureSampleName("MainVideo")
+        vc.setVideoBlurConfig(VideoBlurConfig(true, 128, 72, 1))
+    }
+
     fun acquireSurface(): android.view.Surface? = surfaceRenderTexture.acquireSurface()
 
     private fun attachVideoMesh(
@@ -795,6 +808,7 @@ class SpatialVideoRig(
             runCatching { previousMesh.close() }
         }
         vc.setDisplayMode(if (dimMode == VideoDimensionMode.MONO) DisplayMode.MONO else DisplayMode.STEREO)
+        blurReflectionEnabled = enableBlurReflection
         if (enableBlurReflection) {
             vc.setTextureSampleMode(VideoTextureSampleMode.RAW_AND_BLURRED)
             vc.setTextureSampleName("MainVideo")
