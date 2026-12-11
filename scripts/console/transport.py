@@ -41,6 +41,8 @@ _CACHED_SERIAL: tuple[str, float] | None = None
 _FORWARDED_SERIALS: set[str] = set()
 _STAGED_MEDIA_CACHE: dict[tuple[str, str], tuple[int, int]] = {}
 _SERIAL_CACHE_TTL_SEC = 10.0
+_REMOTE_KEEPALIVE_INTERVAL_SEC = 300.0
+_LAST_REMOTE_KEEPALIVE_TS: dict[str, float] = {}
 _MOCK_POOL: Any = None
 _MOCK_POOL_MEDIA_DIR: Path | None = None
 
@@ -668,6 +670,30 @@ def _run_webdav_fault_probe(
         shutil.rmtree(media_dir, ignore_errors=True)
 
 
+def _maybe_pulse_remote_keepalive(serial: str, env: dict[str, str]) -> None:
+    if ":" not in serial:
+        return
+    now = time.monotonic()
+    last = _LAST_REMOTE_KEEPALIVE_TS.get(serial, 0.0)
+    if last > 0.0 and (now - last) < _REMOTE_KEEPALIVE_INTERVAL_SEC:
+        return
+    helper = shutil.which("pico-remote-emu", path=env.get("PATH"))
+    if not helper:
+        return
+    _LAST_REMOTE_KEEPALIVE_TS[serial] = now
+    try:
+        subprocess.Popen(
+            [helper, "keepalive"],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except OSError:
+        pass
+
+
 def handle_verb(
     verb: str,
     arguments: dict[str, Any],
@@ -678,6 +704,7 @@ def handle_verb(
     serial = resolve_device_serial(device_override or arguments.get("device"), env)
     if not serial:
         return attach_failure("session-lost", "no online PICO emulator or device found via adb")
+    _maybe_pulse_remote_keepalive(serial, env)
 
     try:
         with device_lock(serial):
@@ -1436,6 +1463,7 @@ def ensure_emulator_online(
     resolved_env = env or toolchain_env()
     existing = resolve_device_serial(env=resolved_env)
     if existing:
+        _maybe_pulse_remote_keepalive(existing, resolved_env)
         return {"ok": True, "serial": existing, "backend": "existing"}
     helper = shutil.which("pico-remote-emu", path=resolved_env.get("PATH"))
     if not helper:
@@ -1447,6 +1475,8 @@ def ensure_emulator_online(
     )
     parsed = _parse_json_stdout(proc.stdout)
     if isinstance(parsed, dict):
+        if parsed.get("ok") and isinstance(parsed.get("serial"), str):
+            _maybe_pulse_remote_keepalive(parsed["serial"], resolved_env)
         return parsed
     return {
         "ok": proc.returncode == 0,
