@@ -1,5 +1,6 @@
 #include "enchron_ffmpeg_core.h"
 #include "enchron_strbuf.h"
+#include "enchron_trace.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -466,14 +467,24 @@ static int pump_until_lane_has_packet_locked(EnchronDemuxSession *s, int target_
         return AVERROR(EINVAL);
     }
     EnchronStreamLane *target = &s->lanes[target_stream];
+    if (target->head) {
+        return 0;
+    }
+    if (s->eof_reached) {
+        return AVERROR_EOF;
+    }
+    enchron_trace_begin("enchron.ffmpeg.demux");
+    int result = AVERROR(EAGAIN);
     int reads = 0;
     while (!target->head && !s->eof_reached && reads < 2048) {
         if (atomic_load(&s->interrupted)) {
-            return AVERROR_EXIT;
+            result = AVERROR_EXIT;
+            goto done;
         }
         AVPacket *pkt = av_packet_alloc();
         if (!pkt) {
-            return AVERROR(ENOMEM);
+            result = AVERROR(ENOMEM);
+            goto done;
         }
         int ret = av_read_frame(s->fmt_ctx, pkt);
         reads++;
@@ -481,9 +492,11 @@ static int pump_until_lane_has_packet_locked(EnchronDemuxSession *s, int target_
             av_packet_free(&pkt);
             if (ret == AVERROR_EOF) {
                 s->eof_reached = true;
-                return AVERROR_EOF;
+                result = AVERROR_EOF;
+                goto done;
             }
-            return ret;
+            result = ret;
+            goto done;
         }
         int idx = pkt->stream_index;
         if (idx >= 0 && idx < s->lane_count) {
@@ -501,7 +514,10 @@ static int pump_until_lane_has_packet_locked(EnchronDemuxSession *s, int target_
             av_packet_free(&pkt);
         }
     }
-    return target->head ? 0 : (s->eof_reached ? AVERROR_EOF : AVERROR(EAGAIN));
+    result = target->head ? 0 : (s->eof_reached ? AVERROR_EOF : AVERROR(EAGAIN));
+done:
+    enchron_trace_end();
+    return result;
 }
 
 static const char *projection_kind_for_stream(const AVStream *st) {
@@ -1282,6 +1298,7 @@ bool enchron_demux_seek(EnchronDemuxSession *s, int64_t target_us, int64_t new_e
     if (!s || !s->fmt_ctx) {
         return false;
     }
+    enchron_trace_begin("enchron.ffmpeg.demux");
     pthread_mutex_lock(&s->lock);
     for (int i = 0; i < s->lane_count; ++i) {
         lane_clear(&s->lanes[i]);
@@ -1310,6 +1327,7 @@ bool enchron_demux_seek(EnchronDemuxSession *s, int64_t target_us, int64_t new_e
         lane_replay_history(&s->lanes[s->subtitle_stream_index], s->epoch, true, target_us);
     }
     pthread_mutex_unlock(&s->lock);
+    enchron_trace_end();
     return ret >= 0;
 }
 
@@ -1431,9 +1449,11 @@ int enchron_demux_decode_audio_frame(EnchronDemuxSession *s, uint8_t *dst, size_
     memset(meta_out, 0, sizeof(int64_t) * 6);
     meta_out[4] = s->epoch;
 
+    enchron_trace_begin("enchron.ffmpeg.audioDecode");
     pthread_mutex_lock(&s->lock);
     if (s->audio_stream_index < 0 || !s->audio_decoder || !s->audio_swr || !s->audio_frame) {
         pthread_mutex_unlock(&s->lock);
+        enchron_trace_end();
         return -1;
     }
 
@@ -1499,6 +1519,7 @@ int enchron_demux_decode_audio_frame(EnchronDemuxSession *s, uint8_t *dst, size_
         free(node);
     }
     pthread_mutex_unlock(&s->lock);
+    enchron_trace_end();
     return status;
 }
 

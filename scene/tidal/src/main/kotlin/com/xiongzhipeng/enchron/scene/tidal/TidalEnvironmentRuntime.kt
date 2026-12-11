@@ -1,5 +1,6 @@
 package com.xiongzhipeng.enchron.scene.tidal
 
+import android.os.Trace
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.TransformComponent
@@ -8,6 +9,13 @@ import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
 import kotlin.math.PI
+
+private val TIDAL_RUNTIME_TRACE_AVAILABLE: Boolean = try {
+    Trace.isEnabled()
+    true
+} catch (_: Throwable) {
+    false
+}
 
 internal class TidalSurface(
     val entity: Entity,
@@ -117,9 +125,18 @@ class TidalEnvironmentRuntime internal constructor(
 
     fun advance(deltaSeconds: Double) {
         if (deltaSeconds.isNaN() || deltaSeconds.isInfinite()) return
-        timeline.advance(deltaSeconds)
-        write(timeline.sample(), forceDarkMix = false)
-        clock.tick()?.let { orbit.write(it) }
+        if (TIDAL_RUNTIME_TRACE_AVAILABLE) {
+            Trace.beginSection("enchron.tidal.updateFrame")
+        }
+        try {
+            timeline.advance(deltaSeconds)
+            write(timeline.sample(), forceDarkMix = false)
+            clock.tick()?.let { orbit.write(it) }
+        } finally {
+            if (TIDAL_RUNTIME_TRACE_AVAILABLE) {
+                Trace.endSection()
+            }
+        }
     }
 
     fun prepareForReuse() {

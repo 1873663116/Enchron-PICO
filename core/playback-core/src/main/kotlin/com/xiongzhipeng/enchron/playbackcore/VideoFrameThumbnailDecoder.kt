@@ -31,18 +31,23 @@ object VideoFrameThumbnailDecoder {
     private const val DEQUEUE_US: Long = 25_000L
 
     fun decodeKeyframe(payload: VideoThumbnailPayload, maxDimension: Int = 640): Bitmap? {
-        if (payload.keyframeBytes.isEmpty()) return null
-        val mime = VideoCodecMimeMapper.mimeForCodecName(payload.codecName) ?: return null
-        val candidates = selectCandidateCodecNames(mime, payload.bitDepth)
-        for (codecName in candidates) {
-            val bitmap = runCatching {
-                decodeWithCodec(codecName, mime, payload, maxDimension)
-            }.getOrNull()
-            if (bitmap != null) {
-                return bitmap
+        beginPlaybackCoreTrace("enchron.artwork.keyframeDecode")
+        try {
+            if (payload.keyframeBytes.isEmpty()) return null
+            val mime = VideoCodecMimeMapper.mimeForCodecName(payload.codecName) ?: return null
+            val candidates = selectCandidateCodecNames(mime, payload.bitDepth)
+            for (codecName in candidates) {
+                val bitmap = runCatching {
+                    decodeWithCodec(codecName, mime, payload, maxDimension)
+                }.getOrNull()
+                if (bitmap != null) {
+                    return bitmap
+                }
             }
+            return null
+        } finally {
+            endPlaybackCoreTrace()
         }
-        return null
     }
 
     private fun selectCandidateCodecNames(mime: String, bitDepth: Int): List<String> {
@@ -86,11 +91,15 @@ object VideoFrameThumbnailDecoder {
         maxDimension: Int
     ): Bitmap? {
         var codec: MediaCodec? = null
+        var counted = false
         try {
-            codec = MediaCodec.createByCodecName(codecName)
+            val instance = MediaCodec.createByCodecName(codecName)
+            codec = instance
+            MediaCodecVideoDecoder.onVideoDecoderCreated()
+            counted = true
             val format = buildFormat(mime, payload)
-            codec.configure(format, null, null, 0)
-            codec.start()
+            instance.configure(format, null, null, 0)
+            instance.start()
 
             val deadlineMs = SystemClock.elapsedRealtime() + DECODE_TIMEOUT_MS
             var frameQueued = false
@@ -158,6 +167,9 @@ object VideoFrameThumbnailDecoder {
         } finally {
             runCatching { codec?.stop() }
             runCatching { codec?.release() }
+            if (counted) {
+                MediaCodecVideoDecoder.onVideoDecoderReleased()
+            }
         }
     }
 

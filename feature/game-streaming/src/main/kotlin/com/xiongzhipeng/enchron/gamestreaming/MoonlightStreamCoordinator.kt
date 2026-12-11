@@ -3,6 +3,7 @@ package com.xiongzhipeng.enchron.gamestreaming
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.Trace
 import android.view.Surface
 import com.xiongzhipeng.enchron.nativemedia.NativeClientIdentity
 import com.xiongzhipeng.enchron.nativemedia.NativeMoonlightCallbacks
@@ -26,6 +27,13 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.security.SecureRandom
 import java.util.concurrent.atomic.AtomicLong
+
+private val MOONLIGHT_TRACE_AVAILABLE: Boolean = try {
+    Trace.isEnabled()
+    true
+} catch (_: Throwable) {
+    false
+}
 
 data class GameStreamingUiState(
     val hosts: List<MoonlightHostRecord> = emptyList(),
@@ -457,31 +465,40 @@ class MoonlightStreamCoordinator(
             }
 
             override fun onVideoFrame(data: ByteArray, frameType: Int, ptsUs: Long, rtpTimestamp: Long): Int {
-                val dec = activeDecoder ?: return NativeMoonlightClient.DR_OK
-                val ok = dec.queueInput(
-                    data = data,
-                    offset = 0,
-                    size = data.size,
-                    ptsUs = ptsUs,
-                    isKeyframe = frameType == NativeMoonlightClient.FRAME_TYPE_IDR,
-                    epoch = 1L,
-                    timeoutUs = 2_000L
-                )
-                if (!ok) return NativeMoonlightClient.DR_NEED_IDR
-                dec.drainOutput(audioClockUs = ptsUs, isPaused = false, lowLatencyImmediate = true)
-                val count = videoFrameCounter.incrementAndGet()
-                if ((count % 30L) == 0L) {
-                    val rtt = NativeMoonlightClient.estimatedRttInfo()
-                    _state.value = _state.value.copy(
-                        session = _state.value.session.copy(
-                            decodedFrames = count,
-                            droppedFrames = dec.droppedFrameCount,
-                            rttMs = if (rtt.available) rtt.rttMs else _state.value.session.rttMs,
-                            rttVarianceMs = if (rtt.available) rtt.varianceMs else _state.value.session.rttVarianceMs
-                        )
-                    )
+                if (MOONLIGHT_TRACE_AVAILABLE) {
+                    Trace.beginSection("enchron.moonlight.submitFrame")
                 }
-                return NativeMoonlightClient.DR_OK
+                try {
+                    val dec = activeDecoder ?: return NativeMoonlightClient.DR_OK
+                    val ok = dec.queueInput(
+                        data = data,
+                        offset = 0,
+                        size = data.size,
+                        ptsUs = ptsUs,
+                        isKeyframe = frameType == NativeMoonlightClient.FRAME_TYPE_IDR,
+                        epoch = 1L,
+                        timeoutUs = 2_000L
+                    )
+                    if (!ok) return NativeMoonlightClient.DR_NEED_IDR
+                    dec.drainOutput(audioClockUs = ptsUs, isPaused = false, lowLatencyImmediate = true)
+                    val count = videoFrameCounter.incrementAndGet()
+                    if ((count % 30L) == 0L) {
+                        val rtt = NativeMoonlightClient.estimatedRttInfo()
+                        _state.value = _state.value.copy(
+                            session = _state.value.session.copy(
+                                decodedFrames = count,
+                                droppedFrames = dec.droppedFrameCount,
+                                rttMs = if (rtt.available) rtt.rttMs else _state.value.session.rttMs,
+                                rttVarianceMs = if (rtt.available) rtt.varianceMs else _state.value.session.rttVarianceMs
+                            )
+                        )
+                    }
+                    return NativeMoonlightClient.DR_OK
+                } finally {
+                    if (MOONLIGHT_TRACE_AVAILABLE) {
+                        Trace.endSection()
+                    }
+                }
             }
 
             override fun onAudioInit(sampleRate: Int, channels: Int, samplesPerFrame: Int) {

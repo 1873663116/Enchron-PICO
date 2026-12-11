@@ -40,47 +40,52 @@ class BufferedMediaByteSource(
         get() = delegate.declaredLength
 
     override fun readAt(offset: Long, buffer: ByteArray, bufferOffset: Int, length: Int): Int {
-        if (cancelled.get() || offset < 0L || length <= 0 || bufferOffset < 0 || length > buffer.size - bufferOffset) {
-            return -1
+        MediaSourceTrace.bridge.beginSection("enchron.io.read")
+        try {
+            if (cancelled.get() || offset < 0L || length <= 0 || bufferOffset < 0 || length > buffer.size - bufferOffset) {
+                return -1
+            }
+            val activePipeline = resolvePipeline()
+                ?: return delegate.readAt(offset, buffer, bufferOffset, length)
+            val knownLength = delegate.declaredLength
+            if (knownLength != null && offset >= knownLength) {
+                return 0
+            }
+            val rawEndExclusive = if (offset > Long.MAX_VALUE - length.toLong()) {
+                Long.MAX_VALUE
+            } else {
+                offset + length.toLong()
+            }
+            val endExclusive = if (knownLength != null && knownLength >= 0L) {
+                min(rawEndExclusive, knownLength)
+            } else {
+                rawEndExclusive
+            }
+            if (endExclusive <= offset) {
+                return 0
+            }
+            val result = try {
+                runBlocking { activePipeline.read(offset until endExclusive) }
+            } catch (_: CancellationException) {
+                return -1
+            } catch (err: MediaSourceReadFailureException) {
+                throw err
+            } catch (err: IOException) {
+                if (cancelled.get()) return -1
+                throw err
+            }
+            if (cancelled.get()) {
+                return -1
+            }
+            val copied = min(result.data.size, length)
+            if (copied > 0) {
+                System.arraycopy(result.data, 0, buffer, bufferOffset, copied)
+                maybeScheduleSlidingPrefetch(activePipeline, offset, knownLength ?: result.contentLength)
+            }
+            return copied
+        } finally {
+            MediaSourceTrace.bridge.endSection()
         }
-        val activePipeline = resolvePipeline()
-            ?: return delegate.readAt(offset, buffer, bufferOffset, length)
-        val knownLength = delegate.declaredLength
-        if (knownLength != null && offset >= knownLength) {
-            return 0
-        }
-        val rawEndExclusive = if (offset > Long.MAX_VALUE - length.toLong()) {
-            Long.MAX_VALUE
-        } else {
-            offset + length.toLong()
-        }
-        val endExclusive = if (knownLength != null && knownLength >= 0L) {
-            min(rawEndExclusive, knownLength)
-        } else {
-            rawEndExclusive
-        }
-        if (endExclusive <= offset) {
-            return 0
-        }
-        val result = try {
-            runBlocking { activePipeline.read(offset until endExclusive) }
-        } catch (_: CancellationException) {
-            return -1
-        } catch (err: MediaSourceReadFailureException) {
-            throw err
-        } catch (err: IOException) {
-            if (cancelled.get()) return -1
-            throw err
-        }
-        if (cancelled.get()) {
-            return -1
-        }
-        val copied = min(result.data.size, length)
-        if (copied > 0) {
-            System.arraycopy(result.data, 0, buffer, bufferOffset, copied)
-            maybeScheduleSlidingPrefetch(activePipeline, offset, knownLength ?: result.contentLength)
-        }
-        return copied
     }
 
     override fun cancel() {

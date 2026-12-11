@@ -1,5 +1,6 @@
 package com.xiongzhipeng.enchron.scene.quietroom
 
+import android.os.Trace
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.LoadType
 import com.pico.spatial.core.ecs.ModelComponent
@@ -11,6 +12,14 @@ import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.sqrt
+import java.util.concurrent.atomic.AtomicInteger
+
+private val QUIET_ROOM_TRACE_AVAILABLE: Boolean = try {
+    Trace.isEnabled()
+    true
+} catch (_: Throwable) {
+    false
+}
 
 data class QuietRoomScreenGeometry(
     val centerMeters: Vector3,
@@ -347,15 +356,30 @@ private fun measureScreen(root: Entity, name: String): QuietRoomScreenGeometry? 
 }
 
 object QuietRoomSceneLoader {
+    private val asyncTraceCookie = AtomicInteger(0)
+
     fun load(): LoadedQuietRoomScene? {
-        return runCatching {
-            val bundle = AssetBundle.load(QuietRoomEnvironmentDescriptor.bundleAssetName, LoadType.FROM_ASSETS)
-            val root = Entity.load(QuietRoomEnvironmentDescriptor.sceneEntryPath, bundle)
-            buildLoadedScene(bundle, root)
-        }.getOrNull()
+        if (QUIET_ROOM_TRACE_AVAILABLE) {
+            Trace.beginSection("enchron.scene.load")
+        }
+        return try {
+            runCatching {
+                val bundle = AssetBundle.load(QuietRoomEnvironmentDescriptor.bundleAssetName, LoadType.FROM_ASSETS)
+                val root = Entity.load(QuietRoomEnvironmentDescriptor.sceneEntryPath, bundle)
+                buildLoadedScene(bundle, root)
+            }.getOrNull()
+        } finally {
+            if (QUIET_ROOM_TRACE_AVAILABLE) {
+                Trace.endSection()
+            }
+        }
     }
 
     suspend fun loadSuspend(): LoadedQuietRoomScene? {
+        val cookie = asyncTraceCookie.incrementAndGet()
+        if (QUIET_ROOM_TRACE_AVAILABLE) {
+            Trace.beginAsyncSection("enchron.scene.load", cookie)
+        }
         var bundle: AssetBundle? = null
         var root: Entity? = null
         return try {
@@ -370,6 +394,10 @@ object QuietRoomSceneLoader {
         } catch (_: Throwable) {
             cleanupPartial(bundle, root)
             null
+        } finally {
+            if (QUIET_ROOM_TRACE_AVAILABLE) {
+                Trace.endAsyncSection("enchron.scene.load", cookie)
+            }
         }
     }
 

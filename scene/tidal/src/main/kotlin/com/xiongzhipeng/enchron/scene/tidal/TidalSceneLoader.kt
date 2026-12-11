@@ -1,5 +1,6 @@
 package com.xiongzhipeng.enchron.scene.tidal
 
+import android.os.Trace
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.LoadType
 import com.pico.spatial.core.ecs.ModelComponent
@@ -10,8 +11,16 @@ import com.pico.spatial.core.ecs.resource.ShaderGraphMaterial
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.logging.Logger
 import kotlin.coroutines.cancellation.CancellationException
+
+private val TIDAL_LOADER_TRACE_AVAILABLE: Boolean = try {
+    Trace.isEnabled()
+    true
+} catch (_: Throwable) {
+    false
+}
 
 data class LoadedTidalScene(
     val bundle: AssetBundle,
@@ -126,19 +135,33 @@ data class LoadedTidalScene(
 
 object TidalSceneLoader {
     private val logger: Logger = Logger.getLogger("Enchron.Tidal")
+    private val asyncTraceCookie = AtomicInteger(0)
 
     fun load(initialAppearance: EnvironmentAppearance = EnvironmentAppearance.DARK): LoadedTidalScene? {
-        return runCatching {
-            val bundle = AssetBundle.load(TidalEnvironmentDescriptor.bundleAssetName, LoadType.FROM_ASSETS)
-            val root = loadRootEntity(bundle) ?: run {
-                runCatching { bundle.close() }
-                return null
+        if (TIDAL_LOADER_TRACE_AVAILABLE) {
+            Trace.beginSection("enchron.scene.load")
+        }
+        return try {
+            runCatching {
+                val bundle = AssetBundle.load(TidalEnvironmentDescriptor.bundleAssetName, LoadType.FROM_ASSETS)
+                val root = loadRootEntity(bundle) ?: run {
+                    runCatching { bundle.close() }
+                    return null
+                }
+                buildLoadedScene(bundle, root, initialAppearance)
+            }.getOrNull()
+        } finally {
+            if (TIDAL_LOADER_TRACE_AVAILABLE) {
+                Trace.endSection()
             }
-            buildLoadedScene(bundle, root, initialAppearance)
-        }.getOrNull()
+        }
     }
 
     suspend fun loadSuspend(initialAppearance: EnvironmentAppearance = EnvironmentAppearance.DARK): LoadedTidalScene? {
+        val cookie = asyncTraceCookie.incrementAndGet()
+        if (TIDAL_LOADER_TRACE_AVAILABLE) {
+            Trace.beginAsyncSection("enchron.scene.load", cookie)
+        }
         var bundle: AssetBundle? = null
         var root: Entity? = null
         return try {
@@ -156,6 +179,10 @@ object TidalSceneLoader {
         } catch (_: Throwable) {
             cleanupPartial(bundle, root)
             null
+        } finally {
+            if (TIDAL_LOADER_TRACE_AVAILABLE) {
+                Trace.endAsyncSection("enchron.scene.load", cookie)
+            }
         }
     }
 

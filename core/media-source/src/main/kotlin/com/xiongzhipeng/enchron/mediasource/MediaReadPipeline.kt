@@ -27,6 +27,7 @@ import java.nio.file.AccessDeniedException
 import java.nio.file.NoSuchFileException
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLException
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -34,6 +35,29 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.round
 import kotlin.math.sqrt
+
+interface MediaTraceBridge {
+    fun beginSection(name: String)
+    fun endSection()
+    fun beginAsyncSection(name: String, cookie: Int)
+    fun endAsyncSection(name: String, cookie: Int)
+}
+
+object MediaSourceTrace {
+    private object NoOp : MediaTraceBridge {
+        override fun beginSection(name: String) = Unit
+        override fun endSection() = Unit
+        override fun beginAsyncSection(name: String, cookie: Int) = Unit
+        override fun endAsyncSection(name: String, cookie: Int) = Unit
+    }
+
+    private val cookieCounter = AtomicInteger(0)
+
+    @Volatile
+    var bridge: MediaTraceBridge = NoOp
+
+    fun nextCookie(): Int = cookieCounter.incrementAndGet()
+}
 
 sealed interface MediaByteBufferDepth {
     data object None : MediaByteBufferDepth
@@ -347,14 +371,26 @@ class MediaReadPipeline(
         }
         val rangeLength = range.last - range.first + 1L
         if (!cachesBlocks) {
-            val r = backendRead(range)
+            val traceCookie = MediaSourceTrace.nextCookie()
+            MediaSourceTrace.bridge.beginAsyncSection("enchron.io.prefetch", traceCookie)
+            val r = try {
+                backendRead(range)
+            } finally {
+                MediaSourceTrace.bridge.endAsyncSection("enchron.io.prefetch", traceCookie)
+            }
             return MediaByteRangeRead(r.data, r.contentLength, r.supportsSeeking)
         }
         val bypassSmallUnknown = stateMutex.withLock {
             observedContentLength == null && rangeLength < effectiveBlockSize
         }
         if (bypassSmallUnknown) {
-            val r = backendRead(range)
+            val traceCookie = MediaSourceTrace.nextCookie()
+            MediaSourceTrace.bridge.beginAsyncSection("enchron.io.prefetch", traceCookie)
+            val r = try {
+                backendRead(range)
+            } finally {
+                MediaSourceTrace.bridge.endAsyncSection("enchron.io.prefetch", traceCookie)
+            }
             val obs = stateMutex.withLock {
                 if (r.contentLength != null && r.contentLength >= 0L) {
                     observedContentLength = r.contentLength
@@ -613,47 +649,53 @@ class MediaReadPipeline(
         }
 
         val deferred = created!!
-        val startedAt = wallClockSeconds()
-        val worker = backgroundScope.async { backendRead(blockRange) }
-        deferred.invokeOnCompletion { cause ->
-            if (cause is CancellationException) {
-                worker.cancel(cause)
+        val traceCookie = MediaSourceTrace.nextCookie()
+        MediaSourceTrace.bridge.beginAsyncSection("enchron.io.prefetch", traceCookie)
+        try {
+            val startedAt = wallClockSeconds()
+            val worker = backgroundScope.async { backendRead(blockRange) }
+            deferred.invokeOnCompletion { cause ->
+                if (cause is CancellationException) {
+                    worker.cancel(cause)
+                }
             }
-        }
 
-        return try {
-            val read = worker.await()
-            val finishedAt = wallClockSeconds()
-            stateMutex.withLock {
-                activeReads = max(0, activeReads - 1)
-                if (inFlight[block] === deferred) inFlight.remove(block)
-                updateObservedLengthLocked(read.contentLength)
-                probe.record(read.data.size, startedAt, finishedAt)
-                if (demand) {
-                    demandBytes += read.data.size.toLong()
-                    demandReadDurations.add(max(0.0, finishedAt - startedAt))
-                    if (demandReadDurations.size > 8) {
-                        demandReadDurations.removeAt(0)
+            return try {
+                val read = worker.await()
+                val finishedAt = wallClockSeconds()
+                stateMutex.withLock {
+                    activeReads = max(0, activeReads - 1)
+                    if (inFlight[block] === deferred) inFlight.remove(block)
+                    updateObservedLengthLocked(read.contentLength)
+                    probe.record(read.data.size, startedAt, finishedAt)
+                    if (demand) {
+                        demandBytes += read.data.size.toLong()
+                        demandReadDurations.add(max(0.0, finishedAt - startedAt))
+                        if (demandReadDurations.size > 8) {
+                            demandReadDurations.removeAt(0)
+                        }
+                    } else {
+                        prefetchBytes += read.data.size.toLong()
                     }
-                } else {
-                    prefetchBytes += read.data.size.toLong()
+                    storeLocked(read.data, block)
+                    if (demand) {
+                        schedulePrefetchLocked(block)
+                    }
                 }
-                storeLocked(read.data, block)
-                if (demand) {
-                    schedulePrefetchLocked(block)
+                deferred.complete(read)
+                read
+            } catch (err: Throwable) {
+                worker.cancel()
+                stateMutex.withLock {
+                    activeReads = max(0, activeReads - 1)
+                    if (inFlight[block] === deferred) inFlight.remove(block)
+                    probe.recordFailure()
                 }
+                deferred.completeExceptionally(err)
+                throw err
             }
-            deferred.complete(read)
-            read
-        } catch (err: Throwable) {
-            worker.cancel()
-            stateMutex.withLock {
-                activeReads = max(0, activeReads - 1)
-                if (inFlight[block] === deferred) inFlight.remove(block)
-                probe.recordFailure()
-            }
-            deferred.completeExceptionally(err)
-            throw err
+        } finally {
+            MediaSourceTrace.bridge.endAsyncSection("enchron.io.prefetch", traceCookie)
         }
     }
 
