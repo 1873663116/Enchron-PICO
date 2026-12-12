@@ -180,7 +180,8 @@ class MediaReadPipeline(
         val maxPrefetchBlocks: Int = 16,
         val prefetchTargetSeconds: Double = 1.0,
         val cacheCapacityBytes: Int = 64 * 1_024 * 1_024,
-        val initialThroughputBytesPerSecond: Double = 10_000_000.0
+        val initialThroughputBytesPerSecond: Double = 10_000_000.0,
+        val promoteLargeFileBlockSize: Boolean = true
     ) {
         val normalizedBlockSize: Long = max(1L, blockSize)
         val normalizedMaxConcurrentReads: Int = max(1, maxConcurrentReads)
@@ -355,7 +356,11 @@ class MediaReadPipeline(
 
     init {
         if (contentLength != null && contentLength > 0L) {
-            val chosen = if (contentLength >= 32L * 1_024L * 1_024L) 4L * 1_024L * 1_024L else config.normalizedBlockSize
+            val chosen = if (config.promoteLargeFileBlockSize && contentLength >= 32L * 1_024L * 1_024L) {
+                4L * 1_024L * 1_024L
+            } else {
+                config.normalizedBlockSize
+            }
             effectiveBlockSize = min(chosen, contentLength)
             cachesBlocks = true
             observedContentLength = contentLength

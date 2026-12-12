@@ -804,26 +804,37 @@ data class PlaybackUiState(
         activeIssue = activeIssue
     )
 
-    fun structuralChromeSlice(): PlaybackUiState = copy(
-        loadingStage = null,
-        pipeline = pipeline.copy(
-            epoch = 0L,
-            positionUs = 0L,
-            audioClockUs = 0L,
-            displayedPtsUs = 0L,
-            activeSubtitleChangeId = 0L,
-            decodedVideoFrames = if (pipeline.decodedVideoFrames > 0L) 1L else 0L,
-            droppedVideoFrames = 0L,
-            deliveryLagMs = 0L,
-            readVideoPackets = 0L,
-            queuedVideoPackets = 0L,
-            lastVideoPacketStatus = "",
-            lastCodecOutputCode = 0,
-            isSeekInProgress = false,
-            sourceReadBytesPerSecond = null,
-            sourceReadPendingSeconds = 0.0
+    fun structuralChromeSlice(): PlaybackUiState {
+        val normalizedStatus = if (!isWaitingForData &&
+            (pipeline.status == PlaybackPipelineStatus.FLUSHING || pipeline.status == PlaybackPipelineStatus.STARVED)
+        ) {
+            PlaybackPipelineStatus.RUNNING
+        } else {
+            pipeline.status
+        }
+        return copy(
+            loadingStage = null,
+            pipeline = pipeline.copy(
+                epoch = 0L,
+                status = normalizedStatus,
+                positionUs = 0L,
+                audioClockUs = 0L,
+                displayedPtsUs = 0L,
+                activeSubtitleChangeId = 0L,
+                decodedVideoFrames = if (pipeline.decodedVideoFrames > 0L) 1L else 0L,
+                droppedVideoFrames = 0L,
+                deliveryLagMs = 0L,
+                readVideoPackets = 0L,
+                queuedVideoPackets = 0L,
+                lastVideoPacketStatus = "",
+                lastCodecOutputCode = 0,
+                isSeekInProgress = false,
+                isStarved = isWaitingForData && pipeline.isStarved,
+                sourceReadBytesPerSecond = null,
+                sourceReadPendingSeconds = 0.0
+            )
         )
-    )
+    }
 }
 
 @Immutable

@@ -2285,7 +2285,7 @@ def _main_thread_running_sql(pkg: str) -> str:
         " SELECT s.track_id, s.ts, s.ts + s.dur AS end_ts, tt.utid"
         " FROM slice s JOIN thread_track tt ON s.track_id = tt.id"
         " JOIN main_threads mt ON tt.utid = mt.utid"
-        " WHERE s.depth = 1 AND (s.name = 'Choreographer#beginSpatialFrame' OR s.name = 'Choreographer#endSpatialFrame') AND s.dur > 0"
+        " WHERE ((s.depth = 1 AND (s.name = 'Choreographer#beginSpatialFrame' OR s.name = 'Choreographer#endSpatialFrame')) OR (s.depth = 2 AND s.name = '3d_ec')) AND s.dur > 0"
         "), slice_running AS ("
         " SELECT tsl.id, tsl.utid, tsl.track_id, tsl.ts, tsl.end_ts, tsl.name, tsl.dur AS slice_dur_ns,"
         " COALESCE(SUM(MAX(0, MIN(mr.ts + mr.dur, tsl.end_ts) - MAX(mr.ts, tsl.ts))), 0) AS running_ns"

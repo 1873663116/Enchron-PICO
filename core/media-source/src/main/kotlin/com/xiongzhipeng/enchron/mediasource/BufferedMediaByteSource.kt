@@ -125,13 +125,13 @@ class BufferedMediaByteSource(
                         blockSize = blockSize,
                         maxConcurrentReads = maxConcurrentReads,
                         maxPrefetchBlocks = maxPrefetchBlocks,
-                        cacheCapacityBytes = cacheCapacityBytes
+                        cacheCapacityBytes = cacheCapacityBytes,
+                        promoteLargeFileBlockSize = false
                     ),
                     contentLength = totalLength,
                     backendRead = { range -> readRangeFromDelegate(range) }
                 )
-                val chosenBlock = if (totalLength >= 32L * 1_024L * 1_024L) 4L * 1_024L * 1_024L else blockSize.coerceAtLeast(1L)
-                effectivePipelineBlockSize = min(chosenBlock, totalLength)
+                effectivePipelineBlockSize = min(blockSize.coerceAtLeast(1L), totalLength)
                 pipeline = created
                 created
             }
