@@ -150,17 +150,36 @@ class LibraryController(
     private val libraryFile: File? = null,
     private val store: LibrarySnapshotStore? = libraryFile?.let(::FileLibrarySnapshotStore),
     private val artworkStore: LibraryArtworkStore? = null,
-    private val sourceSubtitleDiscovery: (suspend (sourceId: String, path: String, reference: MediaReference) -> List<ResolvedExternalSubtitleSource>)? = null
+    private val sourceSubtitleDiscovery: (suspend (sourceId: String, path: String, reference: MediaReference) -> List<ResolvedExternalSubtitleSource>)? = null,
+    deferInitialLoad: Boolean = false
 ) {
     companion object {
         const val NO_DOCUMENT_MESSAGE: String = "The picked document cannot be read."
     }
 
+    private val initialLoadLock = Any()
+    @Volatile
+    private var initialLibraryLoaded: Boolean = false
     private val _state = MutableStateFlow(LibraryUiState())
     val state: StateFlow<LibraryUiState> = _state.asStateFlow()
 
     init {
-        load()
+        if (!deferInitialLoad) {
+            ensureInitialLibraryLoaded()
+        }
+    }
+
+    fun prewarm() {
+        ensureInitialLibraryLoaded()
+    }
+
+    private fun ensureInitialLibraryLoaded() {
+        if (initialLibraryLoaded) return
+        synchronized(initialLoadLock) {
+            if (initialLibraryLoaded) return
+            initialLibraryLoaded = true
+            load()
+        }
     }
 
     fun enterLibrary() {
@@ -232,6 +251,7 @@ class LibraryController(
     }
 
     fun createFolder(name: String): FolderCreation {
+        ensureInitialLibraryLoaded()
         val creation = _state.value.snapshot.createFolder(name, _state.value.currentFolderId)
         if (creation is FolderCreation.Created) {
             if (!applyAtomically(creation.snapshot)) {
@@ -242,6 +262,7 @@ class LibraryController(
     }
 
     fun importDirectory(scan: DirectoryScan): Boolean {
+        ensureInitialLibraryLoaded()
         return when (val creation = _state.value.snapshot.importDirectory(scan, _state.value.currentFolderId)) {
             is FolderCreation.Rejected -> reportError(libraryFolderErrorMessage(creation.error))
             is FolderCreation.Created -> {
@@ -258,6 +279,7 @@ class LibraryController(
     }
 
     fun addLocalDirectory(rootDir: File): Boolean {
+        ensureInitialLibraryLoaded()
         return runCatching {
             val scan = LocalDirectoryScanner.scan(rootDir)
             when (val creation = _state.value.snapshot.importDirectory(scan, _state.value.currentFolderId)) {
@@ -293,6 +315,7 @@ class LibraryController(
     }
 
     fun removeReferences(ids: Set<String>) {
+        ensureInitialLibraryLoaded()
         if (ids.isEmpty()) return
         applyAtomically(_state.value.snapshot.removeReferences(ids))
     }
@@ -327,6 +350,7 @@ class LibraryController(
     }
 
     fun renameFolder(id: String, name: String): Boolean {
+        ensureInitialLibraryLoaded()
         val snapshot = _state.value.snapshot
         val target = snapshot.folder(id) ?: return reportFolderGone()
         val problem = snapshot.folderNameProblem(name, target.parentId, excluding = id)
@@ -336,6 +360,7 @@ class LibraryController(
     }
 
     fun removeFolder(id: String) {
+        ensureInitialLibraryLoaded()
         val snapshot = _state.value.snapshot
         val target = snapshot.folder(id) ?: return
         val next = snapshot.removeFolder(id)
@@ -350,6 +375,7 @@ class LibraryController(
     }
 
     fun moveReferences(ids: Set<String>, folderId: String?): Boolean {
+        ensureInitialLibraryLoaded()
         val next = _state.value.snapshot.moveReferences(ids, folderId)
             ?: return reportFolderGone()
         return applyAtomically(next)
@@ -449,6 +475,9 @@ class LibraryController(
     }
 
     fun resetCleanState() {
+        synchronized(initialLoadLock) {
+            initialLibraryLoaded = true
+        }
         libraryFile?.delete()
         _state.value = LibraryUiState()
     }
@@ -489,6 +518,7 @@ class LibraryController(
     }
 
     private fun addReferences(references: List<MediaReference>): Boolean {
+        ensureInitialLibraryLoaded()
         var working = _state.value.snapshot
         for (reference in references) {
             working = working.addReference(reference, _state.value.currentFolderId) ?: return reportFolderGone()

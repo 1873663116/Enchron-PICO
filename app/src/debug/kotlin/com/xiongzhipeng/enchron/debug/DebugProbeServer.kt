@@ -99,7 +99,7 @@ object DebugProbeServer {
     fun handleCommandParams(verb: String, params: Map<String, String>): JSONObject {
         lastCommand.set(verb)
         val ctx = appContextRef
-        val graph = ctx?.let { EnchronAppGraph.get(it) }
+        val graph = ctx?.let { EnchronAppGraph.get(it).also { g -> g.ensurePrewarmed() } }
         val resultObj = JSONObject()
         if (graph != null) {
             runCatching {
@@ -1078,7 +1078,7 @@ object DebugProbeServer {
         root.put("lastCommand", lastCommand.get())
 
         val ctx = appContextRef
-        val graph = ctx?.let { EnchronAppGraph.get(it) }
+        val graph = ctx?.let { EnchronAppGraph.get(it).also { g -> g.ensurePrewarmed() } }
         root.put("containerState", graph?.containerCoordinator?.activeContainer?.value ?: "browse_window")
         root.put("selectedTab", graph?.selectedTab?.value?.name ?: "FILES")
 

@@ -1,10 +1,12 @@
 package com.xiongzhipeng.enchron.playback
 
+import androidx.compose.runtime.Immutable
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
 import com.xiongzhipeng.enchron.mediasource.MediaByteSource
 import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineSnapshot
 import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineStatus
+import com.xiongzhipeng.enchron.playbackcore.SurfaceOwnerKind
 import com.xiongzhipeng.enchron.playbackcore.VideoPictureFormat
 import com.xiongzhipeng.enchron.playbackcore.VideoProjectionKind
 import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
@@ -99,20 +101,36 @@ data class ViewingStateRecord(
 )
 
 class ViewingStateStore(
-    private val backingFile: File? = null
+    private val backingFile: File? = null,
+    deferInitialLoad: Boolean = false
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val records = LinkedHashMap<String, ViewingStateRecord>()
+    private var loaded: Boolean = false
     private val _recordsFlow = MutableStateFlow<Map<String, ViewingStateRecord>>(emptyMap())
     val recordsFlow: StateFlow<Map<String, ViewingStateRecord>> = _recordsFlow.asStateFlow()
 
     init {
+        if (!deferInitialLoad) {
+            ensureLoadedLocked()
+        }
+    }
+
+    @Synchronized
+    fun prewarm() {
+        ensureLoadedLocked()
+    }
+
+    private fun ensureLoadedLocked() {
+        if (loaded) return
+        loaded = true
         loadFromDisk()
         _recordsFlow.value = records.toMap()
     }
 
     @Synchronized
     fun recordProgress(mediaId: String, positionUs: Long, durationUs: Long, nowMs: Long = System.currentTimeMillis()): ViewingStateRecord {
+        ensureLoadedLocked()
         val safePos = positionUs.coerceAtLeast(0L)
         val safeDur = durationUs.coerceAtLeast(0L)
         val fraction = if (safeDur > 0L) safePos.toDouble() / safeDur.toDouble() else 0.0
@@ -137,6 +155,7 @@ class ViewingStateStore(
 
     @Synchronized
     fun recordCompleted(mediaId: String, durationUs: Long, nowMs: Long = System.currentTimeMillis()): ViewingStateRecord {
+        ensureLoadedLocked()
         val safeDur = durationUs.coerceAtLeast(0L)
         val rec = ViewingStateRecord(
             mediaId = mediaId,
@@ -157,6 +176,7 @@ class ViewingStateStore(
         evidence: PlaybackSessionEvidence,
         nowMs: Long = System.currentTimeMillis()
     ): ViewingStateMutation {
+        ensureLoadedLocked()
         val mutation = ViewingStatePolicy.mutation(evidence)
         when (mutation) {
             ViewingStateMutation.Unchanged -> return mutation
@@ -193,13 +213,20 @@ class ViewingStateStore(
     }
 
     @Synchronized
-    fun get(mediaId: String): ViewingStateRecord? = records[mediaId]
+    fun get(mediaId: String): ViewingStateRecord? {
+        ensureLoadedLocked()
+        return records[mediaId]
+    }
 
     @Synchronized
-    fun allRecords(): List<ViewingStateRecord> = records.values.toList()
+    fun allRecords(): List<ViewingStateRecord> {
+        ensureLoadedLocked()
+        return records.values.toList()
+    }
 
     @Synchronized
     fun clear() {
+        loaded = true
         records.clear()
         _recordsFlow.value = emptyMap()
         backingFile?.delete()
@@ -245,12 +272,27 @@ data class TrackPreferenceRecord(
 )
 
 class TrackPreferenceStore(
-    private val backingFile: File? = null
+    private val backingFile: File? = null,
+    deferInitialLoad: Boolean = false
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val prefs = LinkedHashMap<String, TrackPreferenceRecord>()
+    private var loaded: Boolean = false
 
     init {
+        if (!deferInitialLoad) {
+            ensureLoadedLocked()
+        }
+    }
+
+    @Synchronized
+    fun prewarm() {
+        ensureLoadedLocked()
+    }
+
+    private fun ensureLoadedLocked() {
+        if (loaded) return
+        loaded = true
         loadFromDisk()
     }
 
@@ -262,6 +304,7 @@ class TrackPreferenceStore(
         codec: String? = null,
         channels: Int? = null
     ) {
+        ensureLoadedLocked()
         val prev = prefs[scopeKey] ?: TrackPreferenceRecord(scopeKey)
         prefs[scopeKey] = prev.copy(
             preferredAudioLanguage = normalizeLanguageTag(language),
@@ -280,6 +323,7 @@ class TrackPreferenceStore(
         disabled: Boolean,
         isExternal: Boolean? = null
     ) {
+        ensureLoadedLocked()
         val prev = prefs[scopeKey] ?: TrackPreferenceRecord(scopeKey)
         prefs[scopeKey] = prev.copy(
             preferredSubtitleLanguage = if (disabled) null else normalizeLanguageTag(language),
@@ -296,10 +340,14 @@ class TrackPreferenceStore(
     }
 
     @Synchronized
-    fun get(scopeKey: String): TrackPreferenceRecord? = prefs[scopeKey]
+    fun get(scopeKey: String): TrackPreferenceRecord? {
+        ensureLoadedLocked()
+        return prefs[scopeKey]
+    }
 
     @Synchronized
     fun clear() {
+        loaded = true
         prefs.clear()
         backingFile?.delete()
     }
@@ -351,12 +399,27 @@ data class FormatPreferenceRecord(
 }
 
 class FormatPreferenceStore(
-    private val backingFile: File? = null
+    private val backingFile: File? = null,
+    deferInitialLoad: Boolean = false
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val records = LinkedHashMap<String, FormatPreferenceRecord>()
+    private var loaded: Boolean = false
 
     init {
+        if (!deferInitialLoad) {
+            ensureLoadedLocked()
+        }
+    }
+
+    @Synchronized
+    fun prewarm() {
+        ensureLoadedLocked()
+    }
+
+    private fun ensureLoadedLocked() {
+        if (loaded) return
+        loaded = true
         loadFromDisk()
     }
 
@@ -366,6 +429,7 @@ class FormatPreferenceStore(
         format: VideoPictureFormat,
         nowMs: Long = System.currentTimeMillis()
     ): FormatPreferenceRecord {
+        ensureLoadedLocked()
         val normalized = format.normalized()
         val persistedFov = when (normalized.projectionKind) {
             VideoProjectionKind.RECTANGULAR -> null
@@ -385,19 +449,27 @@ class FormatPreferenceStore(
 
     @Synchronized
     fun remove(mediaId: String) {
+        ensureLoadedLocked()
         if (records.remove(mediaId) != null) {
             persistToDisk()
         }
     }
 
     @Synchronized
-    fun get(mediaId: String): FormatPreferenceRecord? = records[mediaId]
+    fun get(mediaId: String): FormatPreferenceRecord? {
+        ensureLoadedLocked()
+        return records[mediaId]
+    }
 
     @Synchronized
-    fun allRecords(): List<FormatPreferenceRecord> = records.values.toList()
+    fun allRecords(): List<FormatPreferenceRecord> {
+        ensureLoadedLocked()
+        return records.values.toList()
+    }
 
     @Synchronized
     fun clear() {
+        loaded = true
         records.clear()
         backingFile?.delete()
     }
@@ -679,4 +751,118 @@ data class PlaybackUiState(
             endedAffordance = PlaybackEndPolicy.affordance(endBehavior, hasNextInQueue),
             dataIsReady = !isWaitingForData
         )
+
+    fun toPlayerWindowContainerSlice(): PlayerWindowContainerSlice = PlayerWindowContainerSlice(
+        isActive = isActive,
+        presentation = presentation,
+        settledPresentation = settledPresentation,
+        presentationTransition = presentationTransition,
+        pictureFormat = pipeline.pictureFormat,
+        videoWidth = pipeline.metadata.width,
+        videoHeight = pipeline.metadata.height,
+        externalWidth = externalSession?.width,
+        externalHeight = externalSession?.height,
+        hasExternalSession = externalSession != null,
+        visualCutoverMayBegin = visualCutoverMayBegin,
+        sourceRendererMayRelease = sourceRendererMayRelease,
+        targetRendererMayBind = targetRendererMayBind
+    )
+
+    fun toStageContainerSlice(): StageContainerSlice = StageContainerSlice(
+        isActive = isActive,
+        presentation = presentation,
+        settledPresentation = settledPresentation,
+        presentationTransition = presentationTransition,
+        environment = environment,
+        appearance = appearance,
+        visualCutoverMayBegin = visualCutoverMayBegin,
+        sourceRendererMayRelease = sourceRendererMayRelease,
+        targetRendererMayBind = targetRendererMayBind
+    )
+
+    fun toWindowVideoSurfaceState(): WindowVideoSurfaceState = WindowVideoSurfaceState(
+        windowRigGeneration = windowRigGeneration,
+        presentation = presentation,
+        presentationTransition = presentationTransition,
+        isRevealingPlayerWindow = isRevealingPlayerWindow,
+        visualCutoverMayBegin = visualCutoverMayBegin,
+        targetRendererMayBind = targetRendererMayBind,
+        pictureFormat = pipeline.pictureFormat,
+        surfaceOwner = pipeline.surfaceOwner,
+        dragRotationEnabled = pipeline.pictureFormat.projectionKind.isPanoramic &&
+            (!playbackShortcutsEnabled || controlsVisible)
+    )
+
+    fun toTimelineTick(): PlaybackTimelineTick = PlaybackTimelineTick(
+        positionUs = pipeline.positionUs,
+        durationUs = pipeline.durationUs
+    )
+
+    fun structuralChromeSlice(): PlaybackUiState = copy(
+        pipeline = pipeline.copy(
+            epoch = 0L,
+            positionUs = 0L,
+            audioClockUs = 0L,
+            displayedPtsUs = 0L,
+            activeSubtitleChangeId = 0L,
+            decodedVideoFrames = if (pipeline.decodedVideoFrames > 0L) 1L else 0L,
+            droppedVideoFrames = 0L,
+            deliveryLagMs = 0L,
+            readVideoPackets = 0L,
+            queuedVideoPackets = 0L,
+            lastVideoPacketStatus = "",
+            lastCodecOutputCode = 0,
+            sourceReadBytesPerSecond = null,
+            sourceReadPendingSeconds = 0.0
+        )
+    )
 }
+
+@Immutable
+data class PlayerWindowContainerSlice(
+    val isActive: Boolean = false,
+    val presentation: PlaybackPresentation = PlaybackPresentation.WINDOW,
+    val settledPresentation: PlaybackPresentation = PlaybackPresentation.WINDOW,
+    val presentationTransition: PlaybackPresentationTransition? = null,
+    val pictureFormat: VideoPictureFormat = VideoPictureFormat(),
+    val videoWidth: Int = 0,
+    val videoHeight: Int = 0,
+    val externalWidth: Int? = null,
+    val externalHeight: Int? = null,
+    val hasExternalSession: Boolean = false,
+    val visualCutoverMayBegin: Boolean = true,
+    val sourceRendererMayRelease: Boolean = false,
+    val targetRendererMayBind: Boolean = true
+)
+
+@Immutable
+data class StageContainerSlice(
+    val isActive: Boolean = false,
+    val presentation: PlaybackPresentation = PlaybackPresentation.WINDOW,
+    val settledPresentation: PlaybackPresentation = PlaybackPresentation.WINDOW,
+    val presentationTransition: PlaybackPresentationTransition? = null,
+    val environment: CinemaEnvironmentId = CinemaEnvironmentId.QUIET_ROOM,
+    val appearance: EnvironmentAppearance = EnvironmentAppearance.LIGHT,
+    val visualCutoverMayBegin: Boolean = true,
+    val sourceRendererMayRelease: Boolean = false,
+    val targetRendererMayBind: Boolean = true
+)
+
+@Immutable
+data class WindowVideoSurfaceState(
+    val windowRigGeneration: Long = 0L,
+    val presentation: PlaybackPresentation = PlaybackPresentation.WINDOW,
+    val presentationTransition: PlaybackPresentationTransition? = null,
+    val isRevealingPlayerWindow: Boolean = false,
+    val visualCutoverMayBegin: Boolean = true,
+    val targetRendererMayBind: Boolean = true,
+    val pictureFormat: VideoPictureFormat = VideoPictureFormat(),
+    val surfaceOwner: SurfaceOwnerKind = SurfaceOwnerKind.NONE,
+    val dragRotationEnabled: Boolean = false
+)
+
+@Immutable
+data class PlaybackTimelineTick(
+    val positionUs: Long = 0L,
+    val durationUs: Long = 0L
+)

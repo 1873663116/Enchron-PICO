@@ -27,7 +27,7 @@ class MainWindowActivity : SpatialLaunchActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val graph = EnchronAppGraph.get(applicationContext)
-        if (graph.moonlightCoordinator.state.value.session.state == MoonlightSessionState.STREAMING) {
+        if (graph.isMoonlightStreamingActive) {
             if (graph.moonlightCoordinator.inputController.handleKeyEvent(event, window?.decorView)) {
                 return true
             }
@@ -42,7 +42,7 @@ class MainWindowActivity : SpatialLaunchActivity() {
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
         val graph = EnchronAppGraph.get(applicationContext)
-        if (graph.moonlightCoordinator.state.value.session.state == MoonlightSessionState.STREAMING) {
+        if (graph.isMoonlightStreamingActive) {
             val isJoystick = (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
                 (ev.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
             if (isJoystick && graph.moonlightCoordinator.inputController.handleJoystickMotionEvent(ev)) {

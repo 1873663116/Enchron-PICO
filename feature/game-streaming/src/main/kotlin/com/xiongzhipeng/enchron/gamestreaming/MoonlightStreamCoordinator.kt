@@ -50,25 +50,58 @@ data class GameStreamingUiState(
 class MoonlightStreamCoordinator(
     private val playbackRuntime: PlaybackRuntime,
     private val context: Context? = null,
-    private val storageDir: File? = null
+    private val storageDir: File? = null,
+    deferInitialLoad: Boolean = false
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
-    val hostStore = HostStore(storageDir?.let { File(it, "moonlight_hosts.json") })
-    val settingsStore = StreamSettingsStore(storageDir?.let { File(it, "moonlight_settings.json") })
-    private val httpClient = SunshineHttpClient()
-    private val random = SecureRandom()
+    val hostStore = HostStore(
+        backingFile = storageDir?.let { File(it, "moonlight_hosts.json") },
+        deferInitialLoad = deferInitialLoad
+    )
+    val settingsStore = StreamSettingsStore(
+        backingFile = storageDir?.let { File(it, "moonlight_settings.json") },
+        deferInitialLoad = deferInitialLoad
+    )
+    private val httpClient by lazy { SunshineHttpClient() }
+    private val random by lazy { SecureRandom() }
+    private val prewarmLock = Any()
+    @Volatile
+    private var initialStateSynced: Boolean = !deferInitialLoad
     @Volatile
     private var launchJob: Job? = null
 
     private val _state = MutableStateFlow(
-        GameStreamingUiState(
-            hosts = hostStore.list(),
-            selectedHostId = hostStore.list().firstOrNull()?.id,
-            settings = settingsStore.current()
-        )
+        if (deferInitialLoad) {
+            GameStreamingUiState()
+        } else {
+            val loadedHosts = hostStore.list()
+            GameStreamingUiState(
+                hosts = loadedHosts,
+                selectedHostId = loadedHosts.firstOrNull()?.id,
+                settings = settingsStore.current()
+            )
+        }
     )
     val state: StateFlow<GameStreamingUiState> = _state.asStateFlow()
+
+    fun prewarm() {
+        if (initialStateSynced) return
+        synchronized(prewarmLock) {
+            if (initialStateSynced) return
+            hostStore.prewarm()
+            settingsStore.prewarm()
+            val restoredHosts = hostStore.list()
+            val restoredSettings = settingsStore.current()
+            val cur = _state.value
+            _state.value = cur.copy(
+                hosts = restoredHosts,
+                selectedHostId = cur.selectedHostId ?: restoredHosts.firstOrNull()?.id,
+                settings = restoredSettings
+            )
+            initialStateSynced = true
+        }
+    }
 
     val inputController = StreamInputController(
         context = context,
@@ -130,6 +163,7 @@ class MoonlightStreamCoordinator(
     }
 
     fun addOrProbeHost(address: String, httpPort: Int = 47989): MoonlightHostRecord? {
+        prewarm()
         return runCatching {
             val info = httpClient.fetchServerInfo(address, httpPort)
             val id = info.uniqueId.ifBlank { address }
@@ -206,8 +240,16 @@ class MoonlightStreamCoordinator(
     }
 
     fun updateSettings(next: MoonlightStreamSettings) {
-        settingsStore.update(next)
-        _state.value = _state.value.copy(settings = next)
+        synchronized(prewarmLock) {
+            initialStateSynced = true
+            settingsStore.update(next)
+            val hosts = hostStore.list()
+            _state.value = _state.value.copy(
+                hosts = hosts,
+                selectedHostId = _state.value.selectedHostId ?: hosts.firstOrNull()?.id,
+                settings = next
+            )
+        }
     }
 
     fun startStream(
@@ -401,6 +443,9 @@ class MoonlightStreamCoordinator(
     }
 
     fun resetCleanState() {
+        synchronized(prewarmLock) {
+            initialStateSynced = true
+        }
         disconnectStream(quitHostApp = false)
         stopDiscovery()
         hostStore.clear()
@@ -409,13 +454,17 @@ class MoonlightStreamCoordinator(
     }
 
     fun reloadPersistedHosts() {
-        cachedIdentity = null
-        hostStore.reload()
-        val restored = hostStore.list()
-        _state.value = _state.value.copy(
-            hosts = restored,
-            selectedHostId = restored.firstOrNull()?.id
-        )
+        synchronized(prewarmLock) {
+            initialStateSynced = true
+            cachedIdentity = null
+            hostStore.reload()
+            val restored = hostStore.list()
+            _state.value = _state.value.copy(
+                hosts = restored,
+                selectedHostId = restored.firstOrNull()?.id,
+                settings = settingsStore.current()
+            )
+        }
     }
 
     private fun resolveVideoFormats(settings: MoonlightStreamSettings): Int {
