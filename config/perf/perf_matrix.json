@@ -1,0 +1,2771 @@
+{
+  "schema": "enchron-pico.perf-matrix@1",
+  "version": 1,
+  "vsyncMs": 11.111,
+  "atraceSlices": [
+    "enchron.container.transition",
+    "enchron.scene.load",
+    "enchron.tidal.updateFrame",
+    "enchron.io.read",
+    "enchron.io.prefetch",
+    "enchron.smb2.pread",
+    "enchron.bluray.read",
+    "enchron.ffmpeg.demux",
+    "enchron.ffmpeg.audioDecode",
+    "enchron.codec.queueInput",
+    "enchron.codec.dequeueOutput",
+    "enchron.codec.flush",
+    "enchron.codec.setSurface",
+    "enchron.sub.assRender",
+    "enchron.sub.textureUpload",
+    "enchron.artwork.keyframeDecode",
+    "enchron.moonlight.submitFrame"
+  ],
+  "operations": {
+    "OP-A01": {
+      "id": "OP-A01",
+      "domain": "A",
+      "title": "Cold process reload and warm activity resume to BrowseWindowRoot",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F1",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "AppResidencyAndLifecycle:ProcessKilledByLMK",
+        "AppResidencyAndLifecycle:ColdReloadDirectMain"
+      ],
+      "promiseBindings": ["promise:clean-state-playback:c01"],
+      "fixtures": [],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": ["enchron.container.transition"],
+      "workProofField": "successfulLaunches",
+      "selectors": {
+        "identifiers": ["BrowseWindowRoot", "Tab_FILES"],
+        "stringKeys": ["str:str_files_abc7e9"],
+        "probeVerbs": ["ping"]
+      },
+      "recipe": "OP-A01"
+    },
+    "OP-A02": {
+      "id": "OP-A02",
+      "domain": "A",
+      "title": "Primary 7-tab navigation sweep and dynamic tab visibility fallback",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": ["MoonlightAndPreferences:HideSelectedTabFallback"],
+      "promiseBindings": ["promise:environments-and-settings:c01"],
+      "fixtures": [],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [],
+      "workProofField": "tabsVisitedCount",
+      "selectors": {
+        "identifiers": [
+          "Tab_FILES",
+          "Tab_EMBY",
+          "Tab_PLEX",
+          "Tab_JELLYFIN",
+          "Tab_MOONLIGHT",
+          "Tab_ENVIRONMENTS",
+          "Tab_SETTINGS",
+          "SettingsCategory_GENERAL",
+          "MediaServerScreen",
+          "EnvironmentsGalleryScreen",
+          "SettingsScreen"
+        ],
+        "stringKeys": [
+          "str:str_settings_74a883",
+          "str:str_moonlight_791916",
+          "str:str_files_abc7e9"
+        ],
+        "probeVerbs": ["selectTab", "playbackProbe"]
+      },
+      "recipe": "OP-A02"
+    },
+    "OP-A03": {
+      "id": "OP-A03",
+      "domain": "A",
+      "title": "Eight-locale runtime hot-switch hygiene and heap conservation",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": ["Class 3"],
+      "lanes": ["simulator"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": ["AC-F5"],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": ["contract:localization:8-locales"],
+      "fixtures": [],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 3,
+        "measureCycles": 8,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [],
+      "workProofField": "cleanLocalesCount",
+      "selectors": {
+        "identifiers": ["Tab_SETTINGS", "Tab_ENVIRONMENTS", "Tab_FILES"],
+        "stringKeys": [
+          "str:str_settings_74a883",
+          "str:str_environments_07437c",
+          "str:str_files_abc7e9"
+        ],
+        "probeVerbs": ["playbackProbe"]
+      },
+      "recipe": "OP-A03"
+    },
+    "OP-A04": {
+      "id": "OP-A04",
+      "domain": "A",
+      "title": "Video-free Tidal 3D environment preview enter/exit and Light/Dark skybox cycle",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": ["Class 3"],
+      "lanes": ["simulator", "device"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F1",
+      "secondaryAcceptanceFamilies": ["AC-F5"],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "AppResidencyAndLifecycle:EnterEnvironmentPreview",
+        "AppResidencyAndLifecycle:ExitEnvironmentPreview",
+        "MoonlightAndPreferences:ToggleEnvironment"
+      ],
+      "promiseBindings": ["promise:environments-and-settings:c01"],
+      "fixtures": [],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 3,
+        "measureCycles": 12,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.scene.load",
+        "enchron.container.transition",
+        "enchron.tidal.updateFrame"
+      ],
+      "workProofField": "completedPreviewCycles",
+      "selectors": {
+        "identifiers": [
+          "Tab_ENVIRONMENTS",
+          "EnvCard_TIDAL",
+          "EnvironmentsCompactScreen",
+          "EnvironmentsMinimizeButton"
+        ],
+        "stringKeys": [
+          "str:str_environments_07437c",
+          "str:str_open_environment_6d7cc6",
+          "str:str_dark_mode_df8c7c",
+          "str:str_light_mode_4d72e7",
+          "str:str_close_environment_4e0a1a",
+          "str:str_minimize_environments_c03ab8",
+          "str:str_restore_environments_49c469"
+        ],
+        "probeVerbs": ["playbackProbe"]
+      },
+      "recipe": "OP-A04"
+    },
+    "OP-A05": {
+      "id": "OP-A05",
+      "domain": "A",
+      "title": "Screen-off audio cutoff, stage transition preemption, and foreground resume without stealth playback",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": ["Class 2"],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F1",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "AppResidencyAndLifecycle:ScreenOffLock",
+        "AppResidencyAndLifecycle:ReturnToForeground"
+      ],
+      "promiseBindings": ["promise:mode-transitions:c05"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.container.transition",
+        "enchron.codec.setSurface"
+      ],
+      "workProofField": "screenOffPreemptionsVerified",
+      "selectors": {
+        "identifiers": ["PlayerWindowRoot", "ImmersiveStageRoot"],
+        "stringKeys": ["str:pico_play"],
+        "probeVerbs": [
+          "playLocal",
+          "enterImmersive",
+          "exitImmersive",
+          "simulateScreenOff",
+          "simulateUserPresent",
+          "play",
+          "stopPlayback"
+        ]
+      },
+      "recipe": "OP-A05"
+    },
+    "OP-A06": {
+      "id": "OP-A06",
+      "domain": "A",
+      "title": "System Home backgrounding, forced stage exit, and OS player window bar destruction",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F1",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "AppResidencyAndLifecycle:SystemBackgroundOrHome",
+        "AppResidencyAndLifecycle:OSSystemDestroyPlayerWindow"
+      ],
+      "promiseBindings": ["promise:viewing-state:c01"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": ["enchron.container.transition"],
+      "workProofField": "exitScenariosVerified",
+      "selectors": {
+        "identifiers": ["BrowseWindowRoot", "PlayerWindowRoot"],
+        "stringKeys": ["str:str_close_7d9eb7"],
+        "probeVerbs": [
+          "playLocal",
+          "enterImmersive",
+          "simulatePlayerWindowBackground",
+          "simulateStageHomeExit",
+          "simulatePlayerWindowClose",
+          "simulateUserPresent",
+          "stopPlayback"
+        ]
+      },
+      "recipe": "OP-A06"
+    },
+    "OP-A07": {
+      "id": "OP-A07",
+      "domain": "A",
+      "title": "LMK orphan player_window stub interception and zero-audio redirect to BrowseWindowRoot",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "probe",
+      "acceptanceFamily": "AC-F1",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "AppResidencyAndLifecycle:ProcessKilledByLMK",
+        "AppResidencyAndLifecycle:ColdReloadViaOrphanStub",
+        "AppResidencyAndLifecycle:FinishOrphanStubRecovery"
+      ],
+      "promiseBindings": ["promise:clean-state-playback:c01"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": ["enchron.container.transition"],
+      "workProofField": "orphanBlockedDelta",
+      "selectors": {
+        "identifiers": ["BrowseWindowRoot"],
+        "stringKeys": [],
+        "probeVerbs": [
+          "playLocal",
+          "simulateOrphanStubRecovery",
+          "playbackProbe",
+          "stopPlayback"
+        ]
+      },
+      "recipe": "OP-A07"
+    },
+    "OP-B01": {
+      "id": "OP-B01",
+      "domain": "B",
+      "title": "120-entry 4-level folder drill-down, back/forward history, Grid/List toggle, and 3-key sort",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "SourceSecurityAndLibrary:LibraryEnterFolder",
+        "SourceSecurityAndLibrary:LibraryNavigateUp"
+      ],
+      "promiseBindings": ["promise:media-import:c01"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [],
+      "workProofField": "entriesCount",
+      "selectors": {
+        "identifiers": [
+          "FilesBrowserScreen",
+          "SourceRow_local-perf",
+          "FilesBackButton",
+          "FilesForwardButton"
+        ],
+        "stringKeys": [
+          "str:str_files_abc7e9",
+          "str:str_list_view_5d8c3e",
+          "str:str_grid_view_47da4e",
+          "str:str_sort_bec690"
+        ],
+        "probeVerbs": ["addLocalSource", "setFileSort", "listLibrary"]
+      },
+      "recipe": "OP-B01"
+    },
+    "OP-B02": {
+      "id": "OP-B02",
+      "domain": "B",
+      "title": "Virtual media library folder CRUD, parent removal child promotion, and multi-select delete",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": ["SourceSecurityAndLibrary:LibraryEnterFolder"],
+      "promiseBindings": [
+        "promise:library-management:c01",
+        "promise:library-management:c02",
+        "promise:library-management:c03",
+        "promise:library-management:c04",
+        "promise:media-import:c02"
+      ],
+      "fixtures": [],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [],
+      "workProofField": "libraryMutationsCompleted",
+      "selectors": {
+        "identifiers": [
+          "LibraryRow",
+          "NewLibraryFolderField",
+          "NewLibraryFolderError",
+          "RenameLibraryFolderField",
+          "LibraryFolderConfirmRemove",
+          "LibrarySelectionDelete",
+          "LibrarySelectionConfirmDelete"
+        ],
+        "stringKeys": [
+          "str:pico_library",
+          "str:str_manage_media_library_402065",
+          "str:str_new_library_folder_91ffb2",
+          "str:str_folder_name_14d34e",
+          "str:str_create_475949"
+        ],
+        "probeVerbs": ["clearMediaLibrary", "libraryModel"]
+      },
+      "recipe": "OP-B02"
+    },
+    "OP-B03": {
+      "id": "OP-B03",
+      "domain": "B",
+      "title": "Rapid 8-character burst typing filter and clear-search restoration on 120-item folder",
+      "loadClass": "Class 2",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": ["promise:library-management:c05"],
+      "fixtures": [],
+      "sampling": {
+        "coldRuns": 0,
+        "warmRuns": 0,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [],
+      "workProofField": "restoredEntriesCount",
+      "selectors": {
+        "identifiers": ["FilesSearchField", "SourceRow_local-perf"],
+        "stringKeys": [
+          "str:str_search_49c266",
+          "str:str_clear_search_3b7ea5"
+        ],
+        "probeVerbs": ["listLibrary", "playbackProbe"]
+      },
+      "recipe": "OP-B03"
+    },
+    "OP-B04": {
+      "id": "OP-B04",
+      "domain": "B",
+      "title": "Local POSIX Click-to-First-Frame across H.264 1080p, AV1+FLAC, and 4K 10-bit HEVC with zero index cache writes",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F2",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": [
+        "promise:clean-state-playback:c01",
+        "promise:clean-state-playback:c03",
+        "promise:cache-and-artwork:c02"
+      ],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4",
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/av1-flac-avsync-10s.mkv",
+        "testmedia:Samples/SDR/[MAI] EIGHTY SIX [15][Ma10p_2160p][x265_flac_ass].mkv"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.container.transition",
+        "enchron.ffmpeg.demux",
+        "enchron.codec.queueInput",
+        "enchron.codec.dequeueOutput"
+      ],
+      "workProofField": "decodedVideoFramesDelta",
+      "selectors": {
+        "identifiers": [
+          "SourceRow_local-b04",
+          "PlayerWindowRoot",
+          "PlaybackCloseButton"
+        ],
+        "stringKeys": ["str:str_close_7d9eb7"],
+        "probeVerbs": ["addLocalSource", "resetPlaybackCache", "playbackProbe", "stopPlayback"]
+      },
+      "recipe": "OP-B04"
+    },
+    "OP-B05": {
+      "id": "OP-B05",
+      "domain": "B",
+      "title": "Blu-ray ISO and BDMV MPLS catalog parse, main playlist start, and 10x cross-M2TS burst seek",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": ["Class 2"],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F2",
+      "secondaryAcceptanceFamilies": ["AC-F3"],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": ["contract:bluray:iso-and-bdmv"],
+      "fixtures": [
+        "testmedia:Samples/DiscImages/Sintel-Editions/Sintel-Editions.iso",
+        "testmedia:Samples/DiscImages/Sintel-Editions"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.bluray.read",
+        "enchron.ffmpeg.demux",
+        "enchron.codec.flush",
+        "enchron.codec.dequeueOutput"
+      ],
+      "workProofField": "decodedVideoFramesDelta",
+      "selectors": {
+        "identifiers": [
+          "FileCard_Sintel-Editions.iso",
+          "PlayerWindowRoot",
+          "PlaybackCloseButton"
+        ],
+        "stringKeys": ["str:str_close_7d9eb7"],
+        "probeVerbs": ["inspectBluRay", "playBluRay", "seek", "stopPlayback"]
+      },
+      "recipe": "OP-B05"
+    },
+    "OP-B06": {
+      "id": "OP-B06",
+      "domain": "B",
+      "title": "Async exit keyframe thumbnail decode (8-bit, 10-bit P010, 3D SBS) and 100-entry ArtworkStore LRU plateau",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": ["Class 3"],
+      "lanes": ["simulator", "device"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F1",
+      "secondaryAcceptanceFamilies": ["AC-F4", "AC-F5"],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": ["promise:cache-and-artwork:c03"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4",
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/pq-hevc-10bit-avsync-10s.mp4",
+        "testmedia:Samples/Spatial/Stereo180/180_3D.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 3,
+        "measureCycles": 10,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.artwork.keyframeDecode",
+        "enchron.container.transition"
+      ],
+      "workProofField": "artworkDiskBytes",
+      "selectors": {
+        "identifiers": [
+          "SourceRow_local-art",
+          "FilesBrowserScreen",
+          "PlaybackCloseButton"
+        ],
+        "stringKeys": ["str:str_close_7d9eb7"],
+        "probeVerbs": ["addLocalSource", "clearArtwork", "putArtwork", "artworkProbe", "seek"]
+      },
+      "recipe": "OP-B06"
+    },
+    "OP-B07": {
+      "id": "OP-B07",
+      "domain": "B",
+      "title": "16m+ clip 16s wall-clock viewing-state persistence, ResumePlaybackDecisionDialog seek-on-open, and natural completion reset",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F2",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": [
+        "promise:viewing-state:c01",
+        "promise:viewing-state:c02",
+        "promise:viewing-state:c03",
+        "promise:viewing-state:c04"
+      ],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/viewing-storage-16m01s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.ffmpeg.demux",
+        "enchron.codec.dequeueOutput"
+      ],
+      "workProofField": "viewingStateCount",
+      "selectors": {
+        "identifiers": [
+          "SourceRow_local-resume",
+          "FileCard_viewing-storage-16m01s.mp4",
+          "PlayerUI-resumeDecision-primary",
+          "PlayerUI-resumeDecision-secondary",
+          "PlaybackCloseButton"
+        ],
+        "stringKeys": [
+          "str:str_play_from_start_2d5355",
+          "str:str_close_7d9eb7"
+        ],
+        "probeVerbs": ["addLocalSource", "seek", "viewingStorageProbe", "playbackProbe"]
+      },
+      "recipe": "OP-B07"
+    },
+    "OP-B08": {
+      "id": "OP-B08",
+      "domain": "B",
+      "title": "Settings Storage independent cache/progress purge preserving format/track preferences and About licenses sheet",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": [
+        "promise:cache-and-artwork:c05",
+        "promise:viewing-state:c05"
+      ],
+      "fixtures": [],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [],
+      "workProofField": "clearedCachesCount",
+      "selectors": {
+        "identifiers": [
+          "Tab_SETTINGS",
+          "SettingsCategory_STORAGE",
+          "SettingsCategory_ABOUT"
+        ],
+        "stringKeys": [
+          "str:str_settings_74a883",
+          "str:str_storage_privacy_547547",
+          "str:str_clear_83b12c",
+          "str:str_clear_all_ddceb7",
+          "str:str_about_4efca0",
+          "str:str_view_dcc839",
+          "str:str_done_11a676"
+        ],
+        "probeVerbs": ["putArtwork", "viewingStorageProbe", "playbackProbe"]
+      },
+      "recipe": "OP-B08"
+    },
+    "OP-B09": {
+      "id": "OP-B09",
+      "domain": "B",
+      "title": "Unsupported video codec and corrupt container fail-fast probing with single-slot PlaybackIssueBanner preemption",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": [
+        "promise:format-support:c01",
+        "promise:issue-surface:c01"
+      ],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/broken-clip.mp4",
+        "testmedia:TestVectors/Upstream/FATE/MPEG4-Part2/demo.m4v"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [],
+      "workProofField": "typedIssuesVerified",
+      "selectors": {
+        "identifiers": ["PlaybackIssueBanner_SourceUnavailable"],
+        "stringKeys": ["str:str_close_7d9eb7"],
+        "probeVerbs": ["playLocal", "dismissIssue", "playbackProbe"]
+      },
+      "recipe": "OP-B09"
+    },
+    "OP-C01": {
+      "id": "OP-C01",
+      "domain": "C",
+      "title": "WebDAV source validation rollback, authenticated PROPFIND directory traversal, refresh, and source removal",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "SourceSecurityAndLibrary:AddHealthySource",
+        "SourceSecurityAndLibrary:AddFailedSourceRollsBack"
+      ],
+      "promiseBindings": [
+        "promise:remote-source-connection:c01",
+        "promise:remote-source-connection:c02",
+        "promise:remote-source-connection:c04"
+      ],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [],
+      "workProofField": "entriesCount",
+      "selectors": {
+        "identifiers": [
+          "SidebarMoreActionsButton",
+          "WebDavUrlField",
+          "WebDavUsernameField",
+          "WebDavPasswordField",
+          "WebDavConnectButton",
+          "WebDavAddressError"
+        ],
+        "stringKeys": [
+          "str:str_files_abc7e9",
+          "str:str_more_source_actions_f3b507",
+          "str:pico_webdav",
+          "str:str_connect_1a2303",
+          "str:str_refresh_0e9161"
+        ],
+        "probeVerbs": ["playbackProbe", "listLibrary"]
+      },
+      "recipe": "OP-C01"
+    },
+    "OP-C02": {
+      "id": "OP-C02",
+      "domain": "C",
+      "title": "Non-private cleartext credential prompt and self-signed TLS SHA-256 certificate trust pinning with Keystore encryption",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "SourceSecurityAndLibrary:RequestCleartextPrompt",
+        "SourceSecurityAndLibrary:RequestCertPrompt",
+        "SourceSecurityAndLibrary:ResolveSecurityPromptApprove"
+      ],
+      "promiseBindings": ["promise:remote-source-connection:c05"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [],
+      "workProofField": "trustedPinDelta",
+      "selectors": {
+        "identifiers": [
+          "FileBrowsing-CleartextExposure-cancel",
+          "FileBrowsing-CleartextExposure-proceed",
+          "FileBrowsing-CertificateTrust-trust",
+          "FileBrowsing-CertificateTrust-cancel",
+          "WebDavConnectButton"
+        ],
+        "stringKeys": [
+          "str:str_more_source_actions_f3b507",
+          "str:pico_webdav",
+          "str:str_connect_1a2303"
+        ],
+        "probeVerbs": ["trustCertificate", "viewingStorageProbe", "playbackProbe"]
+      },
+      "recipe": "OP-C02"
+    },
+    "OP-C03": {
+      "id": "OP-C03",
+      "domain": "C",
+      "title": "ContainerIndexCache cold-index vs warm-index dual-pass remote open acceleration at 80ms RTT",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F2",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": ["promise:cache-and-artwork:c01"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/reachability-resume-16m.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 5,
+        "warmRuns": 5,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.io.read",
+        "enchron.io.prefetch",
+        "enchron.ffmpeg.demux",
+        "enchron.codec.dequeueOutput"
+      ],
+      "workProofField": "cacheHitConfirmedCount",
+      "selectors": {
+        "identifiers": ["PlayerWindowRoot", "PlaybackCloseButton"],
+        "stringKeys": ["str:str_close_7d9eb7"],
+        "probeVerbs": [
+          "resetPlaybackCache",
+          "addWebDavSource",
+          "playSourceFile",
+          "stopPlayback",
+          "playbackProbe"
+        ]
+      },
+      "recipe": "OP-C03"
+    },
+    "OP-C04": {
+      "id": "OP-C04",
+      "domain": "C",
+      "title": "Paused high-bitrate remote stream background MediaReadPipeline prefetch saturation and 150MB watermark idle settle",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "probe",
+      "acceptanceFamily": "AC-F2",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": ["promise:network-resilience:c01"],
+      "fixtures": [
+        "testmedia:Samples/SDR/[MAI] EIGHTY SIX [15][Ma10p_2160p][x265_flac_ass].mkv"
+      ],
+      "sampling": {
+        "coldRuns": 1,
+        "warmRuns": 3,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.io.prefetch",
+        "enchron.io.read",
+        "enchron.ffmpeg.demux"
+      ],
+      "workProofField": "queuedVideoPacketsPeak",
+      "selectors": {
+        "identifiers": ["PlayerWindowRoot"],
+        "stringKeys": [],
+        "probeVerbs": [
+          "addWebDavSource",
+          "playSourceFile",
+          "pause",
+          "playbackProbe",
+          "stopPlayback"
+        ]
+      },
+      "recipe": "OP-C04"
+    },
+    "OP-C05": {
+      "id": "OP-C05",
+      "domain": "C",
+      "title": "Buffered 800ms transient drop masking without loading flash and 150ms RTT 10x burst seek OkHttp cancellation",
+      "loadClass": "Class 2",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "probe",
+      "acceptanceFamily": "AC-F3",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": ["PlaybackPipeline:BeginSeek"],
+      "promiseBindings": [
+        "promise:network-resilience:c03",
+        "promise:network-resilience:c04"
+      ],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-120s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 0,
+        "warmRuns": 0,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.io.read",
+        "enchron.io.prefetch",
+        "enchron.codec.flush",
+        "enchron.ffmpeg.demux"
+      ],
+      "workProofField": "completedBurstSeeks",
+      "selectors": {
+        "identifiers": ["PlayerWindowRoot", "PlayerUI-loading-spinner"],
+        "stringKeys": [],
+        "probeVerbs": [
+          "addWebDavSource",
+          "playSourceFile",
+          "seek",
+          "playbackProbe",
+          "stopPlayback"
+        ]
+      },
+      "recipe": "OP-C05"
+    },
+    "OP-C06": {
+      "id": "OP-C06",
+      "domain": "C",
+      "title": "Six mid-playback fault recovery paths (STARVED recovery, connection-interrupted, 404, 403, corrupt-bytes Retry, ServerCertificateChanged lock)",
+      "loadClass": "Class 2",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F2",
+      "secondaryAcceptanceFamilies": ["AC-F3"],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "PlaybackPipeline:EnterStarved",
+        "PlaybackPipeline:RecoverFromStarved",
+        "SourceSecurityAndLibrary:DetectCertificateChange"
+      ],
+      "promiseBindings": [
+        "promise:network-resilience:c02",
+        "promise:network-resilience:c04",
+        "promise:network-resilience:c05",
+        "promise:network-resilience:c06",
+        "promise:issue-surface:c02"
+      ],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-120s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 0,
+        "warmRuns": 0,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.io.read",
+        "enchron.ffmpeg.demux",
+        "enchron.codec.dequeueOutput"
+      ],
+      "workProofField": "faultPathsVerified",
+      "selectors": {
+        "identifiers": ["PlayerUI-loading-spinner"],
+        "stringKeys": ["str:str_retry_942087", "str:str_close_7d9eb7"],
+        "probeVerbs": [
+          "addWebDavSource",
+          "playSourceFile",
+          "seek",
+          "simulateCertChanged",
+          "dismissIssue",
+          "stopPlayback"
+        ]
+      },
+      "recipe": "OP-C06"
+    },
+    "OP-C07": {
+      "id": "OP-C07",
+      "domain": "C",
+      "title": "Native libsmb2 fail-fast error recipes and real host SMB2 64KB pread streaming + 10x seek",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": ["Class 2"],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F2",
+      "secondaryAcceptanceFamilies": ["AC-F3"],
+      "requiredCapabilities": ["emulator", "host-smb2"],
+      "tlaBindings": [],
+      "promiseBindings": ["promise:remote-source-connection:c03"],
+      "fixtures": [
+        "testmedia:Samples/SDR/[MAI] EIGHTY SIX [15][Ma10p_2160p][x265_flac_ass].mkv"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.smb2.pread",
+        "enchron.io.read",
+        "enchron.codec.flush",
+        "enchron.codec.dequeueOutput"
+      ],
+      "workProofField": "smbOperationsVerified",
+      "selectors": {
+        "identifiers": [
+          "SmbAddressField",
+          "SmbUsernameField",
+          "SmbPasswordField",
+          "SmbConnectButton",
+          "SmbCancelButton",
+          "SmbAddressError"
+        ],
+        "stringKeys": [
+          "str:pico_smb",
+          "str:str_connect_1a2303",
+          "str:str_cancel_19766e"
+        ],
+        "probeVerbs": ["addSmbSource", "playSourceFile", "seek", "stopPlayback"]
+      },
+      "recipe": "OP-C07"
+    },
+    "OP-D01": {
+      "id": "OP-D01",
+      "domain": "D",
+      "title": "Emby, Jellyfin, and Plex concurrent sign-in, parallel home shelf fetch, and cold vs warm poster cache",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": ["SourceSecurityAndLibrary:ConnectMediaServer"],
+      "promiseBindings": [
+        "promise:emby-library:c01",
+        "promise:emby-library:c05",
+        "promise:cache-and-artwork:c04"
+      ],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [],
+      "workProofField": "serversConnectedCount",
+      "selectors": {
+        "identifiers": ["Tab_EMBY", "Tab_JELLYFIN", "Tab_PLEX", "MediaServerScreen"],
+        "stringKeys": [
+          "str:str_emby_745833",
+          "str:str_jellyfin_8e03b3",
+          "str:str_plex_f9624f",
+          "str:pico_server_address_placeholder",
+          "str:str_username_e3b89e",
+          "str:str_password_e7cf3e",
+          "str:pico_x_plex_token",
+          "str:str_connect_1a2303"
+        ],
+        "probeVerbs": ["connectMediaServer", "playbackProbe"]
+      },
+      "recipe": "OP-D01"
+    },
+    "OP-D02": {
+      "id": "OP-D02",
+      "domain": "D",
+      "title": "Media server library sort toggle and 6-char 100ms remote search cancellation convergence",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": ["Class 2"],
+      "lanes": ["simulator"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": ["promise:emby-library:c01"],
+      "fixtures": [],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [],
+      "workProofField": "searchBurstsCompleted",
+      "selectors": {
+        "identifiers": [
+          "LibraryRow_lib-movies",
+          "MediaServerSortSegment",
+          "MediaServerSearchField"
+        ],
+        "stringKeys": ["str:str_emby_745833"],
+        "probeVerbs": ["connectMediaServer", "playbackProbe"]
+      },
+      "recipe": "OP-D02"
+    },
+    "OP-D03": {
+      "id": "OP-D03",
+      "domain": "D",
+      "title": "MediaItemDetailView parallel metadata/seasons/episodes/related bundle load and switcher interaction",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": ["promise:emby-library:c02"],
+      "fixtures": [],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [],
+      "workProofField": "detailBundlesLoaded",
+      "selectors": {
+        "identifiers": [
+          "MediaItemDetailView",
+          "EpisodeCard_item-ep-001",
+          "MediaDetailBackButton"
+        ],
+        "stringKeys": ["str:str_show_more_ba8a80"],
+        "probeVerbs": ["connectMediaServer", "playbackProbe"]
+      },
+      "recipe": "OP-D03"
+    },
+    "OP-D04": {
+      "id": "OP-D04",
+      "domain": "D",
+      "title": "Emby, Jellyfin, and Plex all-three real playback decode, server resume takeover, and async timeline reporting",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F2",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": [
+        "promise:emby-library:c03",
+        "promise:emby-library:c04",
+        "promise:viewing-state:c02",
+        "promise:viewing-state:c04"
+      ],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 6,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.io.read",
+        "enchron.ffmpeg.demux",
+        "enchron.codec.dequeueOutput"
+      ],
+      "workProofField": "serversPlayedWithAudioCount",
+      "selectors": {
+        "identifiers": [
+          "DetailPrimaryPlayButton",
+          "PlayerUI-resumeDecision-primary",
+          "PlaybackCloseButton"
+        ],
+        "stringKeys": [
+          "str:pico_play",
+          "str:str_play_from_start_2d5355",
+          "str:str_close_7d9eb7"
+        ],
+        "probeVerbs": ["connectMediaServer", "playbackProbe", "stopPlayback"]
+      },
+      "recipe": "OP-D04"
+    },
+    "OP-D05": {
+      "id": "OP-D05",
+      "domain": "D",
+      "title": "External subtitle stream selection and ENDED Play Next in-place container episode transition without resume dialog",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F2",
+      "secondaryAcceptanceFamilies": ["AC-F3"],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": [
+        "promise:track-selection:c05",
+        "promise:playback-queue:c01",
+        "promise:viewing-state:c04"
+      ],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/EpisodeSeries/S01E01.mkv",
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/EpisodeSeries/S01E02.mkv",
+        "builtin:gen-ext-srt"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.ffmpeg.demux",
+        "enchron.codec.dequeueOutput",
+        "enchron.sub.assRender",
+        "enchron.sub.textureUpload"
+      ],
+      "workProofField": "episodesTransitionedInPlace",
+      "selectors": {
+        "identifiers": ["EpisodeCard_item-ep-001", "PlayerWindowRoot"],
+        "stringKeys": ["str:str_subtitles_0ee695", "str:str_play_next_3391e4"],
+        "probeVerbs": [
+          "setEndBehavior",
+          "enqueueLocalQueue",
+          "addExternalSubtitle",
+          "seek",
+          "playNext",
+          "stopPlayback"
+        ]
+      },
+      "recipe": "OP-D05"
+    },
+    "OP-D06": {
+      "id": "OP-D06",
+      "domain": "D",
+      "title": "12-cycle media server sign-in, shelf poster browse, playback, and Sign Out shelf tear-down resource conservation",
+      "loadClass": "Class 3",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F5",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": ["SourceSecurityAndLibrary:RemoveMediaServer"],
+      "promiseBindings": ["promise:emby-library:c01"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 0,
+        "warmRuns": 0,
+        "burstRounds": 0,
+        "warmupCycles": 3,
+        "measureCycles": 12,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": ["enchron.codec.dequeueOutput"],
+      "workProofField": "completedSignOutCycles",
+      "selectors": {
+        "identifiers": ["MediaServerSignOut", "Tab_EMBY"],
+        "stringKeys": ["str:str_sign_out_0b184b", "str:str_emby_745833"],
+        "probeVerbs": ["connectMediaServer", "playLocal", "stopPlayback", "playbackProbe"]
+      },
+      "recipe": "OP-D06"
+    },
+    "OP-E01": {
+      "id": "OP-E01",
+      "domain": "E",
+      "title": "PlaybackControlOverlay 8s auto-hide, submenu pinning, world-locked immersive deck, and spring morphing preemption",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": ["Class 2"],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": [
+        "promise:controls-summon:c01",
+        "promise:controls-summon:c02",
+        "promise:controls-summon:c03"
+      ],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-120s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": ["enchron.container.transition"],
+      "workProofField": "morphingPreemptionsCompleted",
+      "selectors": {
+        "identifiers": [
+          "PlaybackControlOverlay",
+          "PlaybackMenuButton",
+          "PlayerPanelMediaInformation",
+          "PlayerPanelDockedSettingsButton",
+          "ImmersiveControlsPanel"
+        ],
+        "semanticIds": ["enchron_immersive_controls_panel"],
+        "stringKeys": ["str:str_dock_49c1e2", "str:str_return_to_window_ac5e7e"],
+        "probeVerbs": [
+          "playLocal",
+          "summonControls",
+          "hideControls",
+          "openMenu",
+          "togglePrecisionTimeline",
+          "enterImmersive",
+          "exitImmersive",
+          "stopPlayback"
+        ]
+      },
+      "recipe": "OP-E01"
+    },
+    "OP-E02": {
+      "id": "OP-E02",
+      "domain": "E",
+      "title": "Play/pause transport, +-15s skip buttons, and 0.25x..5x AudioTrack rate reconfiguration with AV sync",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": ["Class 2"],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F3",
+      "secondaryAcceptanceFamilies": ["AC-F4"],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "PlaybackPipeline:StartPlayback",
+        "PlaybackPipeline:PausePlayback",
+        "PlaybackPipeline:AdvanceAudioClock"
+      ],
+      "promiseBindings": ["promise:clean-state-playback:c01"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-120s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.ffmpeg.demux",
+        "enchron.ffmpeg.audioDecode",
+        "enchron.codec.dequeueOutput"
+      ],
+      "workProofField": "ratesVerifiedCount",
+      "selectors": {
+        "identifiers": ["PlaybackPlayPauseButton", "PlaybackMenuButton"],
+        "stringKeys": [
+          "str:str_forward_f1c65e",
+          "str:str_back_76900f",
+          "str:str_playback_speed_4b2f5d"
+        ],
+        "probeVerbs": ["playLocal", "playPause", "setRate", "seek", "stopPlayback"]
+      },
+      "recipe": "OP-E02"
+    },
+    "OP-E03": {
+      "id": "OP-E03",
+      "domain": "E",
+      "title": "Continuous slider scrub and 15x cross-GOP random burst seek preemption in 12s without stale epoch display",
+      "loadClass": "Class 2",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F3",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "PlaybackPipeline:BeginSeek",
+        "PlaybackPipeline:CompleteFlush",
+        "PlaybackPipeline:NoStaleEpochDisplayed",
+        "PlaybackPipeline:OutQueueMatchesEpochWhenActive"
+      ],
+      "promiseBindings": ["promise:clean-state-playback:c01"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-120s.mp4",
+        "testmedia:Samples/SDR/[MAI] EIGHTY SIX [15][Ma10p_2160p][x265_flac_ass].mkv"
+      ],
+      "sampling": {
+        "coldRuns": 0,
+        "warmRuns": 0,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.codec.flush",
+        "enchron.ffmpeg.demux",
+        "enchron.codec.queueInput",
+        "enchron.codec.dequeueOutput"
+      ],
+      "workProofField": "epochDelta",
+      "selectors": {
+        "identifiers": ["PlaybackScrubSlider", "PlayerWindowRoot"],
+        "stringKeys": [],
+        "probeVerbs": ["playLocal", "seek", "playbackProbe", "stopPlayback"]
+      },
+      "recipe": "OP-E03"
+    },
+    "OP-E04": {
+      "id": "OP-E04",
+      "domain": "E",
+      "title": "Spatial surface gesture state machine: double-tap pause, 1200ms 2.0x hold-to-speed, drag preview seek, and cancel",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": ["Class 2"],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": ["promise:controls-summon:c01"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-120s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": ["enchron.codec.dequeueOutput"],
+      "workProofField": "gesturesVerifiedCount",
+      "selectors": {
+        "identifiers": ["PlayerWindowRoot", "PlayerUI-surface-seek-feedback"],
+        "stringKeys": [],
+        "probeVerbs": ["playLocal", "surfaceGesture", "playbackProbe", "stopPlayback"]
+      },
+      "recipe": "OP-E04"
+    },
+    "OP-E05": {
+      "id": "OP-E05",
+      "domain": "E",
+      "title": "PrecisionTimelineBar expansion, zoom, and 10x forward vs 10x B-frame GOP-redecode backward single-frame stepping",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": ["Class 2"],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F3",
+      "secondaryAcceptanceFamilies": ["AC-F4"],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": ["PlaybackPipeline:BeginSeek"],
+      "promiseBindings": ["promise:clean-state-playback:c01"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.codec.flush",
+        "enchron.ffmpeg.demux",
+        "enchron.codec.dequeueOutput"
+      ],
+      "workProofField": "frameStepsCompleted",
+      "selectors": {
+        "identifiers": [
+          "PlaybackScrubSlider",
+          "PrecisionTimelineBar",
+          "StepForwardFrameButton",
+          "StepBackFrameButton"
+        ],
+        "stringKeys": [
+          "str:str_timeline_zoom_23878e",
+          "str:str_close_timeline_6f23a7"
+        ],
+        "probeVerbs": [
+          "playLocal",
+          "pause",
+          "seek",
+          "togglePrecisionTimeline",
+          "stepFrames",
+          "stopPlayback"
+        ]
+      },
+      "recipe": "OP-E05"
+    },
+    "OP-E06": {
+      "id": "OP-E06",
+      "domain": "E",
+      "title": "Episodes submenu in-place queue jump, Replay end behavior, and 512-point Hann DFT 24-band audio spectrum visualizer",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F2",
+      "secondaryAcceptanceFamilies": ["AC-F4"],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": ["promise:playback-queue:c01"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/EpisodeSeries/S01E01.mkv",
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/EpisodeSeries/S01E02.mkv",
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/audio-only-aac-stereo-181s.m4a"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": ["enchron.ffmpeg.audioDecode"],
+      "workProofField": "audioSamplesWritten",
+      "selectors": {
+        "identifiers": ["PlaybackMenuButton", "PlayerUI-audio-spectrum"],
+        "stringKeys": [
+          "str:str_episodes_83f972",
+          "str:str_replay_c8dae6"
+        ],
+        "probeVerbs": [
+          "enqueueLocalQueue",
+          "playNext",
+          "setEndBehavior",
+          "replay",
+          "playLocal",
+          "stopPlayback"
+        ]
+      },
+      "recipe": "OP-E06"
+    },
+    "OP-E07": {
+      "id": "OP-E07",
+      "domain": "E",
+      "title": "20-cycle 4-source rotation (local MP4, MKV+ASS, WebDAV MP4, Blu-ray ISO) open/decode-60f/close resource conservation",
+      "loadClass": "Class 3",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F5",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "AppResidencyAndLifecycle:OpenPlaybackWindow",
+        "AppResidencyAndLifecycle:BeginClosingToBrowse",
+        "AppResidencyAndLifecycle:CompleteClosingToBrowse"
+      ],
+      "promiseBindings": ["promise:clean-state-playback:c01"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4",
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-subtitles-30s.mkv",
+        "testmedia:Samples/DiscImages/Sintel-Editions/Sintel-Editions.iso"
+      ],
+      "sampling": {
+        "coldRuns": 0,
+        "warmRuns": 0,
+        "burstRounds": 0,
+        "warmupCycles": 3,
+        "measureCycles": 20,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.container.transition",
+        "enchron.ffmpeg.demux",
+        "enchron.codec.dequeueOutput"
+      ],
+      "workProofField": "completedOpenCloseCycles",
+      "selectors": {
+        "identifiers": ["PlayerWindowRoot", "PlaybackCloseButton", "BrowseWindowRoot"],
+        "stringKeys": ["str:str_close_7d9eb7"],
+        "probeVerbs": [
+          "playLocal",
+          "playSourceFile",
+          "playBluRay",
+          "stopPlayback",
+          "playbackProbe"
+        ]
+      },
+      "recipe": "OP-E07"
+    },
+    "OP-F01": {
+      "id": "OP-F01",
+      "domain": "F",
+      "title": "Multi-codec 7.1/spatial audio track switch (AAC/FLAC/Opus/DTS/TrueHD/EAC3), duplicate-label disambiguation, and 10x burst switch",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": ["Class 2"],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F3",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "PlaybackLanes:Release",
+        "PlaybackLanes:Attach",
+        "PlaybackLanes:NoStaleDelivery"
+      ],
+      "promiseBindings": [
+        "promise:track-selection:c01",
+        "promise:track-selection:c03"
+      ],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-audio-codec-matrix-15s.mkv",
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-duplicate-label-audio-30s.mkv"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.ffmpeg.audioDecode",
+        "enchron.ffmpeg.demux"
+      ],
+      "workProofField": "audioSwitchesCompleted",
+      "selectors": {
+        "identifiers": ["PlaybackMenuButton"],
+        "stringKeys": ["str:str_audio_track_f3161d"],
+        "probeVerbs": ["playLocal", "selectAudio", "listMenuItems", "stopPlayback"]
+      },
+      "recipe": "OP-F01"
+    },
+    "OP-F02": {
+      "id": "OP-F02",
+      "domain": "F",
+      "title": "Startup bad-audio-track retirement without retry stall while preserving healthy video decode",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "probe",
+      "acceptanceFamily": "AC-F2",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": ["PlaybackLanes:Release"],
+      "promiseBindings": ["promise:track-selection:c02"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-video-only-15s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.ffmpeg.demux",
+        "enchron.codec.dequeueOutput"
+      ],
+      "workProofField": "decodedVideoFramesDelta",
+      "selectors": {
+        "identifiers": ["PlayerWindowRoot"],
+        "stringKeys": [],
+        "probeVerbs": ["playLocal", "playbackProbe", "stopPlayback"]
+      },
+      "recipe": "OP-F02"
+    },
+    "OP-F03": {
+      "id": "OP-F03",
+      "domain": "F",
+      "title": "Clean-state default Subtitle Off, embedded text subtitle takeover, auto-discovered sidecar SRT, and instant clear",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F3",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": ["PlaybackLanes:Attach"],
+      "promiseBindings": [
+        "promise:track-selection:c04",
+        "promise:track-selection:c05"
+      ],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-aggregate-30s.mkv",
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-aggregate-30s.zh-CN.srt"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.sub.assRender",
+        "enchron.sub.textureUpload"
+      ],
+      "workProofField": "subtitleProducingVerified",
+      "selectors": {
+        "identifiers": ["PlaybackMenuButton", "PlayerWindowRoot"],
+        "stringKeys": ["str:str_subtitles_0ee695"],
+        "probeVerbs": [
+          "playLocal",
+          "selectSubtitle",
+          "addExternalSubtitle",
+          "hideControls",
+          "stopPlayback"
+        ]
+      },
+      "recipe": "OP-F03"
+    },
+    "OP-F04": {
+      "id": "OP-F04",
+      "domain": "F",
+      "title": "Styled libass + embedded TTF/OTF font rasterization, static dialogue cache hit, and 8x seek burst over dense ASS cues",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": ["Class 2"],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F3",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": ["PlaybackLanes:Attach"],
+      "promiseBindings": ["promise:track-selection:c04"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-subtitles-30s.mkv",
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-aggregate-30s.styled.ass",
+        "testmedia:Samples/SDR/[MAI] EIGHTY SIX [15][Ma10p_2160p][x265_flac_ass].mkv"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.sub.assRender",
+        "enchron.sub.textureUpload",
+        "enchron.codec.flush"
+      ],
+      "workProofField": "subtitleChangeIdDelta",
+      "selectors": {
+        "identifiers": ["PlaybackMenuButton", "PlayerWindowRoot"],
+        "stringKeys": ["str:str_subtitles_0ee695"],
+        "probeVerbs": [
+          "playLocal",
+          "selectSubtitle",
+          "addExternalSubtitle",
+          "seek",
+          "stopPlayback"
+        ]
+      },
+      "recipe": "OP-F04"
+    },
+    "OP-F05": {
+      "id": "OP-F05",
+      "domain": "F",
+      "title": "PGS/VobSub bitmap subtitle decode to 1280x720 RGBA overlay, static hold zero-reupload, and 3x seek",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F3",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": ["PlaybackLanes:Attach"],
+      "promiseBindings": ["promise:track-selection:c04"],
+      "fixtures": [
+        "testmedia:Samples/DiscImages/Sintel-Editions/Sintel-Editions.iso",
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-subtitles-30s.mkv"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.sub.assRender",
+        "enchron.sub.textureUpload"
+      ],
+      "workProofField": "bitmapSubtitleProducing",
+      "selectors": {
+        "identifiers": ["PlaybackMenuButton", "PlayerWindowRoot"],
+        "stringKeys": ["str:str_subtitles_0ee695"],
+        "probeVerbs": ["playBluRay", "playLocal", "selectSubtitle", "seek", "stopPlayback"]
+      },
+      "recipe": "OP-F05"
+    },
+    "OP-F06": {
+      "id": "OP-F06",
+      "domain": "F",
+      "title": "Chained non-default audio + ASS subtitle preservation across WINDOW, DOCKED (TIDAL DARK), PORTAL, PANORAMA, and seeks",
+      "loadClass": "Class 2",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F1",
+      "secondaryAcceptanceFamilies": ["AC-F3"],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "PlaybackLanes:NoStaleDelivery",
+        "PresentationTransitions:EnterDockedCinema",
+        "PresentationTransitions:EnterPanorama"
+      ],
+      "promiseBindings": ["promise:track-selection:c06"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-subtitles-30s.mkv"
+      ],
+      "sampling": {
+        "coldRuns": 0,
+        "warmRuns": 0,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.container.transition",
+        "enchron.scene.load",
+        "enchron.codec.setSurface",
+        "enchron.codec.flush",
+        "enchron.sub.assRender",
+        "enchron.sub.textureUpload"
+      ],
+      "workProofField": "chainedTransitionsPreservedTracks",
+      "selectors": {
+        "identifiers": ["PlayerWindowRoot", "ImmersiveStageRoot"],
+        "stringKeys": [
+          "str:str_dock_49c1e2",
+          "str:str_tidal_f8251b",
+          "str:str_return_to_window_ac5e7e",
+          "str:str_enter_panorama_c7e524",
+          "str:str_return_to_portal_7feab4"
+        ],
+        "probeVerbs": [
+          "playLocal",
+          "selectAudio",
+          "selectSubtitle",
+          "seek",
+          "enterImmersive",
+          "exitImmersive",
+          "setPictureFormat",
+          "restoreAutomaticFormat",
+          "stopPlayback"
+        ]
+      },
+      "recipe": "OP-F06"
+    },
+    "OP-G01": {
+      "id": "OP-G01",
+      "domain": "G",
+      "title": "9:16/16:9/21:9 window resize, PictureFormat projection x stereo matrix WINDOW<->PORTAL routing, yaw/pitch drag, and Automatic restore",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F1",
+      "secondaryAcceptanceFamilies": ["AC-F4"],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "PresentationTransitions:WindowToPortal",
+        "PresentationTransitions:PortalToWindow"
+      ],
+      "promiseBindings": [
+        "promise:format-editing:c01",
+        "promise:format-editing:c02",
+        "promise:format-editing:c03",
+        "promise:format-editing:c04",
+        "promise:picture-interpretation:c04",
+        "promise:picture-interpretation:c05"
+      ],
+      "fixtures": [
+        "testmedia:aspects/qr_9x16.mp4",
+        "testmedia:aspects/qr_16x9.mp4",
+        "testmedia:aspects/qr_21x9.mp4",
+        "testmedia:Samples/Spatial/Stereo180/180_3D.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": ["enchron.codec.dequeueOutput"],
+      "workProofField": "formatMutationsVerified",
+      "selectors": {
+        "identifiers": ["PlaybackVideoFormatButton", "PlayerWindowRoot"],
+        "stringKeys": [
+          "str:str_automatic_d461a4",
+          "str:str_apply_31e392"
+        ],
+        "probeVerbs": [
+          "playLocal",
+          "setPictureFormat",
+          "restoreAutomaticFormat",
+          "stopPlayback"
+        ]
+      },
+      "recipe": "OP-G01"
+    },
+    "OP-G02": {
+      "id": "OP-G02",
+      "domain": "G",
+      "title": "Clean-state signalled spatial metadata classification (APMP VR180, 180 TB 4K, 360->PORTAL, MV-HEVC->stereo WINDOW)",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F2",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": ["PresentationTransitions:WindowToPortal"],
+      "promiseBindings": [
+        "promise:clean-state-playback:c02",
+        "promise:picture-interpretation:c04",
+        "promise:picture-interpretation:c05",
+        "promise:picture-interpretation:c06"
+      ],
+      "fixtures": [
+        "testmedia:Samples/Spatial/Stereo180/Apple-Streaming-Examples/APMP-180-example.mp4",
+        "testmedia:Samples/Spatial/Stereo180/180_3D_TB_4k.mp4",
+        "testmedia:Samples/Spatial/Panorama/insta360.mp4",
+        "testmedia:Samples/Spatial/MVHEVC-Apple-Official/spatial_lighthouse_flowers_waves_short.mov"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.container.transition",
+        "enchron.ffmpeg.demux",
+        "enchron.codec.dequeueOutput"
+      ],
+      "workProofField": "signalledVectorsClassified",
+      "selectors": {
+        "identifiers": ["PlayerWindowRoot", "PlaybackCloseButton"],
+        "stringKeys": ["str:str_close_7d9eb7"],
+        "probeVerbs": ["resetState", "playLocal", "playbackProbe", "stopPlayback"]
+      },
+      "recipe": "OP-G02"
+    },
+    "OP-G03": {
+      "id": "OP-G03",
+      "domain": "G",
+      "title": "WINDOW<->DOCKED stage handoff across QUIET_ROOM, TIDAL LIGHT, and TIDAL DARK with zero-flush setOutputSurface verification",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F1",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "PresentationTransitions:EnterDockedCinema",
+        "PresentationTransitions:ExitDockedToWindow",
+        "SpatialSurfaceOwnership:DynamicSwitchAccepted",
+        "SpatialSurfaceOwnership:DynamicSwitchRejected",
+        "SpatialSurfaceOwnership:CompleteFallbackRebind"
+      ],
+      "promiseBindings": ["promise:mode-transitions:c05"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-120s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.container.transition",
+        "enchron.scene.load",
+        "enchron.codec.setSurface",
+        "enchron.tidal.updateFrame"
+      ],
+      "workProofField": "dockTransitionsCompleted",
+      "selectors": {
+        "identifiers": [
+          "PlaybackImmersiveToggleButton",
+          "ImmersiveStageRoot",
+          "ImmersiveControlsPanel"
+        ],
+        "semanticIds": ["enchron_immersive_controls_panel"],
+        "stringKeys": [
+          "str:str_dock_49c1e2",
+          "str:str_quiet_c0ebb7",
+          "str:str_tidal_f8251b",
+          "str:str_return_to_window_ac5e7e"
+        ],
+        "probeVerbs": ["playLocal", "enterImmersive", "exitImmersive", "stopPlayback"]
+      },
+      "recipe": "OP-G03"
+    },
+    "OP-G04": {
+      "id": "OP-G04",
+      "domain": "G",
+      "title": "Zero-lag VideoBlurConfig screen/reflection sync in QUIET_ROOM & TIDAL and 6DoF DockedPlacementPanel continuous slider drag",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": ["Class 2"],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": ["AC-F6"],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [],
+      "promiseBindings": ["promise:mode-transitions:c05"],
+      "fixtures": [
+        "testmedia:Samples/SDR/[MAI] EIGHTY SIX [15][Ma10p_2160p][x265_flac_ass].mkv"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.tidal.updateFrame",
+        "enchron.scene.load"
+      ],
+      "workProofField": "placementUpdatesApplied",
+      "selectors": {
+        "identifiers": [
+          "PlayerPanelDockedSettingsButton",
+          "PlayerPanelDockedPlacement",
+          "ImmersiveStageRoot"
+        ],
+        "semanticIds": ["enchron_immersive_controls_panel"],
+        "stringKeys": ["str:str_restore_defaults_33a392"],
+        "probeVerbs": [
+          "playLocal",
+          "enterImmersive",
+          "setDockedPlacement",
+          "exitImmersive",
+          "stopPlayback"
+        ]
+      },
+      "recipe": "OP-G04"
+    },
+    "OP-G05": {
+      "id": "OP-G05",
+      "domain": "G",
+      "title": "PORTAL<->PANORAMA StageStyle.Full spherical stage handoff and continuous 6DoF head rotation sampling",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F1",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "PresentationTransitions:EnterPanorama",
+        "PresentationTransitions:ExitPanoramaToWindow"
+      ],
+      "promiseBindings": [
+        "promise:mode-transitions:c03",
+        "promise:mode-transitions:c04"
+      ],
+      "fixtures": [
+        "testmedia:Samples/Spatial/Stereo180/180_3D_TB_4k.mp4",
+        "testmedia:Samples/Spatial/Panorama/insta360.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.container.transition",
+        "enchron.codec.setSurface"
+      ],
+      "workProofField": "panoramaRoundTripsCompleted",
+      "selectors": {
+        "identifiers": [
+          "PlaybackImmersiveToggleButton",
+          "ImmersiveStageRoot",
+          "ImmersiveControlsPanel"
+        ],
+        "semanticIds": ["enchron_immersive_controls_panel"],
+        "stringKeys": [
+          "str:str_enter_panorama_c7e524",
+          "str:str_return_to_portal_7feab4"
+        ],
+        "probeVerbs": ["playLocal", "enterImmersive", "exitImmersive", "stopPlayback"]
+      },
+      "recipe": "OP-G05"
+    },
+    "OP-G06": {
+      "id": "OP-G06",
+      "domain": "G",
+      "title": "Failed container transition atomic rollback preserving source surfaceOwner without dead Surface bind",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "probe",
+      "acceptanceFamily": "AC-F1",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "PresentationTransitions:BeginFailedTransition",
+        "PresentationTransitions:CompleteSafeRollback",
+        "SpatialSurfaceOwnership:NeverBoundToDeadSurface"
+      ],
+      "promiseBindings": ["promise:mode-transitions:c06"],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": ["enchron.container.transition"],
+      "workProofField": "safeRollbacksVerified",
+      "selectors": {
+        "identifiers": ["PlayerWindowRoot"],
+        "stringKeys": [],
+        "probeVerbs": [
+          "playLocal",
+          "simulateScreenOff",
+          "enterImmersive",
+          "simulateUserPresent",
+          "playbackProbe",
+          "stopPlayback"
+        ]
+      },
+      "recipe": "OP-G06"
+    },
+    "OP-G07": {
+      "id": "OP-G07",
+      "domain": "G",
+      "title": "16-cycle full 9-edge topology loop (WINDOW -> QUIET_ROOM -> WINDOW -> TIDAL LIGHT/DARK -> WINDOW -> PORTAL -> PANORAMA -> PORTAL -> WINDOW)",
+      "loadClass": "Class 3",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F5",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": ["SpatialSurfaceOwnership:FullTopologyTraversal"],
+      "promiseBindings": [
+        "promise:mode-transitions:c01",
+        "promise:mode-transitions:c02",
+        "promise:mode-transitions:c03",
+        "promise:mode-transitions:c04",
+        "promise:mode-transitions:c05"
+      ],
+      "fixtures": [
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-120s.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 0,
+        "warmRuns": 0,
+        "burstRounds": 0,
+        "warmupCycles": 3,
+        "measureCycles": 16,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.container.transition",
+        "enchron.scene.load",
+        "enchron.tidal.updateFrame",
+        "enchron.codec.setSurface"
+      ],
+      "workProofField": "topologyHandoffsCompleted",
+      "selectors": {
+        "identifiers": ["PlayerWindowRoot", "ImmersiveStageRoot"],
+        "semanticIds": ["enchron_immersive_controls_panel"],
+        "stringKeys": [
+          "str:str_dock_49c1e2",
+          "str:str_quiet_c0ebb7",
+          "str:str_tidal_f8251b",
+          "str:str_return_to_window_ac5e7e",
+          "str:str_enter_panorama_c7e524",
+          "str:str_return_to_portal_7feab4"
+        ],
+        "probeVerbs": [
+          "playLocal",
+          "enterImmersive",
+          "setEnvironment",
+          "exitImmersive",
+          "setPictureFormat",
+          "restoreAutomaticFormat",
+          "stopPlayback"
+        ]
+      },
+      "recipe": "OP-G07"
+    },
+    "OP-G08": {
+      "id": "OP-G08",
+      "domain": "G",
+      "title": "PICO Space Pro Micro-OLED HDR10, HLG, and Dolby Vision Profile 5/7/8.1/10 hardware decode and base-layer fallback",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["device"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F2",
+      "secondaryAcceptanceFamilies": ["AC-F6"],
+      "requiredCapabilities": ["space-pro"],
+      "tlaBindings": [],
+      "promiseBindings": [
+        "promise:picture-interpretation:c01",
+        "promise:picture-interpretation:c02",
+        "promise:picture-interpretation:c03"
+      ],
+      "fixtures": [
+        "testmedia:Samples/DynamicRange/HDR10/LG_2_DEMO_4K_O_H_6_Cymatic Jazz.mkv",
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/hlg-hevc-10bit-avsync-10s.mp4",
+        "testmedia:Samples/DynamicRange/DolbyVision/Dolby Vision Profile 5_8.1 Test/CM4_L3L8_Test_with_CM29_fallback_IPT_P5.mp4",
+        "testmedia:Samples/DynamicRange/DolbyVision/Dolby Vision Profile 5_8.1 Test/CM4_L3L8_Test_with_CM29_fallback_PQ_P81.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.ffmpeg.demux",
+        "enchron.codec.queueInput",
+        "enchron.codec.dequeueOutput"
+      ],
+      "workProofField": "hdrProfilesVerified",
+      "selectors": {
+        "identifiers": ["PlayerWindowRoot", "PlaybackCloseButton"],
+        "stringKeys": ["str:str_close_7d9eb7"],
+        "probeVerbs": []
+      },
+      "recipe": "OP-G08"
+    },
+    "OP-H01": {
+      "id": "OP-H01",
+      "domain": "H",
+      "title": "Moonlight OpenSSL RSA-2048 identity generation, NSD _nvstream._tcp. scan toggle, invalid port validation, and /serverinfo probe",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "MoonlightAndPreferences:StartDiscoverySuccess",
+        "MoonlightAndPreferences:StopDiscovery",
+        "MoonlightAndPreferences:DiscoveryStateConsistent"
+      ],
+      "promiseBindings": ["sunshine:scenario_00", "sunshine:scenario_01"],
+      "fixtures": [],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [],
+      "workProofField": "hostsProbedCount",
+      "selectors": {
+        "identifiers": [
+          "Tab_MOONLIGHT",
+          "GameStreamingScreen",
+          "MoonlightAddHostModeSegment",
+          "MoonlightHostAddressField",
+          "MoonlightHostPortField",
+          "MoonlightAddHostError",
+          "MoonlightAddHostConnectButton"
+        ],
+        "stringKeys": [
+          "str:str_settings_74a883",
+          "str:str_moonlight_791916",
+          "str:str_entry_03c9fc",
+          "str:str_entry_8e7454",
+          "str:str_entry_ddfe2c",
+          "str:pico_stop",
+          "str:pico_scan",
+          "str:str_connect_1a2303"
+        ],
+        "probeVerbs": ["moonlightGenerateIdentity", "moonlightProbeHost", "playbackProbe"]
+      },
+      "recipe": "OP-H01"
+    },
+    "OP-H02": {
+      "id": "OP-H02",
+      "domain": "H",
+      "title": "Moonlight bad-pin error banner, 5-stage mTLS PIN handshake + /applist grid, and stream settings persistence across relaunch",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "MoonlightAndPreferences:BeginPair",
+        "MoonlightAndPreferences:FinishPairSuccess",
+        "MoonlightAndPreferences:FinishPairFail"
+      ],
+      "promiseBindings": [
+        "sunshine:scenario_02",
+        "sunshine:scenario_03",
+        "sunshine:scenario_12"
+      ],
+      "fixtures": [],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [],
+      "workProofField": "appsLoadedCount",
+      "selectors": {
+        "identifiers": [
+          "MoonlightStatusBanner",
+          "SettingsCategory_MOONLIGHT",
+          "GameStreamingScreen"
+        ],
+        "stringKeys": [
+          "str:str_entry_7d1042",
+          "str:str_settings_74a883",
+          "str:str_moonlight_791916"
+        ],
+        "probeVerbs": [
+          "moonlightProbeHost",
+          "moonlightPair",
+          "moonlightApps",
+          "moonlightSettings",
+          "playbackProbe"
+        ]
+      },
+      "recipe": "OP-H02"
+    },
+    "OP-H03": {
+      "id": "OP-H03",
+      "domain": "H",
+      "title": "Moonlight mid-connect 1500ms launch cancellation preemption and launch-fail / offline wake-host fast error surfacing",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": ["Class 2"],
+      "lanes": ["simulator"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "MoonlightAndPreferences:BeginConnect",
+        "MoonlightAndPreferences:Disconnect",
+        "MoonlightAndPreferences:ConnectFails"
+      ],
+      "promiseBindings": ["sunshine:scenario_04"],
+      "fixtures": [],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [],
+      "workProofField": "cancellationsConvergedCount",
+      "selectors": {
+        "identifiers": [
+          "MoonlightApp_1",
+          "PlayerUI-loading-spinner",
+          "MoonlightStatusBanner"
+        ],
+        "stringKeys": ["str:str_entry_6bb95a", "str:str_cancel_19766e"],
+        "probeVerbs": [
+          "moonlightProbeHost",
+          "moonlightApps",
+          "moonlightStart",
+          "moonlightDisconnect",
+          "playbackProbe"
+        ]
+      },
+      "recipe": "OP-H03"
+    },
+    "OP-H04": {
+      "id": "OP-H04",
+      "domain": "H",
+      "title": "Real LAN Sunshine 1080p@60 and 4K@90 HEVC/AV1 low-latency stream submitFrame P99, Opus audio, and burst input forwarding",
+      "loadClass": "Class 2",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F4",
+      "secondaryAcceptanceFamilies": ["AC-F6"],
+      "requiredCapabilities": ["emulator", "lan-sunshine"],
+      "tlaBindings": ["MoonlightAndPreferences:ConnectSucceeds"],
+      "promiseBindings": [
+        "sunshine:scenario_04",
+        "sunshine:scenario_05",
+        "sunshine:scenario_06",
+        "sunshine:scenario_07",
+        "sunshine:scenario_08",
+        "sunshine:scenario_09",
+        "sunshine:scenario_13",
+        "sunshine:scenario_14",
+        "sunshine:scenario_15",
+        "sunshine:scenario_16",
+        "sunshine:scenario_17"
+      ],
+      "fixtures": [],
+      "sampling": {
+        "coldRuns": 0,
+        "warmRuns": 0,
+        "burstRounds": 5,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": ["enchron.moonlight.submitFrame"],
+      "workProofField": "decodedStreamFramesDelta",
+      "selectors": {
+        "identifiers": ["PlayerWindowRoot", "Stream-Session-networkHint"],
+        "stringKeys": [],
+        "probeVerbs": [
+          "moonlightProbeHost",
+          "moonlightApps",
+          "moonlightSettings",
+          "moonlightStart",
+          "moonlightSendInput",
+          "moonlightDisconnect"
+        ]
+      },
+      "recipe": "OP-H04"
+    },
+    "OP-H05": {
+      "id": "OP-H05",
+      "domain": "H",
+      "title": "Active Moonlight live stream dock into QUIET_ROOM and TIDAL with VideoBlurConfig reflection plus disconnect vs quit release",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F1",
+      "secondaryAcceptanceFamilies": ["AC-F6"],
+      "requiredCapabilities": ["emulator", "lan-sunshine"],
+      "tlaBindings": ["PresentationTransitions:EnterDockedCinema"],
+      "promiseBindings": [
+        "sunshine:scenario_10",
+        "sunshine:scenario_11",
+        "sunshine:scenario_18"
+      ],
+      "fixtures": [],
+      "sampling": {
+        "coldRuns": 3,
+        "warmRuns": 7,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.moonlight.submitFrame",
+        "enchron.container.transition",
+        "enchron.codec.setSurface",
+        "enchron.tidal.updateFrame"
+      ],
+      "workProofField": "streamTransitionsCompleted",
+      "selectors": {
+        "identifiers": ["PlaybackImmersiveToggleButton", "ImmersiveStageRoot"],
+        "stringKeys": [
+          "str:str_dock_49c1e2",
+          "str:str_quiet_c0ebb7",
+          "str:str_tidal_f8251b",
+          "str:str_return_to_window_ac5e7e"
+        ],
+        "probeVerbs": [
+          "moonlightProbeHost",
+          "moonlightStart",
+          "enterImmersive",
+          "exitImmersive",
+          "moonlightDisconnect"
+        ]
+      },
+      "recipe": "OP-H05"
+    },
+    "OP-H06": {
+      "id": "OP-H06",
+      "domain": "H",
+      "title": "10-cycle Moonlight discovery toggle and streaming session start/stop ENet/RTSP/FD/thread/MediaCodec conservation",
+      "loadClass": "Class 3",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator"],
+      "driver": "dual",
+      "acceptanceFamily": "AC-F5",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": [
+        "MoonlightAndPreferences:StartDiscoverySuccess",
+        "MoonlightAndPreferences:StopDiscovery",
+        "MoonlightAndPreferences:Disconnect"
+      ],
+      "promiseBindings": ["sunshine:scenario_18"],
+      "fixtures": [],
+      "sampling": {
+        "coldRuns": 0,
+        "warmRuns": 0,
+        "burstRounds": 0,
+        "warmupCycles": 3,
+        "measureCycles": 10,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [],
+      "workProofField": "completedMoonlightCycles",
+      "selectors": {
+        "identifiers": ["GameStreamingScreen", "Tab_MOONLIGHT"],
+        "stringKeys": ["str:pico_scan", "str:pico_stop"],
+        "probeVerbs": [
+          "moonlightProbeHost",
+          "moonlightApps",
+          "moonlightStart",
+          "moonlightDisconnect",
+          "playbackProbe"
+        ]
+      },
+      "recipe": "OP-H06"
+    },
+    "OP-I01": {
+      "id": "OP-I01",
+      "domain": "I",
+      "title": "Long-duration 4K 10-bit HEVC + TIDAL DARK dual reflection + VideoBlurConfig + styled ASS + spatial audio soak (30m device / 5m simulator)",
+      "loadClass": "Class 4",
+      "secondaryLoadClasses": [],
+      "lanes": ["simulator", "device"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F6",
+      "secondaryAcceptanceFamilies": ["AC-F5"],
+      "requiredCapabilities": ["emulator"],
+      "tlaBindings": ["AppResidencyAndLifecycle:OpenPlaybackWindow"],
+      "promiseBindings": ["promise:mode-transitions:c05"],
+      "fixtures": [
+        "testmedia:Samples/SDR/[MAI] EIGHTY SIX [15][Ma10p_2160p][x265_flac_ass].mkv"
+      ],
+      "sampling": {
+        "coldRuns": 0,
+        "warmRuns": 0,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 300,
+        "soakSecondsDevice": 1800
+      },
+      "expectedSlices": [
+        "enchron.tidal.updateFrame",
+        "enchron.sub.assRender",
+        "enchron.sub.textureUpload",
+        "enchron.codec.dequeueOutput"
+      ],
+      "workProofField": "soakLiveSamplesCount",
+      "selectors": {
+        "identifiers": [
+          "PlaybackMenuButton",
+          "PlaybackImmersiveToggleButton",
+          "ImmersiveStageRoot"
+        ],
+        "stringKeys": [
+          "str:str_subtitles_0ee695",
+          "str:str_dock_49c1e2",
+          "str:str_tidal_f8251b",
+          "str:str_close_7d9eb7"
+        ],
+        "probeVerbs": []
+      },
+      "recipe": "OP-I01"
+    },
+    "OP-I02": {
+      "id": "OP-I02",
+      "domain": "I",
+      "title": "PICO Space Pro Release hardware VPU decode ceiling ladder (4K 60p 600Mbps 10-bit 4:2:2, AV1+FLAC, 8K VR180 SBS)",
+      "loadClass": "Class 1",
+      "secondaryLoadClasses": [],
+      "lanes": ["device"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F6",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["space-pro"],
+      "tlaBindings": [],
+      "promiseBindings": ["promise:format-support:c01"],
+      "fixtures": [
+        "testmedia:Samples/CameraOriginals/Sony-A7SIII/a7s III 4K 60p 600Mbps 10 bit 422 Slog3 SGamut3 .MP4",
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/av1-flac-avsync-10s.mkv",
+        "testmedia:Samples/Spatial/Stereo180/HNVR-158_H_4096p_8K_LR_180_clip.mp4"
+      ],
+      "sampling": {
+        "coldRuns": 1,
+        "warmRuns": 3,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 0
+      },
+      "expectedSlices": [
+        "enchron.ffmpeg.demux",
+        "enchron.codec.queueInput",
+        "enchron.codec.dequeueOutput"
+      ],
+      "workProofField": "ceilingTiersEvaluated",
+      "selectors": {
+        "identifiers": ["PlayerWindowRoot", "ImmersiveStageRoot", "PlaybackCloseButton"],
+        "stringKeys": ["str:str_close_7d9eb7"],
+        "probeVerbs": []
+      },
+      "recipe": "OP-I02"
+    },
+    "OP-I03": {
+      "id": "OP-I03",
+      "domain": "I",
+      "title": "20-minute PICO Space Pro Release 90fps Moonlight QUIET_ROOM docked thermal steady-state soak",
+      "loadClass": "Class 4",
+      "secondaryLoadClasses": [],
+      "lanes": ["device"],
+      "driver": "ui",
+      "acceptanceFamily": "AC-F6",
+      "secondaryAcceptanceFamilies": [],
+      "requiredCapabilities": ["space-pro", "lan-sunshine"],
+      "tlaBindings": ["MoonlightAndPreferences:ConnectSucceeds"],
+      "promiseBindings": ["sunshine:scenario_10", "sunshine:scenario_15"],
+      "fixtures": [],
+      "sampling": {
+        "coldRuns": 0,
+        "warmRuns": 0,
+        "burstRounds": 0,
+        "warmupCycles": 0,
+        "measureCycles": 0,
+        "soakSecondsSimulator": 0,
+        "soakSecondsDevice": 1200
+      },
+      "expectedSlices": ["enchron.moonlight.submitFrame"],
+      "workProofField": "soakLiveSamplesCount",
+      "selectors": {
+        "identifiers": ["PlaybackImmersiveToggleButton", "ImmersiveStageRoot"],
+        "stringKeys": [
+          "str:str_dock_49c1e2",
+          "str:str_quiet_c0ebb7",
+          "str:str_return_to_window_ac5e7e"
+        ],
+        "probeVerbs": []
+      },
+      "recipe": "OP-I03"
+    }
+  }
+}
