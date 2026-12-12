@@ -1310,11 +1310,41 @@ bool enchron_demux_seek(EnchronDemuxSession *s, int64_t target_us, int64_t new_e
     if (s->audio_decoder) {
         avcodec_flush_buffers(s->audio_decoder);
     }
-    int64_t seek_ts = target_us;
+    int64_t clamped_target_us = target_us < 0 ? 0 : target_us;
+    int64_t seek_ts = clamped_target_us;
     if (s->fmt_ctx->start_time != AV_NOPTS_VALUE) {
         seek_ts += s->fmt_ctx->start_time;
     }
-    int ret = av_seek_frame(s->fmt_ctx, -1, seek_ts, AVSEEK_FLAG_BACKWARD);
+    int ret = -1;
+    if (s->video_stream_index >= 0 &&
+        (unsigned int)s->video_stream_index < s->fmt_ctx->nb_streams) {
+        AVStream *vst = s->fmt_ctx->streams[s->video_stream_index];
+        if (vst && vst->time_base.num > 0 && vst->time_base.den > 0) {
+            int64_t video_seek_ts = av_rescale_q(seek_ts, AV_TIME_BASE_Q, vst->time_base);
+            if (s->fmt_ctx->start_time == AV_NOPTS_VALUE && vst->start_time != AV_NOPTS_VALUE) {
+                video_seek_ts += vst->start_time;
+            }
+            ret = av_seek_frame(
+                s->fmt_ctx,
+                s->video_stream_index,
+                video_seek_ts,
+                AVSEEK_FLAG_BACKWARD
+            );
+            if (ret < 0) {
+                ret = avformat_seek_file(
+                    s->fmt_ctx,
+                    s->video_stream_index,
+                    INT64_MIN,
+                    video_seek_ts,
+                    video_seek_ts,
+                    0
+                );
+            }
+        }
+    }
+    if (ret < 0) {
+        ret = av_seek_frame(s->fmt_ctx, -1, seek_ts, AVSEEK_FLAG_BACKWARD);
+    }
     if (ret < 0) {
         ret = avformat_seek_file(s->fmt_ctx, -1, INT64_MIN, seek_ts, seek_ts, 0);
     }
@@ -1324,7 +1354,7 @@ bool enchron_demux_seek(EnchronDemuxSession *s, int64_t target_us, int64_t new_e
         s->seek_count++;
     }
     if (s->subtitle_stream_index >= 0 && s->subtitle_stream_index < s->lane_count) {
-        lane_replay_history(&s->lanes[s->subtitle_stream_index], s->epoch, true, target_us);
+        lane_replay_history(&s->lanes[s->subtitle_stream_index], s->epoch, true, clamped_target_us);
     }
     pthread_mutex_unlock(&s->lock);
     enchron_trace_end();

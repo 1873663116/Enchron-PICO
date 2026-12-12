@@ -8,11 +8,15 @@ import android.view.Display
 import android.view.Surface
 import com.pico.spatial.core.ecs.Entity
 import com.xiongzhipeng.enchron.mediasource.MediaByteSource
+import com.xiongzhipeng.enchron.nativemedia.NativeAudioFrameMeta
+import com.xiongzhipeng.enchron.nativemedia.NativeAudioOutputInfo
 import com.xiongzhipeng.enchron.nativemedia.NativeBluRayPlaylistReader
 import com.xiongzhipeng.enchron.nativemedia.NativeByteSourceCallback
 import com.xiongzhipeng.enchron.nativemedia.NativeFfmpegSession
 import com.xiongzhipeng.enchron.nativemedia.NativeMediaProbe
 import com.xiongzhipeng.enchron.nativemedia.NativePacketStatus
+import com.xiongzhipeng.enchron.nativemedia.NativeSubtitlePacketMeta
+import com.xiongzhipeng.enchron.nativemedia.NativeVideoPacketMeta
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,13 +39,59 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
-class PlaybackSessionController(
-    private val containerContext: Context? = null
+internal interface FfmpegDemuxBackend : AutoCloseable {
+    fun probe(): NativeMediaProbe
+    fun copyStreamExtradata(streamIndex: Int): ByteArray?
+    fun selectVideoStream(streamIndex: Int): Boolean
+    fun getVideoAnnexBCsd(): ByteArray?
+    fun selectAudioStream(streamIndex: Int, maxChannels: Int = 8, minPtsUs: Long = -1L): Long
+    fun audioOutputInfo(): NativeAudioOutputInfo
+    fun takeOverSubtitleStream(streamIndex: Int, minPtsUs: Long = -1L): Long
+    fun releaseStream(streamIndex: Int, token: Long)
+    fun seek(targetUs: Long, newEpoch: Long): Boolean
+    fun readVideoPacket(directBuffer: ByteBuffer): NativeVideoPacketMeta
+    fun decodeAudioFrame(directBuffer: ByteBuffer): NativeAudioFrameMeta
+    fun pollSubtitlePacket(directBuffer: ByteBuffer): NativeSubtitlePacketMeta
+    fun interrupt()
+}
+
+private class NativeFfmpegDemuxBackend(
+    private val delegate: NativeFfmpegSession
+) : FfmpegDemuxBackend {
+    override fun probe(): NativeMediaProbe = delegate.probe()
+    override fun copyStreamExtradata(streamIndex: Int): ByteArray? = delegate.copyStreamExtradata(streamIndex)
+    override fun selectVideoStream(streamIndex: Int): Boolean = delegate.selectVideoStream(streamIndex)
+    override fun getVideoAnnexBCsd(): ByteArray? = delegate.getVideoAnnexBCsd()
+    override fun selectAudioStream(streamIndex: Int, maxChannels: Int, minPtsUs: Long): Long =
+        delegate.selectAudioStream(streamIndex, maxChannels, minPtsUs)
+    override fun audioOutputInfo(): NativeAudioOutputInfo = delegate.audioOutputInfo()
+    override fun takeOverSubtitleStream(streamIndex: Int, minPtsUs: Long): Long =
+        delegate.takeOverSubtitleStream(streamIndex, minPtsUs)
+    override fun releaseStream(streamIndex: Int, token: Long) = delegate.releaseStream(streamIndex, token)
+    override fun seek(targetUs: Long, newEpoch: Long): Boolean = delegate.seek(targetUs, newEpoch)
+    override fun readVideoPacket(directBuffer: ByteBuffer): NativeVideoPacketMeta = delegate.readVideoPacket(directBuffer)
+    override fun decodeAudioFrame(directBuffer: ByteBuffer): NativeAudioFrameMeta = delegate.decodeAudioFrame(directBuffer)
+    override fun pollSubtitlePacket(directBuffer: ByteBuffer): NativeSubtitlePacketMeta = delegate.pollSubtitlePacket(directBuffer)
+    override fun interrupt() = delegate.interrupt()
+    override fun close() = delegate.close()
+}
+
+class PlaybackSessionController internal constructor(
+    private val containerContext: Context?,
+    private val ownershipMachine: SpatialSurfaceOwnershipMachine,
+    private val videoDecoder: MediaCodecVideoDecoder
 ) : AutoCloseable {
 
+    private constructor(
+        containerContext: Context?,
+        ownershipMachine: SpatialSurfaceOwnershipMachine
+    ) : this(containerContext, ownershipMachine, MediaCodecVideoDecoder(ownershipMachine))
+
+    constructor(
+        containerContext: Context? = null
+    ) : this(containerContext, SpatialSurfaceOwnershipMachine())
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val ownershipMachine = SpatialSurfaceOwnershipMachine()
-    private val videoDecoder = MediaCodecVideoDecoder(ownershipMachine)
     private val audioOutput = AudioTrackClockOutput()
     private val subtitleScheduler = SubtitleTrackScheduler()
 
@@ -89,6 +139,9 @@ class PlaybackSessionController(
     }
 
     private val epochCounter = AtomicLong(1L)
+    private val settledSeekEpoch = AtomicLong(1L)
+    private val seekStateLock = Any()
+    private val seekExecLock = Any()
     private val pausedFlag = AtomicBoolean(true)
     private val stepFrameCredit = AtomicLong(0L)
     private val pendingSeek = AtomicReference<PendingSeekRequest?>(null)
@@ -120,7 +173,7 @@ class PlaybackSessionController(
     )
 
     @Volatile
-    private var ffmpegSession: NativeFfmpegSession? = null
+    private var ffmpegSession: FfmpegDemuxBackend? = null
 
     @Volatile
     private var bluRayReader: NativeBluRayPlaylistReader? = null
@@ -199,7 +252,7 @@ class PlaybackSessionController(
             )
         }
         val session = NativeFfmpegSession.openPath(path) ?: return failOpen("Failed to open path: $path")
-        return finishOpen(session, path, autoPlay, startPositionUs, bluRayPlaylistId = null)
+        return finishOpen(NativeFfmpegDemuxBackend(session), path, autoPlay, startPositionUs, bluRayPlaylistId = null)
     }
 
     fun openFd(fd: Int, declaredLength: Long, sourceId: String, autoPlay: Boolean = true, startPositionUs: Long = 0L): Boolean {
@@ -217,7 +270,7 @@ class PlaybackSessionController(
             )
         }
         val session = NativeFfmpegSession.openFd(fd, declaredLength) ?: return failOpen("Failed to open fd for $sourceId")
-        return finishOpen(session, sourceId, autoPlay, startPositionUs, bluRayPlaylistId = null)
+        return finishOpen(NativeFfmpegDemuxBackend(session), sourceId, autoPlay, startPositionUs, bluRayPlaylistId = null)
     }
 
     fun openByteSource(source: MediaByteSource, autoPlay: Boolean = true, startPositionUs: Long = 0L): Boolean {
@@ -246,7 +299,7 @@ class PlaybackSessionController(
         }
         val session = NativeFfmpegSession.openByteSource(callback, metered.declaredLength ?: -1L)
             ?: return failOpen("Failed to open byte source: ${source.identifier}")
-        return finishOpen(session, source.identifier, autoPlay, startPositionUs, bluRayPlaylistId = null)
+        return finishOpen(NativeFfmpegDemuxBackend(session), source.identifier, autoPlay, startPositionUs, bluRayPlaylistId = null)
     }
 
     fun openBluRayPath(
@@ -280,7 +333,51 @@ class PlaybackSessionController(
         }
         val session = NativeFfmpegSession.openByteSource(callback, reader.byteSize)
             ?: return failOpen("Failed to demux Blu-ray playlist $chosenPlaylist")
-        return finishOpen(session, "$path#playlist=$chosenPlaylist", autoPlay, startPositionUs, bluRayPlaylistId = chosenPlaylist)
+        return finishOpen(NativeFfmpegDemuxBackend(session), "$path#playlist=$chosenPlaylist", autoPlay, startPositionUs, bluRayPlaylistId = chosenPlaylist)
+    }
+
+    internal fun openDemuxBackendForTesting(
+        backend: FfmpegDemuxBackend,
+        sourceId: String,
+        autoPlay: Boolean = true,
+        startPositionUs: Long = 0L
+    ): Boolean {
+        stop()
+        updateSnapshot {
+            it.copy(
+                status = PlaybackPipelineStatus.PREPARING,
+                endReason = null,
+                isOpening = true,
+                isSeekInProgress = false,
+                isStarved = false,
+                sourceReadBytesPerSecond = null,
+                sourceReadPendingSeconds = 0.0,
+                lastError = null
+            )
+        }
+        return finishOpen(backend, sourceId, autoPlay, startPositionUs, bluRayPlaylistId = null)
+    }
+
+    fun beginSurfaceHandoff(targetOwner: SurfaceOwnerKind): SurfaceOwnershipState {
+        val state = videoDecoder.beginSurfaceHandoff(targetOwner)
+        updateSnapshot {
+            it.copy(
+                surfaceOwner = state.activeOwner,
+                surfaceSwitchFallbackCount = state.fallbackCount
+            )
+        }
+        return state
+    }
+
+    fun cancelSurfaceHandoff(): SurfaceOwnershipState {
+        val state = videoDecoder.cancelSurfaceHandoff()
+        updateSnapshot {
+            it.copy(
+                surfaceOwner = state.activeOwner,
+                surfaceSwitchFallbackCount = state.fallbackCount
+            )
+        }
+        return state
     }
 
     fun attachOutputSurface(owner: SurfaceOwnerKind, surface: Surface) {
@@ -290,9 +387,17 @@ class PlaybackSessionController(
                 desiredSurfaceOwner == owner &&
                 activeSurface === surface &&
                 activeSurfaceOwner == owner &&
+                ownershipMachine.currentState().phase == SurfaceOwnershipPhase.ATTACHED &&
                 videoDecoder.isConfigured()
             ) {
                 return
+            }
+            val currentOwnership = ownershipMachine.currentState()
+            if (owner != SurfaceOwnerKind.NONE &&
+                currentOwnership.activeOwner != SurfaceOwnerKind.NONE &&
+                currentOwnership.activeOwner != owner
+            ) {
+                ownershipMachine.beginDynamicSwitch(owner)
             }
             desiredSurface = surface
             desiredSurfaceOwner = owner
@@ -363,6 +468,10 @@ class PlaybackSessionController(
                     newSurface = surface,
                     flushBeforeSwitch = flushBeforeSwitch
                 )
+            } else if (ownershipMachine.currentState().phase == SurfaceOwnershipPhase.SWITCHING_DYNAMIC &&
+                ownershipMachine.currentState().activeOwner == owner
+            ) {
+                videoDecoder.cancelSurfaceHandoff()
             }
         }
         val ownership = ownershipMachine.currentState()
@@ -507,7 +616,10 @@ class PlaybackSessionController(
     fun enterEndedState(reason: PlaybackEndReason) {
         pausedFlag.set(true)
         audioOutput.pause()
-        pendingSeek.set(null)
+        synchronized(seekStateLock) {
+            pendingSeek.set(null)
+            settledSeekEpoch.set(epochCounter.get())
+        }
         pausedSeekTargetUs.set(Long.MIN_VALUE)
         pausedSeekIsInternalRefresh.set(false)
         stepFrameCredit.set(0L)
@@ -544,7 +656,12 @@ class PlaybackSessionController(
             afterBehavior = afterBehavior
         )
         if (plan.enterEnded) {
-            val nextEpoch = epochCounter.incrementAndGet()
+            val nextEpoch = synchronized(seekStateLock) {
+                val ep = epochCounter.incrementAndGet()
+                pendingSeek.set(null)
+                settledSeekEpoch.set(ep)
+                ep
+            }
             videoDecoder.flushForSeek(nextEpoch)
             audioOutput.flushForSeek(plan.clampedTargetUs, keepPaused = true, epoch = nextEpoch)
             subtitleScheduler.flushForSeek()
@@ -556,35 +673,37 @@ class PlaybackSessionController(
             enterEndedState(PlaybackEndReason.SEEK_TO_END)
             return true
         }
-        pausedFlag.set(plan.shouldPause)
         if (plan.shouldPause) {
             audioOutput.pause()
         }
-        videoEofReached.set(false)
-        audioEofReached.set(false)
-        forcePausedSeekDrain.set(false)
-        videoEofDrainTicks.set(0)
-        lastVideoFrameRenderedMs.set(System.currentTimeMillis())
-        val nextEpoch = epochCounter.incrementAndGet()
-        pendingSeek.set(
-            PendingSeekRequest(
-                targetUs = plan.clampedTargetUs,
-                epoch = nextEpoch,
-                pauseAfterSeek = plan.shouldPause,
-                resumeAudioAfterSeek = plan.resumeAudioAfterSeek
+        synchronized(seekStateLock) {
+            pausedFlag.set(plan.shouldPause)
+            videoEofReached.set(false)
+            audioEofReached.set(false)
+            forcePausedSeekDrain.set(false)
+            videoEofDrainTicks.set(0)
+            lastVideoFrameRenderedMs.set(System.currentTimeMillis())
+            val nextEpoch = epochCounter.incrementAndGet()
+            pendingSeek.set(
+                PendingSeekRequest(
+                    targetUs = plan.clampedTargetUs,
+                    epoch = nextEpoch,
+                    pauseAfterSeek = plan.shouldPause,
+                    resumeAudioAfterSeek = plan.resumeAudioAfterSeek
+                )
             )
-        )
-        _subtitleFrame.value = null
-        updateSnapshot {
-            it.copy(
-                epoch = nextEpoch,
-                positionUs = plan.clampedTargetUs,
-                audioClockUs = plan.clampedTargetUs,
-                status = if (plan.shouldPause) PlaybackPipelineStatus.PAUSED else PlaybackPipelineStatus.RUNNING,
-                endReason = null,
-                isSeekInProgress = true,
-                isStarved = false
-            )
+            _subtitleFrame.value = null
+            updateSnapshot {
+                it.copy(
+                    epoch = nextEpoch,
+                    positionUs = plan.clampedTargetUs,
+                    audioClockUs = plan.clampedTargetUs,
+                    status = if (plan.shouldPause) PlaybackPipelineStatus.PAUSED else PlaybackPipelineStatus.RUNNING,
+                    endReason = null,
+                    isSeekInProgress = true,
+                    isStarved = false
+                )
+            }
         }
         if (videoJob?.isActive != true) {
             scope.launch {
@@ -619,31 +738,37 @@ class PlaybackSessionController(
     }
 
     private fun scheduleInternalPausedFrameRefresh(
-        session: NativeFfmpegSession,
+        session: FfmpegDemuxBackend,
         targetUs: Long
     ) {
         if (ffmpegSession !== session) return
         if (!pausedFlag.get()) return
-        val existingPending = pendingSeek.get()
-        if (existingPending != null && !existingPending.internalRefresh) {
-            return
-        }
-        val clampedTargetUs = targetUs.coerceAtLeast(0L)
-        val nextEpoch = epochCounter.incrementAndGet()
-        videoEofReached.set(false)
-        audioEofReached.set(false)
-        forcePausedSeekDrain.set(false)
-        videoEofDrainTicks.set(0)
-        pendingSeek.set(
-            PendingSeekRequest(
-                targetUs = clampedTargetUs,
-                epoch = nextEpoch,
-                pauseAfterSeek = true,
-                resumeAudioAfterSeek = false,
-                internalRefresh = true
+        synchronized(seekStateLock) {
+            val existingPending = pendingSeek.get()
+            if (existingPending != null && !existingPending.internalRefresh) {
+                return
+            }
+            val activeUserPausedTarget = pausedSeekTargetUs.get()
+            val preserveUserSeek = _snapshot.value.isSeekInProgress &&
+                activeUserPausedTarget != Long.MIN_VALUE &&
+                !pausedSeekIsInternalRefresh.get()
+            val resolvedTargetUs = (if (preserveUserSeek) activeUserPausedTarget else targetUs).coerceAtLeast(0L)
+            val nextEpoch = epochCounter.incrementAndGet()
+            videoEofReached.set(false)
+            audioEofReached.set(false)
+            forcePausedSeekDrain.set(false)
+            videoEofDrainTicks.set(0)
+            pendingSeek.set(
+                PendingSeekRequest(
+                    targetUs = resolvedTargetUs,
+                    epoch = nextEpoch,
+                    pauseAfterSeek = true,
+                    resumeAudioAfterSeek = false,
+                    internalRefresh = !preserveUserSeek
+                )
             )
-        )
-        updateSnapshot { it.copy(epoch = nextEpoch) }
+            updateSnapshot { it.copy(epoch = nextEpoch) }
+        }
         if (videoJob?.isActive != true) {
             scope.launch {
                 if (ffmpegSession === session) {
@@ -653,32 +778,48 @@ class PlaybackSessionController(
         }
     }
 
-    private fun executePendingSeekIfAny(session: NativeFfmpegSession): Boolean {
-        val req = pendingSeek.getAndSet(null) ?: return false
-        session.seek(req.targetUs, req.epoch)
-        videoDecoder.flushForSeek(req.epoch)
-        decodedCountAtLastSeek.set(videoDecoder.decodedFrameCount)
-        forcePausedSeekDrain.set(false)
-        deliveryStartNanos.set(0L)
-        audioOutput.flushForSeek(req.targetUs, keepPaused = pausedFlag.get(), epoch = req.epoch)
-        if (!req.internalRefresh) {
-            if (req.resumeAudioAfterSeek && !pausedFlag.get()) {
-                audioOutput.play(req.targetUs)
+    private fun executePendingSeekIfAny(session: FfmpegDemuxBackend): Boolean {
+        synchronized(seekExecLock) {
+            var req = pendingSeek.getAndSet(null) ?: return false
+            while (true) {
+                session.seek(req.targetUs, req.epoch)
+                val newer = pendingSeek.getAndSet(null)
+                if (newer != null) {
+                    req = newer
+                    continue
+                }
+                break
             }
-            subtitleScheduler.flushForSeek()
-            _subtitleFrame.value = null
+            videoDecoder.flushForSeek(req.epoch)
+            decodedCountAtLastSeek.set(videoDecoder.decodedFrameCount)
+            forcePausedSeekDrain.set(false)
+            deliveryStartNanos.set(0L)
+            audioOutput.flushForSeek(req.targetUs, keepPaused = pausedFlag.get(), epoch = req.epoch)
+            if (!req.internalRefresh) {
+                if (req.resumeAudioAfterSeek && !pausedFlag.get()) {
+                    audioOutput.play(req.targetUs)
+                }
+                subtitleScheduler.flushForSeek()
+                _subtitleFrame.value = null
+            }
+            if (pausedFlag.get()) {
+                pausedSeekTargetUs.set(req.targetUs)
+                pausedSeekIsInternalRefresh.set(req.internalRefresh)
+            } else {
+                pausedSeekTargetUs.set(Long.MIN_VALUE)
+                pausedSeekIsInternalRefresh.set(false)
+            }
+            if (!req.internalRefresh && _snapshot.value.metadata.width <= 0) {
+                val completedEpoch = req.epoch
+                synchronized(seekStateLock) {
+                    if (pendingSeek.get() == null && epochCounter.get() == completedEpoch) {
+                        settledSeekEpoch.set(completedEpoch)
+                        updateSnapshot { it.copy(isSeekInProgress = false) }
+                    }
+                }
+            }
+            return true
         }
-        if (pausedFlag.get()) {
-            pausedSeekTargetUs.set(req.targetUs)
-            pausedSeekIsInternalRefresh.set(req.internalRefresh)
-        } else {
-            pausedSeekTargetUs.set(Long.MIN_VALUE)
-            pausedSeekIsInternalRefresh.set(false)
-        }
-        if (!req.internalRefresh && _snapshot.value.metadata.width <= 0) {
-            updateSnapshot { it.copy(isSeekInProgress = false) }
-        }
-        return true
     }
 
     fun stepFrames(deltaFrames: Int) {
@@ -917,7 +1058,10 @@ class PlaybackSessionController(
         val stopGen = sessionGeneration.incrementAndGet()
         surfaceRequestSeq.incrementAndGet()
         pausedFlag.set(true)
-        pendingSeek.set(null)
+        synchronized(seekStateLock) {
+            pendingSeek.set(null)
+            settledSeekEpoch.set(epochCounter.get())
+        }
         pausedSeekTargetUs.set(Long.MIN_VALUE)
         pausedSeekIsInternalRefresh.set(false)
         latestKeyframeBytes = null
@@ -1010,7 +1154,7 @@ class PlaybackSessionController(
     }
 
     private fun finishOpen(
-        session: NativeFfmpegSession,
+        session: FfmpegDemuxBackend,
         sourceId: String,
         autoPlay: Boolean,
         startPositionUs: Long,
@@ -1075,7 +1219,11 @@ class PlaybackSessionController(
         )
 
         val epoch = if (startPositionUs > 0L) 2L else 1L
-        epochCounter.set(epoch)
+        synchronized(seekStateLock) {
+            epochCounter.set(epoch)
+            settledSeekEpoch.set(epoch)
+            pendingSeek.set(null)
+        }
         if (vStream != null) {
             session.selectVideoStream(vStream.index)
             val annexBCsd = session.getVideoAnnexBCsd()
@@ -1208,7 +1356,7 @@ class PlaybackSessionController(
         return true
     }
 
-    private fun startPumpLoops(session: NativeFfmpegSession) {
+    private fun startPumpLoops(session: FfmpegDemuxBackend) {
         videoJob = scope.launch {
             var directBuf = ByteBuffer.allocateDirect(2 * 1024 * 1024)
             try {
@@ -1346,7 +1494,7 @@ class PlaybackSessionController(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                Log.e("EnchronPlayback", "videoJob failed: ${t.message}", t)
+                runCatching { Log.e("EnchronPlayback", "videoJob failed: ${t.message}", t) }
             }
         }
 
@@ -1415,7 +1563,12 @@ class PlaybackSessionController(
                                     continue
                                 }
                                 if (wasSeeking) {
-                                    updateSnapshot { it.copy(isSeekInProgress = false) }
+                                    synchronized(seekStateLock) {
+                                        if (pendingSeek.get() == null) {
+                                            settledSeekEpoch.set(epochCounter.get())
+                                            updateSnapshot { it.copy(isSeekInProgress = false) }
+                                        }
+                                    }
                                 }
                                 val currentSnap = _snapshot.value
                                 if (!pausedFlag.get() &&
@@ -1445,35 +1598,42 @@ class PlaybackSessionController(
                         }
                         VideoDrainKind.RENDERED -> {
                             val renderedPts = result.ptsUs
+                            val renderedEpoch = result.epoch
+                            if (renderedEpoch < epochCounter.get() || pendingSeek.get() != null) {
+                                continue
+                            }
                             lastVideoFrameRenderedMs.set(System.currentTimeMillis())
                             if (pausedFlag.get() && pausedSeekTargetUs.get() != Long.MIN_VALUE) {
                                 val target = pausedSeekTargetUs.getAndSet(Long.MIN_VALUE)
                                 val wasInternalRefresh = pausedSeekIsInternalRefresh.getAndSet(false)
                                 forcePausedSeekDrain.set(false)
                                 audioOutput.flushForSeek(renderedPts.coerceAtLeast(0L), keepPaused = true)
-                                if (pendingSeek.get() == null) {
-                                    val readRate = meteredByteSource?.bytesPerSecond()
-                                    val pendingReadSec = meteredByteSource?.pendingReadSeconds() ?: 0.0
-                                    lastSnapshotPublishNanos.set(System.nanoTime())
-                                    updateSnapshot {
-                                        it.copy(
-                                            positionUs = if (wasInternalRefresh) it.positionUs else if (target != Long.MIN_VALUE) target else renderedPts,
-                                            audioClockUs = if (wasInternalRefresh) it.audioClockUs else renderedPts,
-                                            displayedPtsUs = renderedPts,
-                                            decodedVideoFrames = videoDecoder.decodedFrameCount,
-                                            droppedVideoFrames = videoDecoder.droppedFrameCount,
-                                            deliveryLagMs = 0L,
-                                            activeVideoCodec = videoDecoder.currentCodecName().ifBlank { it.activeVideoCodec },
-                                            readVideoPackets = readVideoPacketsCount.get(),
-                                            queuedVideoPackets = videoDecoder.currentQueuedCount(),
-                                            lastVideoPacketStatus = lastVideoPacketStatusRef.get().ifEmpty { it.lastVideoPacketStatus },
-                                            lastCodecOutputCode = videoDecoder.lastOutputCode,
-                                            isOpening = false,
-                                            isSeekInProgress = false,
-                                            isStarved = false,
-                                            sourceReadBytesPerSecond = readRate,
-                                            sourceReadPendingSeconds = pendingReadSec
-                                        )
+                                val readRate = meteredByteSource?.bytesPerSecond()
+                                val pendingReadSec = meteredByteSource?.pendingReadSeconds() ?: 0.0
+                                synchronized(seekStateLock) {
+                                    if (pendingSeek.get() == null && epochCounter.get() == renderedEpoch) {
+                                        settledSeekEpoch.set(renderedEpoch)
+                                        lastSnapshotPublishNanos.set(System.nanoTime())
+                                        updateSnapshot {
+                                            it.copy(
+                                                positionUs = if (wasInternalRefresh) it.positionUs else if (target != Long.MIN_VALUE) target else renderedPts,
+                                                audioClockUs = if (wasInternalRefresh) it.audioClockUs else renderedPts,
+                                                displayedPtsUs = renderedPts,
+                                                decodedVideoFrames = videoDecoder.decodedFrameCount,
+                                                droppedVideoFrames = videoDecoder.droppedFrameCount,
+                                                deliveryLagMs = 0L,
+                                                activeVideoCodec = videoDecoder.currentCodecName().ifBlank { it.activeVideoCodec },
+                                                readVideoPackets = readVideoPacketsCount.get(),
+                                                queuedVideoPackets = videoDecoder.currentQueuedCount(),
+                                                lastVideoPacketStatus = lastVideoPacketStatusRef.get().ifEmpty { it.lastVideoPacketStatus },
+                                                lastCodecOutputCode = videoDecoder.lastOutputCode,
+                                                isOpening = false,
+                                                isSeekInProgress = false,
+                                                isStarved = false,
+                                                sourceReadBytesPerSecond = readRate,
+                                                sourceReadPendingSeconds = pendingReadSec
+                                            )
+                                        }
                                     }
                                 }
                                 continue
@@ -1490,7 +1650,7 @@ class PlaybackSessionController(
                                 stepFrameCredit.decrementAndGet()
                                 consumedStepCredit = true
                             }
-                            if (pendingSeek.get() == null) {
+                            if (pendingSeek.get() == null && epochCounter.get() == renderedEpoch) {
                                 val clockUs = audioOutput.currentClockUs()
                                 val lagMs = ((clockUs - renderedPts) / 1000L).coerceAtLeast(0L)
                                 val snapNow = _snapshot.value
@@ -1519,36 +1679,41 @@ class PlaybackSessionController(
                                     pausedFlag.get()
                                 val throttleElapsed = nowNs - lastSnapshotPublishNanos.get() >= SNAPSHOT_PUBLISH_INTERVAL_NS
                                 if (isStateTransition || throttleElapsed) {
-                                    lastSnapshotPublishNanos.set(nowNs)
                                     val readRate = meteredByteSource?.bytesPerSecond()
                                     if (shouldClearStarved) {
                                         starvedBaselineDecodedFrames.set(0L)
                                     }
-                                    updateSnapshot {
-                                        val nextStatus = if (shouldClearStarved && it.status == PlaybackPipelineStatus.STARVED && !pausedFlag.get()) {
-                                            PlaybackPipelineStatus.RUNNING
-                                        } else {
-                                            it.status
+                                    synchronized(seekStateLock) {
+                                        if (pendingSeek.get() == null && epochCounter.get() == renderedEpoch) {
+                                            settledSeekEpoch.set(renderedEpoch)
+                                            lastSnapshotPublishNanos.set(nowNs)
+                                            updateSnapshot {
+                                                val nextStatus = if (shouldClearStarved && it.status == PlaybackPipelineStatus.STARVED && !pausedFlag.get()) {
+                                                    PlaybackPipelineStatus.RUNNING
+                                                } else {
+                                                    it.status
+                                                }
+                                                it.copy(
+                                                    status = nextStatus,
+                                                    positionUs = clockUs.coerceAtLeast(renderedPts),
+                                                    audioClockUs = clockUs,
+                                                    displayedPtsUs = renderedPts,
+                                                    decodedVideoFrames = videoDecoder.decodedFrameCount,
+                                                    droppedVideoFrames = videoDecoder.droppedFrameCount,
+                                                    deliveryLagMs = lagMs,
+                                                    activeVideoCodec = videoDecoder.currentCodecName().ifBlank { it.activeVideoCodec },
+                                                    readVideoPackets = readVideoPacketsCount.get(),
+                                                    queuedVideoPackets = videoDecoder.currentQueuedCount(),
+                                                    lastVideoPacketStatus = lastVideoPacketStatusRef.get().ifEmpty { it.lastVideoPacketStatus },
+                                                    lastCodecOutputCode = videoDecoder.lastOutputCode,
+                                                    isOpening = false,
+                                                    isSeekInProgress = false,
+                                                    isStarved = if (shouldClearStarved) false else it.isStarved,
+                                                    sourceReadBytesPerSecond = readRate,
+                                                    sourceReadPendingSeconds = pendingReadSec
+                                                )
+                                            }
                                         }
-                                        it.copy(
-                                            status = nextStatus,
-                                            positionUs = clockUs.coerceAtLeast(renderedPts),
-                                            audioClockUs = clockUs,
-                                            displayedPtsUs = renderedPts,
-                                            decodedVideoFrames = videoDecoder.decodedFrameCount,
-                                            droppedVideoFrames = videoDecoder.droppedFrameCount,
-                                            deliveryLagMs = lagMs,
-                                            activeVideoCodec = videoDecoder.currentCodecName().ifBlank { it.activeVideoCodec },
-                                            readVideoPackets = readVideoPacketsCount.get(),
-                                            queuedVideoPackets = videoDecoder.currentQueuedCount(),
-                                            lastVideoPacketStatus = lastVideoPacketStatusRef.get().ifEmpty { it.lastVideoPacketStatus },
-                                            lastCodecOutputCode = videoDecoder.lastOutputCode,
-                                            isOpening = false,
-                                            isSeekInProgress = false,
-                                            isStarved = if (shouldClearStarved) false else it.isStarved,
-                                            sourceReadBytesPerSecond = readRate,
-                                            sourceReadPendingSeconds = pendingReadSec
-                                        )
                                     }
                                 }
                             }
@@ -1558,7 +1723,7 @@ class PlaybackSessionController(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                Log.e("EnchronPlayback", "videoDrainJob failed: ${t.message}", t)
+                runCatching { Log.e("EnchronPlayback", "videoDrainJob failed: ${t.message}", t) }
             }
         }
 
@@ -1774,6 +1939,10 @@ class PlaybackSessionController(
     private fun failPipeline(kind: PlaybackFailureKind, message: String) {
         if (_snapshot.value.failureKind != PlaybackFailureKind.NONE) return
         pausedFlag.set(true)
+        synchronized(seekStateLock) {
+            pendingSeek.set(null)
+            settledSeekEpoch.set(epochCounter.get())
+        }
         audioOutput.pause()
         updateSnapshot {
             it.copy(

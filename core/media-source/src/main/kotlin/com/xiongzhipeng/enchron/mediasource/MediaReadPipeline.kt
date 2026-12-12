@@ -592,14 +592,25 @@ class MediaReadPipeline(
         return min(max(ceiling(required), 2), config.normalizedMaxConcurrentReads)
     }
 
+    private fun maxSpeculativePrefetchBlocksLocked(): Int {
+        val blockSize = max(1L, effectiveBlockSize)
+        val capacityBlocks = (config.normalizedCacheCapacityBytes.toLong() / blockSize).toInt()
+        val cacheBound = when {
+            capacityBlocks >= 3 -> max(1, capacityBlocks - 2)
+            capacityBlocks == 2 -> 1
+            else -> 1
+        }
+        return min(config.normalizedMaxPrefetchBlocks, cacheBound)
+    }
+
     private fun prefetchBlockCountLocked(now: Double): Int {
+        val limit = maxSpeculativePrefetchBlocksLocked()
         val throughput = probeThroughputLocked(now)
-        if (throughput <= 0.0) return min(4, config.normalizedMaxPrefetchBlocks)
+        if (throughput <= 0.0) return min(4, limit)
         val blockSeconds = effectiveBlockSize.toDouble() / throughput
         val blocks = throughput * max(probeLatencyLocked(), blockSeconds) * config.normalizedPrefetchTargetSeconds / effectiveBlockSize.toDouble()
-        val limit = min(config.normalizedMaxPrefetchBlocks, max(1, config.normalizedCacheCapacityBytes / effectiveBlockSize.toInt()))
-        val floor = concurrencyLimitLocked(now) + 1
-        return min(max(ceiling(blocks), floor), max(limit, floor))
+        val floor = min(concurrencyLimitLocked(now) + 1, limit)
+        return min(max(ceiling(blocks), floor), limit)
     }
 
     private suspend fun fetch(block: Long, demand: Boolean): MediaByteRangeRead {
@@ -715,7 +726,11 @@ class MediaReadPipeline(
 
     private fun schedulePrefetchLocked(block: Long) {
         val length = observedContentLength ?: return
-        if (!speculativePrefetchEnabled || isSourceCongestedLocked() || length <= 1_048_576L) return
+        if (!speculativePrefetchEnabled ||
+            isSourceCongestedLocked() ||
+            length <= 1_048_576L ||
+            config.normalizedCacheCapacityBytes.toLong() < effectiveBlockSize * 2L
+        ) return
         val count = prefetchBlockCountLocked(wallClockSeconds())
         if (count <= 0) return
         for (offset in 1..count) {
