@@ -595,9 +595,26 @@ def write_journey_units(units_dir: Path, features_dir: Path) -> list[str]:
                     {"verb": "device.await", "args": {"probe": "playbackProbe", "field": "playback.decodedVideoFrames", "mode": "settle", "timeoutMs": 3000}},
                     *[
                         step
-                        for env_name in ("QUIET_ROOM", "OCEAN", "QUIET_ROOM", "OCEAN", "QUIET_ROOM", "OCEAN")
+                        for env_name, appearance in (
+                            ("QUIET_ROOM", None),
+                            ("TIDAL", "LIGHT"),
+                            ("TIDAL", "DARK"),
+                            ("QUIET_ROOM", None),
+                            ("TIDAL", "LIGHT"),
+                            ("TIDAL", "DARK"),
+                        )
                         for step in (
-                            {"verb": "device.app-command", "args": {"verb": "enterImmersive", "arguments": {"environment": env_name}}},
+                            {
+                                "verb": "device.app-command",
+                                "args": {
+                                    "verb": "enterImmersive",
+                                    "arguments": (
+                                        {"environment": env_name, "appearance": appearance}
+                                        if appearance is not None
+                                        else {"environment": env_name}
+                                    ),
+                                },
+                            },
                             {"verb": "device.await", "args": {"probe": "playbackProbe", "field": "playback.surfaceOwner", "equals": "STAGE", "timeoutMs": 5000}},
                             {"verb": "device.await", "args": {"probe": "playbackProbe", "field": "playback.stageScreenHalfWidth", "gte": 1.0, "timeoutMs": 8000}},
                             {"verb": "device.probe", "args": {"probe": "playbackProbe"}},

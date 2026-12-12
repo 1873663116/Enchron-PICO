@@ -1513,6 +1513,11 @@
       "reason": "Unit tests for PICO Perfetto trace recording, PerfettoSQL slice percentiles, live metrics, resource snapshots, and mock-service startup delay forwarding."
     },
     {
+      "path": "scripts/console/tests/test_perf_oracles.py",
+      "category": "platform-local",
+      "reason": "Unit tests for AC-F1..AC-F6 statistical performance oracles, concurrent Perfetto trace helpers, byte-rate throttled/TLS mock services, and TIDAL stress journey coverage."
+    },
+    {
       "path": "scripts/verification/run_emulator_baseline.py",
       "category": "platform-local",
       "reason": "PICO emulator baseline & M3 canary runner routed strictly through console engine and harness.ControllerClient."

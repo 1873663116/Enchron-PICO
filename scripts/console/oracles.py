@@ -33,6 +33,32 @@ DEFAULT_CONSECUTIVE_DROP_LIMIT = 3
 DEFAULT_SPIKE_FRAME_MULTIPLE = 3.0
 DEFAULT_BASELINE_REL_DRIFT = 0.20
 DEFAULT_BASELINE_ABS_DRIFT_MS = 3.0
+T_VSYNC_MS = 1000.0 / 90.0
+
+_STUDENT_T_CRIT_95_TABLE: tuple[float, ...] = (
+    6.313752, 2.919986, 2.353363, 2.131847, 2.015048, 1.943180, 1.894579, 1.859548, 1.833113, 1.812461,
+    1.795885, 1.782288, 1.770933, 1.761310, 1.753050, 1.745884, 1.739607, 1.734064, 1.729133, 1.724718,
+    1.720743, 1.717144, 1.713872, 1.710882, 1.708141, 1.705618, 1.703288, 1.701131, 1.699127, 1.697261,
+    1.695519, 1.693889, 1.692360, 1.690924, 1.689572, 1.688298, 1.687094, 1.685954, 1.684875, 1.683851,
+    1.682878, 1.681952, 1.681071, 1.680230, 1.679427, 1.678660, 1.677927, 1.677224, 1.676551, 1.675905,
+    1.675285, 1.674689, 1.674116, 1.673565, 1.673034, 1.672522, 1.672029, 1.671553, 1.671093, 1.670649,
+)
+
+
+def student_t_crit_95(df: int) -> float:
+    if df <= 0:
+        return _STUDENT_T_CRIT_95_TABLE[0]
+    if df <= len(_STUDENT_T_CRIT_95_TABLE):
+        return _STUDENT_T_CRIT_95_TABLE[df - 1]
+    z = 1.6448536269514722
+    nu = float(df)
+    return round(
+        z
+        + (z**3 + z) / (4.0 * nu)
+        + (5.0 * z**5 + 16.0 * z**3 + 3.0 * z) / (96.0 * nu**2)
+        + (3.0 * z**7 + 19.0 * z**5 + 17.0 * z**3 - 15.0 * z) / (384.0 * nu**3),
+        6,
+    )
 
 
 @dataclass(frozen=True)
@@ -560,6 +586,708 @@ def evaluate_smoothness_and_jank(
         status="Satisfied",
         summary=f"smoothness verified (p50={p50_ms:.2f}ms, p95={p95_ms:.2f}ms, maxDrops={max_consecutive_drops})",
         metrics=metrics,
+    )
+
+
+def _extract_snapshot_metric(snap: dict[str, Any], keys: Sequence[str]) -> float | None:
+    containers: list[dict[str, Any]] = [snap]
+    for nested_key in ("resourceSnapshot", "playback", "summary"):
+        nested = snap.get(nested_key)
+        if isinstance(nested, dict):
+            containers.append(nested)
+    for box in containers:
+        for key in keys:
+            val = box.get(key)
+            if isinstance(val, bool):
+                continue
+            if isinstance(val, (int, float)):
+                return float(val)
+    return None
+
+
+def _ols_slope_and_t(vals: Sequence[float]) -> tuple[float, float, float, int]:
+    n = len(vals)
+    if n < 2:
+        return 0.0, 0.0, 0.0, 0
+    mean_k = (n - 1) / 2.0
+    mean_y = sum(vals) / float(n)
+    s_kk = n * (n * n - 1) / 12.0
+    s_ky = sum((idx - mean_k) * (y - mean_y) for idx, y in enumerate(vals))
+    beta_1 = (s_ky / s_kk) if s_kk > 0.0 else 0.0
+    beta_0 = mean_y - beta_1 * mean_k
+    df = max(0, n - 2)
+    if df >= 1 and s_kk > 0.0:
+        ssr = sum((y - (beta_0 + beta_1 * idx)) ** 2 for idx, y in enumerate(vals))
+        se = math.sqrt(max(0.0, ssr / float(df)) / s_kk)
+        if se > 1e-12:
+            t_stat = beta_1 / se
+        else:
+            t_stat = 1e9 if beta_1 > 1e-12 else (-1e9 if beta_1 < -1e-12 else 0.0)
+    else:
+        se = 0.0
+        t_stat = 1e9 if beta_1 > 1e-12 else (-1e9 if beta_1 < -1e-12 else 0.0)
+    return beta_1, se, t_stat, df
+
+
+def evaluate_resource_slope(
+    snapshots: Sequence[dict[str, Any]],
+    *,
+    warmup_cycles: int = 3,
+    already_warmed: bool = False,
+    max_peak_working_set_mb: float = 950.0,
+    round_durations_ms: Sequence[float] = (),
+) -> OracleVerdict:
+    skip = 0 if already_warmed else max(0, int(warmup_cycles))
+    steady = [s for s in snapshots[skip:] if isinstance(s, dict)]
+    if len(steady) < 2:
+        metrics = {
+            "samples": len(steady),
+            "warmupCycles": skip,
+            "handleDeltas": {},
+            "slopesMbPerCycle": {},
+            "slopeTStats": {},
+            "secondHalfSlopes": {},
+            "slopeTStat": 0.0,
+            "secondHalfSlope": 0.0,
+            "peakPssMb": 0.0,
+            "state": "HARD_VIOLATION",
+            "verdict": "HARD_VIOLATION",
+        }
+        return OracleVerdict(
+            oracle="perf.resource-slope",
+            status="Violated",
+            summary=f"insufficient post-warmup snapshots ({len(steady)} < 2)",
+            metrics=metrics,
+            violations=("insufficient-post-warmup-snapshots",),
+        )
+
+    handle_specs: tuple[tuple[str, tuple[str, ...]], ...] = (
+        ("fdCount", ("fdCount", "openFdCount")),
+        ("threadCount", ("threadCount",)),
+        ("activeVideoDecoders", ("activeVideoDecoders",)),
+        ("activeSurfaces", ("activeSurfaces",)),
+        ("activeAudioTracks", ("activeAudioTracks",)),
+    )
+    hard_violations: list[str] = []
+    waste_violations: list[str] = []
+    handle_deltas: dict[str, int] = {}
+
+    for canonical, keys in handle_specs:
+        series = [
+            int(round(v))
+            for v in (_extract_snapshot_metric(snap, keys) for snap in steady)
+            if v is not None
+        ]
+        if len(series) >= 2:
+            delta = series[-1] - series[0]
+        else:
+            delta = 0
+        handle_deltas[canonical] = delta
+        if delta > 0:
+            hard_violations.append(
+                f"handle-net-growth:{canonical}:+{delta} ({series[0]}->{series[-1]})"
+            )
+
+    terminal_decoders = _extract_snapshot_metric(steady[-1], ("activeVideoDecoders",))
+    if terminal_decoders is not None and int(round(terminal_decoders)) > 0:
+        hard_violations.append(f"terminal-active-video-decoders:{int(round(terminal_decoders))}")
+    terminal_audio = _extract_snapshot_metric(steady[-1], ("activeAudioTracks",))
+    if terminal_audio is not None and int(round(terminal_audio)) > 0:
+        hard_violations.append(f"terminal-active-audio-tracks:{int(round(terminal_audio))}")
+
+    pool_specs: tuple[tuple[str, tuple[str, ...]], ...] = (
+        ("totalPssMb", ("totalPssMb", "memPss", "pssMb")),
+        ("nativeHeapMb", ("nativeHeapMb",)),
+        ("dalvikHeapMb", ("dalvikHeapMb", "javaHeapMb")),
+    )
+    slopes_mb: dict[str, float] = {}
+    t_stats: dict[str, float] = {}
+    second_half_slopes: dict[str, float] = {}
+    pool_has_signal: dict[str, bool] = {}
+    failed_pools: list[str] = []
+    k_len = len(steady)
+    df = max(0, k_len - 2)
+    t_crit = student_t_crit_95(df)
+
+    pss_series: list[float] = []
+    for pool_name, keys in pool_specs:
+        raw_vals = [_extract_snapshot_metric(snap, keys) for snap in steady]
+        pool_has_signal[pool_name] = any(v is not None and v > 0.0 for v in raw_vals)
+        vals = [float(v) if v is not None else 0.0 for v in raw_vals]
+        if pool_name == "totalPssMb":
+            pss_series = vals
+        beta_1, _, t_val, _ = _ols_slope_and_t(vals)
+        half_vals = vals[k_len // 2 :]
+        if len(half_vals) >= 2:
+            beta_1_half, _, _, _ = _ols_slope_and_t(half_vals)
+        else:
+            beta_1_half = beta_1
+        slopes_mb[pool_name] = round(beta_1, 4)
+        t_stats[pool_name] = round(t_val, 4)
+        second_half_slopes[pool_name] = round(beta_1_half, 4)
+        pool_conserved = (t_val <= t_crit or beta_1 <= 0.0) or (beta_1_half <= 0.0)
+        if not pool_conserved:
+            failed_pools.append(pool_name)
+            waste_violations.append(
+                f"memory-pool-positive-slope:{pool_name}:slope={beta_1:.4f}MB/cycle,"
+                f"t={t_val:.3f}>tCrit={t_crit:.3f},secondHalfSlope={beta_1_half:.4f}"
+            )
+
+    peak_pss = round(max(pss_series) if pss_series else 0.0, 2)
+    if peak_pss > float(max_peak_working_set_mb):
+        waste_violations.append(
+            f"peak-working-set-exceeded:{peak_pss:.2f}MB>{float(max_peak_working_set_mb):.2f}MB"
+        )
+
+    if not already_warmed and len(round_durations_ms) == len(snapshots) and skip > 0:
+        steady_durs = [float(x) for x in round_durations_ms[skip:]]
+    else:
+        steady_durs = [float(x) for x in round_durations_ms]
+    first_q_median: float | None = None
+    last_q_median: float | None = None
+    first_q_range: float | None = None
+    if len(steady_durs) >= 4:
+        q = max(1, len(steady_durs) // 4)
+        first_q = steady_durs[:q]
+        last_q = steady_durs[-q:]
+        first_q_median = round(float(statistics.median(first_q)), 3)
+        last_q_median = round(float(statistics.median(last_q)), 3)
+        first_q_range = round(float(max(first_q) - min(first_q)), 3)
+        allowed_last_q = first_q_median + max(2.0 * T_VSYNC_MS, first_q_range)
+        if last_q_median > allowed_last_q:
+            waste_violations.append(
+                f"round-latency-drift:lastQuarterMedian={last_q_median:.2f}ms>{allowed_last_q:.2f}ms"
+            )
+
+    if failed_pools:
+        primary_pool = max(failed_pools, key=lambda name: t_stats[name])
+    elif pool_has_signal.get("totalPssMb", False):
+        primary_pool = "totalPssMb"
+    else:
+        signaled = [name for name, has_sig in pool_has_signal.items() if has_sig]
+        primary_pool = max(signaled, key=lambda name: t_stats[name]) if signaled else "totalPssMb"
+
+    primary_t = t_stats[primary_pool]
+    primary_half_slope = second_half_slopes[primary_pool]
+
+    if hard_violations:
+        verdict = "HARD_VIOLATION"
+        state = "HARD_VIOLATION"
+        status = "Violated"
+        violations = tuple([*hard_violations, *waste_violations])
+    elif waste_violations:
+        verdict = "WASTE_BOUND"
+        state = "WASTE_BOUND"
+        status = "Violated"
+        violations = tuple(waste_violations)
+    else:
+        verdict = "CONVERGED"
+        state = "FLOOR_BOUND"
+        status = "Satisfied"
+        violations = ()
+
+    metrics = {
+        "samples": k_len,
+        "warmupCycles": skip,
+        "tCrit95": round(t_crit, 6),
+        "handleDeltas": handle_deltas,
+        "slopesMbPerCycle": slopes_mb,
+        "slopeTStats": t_stats,
+        "secondHalfSlopes": second_half_slopes,
+        "slopeTStat": primary_t,
+        "secondHalfSlope": primary_half_slope,
+        "peakPssMb": peak_pss,
+        "maxPeakWorkingSetMb": float(max_peak_working_set_mb),
+        "firstQuarterMedianMs": first_q_median,
+        "lastQuarterMedianMs": last_q_median,
+        "firstQuarterRangeMs": first_q_range,
+        "state": state,
+        "verdict": verdict,
+    }
+    summary = (
+        "; ".join(violations)
+        if violations
+        else f"resource slope converged (cycles={k_len}, slope={slopes_mb[primary_pool]:.4f}MB/cycle, peakPss={peak_pss:.1f}MB)"
+    )
+    return OracleVerdict(
+        oracle="perf.resource-slope",
+        status=status,
+        summary=summary,
+        metrics=metrics,
+        violations=violations,
+    )
+
+
+def evaluate_burst_latency(
+    latencies_ms: Sequence[float],
+    *,
+    single_p50_ms: float | None = None,
+    t_floor_ms: float = T_VSYNC_MS,
+    atomic_block_ms: float = 0.0,
+    max_main_running_ms: float = 0.0,
+    residual_inflight: int = 0,
+    stale_deliveries: int = 0,
+    errors: int = 0,
+    work_proof: float = 1.0,
+    critical_lock_wait_share: float = 0.0,
+    top_limiter_slice: str | None = None,
+) -> OracleVerdict:
+    vals = sorted(float(x) for x in latencies_ms)
+    samples = len(vals)
+    median_ms = _percentile(vals, 0.50) if vals else 0.0
+    p95_ms = _percentile(vals, 0.95) if vals else 0.0
+    p99_ms = _percentile(vals, 0.99) if vals else 0.0
+    range_ms = (vals[-1] - vals[0]) if vals else 0.0
+    ref_single_p50 = (
+        float(single_p50_ms)
+        if (single_p50_ms is not None and float(single_p50_ms) > 0.0)
+        else median_ms
+    )
+    amp_ratio = (p95_ms / max(0.001, ref_single_p50)) if vals else 0.0
+    effective_floor = max(0.0, float(t_floor_ms))
+    t_waste_ms = max(0.0, median_ms - effective_floor)
+    efficiency_eta = (
+        min(1.0, effective_floor / median_ms)
+        if median_ms > 0.0
+        else (1.0 if effective_floor == 0.0 else 0.0)
+    )
+
+    hard_violations: list[str] = []
+    if int(errors) > 0:
+        hard_violations.append(f"burst-errors-nonzero:{int(errors)}")
+    if float(work_proof) <= 0.0:
+        hard_violations.append(f"zero-work-proof:{work_proof}")
+    if not vals:
+        hard_violations.append("empty-burst-latencies")
+    if int(residual_inflight) != 0:
+        hard_violations.append(f"residual-inflight-nonzero:{int(residual_inflight)}")
+    if int(stale_deliveries) != 0:
+        hard_violations.append(f"stale-deliveries-nonzero:{int(stale_deliveries)}")
+    if float(max_main_running_ms) > T_VSYNC_MS:
+        hard_violations.append(
+            f"main-thread-running-exceeded:{float(max_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+        )
+
+    waste_violations: list[str] = []
+    if vals:
+        amp_additive_cap = ref_single_p50 + max(2.0 * T_VSYNC_MS, float(atomic_block_ms))
+        if not (amp_ratio <= 1.5 or p95_ms <= amp_additive_cap):
+            waste_violations.append(
+                f"burst-amplification-exceeded:ratio={amp_ratio:.3f},p95={p95_ms:.2f}ms,cap={amp_additive_cap:.2f}ms"
+            )
+        if float(critical_lock_wait_share) > 0.10:
+            waste_violations.append(
+                f"critical-lock-wait-exceeded:{float(critical_lock_wait_share):.4f}>0.10"
+            )
+        noise_cap = max(2.0 * T_VSYNC_MS, range_ms)
+        if not (efficiency_eta >= 0.80 or t_waste_ms <= noise_cap):
+            waste_violations.append(
+                f"waste-bound:eta={efficiency_eta:.3f}<0.80,tWasteMs={t_waste_ms:.2f}ms>{noise_cap:.2f}ms"
+            )
+
+    if hard_violations:
+        verdict = "HARD_VIOLATION"
+        state = "HARD_VIOLATION"
+        status = "Violated"
+        violations = tuple([*hard_violations, *waste_violations])
+    elif waste_violations:
+        verdict = "WASTE_BOUND"
+        state = "WASTE_BOUND"
+        status = "Violated"
+        violations = tuple(waste_violations)
+    else:
+        verdict = "CONVERGED"
+        state = "FLOOR_BOUND"
+        status = "Satisfied"
+        violations = ()
+
+    metrics = {
+        "samples": samples,
+        "errors": int(errors),
+        "workProof": round(float(work_proof), 4),
+        "tFloorMs": round(effective_floor, 3),
+        "tWasteMs": round(t_waste_ms, 3),
+        "efficiencyEta": round(efficiency_eta, 4),
+        "medianMs": round(median_ms, 3),
+        "p50Ms": round(median_ms, 3),
+        "p95Ms": round(p95_ms, 3),
+        "p99Ms": round(p99_ms, 3),
+        "rangeMs": round(range_ms, 3),
+        "refSingleP50Ms": round(ref_single_p50, 3),
+        "burstAmplificationRatio": round(amp_ratio, 4),
+        "atomicBlockMs": round(float(atomic_block_ms), 3),
+        "maxMainRunningMs": round(float(max_main_running_ms), 3),
+        "residualInflight": int(residual_inflight),
+        "staleDeliveries": int(stale_deliveries),
+        "criticalLockWaitShare": round(float(critical_lock_wait_share), 6),
+        "topLimiterSlice": top_limiter_slice,
+        "state": state,
+        "verdict": verdict,
+    }
+    summary = (
+        "; ".join(violations)
+        if violations
+        else f"burst latency converged (p50={median_ms:.2f}ms, p95={p95_ms:.2f}ms, ratio={amp_ratio:.2f})"
+    )
+    return OracleVerdict(
+        oracle="perf.burst-latency",
+        status=status,
+        summary=summary,
+        metrics=metrics,
+        violations=violations,
+    )
+
+
+def evaluate_operation_distribution(
+    warm_samples_ms: Sequence[float],
+    *,
+    cold_samples_ms: Sequence[float] = (),
+    acceptance_family: str = "AC-F1",
+    t_floor_ms: float = T_VSYNC_MS,
+    max_main_running_ms: float = 0.0,
+    audio_underrun_count: int = 0,
+    black_frames: int = 0,
+    surface_fallback_count: int = 0,
+    extra_hard_violations: Sequence[str] = (),
+    critical_lock_wait_share: float = 0.0,
+    errors: int = 0,
+    work_proof: float = 1.0,
+    top_limiter_slice: str | None = None,
+    contract_ceiling_ms: float | None = None,
+) -> OracleVerdict:
+    warm = sorted(float(x) for x in warm_samples_ms)
+    cold = sorted(float(x) for x in cold_samples_ms)
+    samples = len(warm)
+    median_ms = _percentile(warm, 0.50) if warm else 0.0
+    p95_ms = _percentile(warm, 0.95) if warm else 0.0
+    range_ms = (warm[-1] - warm[0]) if warm else 0.0
+    cold_median_ms = round(_percentile(cold, 0.50), 3) if cold else None
+    cold_range_ms = round(cold[-1] - cold[0], 3) if cold else None
+    effective_floor = max(0.0, float(t_floor_ms))
+    t_waste_ms = max(0.0, median_ms - effective_floor)
+    efficiency_eta = (
+        min(1.0, effective_floor / median_ms)
+        if median_ms > 0.0
+        else (1.0 if effective_floor == 0.0 else 0.0)
+    )
+
+    hard_violations: list[str] = []
+    if int(errors) > 0:
+        hard_violations.append(f"operation-errors-nonzero:{int(errors)}")
+    if float(work_proof) <= 0.0:
+        hard_violations.append(f"zero-work-proof:{work_proof}")
+    if not warm:
+        hard_violations.append("empty-warm-samples")
+    if float(max_main_running_ms) > T_VSYNC_MS:
+        hard_violations.append(
+            f"main-thread-running-exceeded:{float(max_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+        )
+    if int(audio_underrun_count) > 0:
+        hard_violations.append(f"audio-underrun:{int(audio_underrun_count)}")
+    if int(black_frames) > 0:
+        hard_violations.append(f"black-frames:{int(black_frames)}")
+    if int(surface_fallback_count) > 0:
+        hard_violations.append(f"surface-switch-fallback:{int(surface_fallback_count)}")
+    if contract_ceiling_ms is not None and warm and p95_ms > float(contract_ceiling_ms):
+        hard_violations.append(
+            f"contract-ceiling-exceeded:p95={p95_ms:.2f}ms>{float(contract_ceiling_ms):.2f}ms"
+        )
+    for extra in extra_hard_violations:
+        if extra:
+            hard_violations.append(str(extra))
+
+    waste_violations: list[str] = []
+    if warm:
+        if float(critical_lock_wait_share) > 0.10:
+            waste_violations.append(
+                f"critical-lock-wait-exceeded:{float(critical_lock_wait_share):.4f}>0.10"
+            )
+        noise_cap = max(2.0 * T_VSYNC_MS, range_ms)
+        if not (efficiency_eta >= 0.80 or t_waste_ms <= noise_cap):
+            waste_violations.append(
+                f"waste-bound:eta={efficiency_eta:.3f}<0.80,tWasteMs={t_waste_ms:.2f}ms>{noise_cap:.2f}ms"
+            )
+
+    if hard_violations:
+        verdict = "HARD_VIOLATION"
+        state = "HARD_VIOLATION"
+        status = "Violated"
+        violations = tuple([*hard_violations, *waste_violations])
+    elif waste_violations:
+        verdict = "WASTE_BOUND"
+        state = "WASTE_BOUND"
+        status = "Violated"
+        violations = tuple(waste_violations)
+    else:
+        verdict = "CONVERGED"
+        state = "FLOOR_BOUND"
+        status = "Satisfied"
+        violations = ()
+
+    metrics = {
+        "acceptanceFamily": acceptance_family,
+        "samples": samples,
+        "coldSamples": len(cold),
+        "errors": int(errors),
+        "workProof": round(float(work_proof), 4),
+        "tFloorMs": round(effective_floor, 3),
+        "tWasteMs": round(t_waste_ms, 3),
+        "efficiencyEta": round(efficiency_eta, 4),
+        "medianMs": round(median_ms, 3),
+        "p95Ms": round(p95_ms, 3),
+        "rangeMs": round(range_ms, 3),
+        "coldMedianMs": cold_median_ms,
+        "coldRangeMs": cold_range_ms,
+        "maxMainRunningMs": round(float(max_main_running_ms), 3),
+        "audioUnderrunCount": int(audio_underrun_count),
+        "blackFrames": int(black_frames),
+        "surfaceFallbackCount": int(surface_fallback_count),
+        "criticalLockWaitShare": round(float(critical_lock_wait_share), 6),
+        "contractCeilingMs": float(contract_ceiling_ms) if contract_ceiling_ms is not None else None,
+        "topLimiterSlice": top_limiter_slice,
+        "state": state,
+        "verdict": verdict,
+    }
+    summary = (
+        "; ".join(violations)
+        if violations
+        else f"{acceptance_family} distribution converged (median={median_ms:.2f}ms, p95={p95_ms:.2f}ms, eta={efficiency_eta:.2f})"
+    )
+    return OracleVerdict(
+        oracle="perf.operation-distribution",
+        status=status,
+        summary=summary,
+        metrics=metrics,
+        violations=violations,
+    )
+
+
+def _extract_spatial_overview_stats(doc: dict[str, Any]) -> tuple[float | None, float | None, int]:
+    pass_rate: float | None = None
+    p99_ms: float | None = None
+    max_consec_drops = 0
+
+    for key in ("passRate", "budgetPassRate", "spatialPassRate"):
+        raw = doc.get(key)
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+            val = float(raw)
+            pass_rate = val / 100.0 if val > 1.0 else val
+            break
+
+    for key in ("p99Ms", "p99_dur_ms", "p99DurMs"):
+        raw = doc.get(key)
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+            p99_ms = float(raw)
+            break
+
+    raw_drops = doc.get("maxConsecutiveDrops")
+    if isinstance(raw_drops, (int, float)) and not isinstance(raw_drops, bool):
+        max_consec_drops = int(raw_drops)
+
+    overview = doc.get("overview")
+    if isinstance(overview, dict):
+        dur_stats = overview.get("frameDurationStatistic")
+        if isinstance(dur_stats, list) and dur_stats and isinstance(dur_stats[0], dict):
+            st0 = dur_stats[0]
+            if p99_ms is None:
+                for key in ("p99_dur_ms", "p99Ms", "p95_dur_ms"):
+                    if isinstance(st0.get(key), (int, float)):
+                        p99_ms = float(st0[key])
+                        break
+        type_stats = overview.get("frameTypeStatistic")
+        if pass_rate is None and isinstance(type_stats, list) and type_stats:
+            total_cnt = 0
+            normal_cnt = 0
+            for entry in type_stats:
+                if not isinstance(entry, dict):
+                    continue
+                cnt = int(entry.get("cnt") or entry.get("count") or 0)
+                ftype = str(entry.get("frame_type") or entry.get("type") or "").lower()
+                total_cnt += cnt
+                if ftype in ("normal", "ontime", "on_time", "good"):
+                    normal_cnt += cnt
+            if total_cnt > 0:
+                pass_rate = normal_cnt / float(total_cnt)
+    return pass_rate, p99_ms, max_consec_drops
+
+
+def evaluate_soak_stability(
+    live_samples: Sequence[dict[str, Any]],
+    *,
+    spatial_overviews: Sequence[dict[str, Any]] = (),
+    resource_snapshots: Sequence[dict[str, Any]] = (),
+    submit_frame_p99_ms: float | None = None,
+    stream_fps: float = 60.0,
+    audio_underrun_count: int = 0,
+    best_lag_frames: int = 0,
+    dropped_video_frames: int = 0,
+    max_main_running_ms: float = 0.0,
+    is_physical_device: bool = False,
+    errors: int = 0,
+    work_proof: float = 1.0,
+    top_limiter_slice: str | None = None,
+) -> OracleVerdict:
+    hard_violations: list[str] = []
+    waste_violations: list[str] = []
+
+    if int(errors) > 0:
+        hard_violations.append(f"soak-errors-nonzero:{int(errors)}")
+    if float(work_proof) <= 0.0:
+        hard_violations.append(f"zero-work-proof:{work_proof}")
+    if not live_samples and not spatial_overviews and not resource_snapshots:
+        hard_violations.append("empty-soak-samples")
+    if int(audio_underrun_count) > 0:
+        hard_violations.append(f"audio-underrun:{int(audio_underrun_count)}")
+    if int(best_lag_frames) != 0:
+        hard_violations.append(f"reflection-frame-lag:{int(best_lag_frames)}")
+    if float(max_main_running_ms) > T_VSYNC_MS:
+        hard_violations.append(
+            f"main-thread-running-exceeded:{float(max_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+        )
+
+    stream_period_ms = 1000.0 / max(1.0, float(stream_fps))
+    if submit_frame_p99_ms is not None and float(submit_frame_p99_ms) >= stream_period_ms:
+        hard_violations.append(
+            f"moonlight-submit-frame-p99-exceeded:{float(submit_frame_p99_ms):.2f}ms>={stream_period_ms:.2f}ms"
+        )
+
+    pass_rates: list[float] = []
+    p99_series: list[float] = []
+    max_consec_drops = 0
+    for ov in spatial_overviews:
+        if not isinstance(ov, dict):
+            continue
+        pr, p99_val, drops = _extract_spatial_overview_stats(ov)
+        if pr is not None:
+            pass_rates.append(pr)
+        if p99_val is not None:
+            p99_series.append(p99_val)
+        if drops > max_consec_drops:
+            max_consec_drops = drops
+
+    min_spatial_pass_rate = min(pass_rates) if pass_rates else None
+    early_p99 = p99_series[0] if p99_series else None
+    late_p99 = p99_series[-1] if p99_series else None
+
+    if is_physical_device:
+        if min_spatial_pass_rate is not None and min_spatial_pass_rate < 0.99:
+            hard_violations.append(
+                f"spatial-90hz-pass-rate-below-99pct:{min_spatial_pass_rate:.4f}"
+            )
+        if max_consec_drops > 1:
+            hard_violations.append(f"spatial-consecutive-drop-cluster:{max_consec_drops}>1")
+        if late_p99 is not None and late_p99 > T_VSYNC_MS:
+            waste_violations.append(
+                f"late-soak-p99-exceeded-vsync:{late_p99:.2f}ms>{T_VSYNC_MS:.2f}ms"
+            )
+
+    if int(dropped_video_frames) > 0:
+        waste_violations.append(f"dropped-video-frames:{int(dropped_video_frames)}")
+
+    tail_temp_slope: float | None = None
+    if is_physical_device and len(live_samples) >= 6:
+        temps: list[float] = []
+        fps_vals: list[float] = []
+        for sample in live_samples:
+            if not isinstance(sample, dict):
+                continue
+            t_val = _extract_snapshot_metric(sample, ("socTemp", "cpuTemp", "gpuTemp"))
+            if t_val is not None and t_val > 0.0:
+                temps.append(t_val)
+            f_val = _extract_snapshot_metric(sample, ("sysFps", "appFps"))
+            if f_val is not None and f_val > 0.0:
+                fps_vals.append(f_val)
+        if len(temps) >= 4:
+            tail_temps = temps[max(0, (2 * len(temps)) // 3) :]
+            if len(tail_temps) >= 2:
+                slope_c, _, _, _ = _ols_slope_and_t(tail_temps)
+                tail_temp_slope = round(slope_c, 5)
+        if len(fps_vals) >= 6:
+            third = max(1, len(fps_vals) // 3)
+            early_fps = float(statistics.median(fps_vals[:third]))
+            late_fps = float(statistics.median(fps_vals[-third:]))
+            if early_fps >= 85.0 and late_fps < 85.5:
+                waste_violations.append(
+                    f"thermal-fps-collapse:{early_fps:.1f}fps->{late_fps:.1f}fps"
+                )
+
+    resource_slope_verdict: str | None = None
+    if len(resource_snapshots) >= 4:
+        warmup_n = min(3, max(0, len(resource_snapshots) - 3))
+        slope_res = evaluate_resource_slope(
+            resource_snapshots,
+            warmup_cycles=warmup_n,
+            already_warmed=(warmup_n == 0),
+        )
+        resource_slope_verdict = str(slope_res.metrics.get("verdict"))
+        if resource_slope_verdict == "HARD_VIOLATION":
+            hard_violations.extend(slope_res.violations)
+        elif resource_slope_verdict == "WASTE_BOUND":
+            waste_violations.extend(slope_res.violations)
+
+    if hard_violations:
+        verdict = "HARD_VIOLATION"
+        state = "HARD_VIOLATION"
+        status = "Violated"
+        violations = tuple([*hard_violations, *waste_violations])
+    elif waste_violations:
+        verdict = "WASTE_BOUND"
+        state = "WASTE_BOUND"
+        status = "Violated"
+        violations = tuple(waste_violations)
+    else:
+        verdict = "CONVERGED"
+        state = "FLOOR_BOUND"
+        status = "Satisfied"
+        violations = ()
+
+    observed_frame_ms = late_p99 if late_p99 is not None else float(max_main_running_ms)
+    t_waste_ms = max(0.0, observed_frame_ms - T_VSYNC_MS)
+    efficiency_eta = (
+        1.0
+        if observed_frame_ms <= T_VSYNC_MS
+        else min(1.0, T_VSYNC_MS / observed_frame_ms)
+    )
+    metrics = {
+        "samples": len(live_samples),
+        "spatialOverviewCount": len(spatial_overviews),
+        "resourceSnapshotCount": len(resource_snapshots),
+        "isPhysicalDevice": bool(is_physical_device),
+        "errors": int(errors),
+        "workProof": round(float(work_proof), 4),
+        "tFloorMs": round(T_VSYNC_MS, 3),
+        "tWasteMs": round(t_waste_ms, 3),
+        "efficiencyEta": round(efficiency_eta, 4),
+        "medianMs": round(observed_frame_ms, 3),
+        "p95Ms": round(observed_frame_ms, 3),
+        "rangeMs": round(abs((late_p99 or 0.0) - (early_p99 or 0.0)), 3),
+        "audioUnderrunCount": int(audio_underrun_count),
+        "bestLagFrames": int(best_lag_frames),
+        "droppedVideoFrames": int(dropped_video_frames),
+        "maxMainRunningMs": round(float(max_main_running_ms), 3),
+        "submitFrameP99Ms": round(float(submit_frame_p99_ms), 3) if submit_frame_p99_ms is not None else None,
+        "streamPeriodMs": round(stream_period_ms, 3),
+        "spatialPassRate": round(min_spatial_pass_rate, 4) if min_spatial_pass_rate is not None else None,
+        "maxConsecutiveDrops": max_consec_drops,
+        "earlyP99Ms": round(early_p99, 3) if early_p99 is not None else None,
+        "lateP99Ms": round(late_p99, 3) if late_p99 is not None else None,
+        "tailTempSlopeCPerSample": tail_temp_slope,
+        "resourceSlopeVerdict": resource_slope_verdict,
+        "topLimiterSlice": top_limiter_slice,
+        "state": state,
+        "verdict": verdict,
+    }
+    summary = (
+        "; ".join(violations)
+        if violations
+        else f"soak stability converged (samples={len(live_samples)}, physical={is_physical_device}, underruns=0)"
+    )
+    return OracleVerdict(
+        oracle="perf.soak-stability",
+        status=status,
+        summary=summary,
+        metrics=metrics,
+        violations=violations,
     )
 
 

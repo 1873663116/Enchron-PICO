@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 RANGE_RE = re.compile(r"^bytes=(\d+)-(\d*)$")
+STREAM_CHUNK_BYTES = 32768
 
 
 class FaultState:
@@ -27,19 +28,22 @@ class FaultState:
         self.password = password
         self.recipe = "healthy"
         self.delay_ms = 0
+        self.throttle_kbps = 0
         self.request_log: list[dict[str, object]] = []
         self.lock = threading.Lock()
 
-    def set_recipe(self, recipe: str, delay_ms: int = 0) -> None:
+    def set_recipe(self, recipe: str, delay_ms: int = 0, throttle_kbps: int = 0) -> None:
         with self.lock:
             self.recipe = recipe
-            self.delay_ms = max(0, delay_ms)
+            self.delay_ms = max(0, int(delay_ms))
+            self.throttle_kbps = max(0, int(throttle_kbps))
 
     def snapshot(self) -> dict[str, object]:
         with self.lock:
             return {
                 "recipe": self.recipe,
                 "delayMs": self.delay_ms,
+                "throttleKbps": self.throttle_kbps,
                 "requestCount": len(self.request_log),
                 "requests": list(self.request_log[-50:]),
             }
@@ -67,7 +71,7 @@ class FaultableWebDAVHandler(BaseHTTPRequestHandler):
         return
 
     def _state(self) -> FaultState:
-        return self.server.state  # type: ignore[attr-defined]
+        return getattr(self.server, "state")
 
     def _send_json(self, code: int, body: dict[str, object]) -> None:
         raw = (json.dumps(body, indent=2) + "\n").encode("utf-8")
@@ -149,9 +153,20 @@ class FaultableWebDAVHandler(BaseHTTPRequestHandler):
             return False
         qs = urllib.parse.parse_qs(parsed.query)
         st = self._state()
-        if "recipe" in qs:
-            delay = int(qs.get("delayMs", ["0"])[0])
-            st.set_recipe(qs["recipe"][0], delay)
+        if "recipe" in qs or "delayMs" in qs or "throttleKbps" in qs:
+            with st.lock:
+                cur_recipe = st.recipe
+                cur_delay = st.delay_ms
+                cur_throttle = st.throttle_kbps
+            if "recipe" in qs:
+                new_recipe = qs["recipe"][0]
+                new_delay = int(qs.get("delayMs", ["0"])[0])
+                new_throttle = int(qs.get("throttleKbps", ["0"])[0])
+            else:
+                new_recipe = cur_recipe
+                new_delay = int(qs["delayMs"][0]) if "delayMs" in qs else cur_delay
+                new_throttle = int(qs["throttleKbps"][0]) if "throttleKbps" in qs else cur_throttle
+            st.set_recipe(new_recipe, new_delay, new_throttle)
         self._send_json(200, st.snapshot())
         return True
 
@@ -251,12 +266,39 @@ class FaultableWebDAVHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
         self.end_headers()
         if not head_only and length > 0:
-            with target.open("rb") as handle:
-                handle.seek(start)
-                data = handle.read(length)
-            if self._state().recipe == "corrupt-bytes":
-                data = bytes((b ^ 0xFF) for b in data)
-            self.wfile.write(data)
+            st = self._state()
+            stream_start = time.monotonic()
+            bytes_sent = 0
+            remaining = length
+            try:
+                with target.open("rb") as handle:
+                    handle.seek(start)
+                    while remaining > 0:
+                        chunk = handle.read(min(STREAM_CHUNK_BYTES, remaining))
+                        if not chunk:
+                            break
+                        with st.lock:
+                            cur_recipe = st.recipe
+                            cur_throttle = st.throttle_kbps
+                        if cur_recipe == "drop-connection":
+                            self.close_connection = True
+                            return
+                        if cur_recipe == "corrupt-bytes":
+                            chunk = bytes((b ^ 0xFF) for b in chunk)
+                        next_bytes_sent = bytes_sent + len(chunk)
+                        if cur_throttle > 0:
+                            rate_bps = cur_throttle * 1000.0 / 8.0
+                            target_elapsed = next_bytes_sent / rate_bps
+                            actual_elapsed = time.monotonic() - stream_start
+                            if target_elapsed > actual_elapsed:
+                                time.sleep(target_elapsed - actual_elapsed)
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                        bytes_sent = next_bytes_sent
+                        remaining -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True
+                return
         self._state().record(self.command, self.path, int(status), {"start": start, "length": length})
 
 

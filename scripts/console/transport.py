@@ -706,12 +706,18 @@ def handle_verb(
 ) -> dict[str, Any]:
     env = toolchain_env()
     serial = resolve_device_serial(device_override or arguments.get("device"), env)
-    if not serial:
+    is_offline_ok = (
+        verb in ("assert-oracle", "device.assert-oracle")
+        or (verb == "perf-trace" and str(arguments.get("action") or "").lower() == "analyze")
+    )
+    if not serial and not is_offline_ok:
         return attach_failure("session-lost", "no online PICO emulator or device found via adb")
-    _maybe_pulse_remote_keepalive(serial, env)
+    if serial:
+        _maybe_pulse_remote_keepalive(serial, env)
 
+    lock_ctx = device_lock(serial) if serial else contextlib.nullcontext()
     try:
-        with device_lock(serial):
+        with lock_ctx:
             if verb == "ensure-session":
                 import target_binding
 
@@ -988,6 +994,36 @@ def handle_verb(
 
             if verb == "perf-trace":
                 perf_action = str(arguments.get("action") or "gfxinfo").lower()
+                if perf_action == "analyze":
+                    raw_tp = arguments.get("tracePath") or arguments.get("outputPath")
+                    if not raw_tp:
+                        return attach_failure("contract-mismatch", "perf-trace analyze requires tracePath")
+                    tp = Path(str(raw_tp))
+                    if not tp.is_absolute():
+                        tp = REPOSITORY_ROOT / tp
+                    if not tp.is_file() or tp.stat().st_size == 0:
+                        return attach_failure(
+                            "contract-mismatch",
+                            f"tracePath does not exist or is empty: {tp}",
+                        )
+                    analyzed = analyze_perf_trace_file(
+                        serial,
+                        tp,
+                        pkg=str(arguments.get("package") or DEBUG_PACKAGE),
+                        nominal_fps=int(round(float(arguments.get("nominalFps", 90)))),
+                        spatial_diagnose=bool(arguments.get("spatialDiagnose", False)),
+                        pbtx_arg=_resolve_pbtx_arg(arguments.get("pbtx")),
+                        seconds=int(arguments.get("seconds") or 0),
+                        action_name="analyze",
+                        env=env,
+                    )
+                    if not analyzed.get("success", True):
+                        return attach_failure(
+                            "runner-crashed",
+                            str(analyzed.get("error") or "trace analysis failed"),
+                        )
+                    return ok_response(analyzed["payload"])
+                assert serial is not None
                 if perf_action == "record":
                     return _run_perf_trace_record(
                         serial,
@@ -1045,10 +1081,13 @@ def handle_verb(
                 return ok_response({"locale": locale_tag, "applied": True})
 
             if verb == "mock-service":
+                assert serial is not None
                 provider = str(arguments.get("provider") or "webdav").lower()
                 action = str(arguments.get("action") or "start").lower()
                 recipe = str(arguments.get("recipe") or "healthy")
                 delay_ms = int(arguments.get("delayMs") or 0)
+                throttle_kbps = int(arguments.get("throttleKbps") or 0)
+                tls = bool(arguments.get("tls", False))
                 paired = bool(arguments.get("paired", False))
                 pool = _get_mock_pool(arguments.get("mediaSource"), env)
                 if action == "stop":
@@ -1068,15 +1107,34 @@ def handle_verb(
                         pool._services.pop(provider, None)
                     return ok_response({"provider": provider, "stopped": True})
                 if action == "start":
-                    svc = pool.start(provider, recipe=recipe, paired=paired)
+                    prev_svc = pool.get(provider)
+                    prev_port = prev_svc.port if prev_svc is not None else None
+                    svc = pool.start(
+                        provider,
+                        recipe=recipe,
+                        delay_ms=delay_ms,
+                        throttle_kbps=throttle_kbps,
+                        paired=paired,
+                        tls=tls,
+                    )
+                    if prev_port is not None and prev_port != svc.port:
+                        _run(["adb", "-s", serial, "reverse", "--remove", f"tcp:{prev_port}"], timeout_seconds=10.0, env=env)
                     effective_recipe = (recipe if recipe != "healthy" else "auth-denied") if provider == "smb" else recipe
                     if provider == "moonlight":
                         svc.state.set_recipe(effective_recipe, delay_ms=delay_ms, paired=paired)
                         state_snap = dict(svc.state.snapshot())
                     else:
-                        state_snap = dict(svc.set_recipe(effective_recipe, delay_ms=delay_ms))
+                        state_snap = dict(
+                            svc.set_recipe(
+                                effective_recipe,
+                                delay_ms=delay_ms,
+                                throttle_kbps=throttle_kbps,
+                            )
+                        )
                     if "delayMs" not in state_snap and hasattr(svc.state, "delay_ms"):
                         state_snap["delayMs"] = int(svc.state.delay_ms)
+                    if "throttleKbps" not in state_snap and hasattr(svc.state, "throttle_kbps"):
+                        state_snap["throttleKbps"] = int(svc.state.throttle_kbps)
                     rev = _run(
                         ["adb", "-s", serial, "reverse", f"tcp:{svc.port}", f"tcp:{svc.port}"],
                         timeout_seconds=15.0,
@@ -1092,17 +1150,22 @@ def handle_verb(
                         )
                         if rev_tls.returncode != 0:
                             return attach_failure("runner-crashed", f"adb reverse tcp:{svc.https_port} failed: {rev_tls.stderr.strip()}")
-                    scheme = "smb" if provider == "smb" else "http"
+                    scheme = getattr(svc, "scheme", None) or ("smb" if provider == "smb" else "http")
+                    fingerprint = getattr(svc, "fingerprint_sha256", "") or ""
                     url = f"{scheme}://127.0.0.1:{svc.port}"
                     return ok_response(
                         {
                             "provider": provider,
+                            "scheme": scheme,
                             "host": "127.0.0.1",
                             "port": svc.port,
                             "httpsPort": getattr(svc, "https_port", None),
                             "url": url,
+                            "tls": scheme == "https",
+                            "fingerprintSha256": fingerprint,
                             "recipe": recipe,
                             "delayMs": delay_ms,
+                            "throttleKbps": int(state_snap.get("throttleKbps", throttle_kbps)),
                             "credentials": svc.credentials,
                             "state": state_snap,
                         }
@@ -1115,14 +1178,42 @@ def handle_verb(
                         svc.state.set_recipe(recipe, delay_ms=delay_ms, paired=bool(arguments["paired"]))
                         snap = dict(svc.state.snapshot())
                     else:
-                        snap = dict(svc.set_recipe(recipe, delay_ms=delay_ms))
+                        snap = dict(
+                            svc.set_recipe(
+                                recipe,
+                                delay_ms=delay_ms,
+                                throttle_kbps=throttle_kbps,
+                            )
+                        )
                     if "delayMs" not in snap and hasattr(svc.state, "delay_ms"):
                         snap["delayMs"] = int(svc.state.delay_ms)
-                    return ok_response({"provider": provider, "port": svc.port, "state": snap})
+                    if "throttleKbps" not in snap and hasattr(svc.state, "throttle_kbps"):
+                        snap["throttleKbps"] = int(svc.state.throttle_kbps)
+                    return ok_response(
+                        {
+                            "provider": provider,
+                            "port": svc.port,
+                            "scheme": getattr(svc, "scheme", "http"),
+                            "fingerprintSha256": getattr(svc, "fingerprint_sha256", ""),
+                            "throttleKbps": int(snap.get("throttleKbps", throttle_kbps)),
+                            "state": snap,
+                        }
+                    )
                 cur_snap = dict(svc.state.snapshot())
                 if "delayMs" not in cur_snap and hasattr(svc.state, "delay_ms"):
                     cur_snap["delayMs"] = int(svc.state.delay_ms)
-                return ok_response({"provider": provider, "port": svc.port, "state": cur_snap})
+                if "throttleKbps" not in cur_snap and hasattr(svc.state, "throttle_kbps"):
+                    cur_snap["throttleKbps"] = int(svc.state.throttle_kbps)
+                return ok_response(
+                    {
+                        "provider": provider,
+                        "port": svc.port,
+                        "scheme": getattr(svc, "scheme", "http"),
+                        "fingerprintSha256": getattr(svc, "fingerprint_sha256", ""),
+                        "throttleKbps": int(cur_snap.get("throttleKbps", 0)),
+                        "state": cur_snap,
+                    }
+                )
 
             if verb == "chaos":
                 steps = max(1, int(arguments.get("steps") or 50))
@@ -1387,6 +1478,7 @@ def handle_verb(
                 return ok_response({"serial": serial, "port": port, "action": action})
 
             if verb == "logcat":
+                assert serial is not None
                 lines = int(arguments.get("lines", 200))
                 cmd = ["pico-cli", "log", "-d", serial, "-n", str(lines), "--format", "json"]
                 proc = _run(cmd, timeout_seconds=timeout_seconds, env=env)
@@ -1394,6 +1486,9 @@ def handle_verb(
                 if proc.returncode != 0:
                     return attach_failure("runner-crashed", f"pico-cli log failed: {proc.stderr.strip()}")
                 return ok_response(parsed or {"raw": proc.stdout})
+
+            if verb in ("assert-oracle", "device.assert-oracle"):
+                return _run_assert_oracle_verb(arguments)
 
             return attach_failure("contract-mismatch", f"unsupported transport verb: {verb}")
     except subprocess.TimeoutExpired as exc:
@@ -2044,6 +2139,358 @@ def _resolve_perf_output_path(arguments: dict[str, Any], prefix: str, suffix: st
     return out
 
 
+def _empty_resource_snapshot(pkg: str) -> dict[str, Any]:
+    return {
+        "action": "resource-snapshot",
+        "source": "resource-snapshot",
+        "package": pkg,
+        "pid": None,
+        "totalPssMb": None,
+        "nativeHeapMb": None,
+        "dalvikHeapMb": None,
+        "graphicsMb": None,
+        "fdCount": 0,
+        "threadCount": 0,
+        "activeVideoDecoders": None,
+        "activeSurfaces": None,
+        "inflightSeekGeneration": None,
+        "probeReachable": False,
+    }
+
+
+def analyze_perf_trace_file(
+    serial: str | None,
+    trace_path: Path,
+    *,
+    pkg: str = DEBUG_PACKAGE,
+    nominal_fps: int = 90,
+    spatial_diagnose: bool = False,
+    pbtx_arg: str = "",
+    seconds: int = 0,
+    action_name: str = "analyze",
+    env: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    resolved_env = env or toolchain_env()
+    trace_file = Path(trace_path)
+    if not trace_file.is_file() or trace_file.stat().st_size == 0:
+        err = f"trace file missing or empty: {trace_file}"
+        return {
+            "ok": False,
+            "success": False,
+            "error": err,
+            "tracePath": str(trace_file),
+            "payload": {},
+        }
+
+    load_proc = _run(
+        [
+            "pico-cli", "perf", "trace", "load",
+            "--spatial-diagnose", "true" if spatial_diagnose else "false",
+            str(trace_file),
+        ],
+        timeout_seconds=60.0,
+        env=resolved_env,
+    )
+    parsed_sid = extract_trace_session_id(load_proc.stdout)
+    session_id = parsed_sid if load_proc.returncode == 0 else None
+    if load_proc.returncode != 0 and parsed_sid:
+        _run(["pico-cli", "perf", "session", "close", parsed_sid], timeout_seconds=15.0, env=resolved_env)
+
+    app_overview: dict[str, Any] | None = None
+    app_busy_runnings: dict[str, Any] | None = None
+    spatial_overview: dict[str, Any] | None = None
+    query_backend = "pico-cli" if session_id else "trace_processor_shell"
+    session_closed = False
+
+    try:
+        try:
+            if session_id:
+                ov_proc = _run(
+                    [
+                        "pico-cli", "perf", "trace", "analysis", "frame.appOverview",
+                        "--session", session_id,
+                        "--package", pkg,
+                        "--fps", str(nominal_fps),
+                    ],
+                    timeout_seconds=30.0,
+                    env=resolved_env,
+                )
+                if ov_proc.returncode == 0:
+                    app_overview = _parse_json_stdout(ov_proc.stdout)
+
+                busy_proc = _run(
+                    [
+                        "pico-cli", "perf", "trace", "analysis", "frame.appBusyRunnings",
+                        "--session", session_id,
+                        "--package", pkg,
+                        "--fps", str(nominal_fps),
+                    ],
+                    timeout_seconds=30.0,
+                    env=resolved_env,
+                )
+                if busy_proc.returncode == 0:
+                    app_busy_runnings = _parse_json_stdout(busy_proc.stdout)
+
+                sp_proc = _run(
+                    [
+                        "pico-cli", "perf", "trace", "analysis", "frame.spatialOverview",
+                        "--session", session_id,
+                    ],
+                    timeout_seconds=30.0,
+                    env=resolved_env,
+                )
+                if sp_proc.returncode == 0:
+                    spatial_overview = _parse_json_stdout(sp_proc.stdout)
+
+            slice_rows, b1 = _query_perfetto_sql(session_id, trace_file, _enchron_slices_sql(), resolved_env)
+            main_rows, b2 = _query_perfetto_sql(session_id, trace_file, _main_thread_running_sql(pkg), resolved_env)
+            lock_rows, b3 = _query_perfetto_sql(session_id, trace_file, _critical_lock_wait_sql(pkg), resolved_env)
+            if "trace_processor_shell" in (b1, b2, b3):
+                query_backend = "trace_processor_shell"
+        finally:
+            if session_id:
+                close_proc = _run(
+                    ["pico-cli", "perf", "session", "close", session_id],
+                    timeout_seconds=15.0,
+                    env=resolved_env,
+                )
+                session_closed = close_proc.returncode == 0
+    except _PerfQueryError as exc:
+        return {
+            "ok": False,
+            "success": False,
+            "error": str(exc),
+            "tracePath": str(trace_file),
+            "payload": {},
+        }
+
+    enchron_slices = aggregate_enchron_slices(slice_rows)
+    main_running = _parse_main_thread_running(main_rows)
+    lock_wait = _parse_lock_wait(lock_rows)
+    resource_snap = (
+        _collect_resource_snapshot(serial, pkg, resolved_env)
+        if serial
+        else _empty_resource_snapshot(pkg)
+    )
+
+    flat: dict[str, Any] = {
+        "action": action_name,
+        "source": "perfetto",
+        "package": pkg,
+        "seconds": seconds,
+        "nominalFps": nominal_fps,
+        "pbtxPath": pbtx_arg,
+        "tracePath": str(trace_file),
+        "traceBytes": trace_file.stat().st_size,
+        "queryBackend": query_backend,
+        "sessionClosed": session_closed,
+        "appOverview": app_overview,
+        "appBusyRunnings": app_busy_runnings,
+        "spatialOverview": spatial_overview,
+        "enchronSlices": enchron_slices,
+        "enchronSlicesByName": {item["name"]: item for item in enchron_slices},
+        "topLimiterSlice": enchron_slices[0]["name"] if enchron_slices else None,
+        "mainThreadRunning": main_running,
+        "maxMainThreadRunningMs": main_running["maxSingleSliceRunningMs"],
+        "lockWait": lock_wait,
+        "criticalLockWaitShare": lock_wait["criticalLockWaitShare"],
+        "resourceSnapshot": resource_snap,
+        "totalPssMb": resource_snap["totalPssMb"],
+        "frameIntervalsMs": [],
+        "sampleCount": 0,
+    }
+    return {
+        **flat,
+        "ok": True,
+        "success": True,
+        "payload": dict(flat),
+    }
+
+
+@contextlib.contextmanager
+def record_perf_trace_around(
+    serial: str,
+    arguments: dict[str, Any],
+    env: dict[str, str] | None = None,
+) -> Iterator[dict[str, Any]]:
+    resolved_env = env or toolchain_env()
+    pkg = str(arguments.get("package") or DEBUG_PACKAGE)
+    seconds = max(1, int(arguments.get("seconds", 5)))
+    nominal_fps = int(round(float(arguments.get("nominalFps", 90))))
+    spatial_diagnose = bool(arguments.get("spatialDiagnose", False))
+    pbtx_arg = _resolve_pbtx_arg(arguments.get("pbtx"))
+    trace_path = _resolve_perf_output_path(arguments, "trace", ".perfetto-trace")
+
+    cmd = [
+        "pico-cli", "perf", "trace", "record",
+        "--device", serial,
+        "--package", pkg,
+        "--pbtx", pbtx_arg,
+        "-t", str(seconds),
+        "-o", str(trace_path),
+    ]
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=resolved_env,
+    )
+    box: dict[str, Any] = {
+        "serial": serial,
+        "package": pkg,
+        "seconds": seconds,
+        "nominalFps": nominal_fps,
+        "pbtxPath": pbtx_arg,
+        "tracePath": str(trace_path),
+        "ok": False,
+        "returncode": None,
+        "analysis": None,
+    }
+    body_failed = False
+    try:
+        yield box
+    except BaseException:
+        body_failed = True
+        if proc.poll() is None:
+            with contextlib.suppress(OSError):
+                proc.terminate()
+            try:
+                proc.communicate(timeout=5.0)
+            except subprocess.TimeoutExpired:
+                with contextlib.suppress(OSError):
+                    proc.kill()
+                with contextlib.suppress(Exception):
+                    proc.communicate(timeout=2.0)
+        raise
+    finally:
+        if not body_failed:
+            wait_timeout = max(float(arguments.get("timeoutSeconds") or 0.0), seconds + 35.0)
+            timed_out = False
+            stdout_str = ""
+            stderr_str = ""
+            try:
+                out_data, err_data = proc.communicate(timeout=wait_timeout)
+                stdout_str = out_data or ""
+                stderr_str = err_data or ""
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                with contextlib.suppress(OSError):
+                    proc.kill()
+                with contextlib.suppress(Exception):
+                    out_data, err_data = proc.communicate(timeout=5.0)
+                    stdout_str = out_data or ""
+                    stderr_str = err_data or ""
+            rc = -1 if timed_out else int(proc.returncode if proc.returncode is not None else -1)
+            box["returncode"] = rc
+            if not timed_out and rc == 0 and trace_path.is_file() and trace_path.stat().st_size > 0:
+                analysis = analyze_perf_trace_file(
+                    serial,
+                    trace_path,
+                    pkg=pkg,
+                    nominal_fps=nominal_fps,
+                    spatial_diagnose=spatial_diagnose,
+                    pbtx_arg=pbtx_arg,
+                    seconds=seconds,
+                    action_name="record",
+                    env=resolved_env,
+                )
+                box["analysis"] = analysis
+                box["ok"] = bool(analysis.get("ok", True))
+            else:
+                reason = (
+                    f"timed out after {wait_timeout:.1f}s"
+                    if timed_out
+                    else (stderr_str.strip() or stdout_str.strip())[:300]
+                )
+                err_msg = f"pico-cli perf trace record failed (rc={rc}): {reason}"
+                box["error"] = err_msg
+                box["ok"] = False
+                box["analysis"] = {
+                    "ok": False,
+                    "success": False,
+                    "error": err_msg,
+                    "tracePath": str(trace_path),
+                    "payload": {},
+                }
+
+
+def _run_assert_oracle_verb(arguments: dict[str, Any]) -> dict[str, Any]:
+    console_dir = REPOSITORY_ROOT / "scripts/console"
+    if str(console_dir) not in sys.path:
+        sys.path.insert(0, str(console_dir))
+    import oracles
+
+    kind = str(arguments.get("kind") or "")
+    if kind == "perf.resource-slope":
+        verdict = oracles.evaluate_resource_slope(
+            arguments.get("snapshots") or (),
+            warmup_cycles=int(arguments.get("warmupCycles", 3)),
+            already_warmed=bool(arguments.get("alreadyWarmed", False)),
+            max_peak_working_set_mb=float(arguments.get("maxPeakWorkingSetMb", 950.0)),
+            round_durations_ms=arguments.get("roundDurationsMs") or (),
+        )
+    elif kind == "perf.burst-latency":
+        verdict = oracles.evaluate_burst_latency(
+            arguments.get("latenciesMs") or (),
+            single_p50_ms=arguments.get("singleP50Ms"),
+            t_floor_ms=float(arguments.get("tFloorMs", oracles.T_VSYNC_MS)),
+            atomic_block_ms=float(arguments.get("atomicBlockMs", 0.0)),
+            max_main_running_ms=float(arguments.get("maxMainRunningMs", 0.0)),
+            residual_inflight=int(arguments.get("residualInflight", 0)),
+            stale_deliveries=int(arguments.get("staleDeliveries", 0)),
+            errors=int(arguments.get("errors", 0)),
+            work_proof=float(arguments.get("workProof", 1.0)),
+            critical_lock_wait_share=float(arguments.get("criticalLockWaitShare", 0.0)),
+            top_limiter_slice=arguments.get("topLimiterSlice"),
+        )
+    elif kind == "perf.operation-distribution":
+        verdict = oracles.evaluate_operation_distribution(
+            arguments.get("warmSamplesMs") or (),
+            cold_samples_ms=arguments.get("coldSamplesMs") or (),
+            acceptance_family=str(arguments.get("acceptanceFamily", "AC-F1")),
+            t_floor_ms=float(arguments.get("tFloorMs", oracles.T_VSYNC_MS)),
+            max_main_running_ms=float(arguments.get("maxMainRunningMs", 0.0)),
+            audio_underrun_count=int(arguments.get("audioUnderrunCount", 0)),
+            black_frames=int(arguments.get("blackFrames", 0)),
+            surface_fallback_count=int(arguments.get("surfaceFallbackCount", 0)),
+            extra_hard_violations=arguments.get("extraHardViolations") or (),
+            critical_lock_wait_share=float(arguments.get("criticalLockWaitShare", 0.0)),
+            errors=int(arguments.get("errors", 0)),
+            work_proof=float(arguments.get("workProof", 1.0)),
+            top_limiter_slice=arguments.get("topLimiterSlice"),
+            contract_ceiling_ms=arguments.get("contractCeilingMs"),
+        )
+    elif kind == "perf.soak-stability":
+        verdict = oracles.evaluate_soak_stability(
+            arguments.get("liveSamples") or (),
+            spatial_overviews=arguments.get("spatialOverviews") or (),
+            resource_snapshots=arguments.get("resourceSnapshots") or (),
+            submit_frame_p99_ms=arguments.get("submitFrameP99Ms"),
+            stream_fps=float(arguments.get("streamFps", 60.0)),
+            audio_underrun_count=int(arguments.get("audioUnderrunCount", 0)),
+            best_lag_frames=int(arguments.get("bestLagFrames", 0)),
+            dropped_video_frames=int(arguments.get("droppedVideoFrames", 0)),
+            max_main_running_ms=float(arguments.get("maxMainRunningMs", 0.0)),
+            is_physical_device=bool(arguments.get("isPhysicalDevice", False)),
+            errors=int(arguments.get("errors", 0)),
+            work_proof=float(arguments.get("workProof", 1.0)),
+            top_limiter_slice=arguments.get("topLimiterSlice"),
+        )
+    elif kind == "perf.smoothness":
+        verdict = oracles.evaluate_smoothness_and_jank(
+            arguments.get("frameIntervalsMs") or (),
+            nominal_fps=float(arguments.get("nominalFps", 60.0)),
+        )
+    else:
+        return attach_failure("contract-mismatch", f"unsupported transport assert-oracle kind: {kind!r}")
+
+    doc = verdict.to_dict()
+    if verdict.ok:
+        return ok_response(doc)
+    return attach_failure("assertion-mismatch", verdict.summary, extra_payload=doc)
+
+
 def _run_perf_trace_record(
     serial: str,
     arguments: dict[str, Any],
@@ -2082,115 +2529,20 @@ def _run_perf_trace_record(
             f"{rec_proc.stderr.strip() or rec_proc.stdout.strip()[:300]}",
         )
 
-    load_proc = _run(
-        [
-            "pico-cli", "perf", "trace", "load",
-            "--spatial-diagnose", "true" if spatial_diagnose else "false",
-            str(trace_path),
-        ],
-        timeout_seconds=max(timeout_seconds, 60.0),
+    analyzed = analyze_perf_trace_file(
+        serial,
+        trace_path,
+        pkg=pkg,
+        nominal_fps=nominal_fps,
+        spatial_diagnose=spatial_diagnose,
+        pbtx_arg=pbtx_arg,
+        seconds=seconds,
+        action_name=str(arguments.get("action") or "record"),
         env=env,
     )
-    parsed_sid = extract_trace_session_id(load_proc.stdout)
-    session_id = parsed_sid if load_proc.returncode == 0 else None
-    if load_proc.returncode != 0 and parsed_sid:
-        _run(["pico-cli", "perf", "session", "close", parsed_sid], timeout_seconds=15.0, env=env)
-
-    app_overview: dict[str, Any] | None = None
-    app_busy_runnings: dict[str, Any] | None = None
-    spatial_overview: dict[str, Any] | None = None
-    query_backend = "pico-cli" if session_id else "trace_processor_shell"
-    session_closed = False
-
-    try:
-        try:
-            if session_id:
-                ov_proc = _run(
-                    [
-                        "pico-cli", "perf", "trace", "analysis", "frame.appOverview",
-                        "--session", session_id,
-                        "--package", pkg,
-                        "--fps", str(nominal_fps),
-                    ],
-                    timeout_seconds=30.0,
-                    env=env,
-                )
-                if ov_proc.returncode == 0:
-                    app_overview = _parse_json_stdout(ov_proc.stdout)
-
-                busy_proc = _run(
-                    [
-                        "pico-cli", "perf", "trace", "analysis", "frame.appBusyRunnings",
-                        "--session", session_id,
-                        "--package", pkg,
-                        "--fps", str(nominal_fps),
-                    ],
-                    timeout_seconds=30.0,
-                    env=env,
-                )
-                if busy_proc.returncode == 0:
-                    app_busy_runnings = _parse_json_stdout(busy_proc.stdout)
-
-                sp_proc = _run(
-                    [
-                        "pico-cli", "perf", "trace", "analysis", "frame.spatialOverview",
-                        "--session", session_id,
-                    ],
-                    timeout_seconds=30.0,
-                    env=env,
-                )
-                if sp_proc.returncode == 0:
-                    spatial_overview = _parse_json_stdout(sp_proc.stdout)
-
-            slice_rows, b1 = _query_perfetto_sql(session_id, trace_path, _enchron_slices_sql(), env)
-            main_rows, b2 = _query_perfetto_sql(session_id, trace_path, _main_thread_running_sql(pkg), env)
-            lock_rows, b3 = _query_perfetto_sql(session_id, trace_path, _critical_lock_wait_sql(pkg), env)
-            if "trace_processor_shell" in (b1, b2, b3):
-                query_backend = "trace_processor_shell"
-        finally:
-            if session_id:
-                close_proc = _run(
-                    ["pico-cli", "perf", "session", "close", session_id],
-                    timeout_seconds=15.0,
-                    env=env,
-                )
-                session_closed = close_proc.returncode == 0
-    except _PerfQueryError as exc:
-        return attach_failure("runner-crashed", str(exc))
-
-    enchron_slices = aggregate_enchron_slices(slice_rows)
-    main_running = _parse_main_thread_running(main_rows)
-    lock_wait = _parse_lock_wait(lock_rows)
-    resource_snap = _collect_resource_snapshot(serial, pkg, env)
-
-    return ok_response(
-        {
-            "action": str(arguments.get("action") or "record"),
-            "source": "perfetto",
-            "package": pkg,
-            "seconds": seconds,
-            "nominalFps": nominal_fps,
-            "pbtxPath": pbtx_arg,
-            "tracePath": str(trace_path),
-            "traceBytes": trace_path.stat().st_size,
-            "queryBackend": query_backend,
-            "sessionClosed": session_closed,
-            "appOverview": app_overview,
-            "appBusyRunnings": app_busy_runnings,
-            "spatialOverview": spatial_overview,
-            "enchronSlices": enchron_slices,
-            "enchronSlicesByName": {item["name"]: item for item in enchron_slices},
-            "topLimiterSlice": enchron_slices[0]["name"] if enchron_slices else None,
-            "mainThreadRunning": main_running,
-            "maxMainThreadRunningMs": main_running["maxSingleSliceRunningMs"],
-            "lockWait": lock_wait,
-            "criticalLockWaitShare": lock_wait["criticalLockWaitShare"],
-            "resourceSnapshot": resource_snap,
-            "totalPssMb": resource_snap["totalPssMb"],
-            "frameIntervalsMs": [],
-            "sampleCount": 0,
-        }
-    )
+    if not analyzed.get("success", True):
+        return attach_failure("runner-crashed", str(analyzed.get("error") or "trace analysis failed"))
+    return ok_response(analyzed["payload"])
 
 
 def _read_cpu_temp_c(serial: str, env: dict[str, str]) -> float | None:
