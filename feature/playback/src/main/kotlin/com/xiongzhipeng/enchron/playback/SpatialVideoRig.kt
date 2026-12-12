@@ -50,11 +50,14 @@ import com.xiongzhipeng.enchron.scene.tidal.LoadedTidalScene
 import com.xiongzhipeng.enchron.scene.tidal.TidalEnvironmentDescriptor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -215,8 +218,7 @@ internal fun extractCroppedSubtitleBytes(
 private sealed interface PreparedSubtitleUpload {
     data object Empty : PreparedSubtitleUpload
     data class Cropped(
-        val bounds: SubtitleCropBounds,
-        val bitmap: Bitmap
+        val bounds: SubtitleCropBounds
     ) : PreparedSubtitleUpload
 }
 
@@ -909,46 +911,58 @@ class SpatialVideoRig(
             return
         }
         if (frame.changeId == lastSubtitleChangeId) return
-        val prepared = withContext(Dispatchers.Default) {
-            if (closed || pendingSubtitleFrame?.changeId != frame.changeId) {
-                return@withContext null
-            }
-            val bounds = computeSubtitleCropBounds(frame.rgbaBytes, frame.canvasWidth, frame.canvasHeight)
-                ?: return@withContext PreparedSubtitleUpload.Empty
-            val croppedBytes = extractCroppedSubtitleBytes(frame.rgbaBytes, bounds)
-            val created = runCatching {
-                Bitmap.createBitmap(bounds.cropWidth, bounds.cropHeight, Bitmap.Config.ARGB_8888).also { bmp ->
-                    bmp.copyPixelsFromBuffer(ByteBuffer.wrap(croppedBytes))
+        val pendingTexture = AtomicReference<TextureResource?>(null)
+        try {
+            val prepared = withContext(subtitleUploadDispatcher) {
+                if (closed || pendingSubtitleFrame?.changeId != frame.changeId) {
+                    return@withContext null
                 }
-            }.getOrNull() ?: return@withContext null
-            if (closed || pendingSubtitleFrame?.changeId != frame.changeId || !currentCoroutineContext().isActive) {
-                created.recycle()
-                return@withContext null
-            }
-            PreparedSubtitleUpload.Cropped(bounds = bounds, bitmap = created)
-        } ?: return
-
-        when (prepared) {
-            PreparedSubtitleUpload.Empty -> {
-                if (!closed && pendingSubtitleFrame?.changeId == frame.changeId) {
-                    lastSubtitleChangeId = frame.changeId
-                    hideSubtitleEntity()
-                }
-            }
-            is PreparedSubtitleUpload.Cropped -> {
+                val bounds = computeSubtitleCropBounds(frame.rgbaBytes, frame.canvasWidth, frame.canvasHeight)
+                    ?: return@withContext PreparedSubtitleUpload.Empty
+                val croppedBytes = extractCroppedSubtitleBytes(frame.rgbaBytes, bounds)
+                val created = runCatching {
+                    Bitmap.createBitmap(bounds.cropWidth, bounds.cropHeight, Bitmap.Config.ARGB_8888).also { bmp ->
+                        bmp.copyPixelsFromBuffer(ByteBuffer.wrap(croppedBytes))
+                    }
+                }.getOrNull() ?: return@withContext null
                 try {
+                    if (closed || pendingSubtitleFrame?.changeId != frame.changeId || !currentCoroutineContext().isActive) {
+                        return@withContext null
+                    }
+                    var uploadedTex: TextureResource? = null
+                    beginRigTrace("enchron.sub.textureUpload")
+                    try {
+                        uploadedTex = runCatching { createSubtitleTextureNoMip(created) }.getOrNull()
+                    } finally {
+                        endRigTrace()
+                    }
+                    val tex = uploadedTex ?: return@withContext null
+                    pendingTexture.set(tex)
+                    if (closed || pendingSubtitleFrame?.changeId != frame.changeId || !currentCoroutineContext().isActive) {
+                        pendingTexture.getAndSet(null)?.let { runCatching { it.close() } }
+                        return@withContext null
+                    }
+                    PreparedSubtitleUpload.Cropped(bounds = bounds)
+                } finally {
+                    if (!created.isRecycled) {
+                        created.recycle()
+                    }
+                }
+            } ?: return
+
+            when (prepared) {
+                PreparedSubtitleUpload.Empty -> {
+                    if (!closed && pendingSubtitleFrame?.changeId == frame.changeId) {
+                        lastSubtitleChangeId = frame.changeId
+                        hideSubtitleEntity()
+                    }
+                }
+                is PreparedSubtitleUpload.Cropped -> {
                     val currentMat = subtitleMaterial
                     if (closed || currentMat == null || pendingSubtitleFrame?.changeId != frame.changeId || frame.changeId == lastSubtitleChangeId) {
                         return
                     }
-                    var resolvedTex: TextureResource? = null
-                    beginRigTrace("enchron.sub.textureUpload")
-                    try {
-                        resolvedTex = runCatching { createSubtitleTextureNoMip(prepared.bitmap) }.getOrNull()
-                    } finally {
-                        endRigTrace()
-                    }
-                    val tex = resolvedTex ?: return
+                    val tex = pendingTexture.getAndSet(null) ?: return
                     lastSubtitleChangeId = frame.changeId
                     lastSubtitleCropBounds = prepared.bounds
                     applySubtitleQuadTransform(prepared.bounds)
@@ -959,12 +973,10 @@ class SpatialVideoRig(
                     if (previousTex != null) {
                         runCatching { previousTex.close() }
                     }
-                } finally {
-                    if (!prepared.bitmap.isRecycled) {
-                        prepared.bitmap.recycle()
-                    }
                 }
             }
+        } finally {
+            pendingTexture.getAndSet(null)?.let { runCatching { it.close() } }
         }
     }
 
@@ -1374,6 +1386,9 @@ class SpatialVideoRig(
 
     companion object {
         private val liveSurfaces = AtomicInteger(0)
+        private val subtitleUploadDispatcher = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "EnchronSubTex").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
 
         fun activeSurfaceCount(): Int = liveSurfaces.get()
     }

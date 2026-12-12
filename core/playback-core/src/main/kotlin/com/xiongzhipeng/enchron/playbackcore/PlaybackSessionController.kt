@@ -1117,11 +1117,6 @@ class PlaybackSessionController internal constructor(
         val needsCodecRelease = videoDecoder.isConfigured()
         if (needsCodecRelease || oldSession != null || oldByteSource != null) {
             scope.launch {
-                surfaceOpMutex.withLock {
-                    if (sessionGeneration.get() == stopGen) {
-                        videoDecoder.releaseCodec()
-                    }
-                }
                 runCatching { oldVideoJob?.join() }
                 runCatching { oldVideoDrainJob?.join() }
                 runCatching { oldAudioJob?.join() }
@@ -1129,6 +1124,11 @@ class PlaybackSessionController internal constructor(
                 runCatching { oldWatchdogJob?.join() }
                 runCatching { oldSession?.close() }
                 runCatching { oldByteSource?.close() }
+                surfaceOpMutex.withLock {
+                    if (sessionGeneration.get() == stopGen) {
+                        videoDecoder.releaseCodec()
+                    }
+                }
             }
         }
         videoDecoder.resetSessionCounters()

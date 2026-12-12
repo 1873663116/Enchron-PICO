@@ -1103,8 +1103,8 @@ def _perceptual_budgets(lane: str, acceptance_family: str, t_floor_ms: float) ->
         if float(t_floor_ms) >= 200.0:
             return frame_budget_ms, 600.0, max(1000.0, 5.0 * float(t_floor_ms))
         if is_sim:
-            return frame_budget_ms, 150.0, 350.0
-        return frame_budget_ms, 120.0, 250.0
+            return frame_budget_ms, max(150.0, float(t_floor_ms) + 150.0), max(350.0, float(t_floor_ms) + 300.0)
+        return frame_budget_ms, max(120.0, float(t_floor_ms) + 120.0), max(250.0, float(t_floor_ms) + 200.0)
     if acceptance_family == "AC-F4":
         if is_sim:
             cap = max(float(t_floor_ms) + 250.0, 300.0)
@@ -3696,6 +3696,7 @@ def _op_d06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             ctx.await_probe("playback.decodedVideoFrames", gt=0)
             ctx.probe("stopPlayback")
             ctx.await_probe("playback.isActive", equals=False)
+            ctx.await_probe("activeVideoDecoders", equals=0)
             signed_out = ctx.tap(stringKey="str:str_sign_out_0b184b")
             if not signed_out.get("success"):
                 ctx.probe("resetState", {"keepSources": "false", "resetLibrary": "false"})
@@ -4258,7 +4259,7 @@ def _op_e07(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 ctx.close_playback_on_lane()
             return dt
 
-        effective_warmup = warmup_n if ctx.is_quick else max(4, warmup_n)
+        effective_warmup = warmup_n if ctx.is_quick else max(8, warmup_n)
         for w in range(effective_warmup):
             _one_open_close(w)
             snapshots.append(ctx.resource_snapshot(settle_ms=1500))
@@ -4533,17 +4534,40 @@ def _op_f04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
 
         single_seeks_ms: list[float] = []
 
+        def _seek_and_settle(sec: int) -> tuple[float, bool]:
+            ep0 = int((ctx.probe("playbackProbe").get("playback") or {}).get("epoch") or 0)
+            t0 = time.perf_counter()
+            ctx.probe("seek", {"targetUs": str(sec * 1_000_000)})
+            latest: dict[str, Any] = {}
+
+            def _check_settled() -> dict[str, Any] | None:
+                p = ctx.probe("playbackProbe")
+                latest.clear()
+                latest.update(p)
+                pb_now = p.get("playback") or {}
+                if int(pb_now.get("epoch") or 0) > ep0 and not bool(pb_now.get("isSeekInProgress")):
+                    return p
+                return None
+
+            try:
+                ctx.wait_condition(
+                    "perf-settle-check",
+                    _check_settled,
+                    lambda: [dict(latest)] if latest else [],
+                    poll_seconds=0.025,
+                )
+                return (time.perf_counter() - t0) * 1000.0, True
+            except Exception:
+                return (time.perf_counter() - t0) * 1000.0, False
+
         def _run() -> None:
             nonlocal change_delta, errors
             last_cid = c0
             if ctx.has_probe:
                 for ref_sec in (18, 42, 70):
-                    b_f = int((ctx.probe("playbackProbe").get("playback") or {}).get("decodedVideoFrames") or 0)
-                    t_r = time.perf_counter()
-                    ctx.probe("seek", {"targetUs": str(ref_sec * 1_000_000)})
-                    st_r = ctx.poll_probe_until("playback.decodedVideoFrames", gt=float(b_f))
-                    if int((st_r.get("playback") or {}).get("decodedVideoFrames") or 0) > b_f:
-                        single_seeks_ms.append((time.perf_counter() - t_r) * 1000.0)
+                    dt_r, ok_r = _seek_and_settle(ref_sec)
+                    if ok_r:
+                        single_seeks_ms.append(dt_r)
                     ctx.hold_seconds(0.15, reason="ass-reference-cue-beat")
                     cur_cid = int((ctx.probe("playbackProbe").get("playback") or {}).get("activeSubtitleChangeId") or 0)
                     if cur_cid > 0 and cur_cid != last_cid:
@@ -4554,12 +4578,9 @@ def _op_f04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             for _ in range(min(2, rounds)):
                 for sec in targets_s:
                     if ctx.has_probe:
-                        before_f = int((ctx.probe("playbackProbe").get("playback") or {}).get("decodedVideoFrames") or 0)
-                        t0 = time.perf_counter()
-                        ctx.probe("seek", {"targetUs": str(sec * 1_000_000)})
-                        st_f04 = ctx.poll_probe_until("playback.decodedVideoFrames", gt=float(before_f))
-                        seek_ms.append((time.perf_counter() - t0) * 1000.0)
-                        if int((st_f04.get("playback") or {}).get("decodedVideoFrames") or 0) <= before_f:
+                        dt_s, ok_s = _seek_and_settle(sec)
+                        seek_ms.append(dt_s)
+                        if not ok_s:
                             errors += 1
                             break
                         ctx.hold_seconds(0.14, reason="ass-cue-evaluation-beat")

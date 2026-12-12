@@ -243,6 +243,10 @@ class MediaServerController(
     fun removeServer(serverId: String) {
         ensureInitialServersLoaded()
         credentialStore.remove(serverId)
+        synchronized(libraryCache) {
+            val keysToRemove = libraryCache.keys.filter { it.startsWith("$serverId::") }
+            keysToRemove.forEach { libraryCache.remove(it) }
+        }
         val updated = _state.value.servers.filterNot { it.id == serverId }
         _state.value = _state.value.copy(
             servers = updated,

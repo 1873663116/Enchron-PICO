@@ -523,7 +523,8 @@ class MediaCodecVideoDecoder internal constructor(
                     return@withLock true
                 }
                 releasePendingOutputBufferLocked(activeCodec)
-                if (flushBeforeSwitch) {
+                val forceRebuild = flushBeforeSwitch && requiresRebuildInsteadOfFlush()
+                if (flushBeforeSwitch && !forceRebuild) {
                     beginPlaybackCoreTrace("enchron.codec.flush")
                     try {
                         flushActiveCodecLocked(activeCodec)
@@ -531,12 +532,16 @@ class MediaCodecVideoDecoder internal constructor(
                         endPlaybackCoreTrace()
                     }
                 }
-                val switched = runCatching {
-                    activeCodec.setOutputSurface(newSurface)
-                    true
-                }.onFailure { err ->
-                    safeLogWarn("setOutputSurface failed on $activeCodecName: ${err.message}")
-                }.getOrDefault(false)
+                val switched = if (forceRebuild) {
+                    false
+                } else {
+                    runCatching {
+                        activeCodec.setOutputSurface(newSurface)
+                        true
+                    }.onFailure { err ->
+                        safeLogWarn("setOutputSurface failed on $activeCodecName: ${err.message}")
+                    }.getOrDefault(false)
+                }
                 if (prevState.phase == SurfaceOwnershipPhase.SWITCHING_DYNAMIC) {
                     val after = ownershipMachine.completeDynamicSwitch(switched)
                     if (switched) {
@@ -598,7 +603,7 @@ class MediaCodecVideoDecoder internal constructor(
                     resetPostFlushStateLocked()
                     return@withLock
                 }
-                if (!flushActiveCodecLocked(activeCodec)) {
+                if (requiresRebuildInsteadOfFlush() || !flushActiveCodecLocked(activeCodec)) {
                     val surface = activeSurface
                     releaseCodecLocked()
                     if (surface != null) {
@@ -621,6 +626,10 @@ class MediaCodecVideoDecoder internal constructor(
             csdSubmitted = false
         }
         postFlushCsdPending = true
+    }
+
+    private fun requiresRebuildInsteadOfFlush(): Boolean {
+        return activeCodecName.equals("c2.goldfish.hevc.decoder", ignoreCase = true)
     }
 
     private fun flushActiveCodecLocked(activeCodec: VideoCodecBackend): Boolean {
