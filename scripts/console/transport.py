@@ -1666,11 +1666,12 @@ def handle_verb(
                     f"num=$(printf '%03d' $i); "
                     f"cp -n {q_seed} {q_dir}/clip_$num.mp4 2>/dev/null || head -c 4096 {q_seed} > {q_dir}/clip_$num.mp4; "
                     f"i=$((i+1)); done; "
-                    f"head -c 4096 {q_seed} > {q_dir}/level1/l1.mp4; "
-                    f"head -c 4096 {q_seed} > {q_dir}/level1/level2/l2.mp4; "
-                    f"head -c 4096 {q_seed} > {q_dir}/level1/level2/level3/l3.mp4; "
-                    f"head -c 4096 {q_seed} > {q_dir}/level1/level2/level3/level4/l4.mp4; "
-                    f"fi; ls -1 {q_dir} | wc -l"
+                    f"fi; "
+                    f"[ -f {q_dir}/level1/l1.mp4 ] || head -c 4096 {q_seed} > {q_dir}/level1/l1.mp4; "
+                    f"[ -f {q_dir}/level1/level2/l2.mp4 ] || head -c 4096 {q_seed} > {q_dir}/level1/level2/l2.mp4; "
+                    f"[ -f {q_dir}/level1/level2/level3/l3.mp4 ] || head -c 4096 {q_seed} > {q_dir}/level1/level2/level3/l3.mp4; "
+                    f"[ -f {q_dir}/level1/level2/level3/level4/l4.mp4 ] || head -c 4096 {q_seed} > {q_dir}/level1/level2/level3/level4/l4.mp4; "
+                    f"ls -1 {q_dir} | wc -l"
                 )
                 tree_proc = _run(["adb", "-s", serial, "shell", script], timeout_seconds=max(timeout_seconds, 90.0), env=env)
                 if tree_proc.returncode != 0:
@@ -1980,7 +1981,7 @@ def _collect_resource_snapshot(serial: str, pkg: str, env: dict[str, str]) -> di
         idx_proc = _run(
             [
                 "adb", "-s", serial, "shell",
-                f"run-as {q_pkg} sh -c 'if [ -d cache/enchron_container_index ]; then find cache/enchron_container_index -type f -exec stat -c %s {{}} + 2>/dev/null; fi' 2>/dev/null || true",
+                f"run-as {q_pkg} sh -c 'for d in cache/enchron_container_index cache/enchron-container-indexes; do if [ -d \"$d\" ]; then find \"$d\" -type f -exec stat -c %s {{}} + 2>/dev/null; fi; done' 2>/dev/null || true",
             ],
             timeout_seconds=10.0,
             env=env,

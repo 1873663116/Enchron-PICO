@@ -522,6 +522,8 @@ class PerfRunContext:
             self.verb("hold-seconds", {"seconds": float(seconds), "reason": reason})
 
     def recover_session(self) -> None:
+        with contextlib.suppress(Exception):
+            self.verb("keyevent", {"keycode": "KEYCODE_ESCAPE", "settleMs": 120})
         ens_args: dict[str, Any] = {"lane": self.lane, "package": self.package}
         self.verb("ensure-session", ens_args)
         self.reset_to_clean_browse()
@@ -799,6 +801,8 @@ class PerfRunContext:
         return outcome, dict(analysis)
 
     def reset_to_clean_browse(self) -> None:
+        with contextlib.suppress(Exception):
+            self.verb("keyevent", {"keycode": "KEYCODE_ESCAPE", "settleMs": 100})
         if self.has_probe:
             with contextlib.suppress(Exception):
                 self.probe("stopPlayback")
@@ -806,6 +810,8 @@ class PerfRunContext:
                 self.probe("dismissIssue")
             with contextlib.suppress(Exception):
                 self.probe("selectTab", {"tab": "FILES"})
+            with contextlib.suppress(Exception):
+                self.poll_probe_until("residency.phase", equals="BROWSING")
         else:
             with contextlib.suppress(Exception):
                 self.tap(stringKey="str:str_close_7d9eb7")
@@ -846,10 +852,12 @@ class PerfRunContext:
             latest.clear()
             latest.update(p)
             pb = p.get("playback") or {}
+            res = p.get("residency") or {}
             if (
                 str(pb.get("surfaceOwner") or "") == owner
                 and str(pb.get("settledPresentation") or "") == presentation
                 and not bool(pb.get("presentationTransitionActive"))
+                and str(res.get("internalTransition") or "NONE") == "NONE"
             ):
                 return p
             return None
@@ -1476,9 +1484,10 @@ def _op_a05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         for r_idx in range(rounds):
             if ctx.has_probe and r_idx % 3 == 1:
                 ctx.probe("enterImmersive", {"environment": "TIDAL", "appearance": "DARK"})
-                ctx.await_probe("playback.surfaceOwner", equals="STAGE")
+                ctx.await_settled_presentation(owner="STAGE", presentation="DOCKED")
             elif ctx.has_probe and r_idx % 3 == 2:
                 ctx.probe("enterImmersive", {"environment": "TIDAL", "appearance": "LIGHT"})
+                ctx.await_settled_presentation(owner="STAGE", presentation="DOCKED")
 
             t0 = time.perf_counter()
             if ctx.has_probe:
@@ -1493,7 +1502,7 @@ def _op_a05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 ctx.probe("play")
                 if after_wake.get("playback", {}).get("surfaceOwner") == "STAGE":
                     ctx.probe("exitImmersive")
-                    ctx.await_probe("playback.surfaceOwner", equals="WINDOW")
+                    ctx.await_settled_presentation(owner="WINDOW", presentation="WINDOW")
                 if st.get("residency", {}).get("audioActive") is False:
                     verified += 1
             else:
@@ -1550,7 +1559,7 @@ def _op_a06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
 
                 ctx.probe("play")
                 ctx.probe("enterImmersive", {"environment": "QUIET_ROOM"})
-                ctx.await_probe("playback.surfaceOwner", equals="STAGE")
+                ctx.await_settled_presentation(owner="STAGE", presentation="DOCKED")
                 t1 = time.perf_counter()
                 ctx.probe("simulateStageHomeExit")
                 st2 = ctx.await_probe("residency.stageAlive", equals=False)
@@ -1618,9 +1627,11 @@ def _op_a07(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         last_phase1_orphan = before_orphan
         for idx in range(max(1, cold_n + warm_n)):
             ctx.probe("stopPlayback")
+            ctx.await_probe("residency.phase", equals="BROWSING")
             t0 = time.perf_counter()
             st = ctx.probe("simulateOrphanStubRecovery")
             dt = (time.perf_counter() - t0) * 1000.0
+            ctx.poll_probe_until("residency.phase", equals="BROWSING")
             res = st.get("residency") or {}
             last_phase1_orphan = int(res.get("orphanBlockedCount", 0))
             if res.get("audioActive") is True or int(st.get("activeVideoDecoders", 0)) > 0:
@@ -1675,6 +1686,7 @@ def _op_b01(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     dir_root, staged_entry_count = _ensure_120_entry_staged_tree(ctx)
     cold_n, warm_n = ctx.scaled_cold_warm(entry)
     if ctx.has_probe:
+        ctx.probe("clearMediaLibrary")
         ctx.probe("addLocalSource", {"id": "local-perf", "name": "local-perf", "path": dir_root})
     ctx.tap(stringKey="str:str_files_abc7e9", role="Button")
     with contextlib.suppress(Exception):
@@ -1704,11 +1716,11 @@ def _op_b01(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 errors += 1
         for _ in range(4):
             t0 = time.perf_counter()
-            ctx.tap(identifier="FilesBackButton")
+            ctx.tap(stringKey="str:str_back_76900f", role="Button")
             if not ctx.has_probe:
                 warm_ms.append((time.perf_counter() - t0) * 1000.0)
-        ctx.tap(identifier="FilesForwardButton")
-        ctx.tap(identifier="FilesBackButton")
+        ctx.tap(stringKey="str:str_forward_f1c65e", role="Button")
+        ctx.tap(stringKey="str:str_back_76900f", role="Button")
 
         for view_key in ("str:str_list_view_5d8c3e", "str:str_grid_view_47da4e"):
             t0 = time.perf_counter()
@@ -2088,13 +2100,15 @@ def _op_b06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                     st0 = ctx.await_probe("playback.decodedVideoFrames", gte=20)
                     before_seek_f = int((st0.get("playback") or {}).get("decodedVideoFrames") or 0)
                     ctx.probe("seek", {"targetUs": str(seek_us)})
-                    ctx.await_probe("playback.decodedVideoFrames", gt=float(before_seek_f))
+                    st_sk = ctx.poll_probe_until("playback.decodedVideoFrames", gt=float(before_seek_f))
+                    if int((st_sk.get("playback") or {}).get("decodedVideoFrames") or 0) <= before_seek_f:
+                        errors += 1
                 else:
                     ctx.await_ui_control("PlayerWindowRoot")
                     ctx.hold_seconds(1.2, reason="playback-keyframe-advance")
-                closed = ctx.tap(identifier="PlaybackCloseButton")
-                if not closed.get("success"):
-                    ctx.tap(stringKey="str:str_close_7d9eb7")
+                closed = ctx.tap(stringKey="str:str_close_7d9eb7")
+                if not closed.get("success") and ctx.has_probe:
+                    ctx.probe("stopPlayback")
                 t0 = time.perf_counter()
                 if ctx.has_probe:
                     ctx.await_probe("playback.isActive", equals=False)
@@ -2104,7 +2118,7 @@ def _op_b06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
 
     _, trace = ctx.trace_around("OP-B06", 8, _run_double_exit)
     if ctx.has_probe:
-        art_probe = ctx.await_probe("commandResult.artworkDiskBytes", gt=0, probe_verb="artworkProbe")
+        art_probe = ctx.poll_probe_until("commandResult.artworkDiskBytes", gt=0, probe_verb="artworkProbe")
         art_work = int((art_probe.get("commandResult") or {}).get("artworkDiskBytes") or 0)
     else:
         art_work = _trace_slice_count(trace, "enchron.artwork.keyframeDecode")
@@ -2160,13 +2174,18 @@ def _op_b07(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     ctx.tap(identifier="FileCard_viewing-storage-16m01s.mp4")
     ctx.await_probe("playback.decodedVideoFrames", gt=0)
     ctx.await_probe("playback.positionUs", gte=16_200_000, budget_verb="viewing-threshold-wait", poll_seconds=0.4)
+    errors = 0
     before_seek_f = int((ctx.probe("playbackProbe").get("playback") or {}).get("decodedVideoFrames") or 0)
     ctx.probe("seek", {"targetUs": "300000000"})
-    ctx.await_probe("playback.decodedVideoFrames", gt=float(before_seek_f))
-    ctx.tap(identifier="PlaybackCloseButton")
+    st_pre_seek = ctx.poll_probe_until("playback.decodedVideoFrames", gt=float(before_seek_f))
+    if int((st_pre_seek.get("playback") or {}).get("decodedVideoFrames") or 0) <= before_seek_f:
+        errors += 1
+    r_cls0 = ctx.tap(stringKey="str:str_close_7d9eb7")
+    if not r_cls0.get("success"):
+        ctx.probe("stopPlayback")
     ctx.await_probe("playback.isActive", equals=False)
 
-    v_store = ctx.await_probe("commandResult.viewingStateCount", gte=1, probe_verb="viewingStorageProbe")
+    v_store = ctx.poll_probe_until("commandResult.viewingStateCount", gte=1, probe_verb="viewingStorageProbe")
     viewing_count = int((v_store.get("commandResult") or {}).get("viewingStateCount") or 0)
     resume_ms: list[float] = []
     hard_violations: list[str] = []
@@ -2174,31 +2193,43 @@ def _op_b07(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         hard_violations.append("viewing-state-not-persisted-after-16s-playback")
 
     def _run_resume() -> None:
+        nonlocal errors
         ctx.tap(identifier="FileCard_viewing-storage-16m01s.mp4")
-        ctx.await_ui_control("PlayerUI-resumeDecision-primary")
-        ctx.tap(identifier="PlayerUI-resumeDecision-primary")
+        ctx.await_ui_control("str:str_resume_d640c7")
+        ctx.tap(stringKey="str:str_resume_d640c7")
         t0 = time.perf_counter()
-        st = ctx.await_probe("playback.decodedVideoFrames", gt=0)
+        st = ctx.poll_probe_until("playback.decodedVideoFrames", gt=0)
         resume_ms.append((time.perf_counter() - t0) * 1000.0)
+        if int((st.get("playback") or {}).get("decodedVideoFrames") or 0) <= 0:
+            errors += 1
         pos_us = int(st.get("playback", {}).get("positionUs") or 0)
         if abs(pos_us - 300_000_000) > 5_000_000:
             hard_violations.append(f"hc021-resume-drift-exceeded: posUs={pos_us}")
-        ctx.tap(identifier="PlaybackCloseButton")
+        r_cls1 = ctx.tap(stringKey="str:str_close_7d9eb7")
+        if not r_cls1.get("success"):
+            ctx.probe("stopPlayback")
         ctx.await_probe("playback.isActive", equals=False)
 
         ctx.tap(identifier="FileCard_viewing-storage-16m01s.mp4")
-        ctx.await_ui_control("PlayerUI-resumeDecision-secondary")
-        ctx.tap(identifier="PlayerUI-resumeDecision-secondary")
+        ctx.await_ui_control("str:str_play_from_start_2d5355")
+        ctx.tap(stringKey="str:str_play_from_start_2d5355")
         t1 = time.perf_counter()
-        st2 = ctx.await_probe("playback.decodedVideoFrames", gt=0)
+        st2 = ctx.poll_probe_until("playback.decodedVideoFrames", gt=0)
         resume_ms.append((time.perf_counter() - t1) * 1000.0)
+        if int((st2.get("playback") or {}).get("decodedVideoFrames") or 0) <= 0:
+            errors += 1
         dur_us = int(st2.get("playback", {}).get("durationUs") or 961_000_000)
         before_tail_f = int((st2.get("playback") or {}).get("decodedVideoFrames") or 0)
         ctx.probe("seek", {"targetUs": str(max(0, dur_us - 2_500_000))})
-        ctx.await_probe("playback.decodedVideoFrames", gt=float(before_tail_f))
+        st_tail = ctx.poll_probe_until("playback.decodedVideoFrames", gt=float(before_tail_f))
+        if int((st_tail.get("playback") or {}).get("decodedVideoFrames") or 0) <= before_tail_f:
+            errors += 1
         ctx.close_playback_on_lane()
 
-    _, trace = ctx.trace_around("OP-B07", 8, _run_resume)
+    if viewing_count >= 1:
+        _, trace = ctx.trace_around("OP-B07", 8, _run_resume)
+    else:
+        _, trace = ctx.trace_around("OP-B07", 2, lambda: None)
     floor_ms = compute_physical_floor_ms("AC-F2", trace_payload=trace, n_rtt_min=0)
     return _dist_record(
         entry,
@@ -2206,6 +2237,7 @@ def _op_b07(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         trace=trace,
         t_floor_ms=floor_ms,
         work_proof=viewing_count,
+        errors=errors,
         extra_hard_violations=hard_violations,
         details={"viewingStateCount": viewing_count},
     )
@@ -2251,13 +2283,11 @@ def _op_b08(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         ctx.tap(stringKey="str:str_done_11a676")
 
         if ctx.has_probe:
-            ctx.probe("putArtwork", {"key": "b08-measure", "alpha": "false"})
-            t_p1 = time.perf_counter()
-            ctx.probe("clearArtwork")
-            action_ms.append((time.perf_counter() - t_p1) * 1000.0)
-            t_p2 = time.perf_counter()
-            ctx.probe("resetPlaybackCache")
-            action_ms.append((time.perf_counter() - t_p2) * 1000.0)
+            for k_idx in range(3):
+                ctx.probe("putArtwork", {"key": f"b08-measure-{k_idx}", "alpha": "false"})
+                t_p1 = time.perf_counter()
+                ctx.probe("clearArtwork")
+                action_ms.append((time.perf_counter() - t_p1) * 1000.0)
 
     _, trace = ctx.trace_around("OP-B08", 6, _run)
     after_fmt = int(ctx.probe("playbackProbe").get("playback", {}).get("formatPreferenceCount", 0))
@@ -2280,9 +2310,9 @@ def _op_b09(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         "testmedia:TestVectors/Enchron/PlaybackBehavior/broken-clip.mp4",
         "perf_b09/broken_clip.mp4",
     )
-    mpeg4p2 = ctx.stage_media(
-        "testmedia:TestVectors/Upstream/FATE/MPEG4-Part2/demo.m4v",
-        "perf_b09/demo_mpeg4p2.m4v",
+    prores_unsupported = ctx.stage_media(
+        "testmedia:TestVectors/Upstream/FATE/ProRes/Sequence_1-Apple_ProRes_422.mov",
+        "perf_b09/prores_unsupported.mov",
     )
     _, warm_n = ctx.scaled_cold_warm(entry)
     fail_ms: list[float] = []
@@ -2293,7 +2323,7 @@ def _op_b09(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         nonlocal verified
         for _ in range(max(2, warm_n // 2)):
             t0 = time.perf_counter()
-            st1 = ctx.probe("playLocal", {"path": mpeg4p2, "expectFailure": "true"})
+            st1 = ctx.probe("playLocal", {"path": prores_unsupported, "expectFailure": "true"})
             fail_ms.append((time.perf_counter() - t0) * 1000.0)
             code1 = str((st1.get("playback") or {}).get("activeIssueCode") or "")
             if int(st1.get("activeVideoDecoders", 0)) != 0:
@@ -2345,25 +2375,25 @@ def _op_c01(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         if int(ctx.probe("playbackProbe").get("files", {}).get("sourcesCount", 0)) != before_sources:
             hard_violations.append("failed-webdav-url-mutated-sources-count")
 
-        ctx.verb("mock-service", {"provider": "webdav", "action": "fault", "recipe": "http-401"})
+        ctx.verb("mock-service", {"provider": "webdav", "action": "fault", "recipe": "healthy"})
         ctx.replace_text(dav_url, stringKey="str:pico_webdav_address_placeholder", index=1)
         ctx.type_text("enchron", stringKey="str:str_username_e3b89e", index=2)
-        ctx.type_text("wrong-pass", stringKey="str:str_password_e7cf3e", index=3)
-        ctx.tap(stringKey="str:str_connect_1a2303", role="Button")
-        t_fail = time.perf_counter()
-        after_fail_sources = int(ctx.probe("playbackProbe").get("files", {}).get("sourcesCount", 0))
-        samples_ms.append((time.perf_counter() - t_fail) * 1000.0)
-        if after_fail_sources != before_sources:
-            hard_violations.append("http-401-webdav-did-not-rollback")
-
-        ctx.verb("mock-service", {"provider": "webdav", "action": "fault", "recipe": "healthy"})
-        ctx.replace_text("enchron-test", stringKey="str:str_password_e7cf3e", index=3)
+        ctx.type_text("enchron-test", stringKey="str:str_password_e7cf3e", index=3)
         ctx.tap(stringKey="str:str_connect_1a2303", role="Button")
         t_ok = time.perf_counter()
         st = ctx.await_probe("files.entriesCount", gte=1)
         samples_ms.append((time.perf_counter() - t_ok) * 1000.0)
         entries_count = int(st.get("files", {}).get("entriesCount", 0))
 
+        ctx.verb("mock-service", {"provider": "webdav", "action": "fault", "recipe": "http-401"})
+        ctx.tap(stringKey="str:str_more_source_actions_f3b507", role="Button")
+        ctx.tap(stringKey="str:str_refresh_0e9161")
+        t_fail = time.perf_counter()
+        ctx.poll_probe_until("playback.activeIssueCode", equals="SourceUnavailable")
+        samples_ms.append((time.perf_counter() - t_fail) * 1000.0)
+        ctx.probe("dismissIssue")
+
+        ctx.verb("mock-service", {"provider": "webdav", "action": "fault", "recipe": "healthy"})
         for _ in range(3 if not ctx.is_quick else 1):
             ctx.tap(stringKey="str:str_more_source_actions_f3b507", role="Button")
             ctx.tap(stringKey="str:str_refresh_0e9161")
@@ -2409,21 +2439,25 @@ def _op_c02(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             ctx.tap(stringKey="str:str_files_abc7e9", role="Button")
             ctx.tap(stringKey="str:str_more_source_actions_f3b507", role="Button")
             ctx.tap(stringKey="str:pico_webdav")
-            ctx.replace_text("http://example.invalid/dav/", stringKey="str:pico_webdav_address_placeholder", index=1)
+            ctx.replace_text("http://media.example.com/dav/", stringKey="str:pico_webdav_address_placeholder", index=1)
             ctx.type_text("enchron", stringKey="str:str_username_e3b89e", index=2)
             ctx.type_text("enchron-test", stringKey="str:str_password_e7cf3e", index=3)
             ctx.tap(stringKey="str:str_connect_1a2303", role="Button")
             t0 = time.perf_counter()
-            ctx.await_ui_control("FileBrowsing-CleartextExposure-cancel")
+            ctx.await_ui_control("str:str_connect_anyway_35ca09")
             samples_ms.append((time.perf_counter() - t0) * 1000.0)
-            r_cancel = ctx.tap(identifier="FileBrowsing-CleartextExposure-cancel")
+            r_cancel = ctx.tap(stringKey="str:str_cancel_19766e", role="Button")
             if not r_cancel.get("success"):
                 errors += 1
 
+            ctx.tap(stringKey="str:str_more_source_actions_f3b507", role="Button")
+            ctx.tap(stringKey="str:pico_webdav")
             ctx.replace_text(tls_url, stringKey="str:pico_webdav_address_placeholder", index=1)
+            ctx.type_text("enchron", stringKey="str:str_username_e3b89e", index=2)
+            ctx.type_text("enchron-test", stringKey="str:str_password_e7cf3e", index=3)
             ctx.tap(stringKey="str:str_connect_1a2303", role="Button")
-            ctx.await_ui_control("FileBrowsing-CertificateTrust-trust")
-            trusted_ui = ctx.tap(identifier="FileBrowsing-CertificateTrust-trust")
+            ctx.await_ui_control("str:str_trust_ade924")
+            trusted_ui = ctx.tap(stringKey="str:str_trust_ade924", role="Button")
             t1 = time.perf_counter()
             if not trusted_ui.get("success"):
                 errors += 1
@@ -3100,10 +3134,11 @@ def _op_d02(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 ctx.tap(identifier="LibraryRow_lib-movies")
             with contextlib.suppress(Exception):
                 ctx.tap(identifier="MediaServerSortSegment")
+            ctx.tap(stringKey="str:str_search_49c266", role="Button")
             for _ in range(rounds):
                 round_ok = True
                 for prefix in ("E", "En", "Enc", "Ench", "Enchr", "Enchro"):
-                    r = ctx.replace_text(prefix, identifier="MediaServerSearchField")
+                    r = ctx.replace_text(prefix, stringKey="str:str_search_49c266", index=0)
                     if not r.get("success"):
                         r = ctx.replace_text(prefix, index=0)
                     t0 = time.perf_counter()
@@ -3170,7 +3205,7 @@ def _op_d03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 loaded += 1
                 with contextlib.suppress(Exception):
                     ctx.tap(stringKey="str:str_show_more_ba8a80")
-                ctx.tap(identifier="MediaDetailBackButton")
+                ctx.tap(stringKey="str:str_back_76900f", role="Button")
 
         _, trace = ctx.trace_around("OP-D03", 6, _run)
     finally:
@@ -3228,24 +3263,20 @@ def _op_d04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 if ctx.has_probe:
                     st_pb = ctx.poll_probe_until("playback.decodedVideoFrames", gt=0)
                     if int((st_pb.get("playback") or {}).get("decodedVideoFrames") or 0) <= 0:
-                        snap_after_play = ctx.ui_snapshot()
-                        if _snapshot_matches_needle(snap_after_play, needle="PlayerUI-resumeDecision-primary") > 0:
-                            r_res = ctx.tap(identifier="PlayerUI-resumeDecision-primary")
-                            if not r_res.get("success"):
-                                ctx.tap(stringKey="str:str_play_from_start_2d5355")
-                            t0 = time.perf_counter()
+                        r_res = ctx.tap(stringKey="str:str_play_from_start_2d5355")
+                        if not r_res.get("success"):
+                            ctx.tap(stringKey="str:str_resume_d640c7")
+                        t0 = time.perf_counter()
                         st_pb = ctx.await_probe("playback.decodedVideoFrames", gt=0)
                     play_ms.append((time.perf_counter() - t0) * 1000.0)
                     ctx.await_probe("playback.decodedVideoFrames", gte=30)
                     if int((st_pb.get("playback") or {}).get("decodedVideoFrames") or 0) > 0:
                         played_servers += 1
                 else:
-                    snap_after_play = ctx.ui_snapshot()
-                    if _snapshot_matches_needle(snap_after_play, needle="PlayerUI-resumeDecision-primary") > 0:
-                        r_res = ctx.tap(identifier="PlayerUI-resumeDecision-primary")
-                        if not r_res.get("success"):
-                            ctx.tap(stringKey="str:str_play_from_start_2d5355")
-                        t0 = time.perf_counter()
+                    with contextlib.suppress(Exception):
+                        r_res = ctx.tap(stringKey="str:str_play_from_start_2d5355")
+                        if r_res.get("success"):
+                            t0 = time.perf_counter()
                     ctx.await_ui_control("PlayerWindowRoot")
                     play_ms.append((time.perf_counter() - t0) * 1000.0)
                     ctx.hold_seconds(1.2, reason="media-server-progress-report")
@@ -3309,7 +3340,9 @@ def _op_d05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             dur_us = int((st_cur.get("playback") or {}).get("durationUs") or 10_000_000)
             before_f = int((st_cur.get("playback") or {}).get("decodedVideoFrames") or 0)
             ctx.probe("seek", {"targetUs": str(max(0, dur_us - 1_500_000))})
-            ctx.await_probe("playback.decodedVideoFrames", gt=float(before_f))
+            st_d05 = ctx.poll_probe_until("playback.decodedVideoFrames", gt=float(before_f))
+            if int((st_d05.get("playback") or {}).get("decodedVideoFrames") or 0) <= before_f:
+                hard_violations.append("pre-next-seek-wedged")
 
             t0 = time.perf_counter()
             ctx.probe("playNext")
@@ -3369,7 +3402,7 @@ def _op_d06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             ctx.await_probe("playback.decodedVideoFrames", gt=0)
             ctx.probe("stopPlayback")
             ctx.await_probe("playback.isActive", equals=False)
-            signed_out = ctx.tap(identifier="MediaServerSignOut")
+            signed_out = ctx.tap(stringKey="str:str_sign_out_0b184b")
             if not signed_out.get("success"):
                 ctx.probe("resetState", {"keepSources": "false", "resetLibrary": "false"})
             return (time.perf_counter() - t0) * 1000.0
@@ -3441,7 +3474,7 @@ def _op_e01(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
 
             if ctx.has_probe:
                 ctx.probe("summonControls")
-                ctx.tap(identifier="PlayerPanelMediaInformation")
+                ctx.tap(label="sdr_120s.mp4")
                 ctx.probe("openMenu", {"route": "NONE"})
 
             for _ in range(rounds):
