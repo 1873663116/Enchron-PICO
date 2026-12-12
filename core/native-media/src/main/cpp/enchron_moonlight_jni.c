@@ -18,6 +18,7 @@
 #include <opus/opus_multistream.h>
 
 typedef struct MoonlightGlobalState {
+    pthread_mutex_t conn_lock;
     pthread_mutex_t lock;
     jobject callback_ref;
     jmethodID on_video_setup_mid;
@@ -42,6 +43,7 @@ typedef struct MoonlightGlobalState {
 } MoonlightGlobalState;
 
 static MoonlightGlobalState g_ml = {
+    .conn_lock = PTHREAD_MUTEX_INITIALIZER,
     .lock = PTHREAD_MUTEX_INITIALIZER
 };
 
@@ -283,9 +285,18 @@ static void ml_connection_started(void) {
 static void ml_connection_terminated(int errorCode) {
     int did_attach = 0;
     JNIEnv *env = enchron_attach_env(&did_attach);
-    if (env && g_ml.callback_ref && g_ml.on_connection_terminated_mid) {
-        (*env)->CallVoidMethod(env, g_ml.callback_ref, g_ml.on_connection_terminated_mid, (jint)errorCode);
-        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    if (env) {
+        pthread_mutex_lock(&g_ml.lock);
+        jobject local_cb = g_ml.callback_ref ? (*env)->NewLocalRef(env, g_ml.callback_ref) : NULL;
+        jmethodID mid = g_ml.on_connection_terminated_mid;
+        pthread_mutex_unlock(&g_ml.lock);
+        if (local_cb && mid) {
+            (*env)->CallVoidMethod(env, local_cb, mid, (jint)errorCode);
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        }
+        if (local_cb) {
+            (*env)->DeleteLocalRef(env, local_cb);
+        }
     }
     enchron_detach_env(did_attach);
 }
@@ -348,6 +359,7 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeStartConne
     if (!jaddress || !jappVersion || !callbackObj) {
         return -1;
     }
+    pthread_mutex_lock(&g_ml.conn_lock);
     pthread_mutex_lock(&g_ml.lock);
     if (g_ml.callback_ref) {
         (*env)->DeleteGlobalRef(env, g_ml.callback_ref);
@@ -438,6 +450,16 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeStartConne
     (*env)->ReleaseStringUTFChars(env, jappVersion, appVer);
     if (gfeVer) (*env)->ReleaseStringUTFChars(env, jgfeVersion, gfeVer);
     if (rtspUrl) (*env)->ReleaseStringUTFChars(env, jrtspUrl, rtspUrl);
+    if (rc != 0) {
+        LiStopConnection();
+        pthread_mutex_lock(&g_ml.lock);
+        if (g_ml.callback_ref) {
+            (*env)->DeleteGlobalRef(env, g_ml.callback_ref);
+            g_ml.callback_ref = NULL;
+        }
+        pthread_mutex_unlock(&g_ml.lock);
+    }
+    pthread_mutex_unlock(&g_ml.conn_lock);
     return (jint)rc;
 }
 
@@ -447,6 +469,8 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeStopConnec
     jobject thiz
 ) {
     (void)thiz;
+    LiInterruptConnection();
+    pthread_mutex_lock(&g_ml.conn_lock);
     LiStopConnection();
     pthread_mutex_lock(&g_ml.lock);
     if (g_ml.callback_ref) {
@@ -454,6 +478,7 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeStopConnec
         g_ml.callback_ref = NULL;
     }
     pthread_mutex_unlock(&g_ml.lock);
+    pthread_mutex_unlock(&g_ml.conn_lock);
 }
 
 JNIEXPORT void JNICALL

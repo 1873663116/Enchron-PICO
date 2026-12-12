@@ -5,6 +5,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import java.io.File
+import java.lang.ref.WeakReference
 import java.net.URI
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -12,6 +13,7 @@ import java.security.SecureRandom
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.util.Date
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLContext
@@ -77,36 +79,76 @@ class CertificatePinStore(
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val pins = LinkedHashMap<String, String>()
+    private val policies = mutableListOf<WeakReference<ServerTrustPolicy>>()
 
     init {
         load()
     }
 
     @Synchronized
+    internal fun registerPolicy(policy: ServerTrustPolicy) {
+        policies.removeAll { ref ->
+            val existing = ref.get()
+            existing == null || existing === policy
+        }
+        policies.add(WeakReference(policy))
+    }
+
+    private fun activePoliciesLocked(): List<ServerTrustPolicy> {
+        val active = mutableListOf<ServerTrustPolicy>()
+        val iterator = policies.iterator()
+        while (iterator.hasNext()) {
+            val policy = iterator.next().get()
+            if (policy == null) {
+                iterator.remove()
+            } else {
+                active.add(policy)
+            }
+        }
+        return active
+    }
+
+    @Synchronized
     fun fingerprintFor(host: String): String? = pins[normalizeHost(host)]
 
-    @Synchronized
     fun trustFingerprint(host: String, derSha256Hex: String) {
-        pins[normalizeHost(host)] = derSha256Hex.uppercase()
-        save()
+        val normalized = normalizeHost(host)
+        val updated = derSha256Hex.uppercase()
+        val listeners = synchronized(this) {
+            val previous = pins.put(normalized, updated)
+            save()
+            if (previous != null && previous != updated) activePoliciesLocked() else emptyList()
+        }
+        listeners.forEach { it.evictIdleConnections() }
     }
 
-    @Synchronized
     fun removePin(host: String) {
-        pins.remove(normalizeHost(host))
-        save()
+        val listeners = synchronized(this) {
+            val removed = pins.remove(normalizeHost(host))
+            save()
+            if (removed != null) activePoliciesLocked() else emptyList()
+        }
+        listeners.forEach { it.evictIdleConnections() }
     }
 
-    @Synchronized
     fun clear() {
-        pins.clear()
-        backingFile?.delete()
+        val listeners = synchronized(this) {
+            val hadPins = pins.isNotEmpty()
+            pins.clear()
+            backingFile?.delete()
+            if (hadPins) activePoliciesLocked() else emptyList()
+        }
+        listeners.forEach { it.evictIdleConnections() }
     }
 
-    @Synchronized
     fun reload() {
-        pins.clear()
-        load()
+        val listeners = synchronized(this) {
+            val before = LinkedHashMap(pins)
+            pins.clear()
+            load()
+            if (before != pins) activePoliciesLocked() else emptyList()
+        }
+        listeners.forEach { it.evictIdleConnections() }
     }
 
     @Synchronized
@@ -157,9 +199,37 @@ class ServerTrustPolicy(
     @Volatile var approvalHandler: (suspend (ServerCertificateApproval) -> Boolean)? = null,
     @Volatile var certificateChangeHandler: ((ServerCertificateChange) -> Unit)? = null
 ) {
+    private data class ClientCacheKey(
+        val normalizedHost: String,
+        val connectTimeoutSeconds: Long,
+        val readTimeoutSeconds: Long
+    )
+
     private val globalApprovalDepth = AtomicInteger(0)
     private val addressLock = Any()
     private val connectionApprovalDepth = HashMap<String, Int>()
+    private val baseHttpClientLazy = lazy { OkHttpClient() }
+    private val baseHttpClient: OkHttpClient by baseHttpClientLazy
+    private val clientCache = ConcurrentHashMap<ClientCacheKey, OkHttpClient>()
+    private val sslContexts = ConcurrentHashMap.newKeySet<SSLContext>()
+
+    init {
+        pinStore.registerPolicy(this)
+    }
+
+    internal fun evictIdleConnections() {
+        for (sslContext in sslContexts) {
+            val sessionContext = sslContext.clientSessionContext ?: continue
+            val ids = sessionContext.ids
+            while (ids.hasMoreElements()) {
+                val id = ids.nextElement()
+                sessionContext.getSession(id)?.invalidate()
+            }
+        }
+        if (baseHttpClientLazy.isInitialized()) {
+            baseHttpClient.connectionPool.evictAll()
+        }
+    }
 
     fun enterApprovalWindow() {
         globalApprovalDepth.incrementAndGet()
@@ -296,19 +366,27 @@ class ServerTrustPolicy(
         connectTimeoutSeconds: Long = 15L,
         readTimeoutSeconds: Long = 30L
     ): OkHttpClient {
-        val tm = HostBoundTofuTrustManager(host, this, systemTrustManager)
-        val sslContext = SSLContext.getInstance("TLS")
-        sslContext.init(null, arrayOf(tm), SecureRandom())
-        return OkHttpClient.Builder()
-            .connectTimeout(connectTimeoutSeconds, TimeUnit.SECONDS)
-            .readTimeout(readTimeoutSeconds, TimeUnit.SECONDS)
-            .writeTimeout(readTimeoutSeconds, TimeUnit.SECONDS)
-            .sslSocketFactory(sslContext.socketFactory, tm)
-            .hostnameVerifier { hostname, session ->
-                val pinned = pinStore.fingerprintFor(hostname) != null || pinStore.fingerprintFor(host) != null
-                pinned || javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(hostname, session)
-            }
-            .build()
+        val key = ClientCacheKey(
+            normalizedHost = host.trim().lowercase(),
+            connectTimeoutSeconds = connectTimeoutSeconds,
+            readTimeoutSeconds = readTimeoutSeconds
+        )
+        return clientCache.computeIfAbsent(key) { cacheKey ->
+            val tm = HostBoundTofuTrustManager(cacheKey.normalizedHost, this, systemTrustManager)
+            val sslContext = SSLContext.getInstance("TLS")
+            sslContext.init(null, arrayOf(tm), SecureRandom())
+            sslContexts.add(sslContext)
+            baseHttpClient.newBuilder()
+                .connectTimeout(cacheKey.connectTimeoutSeconds, TimeUnit.SECONDS)
+                .readTimeout(cacheKey.readTimeoutSeconds, TimeUnit.SECONDS)
+                .writeTimeout(cacheKey.readTimeoutSeconds, TimeUnit.SECONDS)
+                .sslSocketFactory(sslContext.socketFactory, tm)
+                .hostnameVerifier { hostname, session ->
+                    val pinned = pinStore.fingerprintFor(hostname) != null || pinStore.fingerprintFor(cacheKey.normalizedHost) != null
+                    pinned || javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(hostname, session)
+                }
+                .build()
+        }
     }
 
     private class HostBoundTofuTrustManager(

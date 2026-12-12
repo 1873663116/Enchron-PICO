@@ -3,6 +3,7 @@ package com.xiongzhipeng.enchron.gamestreaming
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.Looper
 import android.os.Trace
 import android.view.Surface
 import com.xiongzhipeng.enchron.nativemedia.NativeClientIdentity
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.security.SecureRandom
@@ -70,6 +72,8 @@ class MoonlightStreamCoordinator(
     private var initialStateSynced: Boolean = !deferInitialLoad
     @Volatile
     private var launchJob: Job? = null
+    @Volatile
+    private var quitJob: Job? = null
 
     private val _state = MutableStateFlow(
         if (deferInitialLoad) {
@@ -304,8 +308,18 @@ class MoonlightStreamCoordinator(
             presentation = presentation
         )
 
-        launchJob?.cancel()
+        val priorLaunch = launchJob
+        val priorQuit = quitJob
+        if (priorLaunch != null) {
+            runCatching { NativeMoonlightClient.interruptConnection() }
+            priorLaunch.cancel()
+        }
         launchJob = scope.launch {
+            priorLaunch?.join()
+            priorQuit?.join()
+            if (!isActive || _state.value.session.state != MoonlightSessionState.CONNECTING) {
+                return@launch
+            }
             runCatching {
                 val id = ensureClientIdentity()
                 val riAesKey = ByteArray(16).also { random.nextBytes(it) }
@@ -362,7 +376,12 @@ class MoonlightStreamCoordinator(
                     throw IllegalStateException("LiStartConnection returned $rc")
                 }
             }.onFailure { err ->
-                if (err is kotlinx.coroutines.CancellationException) return@onFailure
+                if (!isActive ||
+                    err is kotlinx.coroutines.CancellationException ||
+                    _state.value.session.state == MoonlightSessionState.DISCONNECTED
+                ) {
+                    return@onFailure
+                }
                 val msg = err.message ?: err.javaClass.simpleName
                 _state.value = _state.value.copy(
                     statusMessage = msg,
@@ -376,28 +395,62 @@ class MoonlightStreamCoordinator(
     }
 
     fun disconnectStream(quitHostApp: Boolean) {
-        launchJob?.cancel()
+        val prevLaunch = launchJob
         launchJob = null
+        val prevQuit = quitJob
+        quitJob = null
         val hostId = _state.value.session.activeHostId
-        runCatching { NativeMoonlightClient.stopConnection() }
-        activeDecoder?.close()
-        activeDecoder = null
-        activeAudioOut?.close()
-        activeAudioOut = null
-        if (quitHostApp && hostId != null) {
-            scope.launch {
-                val host = hostStore.get(hostId) ?: return@launch
-                val id = ensureClientIdentity()
-                httpClient.cancelActiveApp(host, id)
-            }
-        }
         _state.value = _state.value.copy(
             session = _state.value.session.copy(
                 state = MoonlightSessionState.DISCONNECTED,
                 pointerCaptured = false
             )
         )
+        runCatching { NativeMoonlightClient.interruptConnection() }
+        prevLaunch?.cancel()
+        if (!isMainLooperThread()) {
+            if (prevLaunch != null || prevQuit != null) {
+                runBlocking {
+                    prevLaunch?.join()
+                    prevQuit?.join()
+                }
+            }
+            runCatching { NativeMoonlightClient.stopConnection() }
+            activeDecoder?.close()
+            activeDecoder = null
+            activeAudioOut?.close()
+            activeAudioOut = null
+            if (quitHostApp && hostId != null) {
+                val host = hostStore.get(hostId)
+                if (host != null) {
+                    runCatching {
+                        val id = ensureClientIdentity()
+                        httpClient.cancelActiveApp(host, id)
+                    }
+                }
+            }
+        } else {
+            activeDecoder?.close()
+            activeDecoder = null
+            activeAudioOut?.close()
+            activeAudioOut = null
+            quitJob = scope.launch {
+                prevLaunch?.join()
+                prevQuit?.join()
+                runCatching { NativeMoonlightClient.stopConnection() }
+                if (quitHostApp && hostId != null) {
+                    val host = hostStore.get(hostId) ?: return@launch
+                    runCatching {
+                        val id = ensureClientIdentity()
+                        httpClient.cancelActiveApp(host, id)
+                    }
+                }
+            }
+        }
     }
+
+    private fun isMainLooperThread(): Boolean =
+        runCatching { Looper.getMainLooper()?.thread === Thread.currentThread() }.getOrDefault(false)
 
     fun startDiscovery() {
         val ctx = context ?: return
@@ -492,6 +545,7 @@ class MoonlightStreamCoordinator(
                     (videoFormat and 0x0F00) != 0 -> "hevc"
                     else -> "h264"
                 }
+                activeDecoder?.close()
                 val dec = MediaCodecVideoDecoder()
                 dec.configure(
                     codecName = codecName,
@@ -551,6 +605,7 @@ class MoonlightStreamCoordinator(
             }
 
             override fun onAudioInit(sampleRate: Int, channels: Int, samplesPerFrame: Int) {
+                activeAudioOut?.close()
                 val out = AudioTrackClockOutput()
                 out.configure(sampleRate, channels, containerContext = context, lowLatency = true)
                 out.play(0L)
