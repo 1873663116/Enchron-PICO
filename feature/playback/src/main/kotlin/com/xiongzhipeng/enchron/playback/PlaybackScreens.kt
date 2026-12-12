@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -606,16 +608,21 @@ private fun ResidentChromeFadeHost(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val alpha by animateFloatAsState(
+    val alphaState = animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
         animationSpec = EnchronTransitions.controlsFloatSpec,
         label = "ResidentChromeFade"
     )
-    val hidden = !visible && alpha <= 0.001f
+    val hidden by remember(visible) {
+        derivedStateOf { !visible && alphaState.value <= 0.001f }
+    }
     Layout(
         content = content,
         modifier = modifier
-            .graphicsLayer { this.alpha = alpha }
+            .graphicsLayer {
+                compositingStrategy = CompositingStrategy.Offscreen
+                alpha = alphaState.value
+            }
             .let { base -> if (!visible) base.clearAndSetSemantics {} else base }
     ) { measurables, constraints ->
         if (hidden || measurables.isEmpty()) {

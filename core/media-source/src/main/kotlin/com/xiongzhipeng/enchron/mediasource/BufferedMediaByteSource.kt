@@ -11,6 +11,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
@@ -28,6 +29,8 @@ class BufferedMediaByteSource(
     private val pipelineLock = Any()
     private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lastTriggeredBlock = AtomicLong(-1L)
+    private val seekGeneration = AtomicLong(0L)
+    private val activeCallScopes: ConcurrentHashMap<CallCancelScope, Long> = ConcurrentHashMap()
 
     @Volatile
     private var pipeline: MediaReadPipeline? = null
@@ -69,14 +72,16 @@ class BufferedMediaByteSource(
             if (endExclusive <= offset) {
                 return 0
             }
+            val startSeekGen = seekGeneration.get()
             val result = try {
                 runBlocking { activePipeline.read(offset until endExclusive) }
             } catch (_: CancellationException) {
                 return -1
             } catch (err: MediaSourceReadFailureException) {
+                if (!cancelled.get() && seekGeneration.get() != startSeekGen) return -1
                 throw err
             } catch (err: IOException) {
-                if (cancelled.get()) return -1
+                if (cancelled.get() || seekGeneration.get() != startSeekGen) return -1
                 throw err
             }
             if (cancelled.get()) {
@@ -94,10 +99,17 @@ class BufferedMediaByteSource(
     }
 
     override fun onSeek() {
+        val nextSeekGen = seekGeneration.incrementAndGet()
         slidingPrefetchJob?.cancel()
+        for ((scope, scopeGen) in activeCallScopes.entries) {
+            if (scopeGen < nextSeekGen) {
+                scope.abort()
+            }
+        }
         val active = pipeline ?: return
+        val minPipelineGen = active.advanceSeekGeneration()
         prefetchScope.launch {
-            runCatching { active.cancelAllPrefetches() }
+            runCatching { active.cancelInFlightBefore(minPipelineGen) }
         }
     }
 
@@ -179,6 +191,13 @@ class BufferedMediaByteSource(
             }
             val subLength = min(maxSubRead, requested - filled)
             val callScope = CallCancelScope()
+            val callGen = seekGeneration.get()
+            activeCallScopes[callScope] = callGen
+            if (seekGeneration.get() != callGen) {
+                activeCallScopes.remove(callScope)
+                callScope.abort()
+                throw CancellationException("BufferedMediaByteSource read superseded by seek")
+            }
             val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
                 if (cause != null) {
                     callScope.abort()
@@ -189,6 +208,7 @@ class BufferedMediaByteSource(
                     delegate.readAt(start + filled.toLong(), buf, filled, subLength)
                 }
             } finally {
+                activeCallScopes.remove(callScope)
                 cancelHandle?.dispose()
             }
             if (n == 0) {

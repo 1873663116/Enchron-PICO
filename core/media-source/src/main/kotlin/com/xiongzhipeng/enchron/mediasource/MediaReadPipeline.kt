@@ -28,6 +28,7 @@ import java.nio.file.NoSuchFileException
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLException
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -342,8 +343,11 @@ class MediaReadPipeline(
     private var demandBytes = 0L
     private var prefetchBytes = 0L
     private val inFlight = HashMap<Long, Deferred<MediaByteRangeRead>>()
+    private val inFlightGen = HashMap<Long, Long>()
     private val prefetchTasks = HashMap<Long, Job>()
+    private val prefetchTaskGen = HashMap<Long, Long>()
     private val prefetchInFlight = HashSet<Long>()
+    private val currentGeneration = AtomicLong(0L)
     private var activeReads = 0
     private var observedContentLength: Long? = null
     private val probe = SourceProbe()
@@ -521,13 +525,17 @@ class MediaReadPipeline(
         )
     }
 
+    fun advanceSeekGeneration(): Long = currentGeneration.incrementAndGet()
+
     suspend fun cancelAll() {
         val toCancel = stateMutex.withLock {
             val jobs = ArrayList<Job>()
             jobs.addAll(inFlight.values)
             jobs.addAll(prefetchTasks.values)
             inFlight.clear()
+            inFlightGen.clear()
             prefetchTasks.clear()
+            prefetchTaskGen.clear()
             prefetchInFlight.clear()
             jobs
         }
@@ -546,10 +554,41 @@ class MediaReadPipeline(
             val jobs = ArrayList<Job>(prefetchTasks.size + prefetchInFlight.size)
             jobs.addAll(prefetchTasks.values)
             prefetchTasks.clear()
+            prefetchTaskGen.clear()
             for (pfBlock in prefetchInFlight) {
                 inFlight.remove(pfBlock)?.let { jobs.add(it) }
+                inFlightGen.remove(pfBlock)
             }
             prefetchInFlight.clear()
+            jobs
+        }
+        toCancel.forEach { it.cancel() }
+    }
+
+    suspend fun cancelInFlightBefore(minValidGeneration: Long) {
+        val toCancel = stateMutex.withLock {
+            val jobs = ArrayList<Job>(inFlight.size + prefetchTasks.size)
+            val inFlightIter = inFlight.entries.iterator()
+            while (inFlightIter.hasNext()) {
+                val entry = inFlightIter.next()
+                val blk = entry.key
+                if ((inFlightGen[blk] ?: 0L) < minValidGeneration) {
+                    jobs.add(entry.value)
+                    inFlightIter.remove()
+                    inFlightGen.remove(blk)
+                    prefetchInFlight.remove(blk)
+                }
+            }
+            val taskIter = prefetchTasks.entries.iterator()
+            while (taskIter.hasNext()) {
+                val entry = taskIter.next()
+                val blk = entry.key
+                if ((prefetchTaskGen[blk] ?: 0L) < minValidGeneration) {
+                    jobs.add(entry.value)
+                    taskIter.remove()
+                    prefetchTaskGen.remove(blk)
+                }
+            }
             jobs
         }
         toCancel.forEach { it.cancel() }
@@ -563,6 +602,7 @@ class MediaReadPipeline(
             val entry = taskIter.next()
             if (entry.key < anchorBlock || entry.key > windowEnd) {
                 jobs.add(entry.value)
+                prefetchTaskGen.remove(entry.key)
                 taskIter.remove()
             }
         }
@@ -571,6 +611,7 @@ class MediaReadPipeline(
             val pfBlock = inFlightIter.next()
             if (pfBlock < anchorBlock || pfBlock > windowEnd) {
                 inFlight.remove(pfBlock)?.let { jobs.add(it) }
+                inFlightGen.remove(pfBlock)
                 inFlightIter.remove()
             }
         }
@@ -679,6 +720,7 @@ class MediaReadPipeline(
             if (pending != null) {
                 if (demand) {
                     prefetchInFlight.remove(block)
+                    inFlightGen[block] = currentGeneration.get()
                 }
                 existing = pending
                 created = null
@@ -694,8 +736,11 @@ class MediaReadPipeline(
                 activeReads += 1
                 val deferred = CompletableDeferred<MediaByteRangeRead>()
                 inFlight[block] = deferred
+                inFlightGen[block] = currentGeneration.get()
                 if (!demand) {
                     prefetchInFlight.add(block)
+                } else {
+                    schedulePrefetchLocked(block)
                 }
                 existing = null
                 created = deferred
@@ -726,7 +771,10 @@ class MediaReadPipeline(
                 val finishedAt = wallClockSeconds()
                 stateMutex.withLock {
                     activeReads = max(0, activeReads - 1)
-                    if (inFlight[block] === deferred) inFlight.remove(block)
+                    if (inFlight[block] === deferred) {
+                        inFlight.remove(block)
+                        inFlightGen.remove(block)
+                    }
                     prefetchInFlight.remove(block)
                     updateObservedLengthLocked(read.contentLength)
                     probe.record(read.data.size, startedAt, finishedAt)
@@ -750,7 +798,10 @@ class MediaReadPipeline(
                 worker.cancel()
                 stateMutex.withLock {
                     activeReads = max(0, activeReads - 1)
-                    if (inFlight[block] === deferred) inFlight.remove(block)
+                    if (inFlight[block] === deferred) {
+                        inFlight.remove(block)
+                        inFlightGen.remove(block)
+                    }
                     prefetchInFlight.remove(block)
                     probe.recordFailure()
                 }
@@ -795,10 +846,12 @@ class MediaReadPipeline(
         ) return
         val count = prefetchBlockCountLocked(wallClockSeconds())
         if (count <= 0) return
+        val gen = currentGeneration.get()
         for (offset in 1..count) {
             val next = block + offset.toLong()
             if (next * effectiveBlockSize >= length) break
             if (cache.containsKey(next) || inFlight.containsKey(next) || prefetchTasks.containsKey(next)) continue
+            prefetchTaskGen[next] = gen
             prefetchTasks[next] = backgroundScope.launch {
                 runPrefetch(next)
             }
@@ -816,6 +869,7 @@ class MediaReadPipeline(
         } finally {
             stateMutex.withLock {
                 prefetchTasks.remove(block)
+                prefetchTaskGen.remove(block)
             }
         }
     }

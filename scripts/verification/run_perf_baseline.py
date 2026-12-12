@@ -2242,7 +2242,7 @@ def _op_b06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 if ctx.has_probe:
                     ctx.verb("am-start", {"package": ctx.package, "activity": MAIN_ACTIVITY})
 
-    _, trace = ctx.trace_around("OP-B06", 12, _run_double_exit)
+    _, trace = ctx.trace_around("OP-B06", 30, _run_double_exit)
     if ctx.has_probe:
         art_probe = ctx.poll_probe_until("commandResult.artworkDiskBytes", gt=0, probe_verb="artworkProbe")
         art_work = int((art_probe.get("commandResult") or {}).get("artworkDiskBytes") or 0)
@@ -3442,12 +3442,12 @@ def _op_d04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 if ctx.has_probe:
                     ctx.await_probe("mediaServers.hasDetailBundle", equals=True)
                 for run_idx in range(1 + warm_per_server):
-                    ctx.await_ui_control("DetailPrimaryPlayButton")
+                    ctx.await_ui_control("str:pico_play")
                     r_play = ctx.tap(identifier="DetailPrimaryPlayButton")
                     if not r_play.get("success"):
                         errors += 1
                         continue
-                    ctx.await_ui_control("PlayerUI-resumeDecision-primary")
+                    ctx.await_ui_control("str:str_resume_d640c7")
                     r_res = ctx.tap(identifier="PlayerUI-resumeDecision-primary")
                     if not r_res.get("success"):
                         errors += 1

@@ -1,10 +1,14 @@
 package com.xiongzhipeng.enchron.playback
 
+import com.pico.spatial.core.ecs.LoadType
+import com.pico.spatial.core.ecs.resource.AssetBundle
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
 import com.xiongzhipeng.enchron.scene.quietroom.LoadedQuietRoomScene
+import com.xiongzhipeng.enchron.scene.quietroom.QuietRoomEnvironmentDescriptor
 import com.xiongzhipeng.enchron.scene.quietroom.QuietRoomSceneLoader
 import com.xiongzhipeng.enchron.scene.tidal.LoadedTidalScene
+import com.xiongzhipeng.enchron.scene.tidal.TidalEnvironmentDescriptor
 import com.xiongzhipeng.enchron.scene.tidal.TidalSceneLoader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -20,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 enum class EnvironmentPrefetchOwner {
@@ -350,10 +355,23 @@ class EnvironmentSceneRepository(
             return when (environment) {
                 CinemaEnvironmentId.QUIET_ROOM,
                 CinemaEnvironmentId.OCEAN -> {
-                    QuietRoomSceneLoader.loadSuspend()?.let { PreparedEnvironmentScene.QuietRoom(it) }
+                    QuietRoomSceneLoader.loadSuspend(
+                        bundleLoader = {
+                            withContext(Dispatchers.IO) {
+                                AssetBundle.load(QuietRoomEnvironmentDescriptor.bundleAssetName, LoadType.FROM_ASSETS)
+                            }
+                        }
+                    )?.let { PreparedEnvironmentScene.QuietRoom(it) }
                 }
                 CinemaEnvironmentId.TIDAL -> {
-                    TidalSceneLoader.loadSuspend(appearance)?.let { PreparedEnvironmentScene.Tidal(it) }
+                    TidalSceneLoader.loadSuspend(
+                        initialAppearance = appearance,
+                        bundleLoader = {
+                            withContext(Dispatchers.IO) {
+                                AssetBundle.load(TidalEnvironmentDescriptor.bundleAssetName, LoadType.FROM_ASSETS)
+                            }
+                        }
+                    )?.let { PreparedEnvironmentScene.Tidal(it) }
                 }
             }
         }

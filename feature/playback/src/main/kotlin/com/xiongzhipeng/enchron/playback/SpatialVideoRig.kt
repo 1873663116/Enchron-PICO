@@ -328,19 +328,25 @@ class SpatialVideoRig(
         val safeH = heightMeters.coerceIn(0.05f, 2.4f)
         val safeCornerRadius = cornerRadiusMeters.coerceIn(0f, minOf(safeW, safeH) * 0.25f)
         val panelKey = "${(safeW * 10000f).toInt()}:${(safeH * 10000f).toInt()}:${(safeCornerRadius * 10000f).toInt()}"
+        var unattachedPrevFlat: MeshResource? = null
         val mesh = if (cachedFlatPanelKey == panelKey && cachedFlatPanelMesh != null) {
             cachedFlatPanelMesh!!
         } else {
             val prevFlat = cachedFlatPanelMesh
-            val created = MeshResource.createVideoPanel(safeW, safeH, safeCornerRadius)
+            val created = MeshResource.createVideoPanel(safeW, safeH, safeCornerRadius).apply { toGlobal() }
             cachedFlatPanelKey = panelKey
             cachedFlatPanelMesh = created
             if (prevFlat != null && prevFlat !== videoMesh) {
-                runCatching { prevFlat.close() }
+                unattachedPrevFlat = prevFlat
             }
             created
         }
         attachVideoMesh(mesh, pictureFormat, enableBlurReflection = false)
+        unattachedPrevFlat?.let { stale ->
+            disposalScope.launch {
+                runCatching { stale.close() }
+            }
+        }
         val surfaceZ = centerOffset.z + DesignTokens.Window.playerFlatDepthMeters
         setEntityPosition(screenEntity, centerOffset.x, centerOffset.y, surfaceZ)
         configureSubtitleQuad(
@@ -372,12 +378,13 @@ class SpatialVideoRig(
             )
             return
         }
-        clearSceneAttachments()
-        val world = Entity()
-        world.components.set(TransformComponent().apply {
-            setPosition(Vector3(centerOffset.x, centerOffset.y, centerOffset.z))
-        })
-        world.components.set(PortalWorldComponent())
+        clearSceneAttachments(keepPortal = true)
+        val world = portalWorldEntity ?: Entity().also { createdWorld ->
+            createdWorld.components.set(PortalWorldComponent())
+            portalWorldEntity = createdWorld
+            rootEntity.addChild(createdWorld)
+        }
+        setEntityPosition(world, centerOffset.x, centerOffset.y, centerOffset.z)
         val spanDegrees = pictureFormat.horizontalFieldOfViewDegrees.toFloat().coerceIn(30f, 360f)
         val panoKey = "portal:${(spanDegrees * 10f).toInt()}"
         val sphereMesh = cachedPanoramaMeshes.getOrPut(panoKey) {
@@ -385,45 +392,54 @@ class SpatialVideoRig(
                 radius = 4.0f,
                 horizontalSpanDegrees = spanDegrees,
                 name = "portal-panorama-$spanDegrees"
-            )
+            ).apply { toGlobal() }
         }
         attachVideoMesh(sphereMesh, pictureFormat, enableBlurReflection = false, cullFront = false)
         setEntityPosition(screenEntity, 0f, 0f, 0f)
-        screenEntity.removeFromParent()
-        world.addChild(screenEntity)
-        portalWorldEntity = world
-        rootEntity.addChild(world)
+        if (screenEntity.getParent() !== world) {
+            runCatching { screenEntity.removeFromParent() }
+            world.addChild(screenEntity)
+        }
 
-        val aperture = Entity()
         val safeWidth = widthMeters.coerceIn(0.05f, 4.0f)
         val safeHeight = heightMeters.coerceIn(0.05f, 2.4f)
         val safeCornerRadius = cornerRadiusMeters.coerceIn(0f, minOf(safeWidth, safeHeight) * 0.25f)
         val apertureKey = "${(safeWidth * 10000f).toInt()}:${(safeHeight * 10000f).toInt()}:${(safeCornerRadius * 10000f).toInt()}"
+        var replacedApertureMesh: MeshResource? = null
         val apertureMesh = if (cachedPortalApertureKey == apertureKey && portalApertureMesh != null) {
             portalApertureMesh!!
         } else {
-            val prevAperture = portalApertureMesh
+            replacedApertureMesh = portalApertureMesh
             val created = MeshResource.createVideoPanel(
                 safeWidth,
                 safeHeight,
                 safeCornerRadius
-            )
+            ).apply { toGlobal() }
             cachedPortalApertureKey = apertureKey
             portalApertureMesh = created
-            if (prevAperture != null) {
-                CoroutineScope(Dispatchers.IO).launch {
-                    runCatching { prevAperture.close() }
-                }
-            }
             created
         }
-        val pMat = portalMaterial ?: PortalMaterial().also { portalMaterial = it }
-        aperture.components.set(ModelComponent(apertureMesh, pMat))
-        aperture.components.set(PortalComponent(world, true, true, true, false))
+        val pMat = portalMaterial ?: PortalMaterial().apply { toGlobal() }.also { portalMaterial = it }
+        val aperture = portalApertureEntity ?: Entity().also { createdAperture ->
+            createdAperture.components.set(ModelComponent(apertureMesh, pMat))
+            createdAperture.components.set(PortalComponent(world, true, true, true, false))
+            portalApertureEntity = createdAperture
+            rootEntity.addChild(createdAperture)
+        }
+        aperture.components.get(ModelComponent::class.java)?.let { mc ->
+            if (mc.mesh !== apertureMesh) {
+                mc.mesh = apertureMesh
+            }
+        } ?: aperture.components.set(ModelComponent(apertureMesh, pMat))
+        replacedApertureMesh?.let { oldMesh ->
+            if (oldMesh !== apertureMesh) {
+                disposalScope.launch {
+                    runCatching { oldMesh.close() }
+                }
+            }
+        }
         val apertureZ = centerOffset.z + DesignTokens.Window.playerPortalDepthMeters
         setEntityPosition(aperture, centerOffset.x, centerOffset.y, apertureZ)
-        portalApertureEntity = aperture
-        rootEntity.addChild(aperture)
         RenderDiagnostics.lastSurfaceWidthMeters = safeWidth
         RenderDiagnostics.lastSurfaceHeightMeters = safeHeight
         RenderDiagnostics.lastSurfaceCenterZ = apertureZ
@@ -456,7 +472,7 @@ class SpatialVideoRig(
                     radius = domeRadius,
                     horizontalSpanDegrees = spanDegrees,
                     name = "stage-panorama-$spanDegrees"
-                )
+                ).apply { toGlobal() }
             }
             attachVideoMesh(domeMesh, pictureFormat, enableBlurReflection = false, cullFront = false)
             dockedLoadingAnchorPose = null
@@ -1015,7 +1031,7 @@ class SpatialVideoRig(
                     lastSubtitleTexture = resolvedTex
                     subtitleEntity.components.get(ModelComponent::class.java)?.let { it.isVisible = true }
                     if (previousTex != null) {
-                        CoroutineScope(Dispatchers.Default).launch {
+                        disposalScope.launch {
                             runCatching { previousTex.close() }
                         }
                     }
@@ -1025,7 +1041,7 @@ class SpatialVideoRig(
                     }
                     val orphaned = texToCloseOnAbort
                     if (orphaned != null) {
-                        CoroutineScope(Dispatchers.Default).launch {
+                        disposalScope.launch {
                             runCatching { orphaned.close() }
                         }
                     }
@@ -1173,7 +1189,7 @@ class SpatialVideoRig(
             videoComponent?.setMaterial(mat)
         }
         val nextSurface = acquireSurface()
-        CoroutineScope(Dispatchers.IO).launch {
+        disposalScope.launch {
             oldSurface?.let { runCatching { it.release() } }
             runCatching { oldTexture.close() }
         }
@@ -1198,6 +1214,7 @@ class SpatialVideoRig(
             culling,
             Color4(0f, 0f, 0f, 1f)
         ).also {
+            it.toGlobal()
             it.bindSurfaceRenderTexture(surfaceRenderTexture)
             videoMaterial = it
         }
@@ -1220,7 +1237,9 @@ class SpatialVideoRig(
             previousMesh !== cachedFlatPanelMesh &&
             !cachedPanoramaMeshes.containsValue(previousMesh)
         ) {
-            runCatching { previousMesh.close() }
+            disposalScope.launch {
+                runCatching { previousMesh.close() }
+            }
         }
         vc.setDisplayMode(if (dimMode == VideoDimensionMode.MONO) DisplayMode.MONO else DisplayMode.STEREO)
         blurReflectionEnabled = enableBlurReflection
@@ -1248,11 +1267,13 @@ class SpatialVideoRig(
         subtitleBaseZ = z
         subtitleBaseRotation = rotation
         val mat = subtitleMaterial ?: UnlitMaterial.create(BlendingMode.TRANSPARENT).also {
+            it.toGlobal()
             it.setDepthWrite(false)
             it.setDepthTest(false)
             subtitleMaterial = it
         }
         val mesh = subtitleMesh ?: MeshResource.createPlane(1f, 1f, 0f).also {
+            it.toGlobal()
             subtitleMesh = it
         }
         val existingMc = subtitleEntity.components.get(ModelComponent::class.java)
@@ -1387,7 +1408,7 @@ class SpatialVideoRig(
         interactionPhysicsMaterials.clear()
         interactionConfigKey = ""
         if (shapesToClose.isNotEmpty() || materialsToClose.isNotEmpty()) {
-            CoroutineScope(Dispatchers.IO).launch {
+            disposalScope.launch {
                 for (shape in shapesToClose) {
                     runCatching { shape.close() }
                 }
@@ -1398,7 +1419,7 @@ class SpatialVideoRig(
         }
     }
 
-    private fun clearSceneAttachments() {
+    private fun clearSceneAttachments(keepPortal: Boolean = false) {
         clearInteractionSurface()
         stopFrameLoop()
         quietRoomScene?.let { scene ->
@@ -1421,23 +1442,25 @@ class SpatialVideoRig(
             runCatching { it.destroy(true) }
         }
         stageLightEntity = null
-        portalApertureEntity?.let { aperture ->
-            runCatching { aperture.components.remove(PortalComponent::class.java) }
-            runCatching { aperture.components.remove(ModelComponent::class.java) }
-            runCatching { aperture.removeFromParent() }
-            runCatching { aperture.destroy(true) }
-        }
-        portalApertureEntity = null
-        portalWorldEntity?.let { world ->
-            if (screenEntity.getParent() === world) {
-                runCatching { screenEntity.removeFromParent() }
-                runCatching { rootEntity.addChild(screenEntity) }
+        if (!keepPortal) {
+            portalApertureEntity?.let { aperture ->
+                runCatching { aperture.components.remove(PortalComponent::class.java) }
+                runCatching { aperture.components.remove(ModelComponent::class.java) }
+                runCatching { aperture.removeFromParent() }
+                runCatching { aperture.destroy(true) }
             }
-            runCatching { world.components.remove(PortalWorldComponent::class.java) }
-            runCatching { world.removeFromParent() }
-            runCatching { world.destroy(true) }
+            portalApertureEntity = null
+            portalWorldEntity?.let { world ->
+                if (screenEntity.getParent() === world) {
+                    runCatching { screenEntity.removeFromParent() }
+                    runCatching { rootEntity.addChild(screenEntity) }
+                }
+                runCatching { world.components.remove(PortalWorldComponent::class.java) }
+                runCatching { world.removeFromParent() }
+                runCatching { world.destroy(true) }
+            }
+            portalWorldEntity = null
         }
-        portalWorldEntity = null
         activeEnvironment = null
         StagePoseMetrics.values = emptyMap()
     }
@@ -1483,7 +1506,7 @@ class SpatialVideoRig(
         acquiredSurface = null
         val surfTex = surfaceRenderTexture
         val shouldDecrement = surfaceRegistered.compareAndSet(true, false)
-        CoroutineScope(Dispatchers.IO).launch {
+        disposalScope.launch {
             try {
                 for (mesh in meshesToClose) {
                     runCatching { mesh.close() }
@@ -1506,6 +1529,7 @@ class SpatialVideoRig(
 
     companion object {
         private val liveSurfaces = AtomicInteger(0)
+        private val disposalScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         fun activeSurfaceCount(): Int = liveSurfaces.get()
     }

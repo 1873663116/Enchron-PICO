@@ -375,7 +375,11 @@ object QuietRoomSceneLoader {
         }
     }
 
-    suspend fun loadSuspend(): LoadedQuietRoomScene? {
+    suspend fun loadSuspend(
+        bundleLoader: suspend () -> AssetBundle = {
+            AssetBundle.load(QuietRoomEnvironmentDescriptor.bundleAssetName, LoadType.FROM_ASSETS)
+        }
+    ): LoadedQuietRoomScene? {
         val cookie = asyncTraceCookie.incrementAndGet()
         if (QUIET_ROOM_TRACE_AVAILABLE) {
             Trace.beginAsyncSection("enchron.scene.load", cookie)
@@ -383,7 +387,7 @@ object QuietRoomSceneLoader {
         var bundle: AssetBundle? = null
         var root: Entity? = null
         return try {
-            val loadedBundle = AssetBundle.load(QuietRoomEnvironmentDescriptor.bundleAssetName, LoadType.FROM_ASSETS)
+            val loadedBundle = bundleLoader()
             bundle = loadedBundle
             val loadedRoot = Entity.loadSuspend(QuietRoomEnvironmentDescriptor.sceneEntryPath, loadedBundle)
             root = loadedRoot

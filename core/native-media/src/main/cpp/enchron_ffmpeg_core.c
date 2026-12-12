@@ -1449,6 +1449,10 @@ bool enchron_demux_seek(EnchronDemuxSession *s, int64_t target_us, int64_t new_e
     }
     enchron_trace_begin("enchron.ffmpeg.demux");
     pthread_mutex_lock(&s->lock);
+    if (s->avio_ctx) {
+        s->avio_ctx->eof_reached = 0;
+        s->avio_ctx->error = 0;
+    }
     for (int i = 0; i < s->lane_count; ++i) {
         lane_clear(&s->lanes[i]);
         s->lanes[i].min_pts_us = INT64_MIN;
@@ -1516,6 +1520,10 @@ bool enchron_demux_seek(EnchronDemuxSession *s, int64_t target_us, int64_t new_e
         if (ret < 0) {
             ret = avformat_seek_file(s->fmt_ctx, -1, INT64_MIN, seek_ts, seek_ts, 0);
         }
+    }
+    if (s->avio_ctx) {
+        s->avio_ctx->eof_reached = 0;
+        s->avio_ctx->error = 0;
     }
     s->eof_reached = false;
     s->epoch = new_epoch;

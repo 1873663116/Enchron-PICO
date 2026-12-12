@@ -875,6 +875,7 @@ private fun WindowContainerScope.EnchronBrowseShell(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ConnectionSecurityPromptDialog(
     question: ConnectionSecurityQuestion,
@@ -909,7 +910,9 @@ private fun ConnectionSecurityPromptDialog(
         },
         buttons = {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { testTagsAsResourceId = true },
                 horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
             ) {
                 Button(
@@ -943,6 +946,7 @@ private fun ConnectionSecurityPromptDialog(
     )
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ResumePlaybackDecisionDialog(
     decision: PendingResumeDecision,
@@ -970,7 +974,9 @@ private fun ResumePlaybackDecisionDialog(
         },
         buttons = {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { testTagsAsResourceId = true },
                 horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
             ) {
                 Button(

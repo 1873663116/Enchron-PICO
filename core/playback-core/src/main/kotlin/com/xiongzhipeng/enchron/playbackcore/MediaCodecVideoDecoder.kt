@@ -577,6 +577,10 @@ class MediaCodecVideoDecoder internal constructor(
         }
     }
 
+    fun advanceEpoch(newEpoch: Long) {
+        currentEpoch.updateAndGet { prev -> if (newEpoch > prev) newEpoch else prev }
+    }
+
     fun flushForSeek(newEpoch: Long) {
         beginPlaybackCoreTrace("enchron.codec.flush")
         try {

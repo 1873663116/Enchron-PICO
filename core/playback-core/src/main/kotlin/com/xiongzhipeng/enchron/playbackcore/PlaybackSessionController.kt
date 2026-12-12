@@ -673,7 +673,6 @@ class PlaybackSessionController internal constructor(
         if (plan.shouldPause) {
             audioOutput.pause()
         }
-        activeByteSource?.onSeek()
         synchronized(seekStateLock) {
             pausedFlag.set(plan.shouldPause)
             videoEofReached.set(false)
@@ -682,6 +681,7 @@ class PlaybackSessionController internal constructor(
             videoEofDrainTicks.set(0)
             lastVideoFrameRenderedMs.set(System.currentTimeMillis())
             val nextEpoch = epochCounter.incrementAndGet()
+            videoDecoder.advanceEpoch(nextEpoch)
             pendingSeek.set(
                 PendingSeekRequest(
                     targetUs = plan.clampedTargetUs,
@@ -703,6 +703,7 @@ class PlaybackSessionController internal constructor(
                 )
             }
         }
+        activeByteSource?.onSeek()
         if (videoJob?.isActive != true) {
             scope.launch {
                 if (ffmpegSession === session) {
@@ -752,6 +753,9 @@ class PlaybackSessionController internal constructor(
                 !pausedSeekIsInternalRefresh.get()
             val resolvedTargetUs = (if (preserveUserSeek) activeUserPausedTarget else targetUs).coerceAtLeast(0L)
             val nextEpoch = epochCounter.incrementAndGet()
+            if (!preserveUserSeek) {
+                videoDecoder.advanceEpoch(nextEpoch)
+            }
             videoEofReached.set(false)
             audioEofReached.set(false)
             forcePausedSeekDrain.set(false)
@@ -1419,7 +1423,8 @@ class PlaybackSessionController internal constructor(
                         )
                         continue
                     }
-                    if (VideoPacketDeliveryPolicy.shouldPaceVideoPacket(
+                    if (!_snapshot.value.isSeekInProgress &&
+                        VideoPacketDeliveryPolicy.shouldPaceVideoPacket(
                             decodedFrameCount = videoDecoder.decodedFrameCount,
                             isPaused = pausedFlag.get(),
                             stepFrameCredit = stepFrameCredit.get()
@@ -1525,9 +1530,11 @@ class PlaybackSessionController internal constructor(
                     val seekTarget = if (pausedFlag.get() && !forceRender) pausedSeekTargetUs.get() else Long.MIN_VALUE
                     val minRenderPts = if (seekTarget != Long.MIN_VALUE) (seekTarget - 20_000L).coerceAtLeast(0L) else Long.MIN_VALUE
                     val prevDecoded = videoDecoder.decodedFrameCount
+                    val seekingImmediate = _snapshot.value.isSeekInProgress
                     val result = videoDecoder.drainOutputForSeek(
                         audioClockUs = audioOutput.currentClockUs(),
                         isPaused = pausedFlag.get(),
+                        lowLatencyImmediate = seekingImmediate,
                         renderAtOrAfterPtsUs = minRenderPts,
                         dequeueTimeoutUs = 4_000L
                     )
