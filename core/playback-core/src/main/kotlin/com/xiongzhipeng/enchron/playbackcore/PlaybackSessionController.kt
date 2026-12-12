@@ -796,18 +796,13 @@ class PlaybackSessionController internal constructor(
             decodedCountAtLastSeek.set(videoDecoder.decodedFrameCount)
             forcePausedSeekDrain.set(false)
             deliveryStartNanos.set(0L)
-            val deferAudioUntilVideoFrame = _snapshot.value.metadata.width > 0 &&
-                activeSurface != null &&
-                videoDecoder.isConfigured() &&
-                !req.internalRefresh &&
-                !pausedFlag.get()
             audioOutput.flushForSeek(
                 req.targetUs,
-                keepPaused = pausedFlag.get() || deferAudioUntilVideoFrame,
+                keepPaused = pausedFlag.get(),
                 epoch = req.epoch
             )
             if (!req.internalRefresh) {
-                if (req.resumeAudioAfterSeek && !pausedFlag.get() && !deferAudioUntilVideoFrame) {
+                if (req.resumeAudioAfterSeek && !pausedFlag.get()) {
                     audioOutput.play(req.targetUs)
                 }
                 subtitleScheduler.flushForSeek()
@@ -1139,6 +1134,9 @@ class PlaybackSessionController internal constructor(
         updateSnapshot {
             it.copy(
                 status = PlaybackPipelineStatus.STOPPED,
+                displayedPtsUs = 0L,
+                decodedVideoFrames = 0L,
+                droppedVideoFrames = 0L,
                 subtitleOutcome = SubtitleTrackOutcome.NOT_SELECTED,
                 activeSubtitleChangeId = 0L,
                 failureKind = PlaybackFailureKind.NONE,
@@ -1573,16 +1571,11 @@ class PlaybackSessionController internal constructor(
                                     continue
                                 }
                                 if (wasSeeking) {
-                                    var resumeEofAudio = false
                                     synchronized(seekStateLock) {
                                         if (pendingSeek.get() == null) {
                                             settledSeekEpoch.set(epochCounter.get())
                                             updateSnapshot { it.copy(isSeekInProgress = false) }
-                                            resumeEofAudio = !pausedFlag.get()
                                         }
-                                    }
-                                    if (resumeEofAudio) {
-                                        audioOutput.play(snapNow.positionUs.coerceAtLeast(0L))
                                     }
                                 }
                                 val currentSnap = _snapshot.value
@@ -1698,13 +1691,10 @@ class PlaybackSessionController internal constructor(
                                     if (shouldClearStarved) {
                                         starvedBaselineDecodedFrames.set(0L)
                                     }
-                                    val wasSeekInProgress = snapNow.isSeekInProgress
-                                    var shouldResumeAudioAfterSeek = false
                                     synchronized(seekStateLock) {
                                         if (pendingSeek.get() == null && epochCounter.get() == renderedEpoch) {
                                             settledSeekEpoch.set(renderedEpoch)
                                             lastSnapshotPublishNanos.set(nowNs)
-                                            shouldResumeAudioAfterSeek = wasSeekInProgress && !pausedFlag.get()
                                             updateSnapshot {
                                                 val nextStatus = if (shouldClearStarved && it.status == PlaybackPipelineStatus.STARVED && !pausedFlag.get()) {
                                                     PlaybackPipelineStatus.RUNNING
@@ -1732,11 +1722,6 @@ class PlaybackSessionController internal constructor(
                                                 )
                                             }
                                         }
-                                    }
-                                    if (shouldResumeAudioAfterSeek) {
-                                        val resumeUs = renderedPts.coerceAtLeast(0L)
-                                        audioOutput.flushForSeek(resumeUs, keepPaused = false, epoch = renderedEpoch)
-                                        audioOutput.play(resumeUs)
                                     }
                                 }
                             }
@@ -1851,12 +1836,7 @@ class PlaybackSessionController internal constructor(
         audioJob = scope.launch {
             val pcmBuf = ByteBuffer.allocateDirect(256 * 1024)
             while (isActive && ffmpegSession === session) {
-                if (pendingSeek.get() != null ||
-                    (_snapshot.value.isSeekInProgress &&
-                        _snapshot.value.metadata.width > 0 &&
-                        activeSurface != null &&
-                        videoDecoder.isConfigured())
-                ) {
+                if (pendingSeek.get() != null) {
                     delay(10L)
                     continue
                 }

@@ -24,6 +24,7 @@ from harness.failures import InstrumentFault
 import oracles
 import run_perf_baseline
 from selector_resolver import SelectorRegistry
+import verify_perf_baseline
 
 EXPECTED_59_OP_IDS: frozenset[str] = frozenset(
     {
@@ -479,6 +480,136 @@ class PerfMatrixAndBaselineRunnerTest(unittest.TestCase):
         )
         self.assertEqual(smb_doc["user"], "alice")
         self.assertEqual(smb_doc["password"], "secret")
+
+    def test_verify_perf_baseline_enforces_59_op_convergence_and_lane_budgets(self) -> None:
+        self.assertAlmostEqual(oracles.frame_budget_ms_for_lane("simulator"), 1000.0 / 60.0, places=3)
+        self.assertAlmostEqual(oracles.frame_budget_ms_for_lane("device"), 1000.0 / 90.0, places=3)
+
+        sim_dist = oracles.evaluate_operation_distribution(
+            [180.0, 195.0, 190.0],
+            acceptance_family="AC-F2",
+            t_floor_ms=70.0,
+            post_first_main_running_ms=14.2,
+            max_enchron_main_running_ms=8.5,
+            frame_budget_ms=oracles.frame_budget_ms_for_lane("simulator"),
+            perceptual_ceiling_ms=570.0,
+        )
+        self.assertEqual(sim_dist.metrics["verdict"], "CONVERGED")
+
+        dev_dist = oracles.evaluate_operation_distribution(
+            [180.0, 195.0, 190.0],
+            acceptance_family="AC-F2",
+            t_floor_ms=70.0,
+            post_first_main_running_ms=14.2,
+            max_enchron_main_running_ms=8.5,
+            frame_budget_ms=oracles.frame_budget_ms_for_lane("device"),
+            perceptual_ceiling_ms=470.0,
+        )
+        self.assertEqual(dev_dist.metrics["verdict"], "HARD_VIOLATION")
+
+        sim_burst_ok = oracles.evaluate_burst_latency(
+            [45.0, 48.0, 46.0, 201.0],
+            single_p50_ms=46.0,
+            t_floor_ms=51.0,
+            post_first_main_running_ms=8.0,
+            frame_budget_ms=oracles.frame_budget_ms_for_lane("simulator"),
+            perceptual_p50_ceiling_ms=150.0,
+            perceptual_p95_ceiling_ms=350.0,
+        )
+        self.assertEqual(sim_burst_ok.metrics["verdict"], "CONVERGED")
+
+        sim_burst_fail = oracles.evaluate_burst_latency(
+            [45.0, 48.0, 46.0, 480.0],
+            single_p50_ms=46.0,
+            t_floor_ms=51.0,
+            post_first_main_running_ms=8.0,
+            frame_budget_ms=oracles.frame_budget_ms_for_lane("simulator"),
+            perceptual_p50_ceiling_ms=150.0,
+            perceptual_p95_ceiling_ms=350.0,
+        )
+        self.assertEqual(sim_burst_fail.metrics["verdict"], "WASTE_BOUND")
+
+        sim_allowed_blocked = verify_perf_baseline.derive_allowed_blocked_ops(
+            self.operations,
+            "simulator",
+        )
+        self.assertEqual(
+            sim_allowed_blocked,
+            frozenset({"OP-C07", "OP-G08", "OP-H04", "OP-H05", "OP-I02", "OP-I03"}),
+        )
+        dev_allowed_blocked = verify_perf_baseline.derive_allowed_blocked_ops(
+            self.operations,
+            "device",
+        )
+        self.assertTrue({"OP-C07", "OP-H04", "OP-H05", "OP-I03"}.issubset(dev_allowed_blocked))
+        self.assertNotIn("OP-G08", dev_allowed_blocked)
+        self.assertNotIn("OP-I02", dev_allowed_blocked)
+
+        ops_map: dict[str, Any] = {}
+        for op_id in sorted(EXPECTED_59_OP_IDS):
+            if op_id in sim_allowed_blocked:
+                ops_map[op_id] = {
+                    "id": op_id,
+                    "verdict": "BLOCKED",
+                    "errors": 0,
+                    "workProof": 0,
+                    "blockedReason": "missing physical capability",
+                }
+            else:
+                ops_map[op_id] = {
+                    "id": op_id,
+                    "verdict": "CONVERGED",
+                    "errors": 0,
+                    "workProof": 5,
+                }
+        good_doc = {
+            "summary": {
+                "totalOperations": 59,
+                "executedOperations": 53,
+                "converged": 53,
+                "blocked": 6,
+                "hardViolation": 0,
+                "wasteBound": 0,
+                "instrumentFault": 0,
+                "errorsTotal": 0,
+            },
+            "operations": ops_map,
+        }
+        self.assertEqual(
+            verify_perf_baseline.validate_baseline_document(
+                good_doc,
+                expected_op_ids=set(EXPECTED_59_OP_IDS),
+                allowed_blocked_ops=sim_allowed_blocked,
+                label="test-good",
+            ),
+            [],
+        )
+
+        bad_doc = json.loads(json.dumps(good_doc))
+        bad_doc["operations"]["OP-A01"]["verdict"] = "BLOCKED"
+        bad_doc["operations"]["OP-A01"]["blockedReason"] = ""
+        bad_doc["summary"]["converged"] = 52
+        bad_doc["summary"]["blocked"] = 7
+        errs = verify_perf_baseline.validate_baseline_document(
+            bad_doc,
+            expected_op_ids=set(EXPECTED_59_OP_IDS),
+            allowed_blocked_ops=sim_allowed_blocked,
+            label="test-bad",
+        )
+        self.assertTrue(any("OP-A01 is BLOCKED outside allowed capability set" in e for e in errs))
+        self.assertTrue(any("OP-A01 is BLOCKED without blockedReason" in e for e in errs))
+
+        malformed_doc = json.loads(json.dumps(good_doc))
+        del malformed_doc["summary"]["hardViolation"]
+        malformed_doc["operations"]["OP-A01"]["errors"] = None
+        malformed_errs = verify_perf_baseline.validate_baseline_document(
+            malformed_doc,
+            expected_op_ids=set(EXPECTED_59_OP_IDS),
+            allowed_blocked_ops=sim_allowed_blocked,
+            label="test-malformed",
+        )
+        self.assertTrue(any("missing required integer field hardViolation" in e for e in malformed_errs))
+        self.assertTrue(any("errors=None is not an integer" in e for e in malformed_errs))
 
 
 if __name__ == "__main__":

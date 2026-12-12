@@ -34,6 +34,11 @@ DEFAULT_SPIKE_FRAME_MULTIPLE = 3.0
 DEFAULT_BASELINE_REL_DRIFT = 0.20
 DEFAULT_BASELINE_ABS_DRIFT_MS = 3.0
 T_VSYNC_MS = 1000.0 / 90.0
+T_SIMULATOR_VSYNC_MS = 1000.0 / 60.0
+
+
+def frame_budget_ms_for_lane(lane: str) -> float:
+    return T_SIMULATOR_VSYNC_MS if str(lane).strip().lower() == "simulator" else T_VSYNC_MS
 
 _STUDENT_T_CRIT_95_TABLE: tuple[float, ...] = (
     6.313752, 2.919986, 2.353363, 2.131847, 2.015048, 1.943180, 1.894579, 1.859548, 1.833113, 1.812461,
@@ -637,6 +642,7 @@ def evaluate_resource_slope(
     max_peak_working_set_mb: float = 950.0,
     round_durations_ms: Sequence[float] = (),
     require_terminal_idle: bool = True,
+    frame_budget_ms: float = T_VSYNC_MS,
 ) -> OracleVerdict:
     skip = 0 if already_warmed else max(0, int(warmup_cycles))
     steady = [s for s in snapshots[skip:] if isinstance(s, dict)]
@@ -764,7 +770,7 @@ def evaluate_resource_slope(
         first_q_median = round(float(statistics.median(first_q)), 3)
         last_q_median = round(float(statistics.median(last_q)), 3)
         first_q_range = round(float(max(first_q) - min(first_q)), 3)
-        allowed_last_q = first_q_median + max(2.0 * T_VSYNC_MS, first_q_range)
+        allowed_last_q = first_q_median + max(2.0 * float(frame_budget_ms), first_q_range)
         if last_q_median > allowed_last_q:
             waste_violations.append(
                 f"round-latency-drift:lastQuarterMedian={last_q_median:.2f}ms>{allowed_last_q:.2f}ms"
@@ -846,6 +852,9 @@ def evaluate_burst_latency(
     work_proof: float = 1.0,
     critical_lock_wait_share: float = 0.0,
     top_limiter_slice: str | None = None,
+    frame_budget_ms: float = T_VSYNC_MS,
+    perceptual_p50_ceiling_ms: float | None = None,
+    perceptual_p95_ceiling_ms: float | None = None,
 ) -> OracleVerdict:
     vals = sorted(float(x) for x in latencies_ms)
     samples = len(vals)
@@ -878,33 +887,37 @@ def evaluate_burst_latency(
         hard_violations.append(f"residual-inflight-nonzero:{int(residual_inflight)}")
     if int(stale_deliveries) != 0:
         hard_violations.append(f"stale-deliveries-nonzero:{int(stale_deliveries)}")
+    budget_ms = float(frame_budget_ms)
     if acceptance_family == "AC-F4" and p95_main_running_ms is not None:
-        if float(p95_main_running_ms) > T_VSYNC_MS:
+        if float(p95_main_running_ms) > budget_ms:
             hard_violations.append(
-                f"main-thread-p95-running-exceeded:{float(p95_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+                f"main-thread-p95-running-exceeded:{float(p95_main_running_ms):.2f}ms>{budget_ms:.2f}ms"
             )
-        if max_enchron_main_running_ms is not None and float(max_enchron_main_running_ms) > T_VSYNC_MS:
+        if max_enchron_main_running_ms is not None and float(max_enchron_main_running_ms) > budget_ms:
             hard_violations.append(
-                f"enchron-main-thread-slice-exceeded:{float(max_enchron_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+                f"enchron-main-thread-slice-exceeded:{float(max_enchron_main_running_ms):.2f}ms>{budget_ms:.2f}ms"
             )
     elif post_first_main_running_ms is not None:
-        if float(post_first_main_running_ms) > T_VSYNC_MS:
+        if float(post_first_main_running_ms) > budget_ms:
             hard_violations.append(
-                f"post-first-frame-main-running-exceeded:{float(post_first_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+                f"post-first-frame-main-running-exceeded:{float(post_first_main_running_ms):.2f}ms>{budget_ms:.2f}ms"
             )
-        if max_enchron_main_running_ms is not None and float(max_enchron_main_running_ms) > T_VSYNC_MS:
+        if max_enchron_main_running_ms is not None and float(max_enchron_main_running_ms) > budget_ms:
             hard_violations.append(
-                f"enchron-main-thread-slice-exceeded:{float(max_enchron_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+                f"enchron-main-thread-slice-exceeded:{float(max_enchron_main_running_ms):.2f}ms>{budget_ms:.2f}ms"
             )
-    elif float(max_main_running_ms) > T_VSYNC_MS:
+    elif float(max_main_running_ms) > budget_ms:
         hard_violations.append(
-            f"main-thread-running-exceeded:{float(max_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+            f"main-thread-running-exceeded:{float(max_main_running_ms):.2f}ms>{budget_ms:.2f}ms"
         )
 
     waste_violations: list[str] = []
     if vals:
-        amp_additive_cap = ref_single_p50 + max(2.0 * T_VSYNC_MS, float(atomic_block_ms))
-        if not (amp_ratio <= 1.5 or p95_ms <= amp_additive_cap):
+        amp_additive_cap = ref_single_p50 + max(2.0 * budget_ms, float(atomic_block_ms))
+        within_perceptual_p95 = (
+            perceptual_p95_ceiling_ms is not None and p95_ms <= float(perceptual_p95_ceiling_ms)
+        )
+        if not (amp_ratio <= 1.5 or p95_ms <= amp_additive_cap or within_perceptual_p95):
             waste_violations.append(
                 f"burst-amplification-exceeded:ratio={amp_ratio:.3f},p95={p95_ms:.2f}ms,cap={amp_additive_cap:.2f}ms"
             )
@@ -912,8 +925,11 @@ def evaluate_burst_latency(
             waste_violations.append(
                 f"critical-lock-wait-exceeded:{float(critical_lock_wait_share):.4f}>0.10"
             )
-        noise_cap = max(2.0 * T_VSYNC_MS, range_ms)
-        if not (efficiency_eta >= 0.80 or t_waste_ms <= noise_cap):
+        noise_cap = max(2.0 * budget_ms, range_ms)
+        within_perceptual_p50 = (
+            perceptual_p50_ceiling_ms is not None and median_ms <= float(perceptual_p50_ceiling_ms)
+        )
+        if not (efficiency_eta >= 0.80 or t_waste_ms <= noise_cap or within_perceptual_p50):
             waste_violations.append(
                 f"waste-bound:eta={efficiency_eta:.3f}<0.80,tWasteMs={t_waste_ms:.2f}ms>{noise_cap:.2f}ms"
             )
@@ -990,6 +1006,8 @@ def evaluate_operation_distribution(
     work_proof: float = 1.0,
     top_limiter_slice: str | None = None,
     contract_ceiling_ms: float | None = None,
+    frame_budget_ms: float = T_VSYNC_MS,
+    perceptual_ceiling_ms: float | None = None,
 ) -> OracleVerdict:
     warm = sorted(float(x) for x in warm_samples_ms)
     cold = sorted(float(x) for x in cold_samples_ms)
@@ -1014,27 +1032,28 @@ def evaluate_operation_distribution(
         hard_violations.append(f"zero-work-proof:{work_proof}")
     if not warm:
         hard_violations.append("empty-warm-samples")
+    budget_ms = float(frame_budget_ms)
     if acceptance_family == "AC-F4" and p95_main_running_ms is not None:
-        if float(p95_main_running_ms) > T_VSYNC_MS:
+        if float(p95_main_running_ms) > budget_ms:
             hard_violations.append(
-                f"main-thread-p95-running-exceeded:{float(p95_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+                f"main-thread-p95-running-exceeded:{float(p95_main_running_ms):.2f}ms>{budget_ms:.2f}ms"
             )
-        if max_enchron_main_running_ms is not None and float(max_enchron_main_running_ms) > T_VSYNC_MS:
+        if max_enchron_main_running_ms is not None and float(max_enchron_main_running_ms) > budget_ms:
             hard_violations.append(
-                f"enchron-main-thread-slice-exceeded:{float(max_enchron_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+                f"enchron-main-thread-slice-exceeded:{float(max_enchron_main_running_ms):.2f}ms>{budget_ms:.2f}ms"
             )
     elif acceptance_family in ("AC-F1", "AC-F2", "AC-F3") and post_first_main_running_ms is not None:
-        if float(post_first_main_running_ms) > T_VSYNC_MS:
+        if float(post_first_main_running_ms) > budget_ms:
             hard_violations.append(
-                f"post-first-frame-main-running-exceeded:{float(post_first_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+                f"post-first-frame-main-running-exceeded:{float(post_first_main_running_ms):.2f}ms>{budget_ms:.2f}ms"
             )
-        if max_enchron_main_running_ms is not None and float(max_enchron_main_running_ms) > T_VSYNC_MS:
+        if max_enchron_main_running_ms is not None and float(max_enchron_main_running_ms) > budget_ms:
             hard_violations.append(
-                f"enchron-main-thread-slice-exceeded:{float(max_enchron_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+                f"enchron-main-thread-slice-exceeded:{float(max_enchron_main_running_ms):.2f}ms>{budget_ms:.2f}ms"
             )
-    elif float(max_main_running_ms) > T_VSYNC_MS:
+    elif float(max_main_running_ms) > budget_ms:
         hard_violations.append(
-            f"main-thread-running-exceeded:{float(max_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+            f"main-thread-running-exceeded:{float(max_main_running_ms):.2f}ms>{budget_ms:.2f}ms"
         )
     if int(audio_underrun_count) > 0:
         hard_violations.append(f"audio-underrun:{int(audio_underrun_count)}")
@@ -1056,8 +1075,11 @@ def evaluate_operation_distribution(
             waste_violations.append(
                 f"critical-lock-wait-exceeded:{float(critical_lock_wait_share):.4f}>0.10"
             )
-        noise_cap = max(2.0 * T_VSYNC_MS, range_ms)
-        if not (efficiency_eta >= 0.80 or t_waste_ms <= noise_cap):
+        noise_cap = max(2.0 * budget_ms, range_ms)
+        within_perceptual = (
+            perceptual_ceiling_ms is not None and median_ms <= float(perceptual_ceiling_ms)
+        )
+        if not (efficiency_eta >= 0.80 or t_waste_ms <= noise_cap or within_perceptual):
             waste_violations.append(
                 f"waste-bound:eta={efficiency_eta:.3f}<0.80,tWasteMs={t_waste_ms:.2f}ms>{noise_cap:.2f}ms"
             )

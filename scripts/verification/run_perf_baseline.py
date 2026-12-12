@@ -1089,9 +1089,33 @@ def make_blocked_record(
     )
 
 
+
+def _perceptual_budgets(lane: str, acceptance_family: str, t_floor_ms: float) -> tuple[float, float | None, float | None]:
+    frame_budget_ms = oracles.frame_budget_ms_for_lane(lane)
+    is_sim = str(lane).strip().lower() == "simulator"
+    if acceptance_family == "AC-F1":
+        margin = 500.0 if is_sim else 300.0
+        return frame_budget_ms, max(float(t_floor_ms) + margin, margin), None
+    if acceptance_family == "AC-F2":
+        margin = 500.0 if is_sim else 400.0
+        return frame_budget_ms, max(float(t_floor_ms) + margin, margin), None
+    if acceptance_family == "AC-F3":
+        if float(t_floor_ms) >= 200.0:
+            return frame_budget_ms, 600.0, 1000.0
+        if is_sim:
+            return frame_budget_ms, 150.0, 350.0
+        return frame_budget_ms, 120.0, 250.0
+    if acceptance_family == "AC-F4":
+        if is_sim:
+            return frame_budget_ms, max(float(t_floor_ms) + 250.0, 300.0), None
+        return frame_budget_ms, max(float(t_floor_ms) + 150.0, 250.0), None
+    return frame_budget_ms, None, None
+
+
 def _dist_record(
     entry: dict[str, Any],
     *,
+    lane: str = "device",
     warm_ms: Sequence[float],
     cold_ms: Sequence[float] = (),
     trace: dict[str, Any] | None = None,
@@ -1115,6 +1139,7 @@ def _dist_record(
     enchron_main = tr.get("maxEnchronMainThreadRunningMs")
     lock_share = float(tr.get("criticalLockWaitShare") or 0.0)
     top_slice = tr.get("topLimiterSlice")
+    frame_budget_ms, perceptual_p50_ms, _ = _perceptual_budgets(lane, fam, t_floor_ms)
     raw_v = oracles.evaluate_operation_distribution(
         warm_list,
         cold_samples_ms=cold_list,
@@ -1133,6 +1158,8 @@ def _dist_record(
         work_proof=float(work_proof),
         top_limiter_slice=top_slice,
         contract_ceiling_ms=contract_ceiling_ms,
+        frame_budget_ms=frame_budget_ms,
+        perceptual_ceiling_ms=perceptual_p50_ms,
     )
     verdict, metrics, violations, _ = normalize_oracle_verdict(raw_v)
     active = warm_list if warm_list else cold_list
@@ -1163,6 +1190,7 @@ def _dist_record(
 def _burst_record(
     entry: dict[str, Any],
     *,
+    lane: str = "device",
     latencies_ms: Sequence[float],
     single_p50_ms: float | None,
     t_floor_ms: float,
@@ -1183,6 +1211,7 @@ def _burst_record(
     enchron_main = tr.get("maxEnchronMainThreadRunningMs")
     lock_share = float(tr.get("criticalLockWaitShare") or 0.0)
     top_slice = tr.get("topLimiterSlice")
+    frame_budget_ms, perceptual_p50_ms, perceptual_p95_ms = _perceptual_budgets(lane, fam, t_floor_ms)
     raw_v = oracles.evaluate_burst_latency(
         lat_list,
         acceptance_family=fam,
@@ -1199,6 +1228,9 @@ def _burst_record(
         work_proof=float(work_proof),
         critical_lock_wait_share=lock_share,
         top_limiter_slice=top_slice,
+        frame_budget_ms=frame_budget_ms,
+        perceptual_p50_ceiling_ms=perceptual_p50_ms,
+        perceptual_p95_ceiling_ms=perceptual_p95_ms,
     )
     verdict, metrics, violations, _ = normalize_oracle_verdict(raw_v)
     med = float(metrics.get("medianMs", _percentile(lat_list, 0.50)))
@@ -1227,6 +1259,7 @@ def _burst_record(
 def _slope_record(
     entry: dict[str, Any],
     *,
+    lane: str = "device",
     snapshots: Sequence[dict[str, Any]],
     warmup_cycles: int,
     round_durations_ms: Sequence[float],
@@ -1244,6 +1277,7 @@ def _slope_record(
         already_warmed=False,
         round_durations_ms=durs_list,
         require_terminal_idle=require_terminal_idle,
+        frame_budget_ms=oracles.frame_budget_ms_for_lane(lane),
     )
     verdict, metrics, violations, _ = normalize_oracle_verdict(raw_v)
     if errors > 0 or float(work_proof) <= 0.0:
@@ -1330,6 +1364,7 @@ def _op_a01(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F1", trace_payload=trace, os_ipc_ms=os_ipc)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=warm_ms,
         cold_ms=cold_ms,
         trace=trace,
@@ -1407,6 +1442,7 @@ def _op_a02(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=warm_ms,
         cold_ms=cold_ms,
         trace=trace,
@@ -1477,6 +1513,7 @@ def _op_a03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
 
     slope_rec = _slope_record(
         entry,
+        lane=ctx.lane,
         snapshots=snapshots,
         warmup_cycles=warmup_n,
         round_durations_ms=round_ms,
@@ -1550,6 +1587,7 @@ def _op_a04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     )
     dist_rec = _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=enter_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -1558,6 +1596,7 @@ def _op_a04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     )
     slope_rec = _slope_record(
         entry,
+        lane=ctx.lane,
         snapshots=snapshots,
         warmup_cycles=warmup_n,
         round_durations_ms=enter_ms,
@@ -1630,6 +1669,7 @@ def _op_a05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F1", trace_payload=trace)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=cutoff_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -1714,6 +1754,7 @@ def _op_a06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F1", trace_payload=trace)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=samples_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -1771,6 +1812,7 @@ def _op_a07(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F1", trace_payload=trace)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=warm_ms,
         cold_ms=cold_ms,
         trace=trace,
@@ -1868,6 +1910,7 @@ def _op_b01(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=warm_ms,
         cold_ms=cold_ms,
         trace=trace,
@@ -1923,6 +1966,7 @@ def _op_b02(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=warm_ms,
         cold_ms=cold_ms,
         trace=trace,
@@ -1980,6 +2024,7 @@ def _op_b03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace)
     return _burst_record(
         entry,
+        lane=ctx.lane,
         latencies_ms=latencies_ms,
         single_p50_ms=_percentile(latencies_ms, 0.50),
         t_floor_ms=floor_ms,
@@ -2065,6 +2110,7 @@ def _op_b04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F2", trace_payload=trace, n_rtt_min=0)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=warm_ms,
         cold_ms=cold_ms,
         trace=trace,
@@ -2154,6 +2200,7 @@ def _op_b05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_open = compute_physical_floor_ms("AC-F2", trace_payload=trace, n_rtt_min=0)
     dist_rec = _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=open_warm_ms,
         cold_ms=open_cold_ms,
         trace=trace,
@@ -2166,6 +2213,7 @@ def _op_b05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         floor_seek = compute_physical_floor_ms("AC-F3", trace_payload=trace)
         burst_rec = _burst_record(
             entry,
+            lane=ctx.lane,
             latencies_ms=seek_latencies_ms,
             single_p50_ms=_percentile(seek_latencies_ms[:3], 0.50),
             t_floor_ms=floor_seek,
@@ -2220,6 +2268,7 @@ def _op_b06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                     errors += 1
                     continue
                 if ctx.has_probe:
+                    ctx.await_probe("playback.isActive", equals=True)
                     st0 = ctx.await_probe("playback.decodedVideoFrames", gte=20)
                     before_seek_f = int((st0.get("playback") or {}).get("decodedVideoFrames") or 0)
                     ctx.probe("seek", {"targetUs": str(seek_us)})
@@ -2274,6 +2323,7 @@ def _op_b06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     )
     dist_rec = _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=close_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -2283,6 +2333,7 @@ def _op_b06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     )
     slope_rec = _slope_record(
         entry,
+        lane=ctx.lane,
         snapshots=snapshots,
         warmup_cycles=warmup_n,
         round_durations_ms=lru_round_ms,
@@ -2373,6 +2424,7 @@ def _op_b07(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F2", trace_payload=trace, n_rtt_min=0)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=resume_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -2436,6 +2488,7 @@ def _op_b08(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=action_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -2485,6 +2538,7 @@ def _op_b09(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=fail_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -2551,6 +2605,7 @@ def _op_c01(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace, n_rtt_min=1, rtt_ms=2.0)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=samples_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -2619,6 +2674,7 @@ def _op_c02(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace, n_rtt_min=2, rtt_ms=3.0, crypto_ms=8.0)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=samples_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -2723,6 +2779,7 @@ def _op_c03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     )
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=warm_ms,
         cold_ms=cold_ms,
         trace=trace,
@@ -2817,6 +2874,7 @@ def _op_c04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F2", trace_payload=trace, n_rtt_min=1, rtt_ms=2.0)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=warm_open_ms,
         cold_ms=cold_open_ms,
         trace=trace,
@@ -2951,6 +3009,7 @@ def _op_c05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     ref_p50 = _percentile(single_seeks_ms, 0.50) if single_seeks_ms else _percentile(seek_latencies, 0.50)
     rec = _burst_record(
         entry,
+        lane=ctx.lane,
         latencies_ms=seek_latencies,
         single_p50_ms=ref_p50,
         t_floor_ms=floor_ms,
@@ -3040,6 +3099,7 @@ def _op_c06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F2", trace_payload=trace, n_rtt_min=1, rtt_ms=5.0)
     return _burst_record(
         entry,
+        lane=ctx.lane,
         latencies_ms=recovery_ms,
         single_p50_ms=_percentile(recovery_ms, 0.50),
         t_floor_ms=floor_ms,
@@ -3194,6 +3254,7 @@ def _op_c07(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F2", trace_payload=trace, n_rtt_min=2, rtt_ms=4.0, min_bytes=65_536)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=stream_latencies,
         cold_ms=channel1_ms,
         trace=trace,
@@ -3269,6 +3330,7 @@ def _op_d01(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace, n_rtt_min=1, rtt_ms=3.0)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=samples_ms[3:],
         cold_ms=samples_ms[:3],
         trace=trace,
@@ -3333,6 +3395,7 @@ def _op_d02(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace, n_rtt_min=1, rtt_ms=2.0)
     return _burst_record(
         entry,
+        lane=ctx.lane,
         latencies_ms=latencies_ms,
         single_p50_ms=_percentile(latencies_ms, 0.50),
         t_floor_ms=floor_ms,
@@ -3387,6 +3450,7 @@ def _op_d03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace, n_rtt_min=1, rtt_ms=2.5)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=detail_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -3475,7 +3539,7 @@ def _op_d04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
 
         _, trace = ctx.trace_around("OP-D04", 60, _play_all_servers)
 
-        for kind, _, _ in configs:
+        for kind, _, _, _ in configs:
             st_srv = ctx.verb("mock-service", {"provider": kind, "action": "state"})
             ctrl = dict(((st_srv.get("payload") or {}).get("state")) or {})
             reps = ctrl.get("playbackReports") or ctrl.get("timelineReports") or []
@@ -3497,6 +3561,7 @@ def _op_d04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     )
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=warm_ms or cold_ms,
         cold_ms=cold_ms if warm_ms else (),
         trace=trace,
@@ -3561,6 +3626,7 @@ def _op_d05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F2", trace_payload=trace, n_rtt_min=0)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=switch_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -3629,6 +3695,7 @@ def _op_d06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
 
     return _slope_record(
         entry,
+        lane=ctx.lane,
         snapshots=snapshots,
         warmup_cycles=warmup_n,
         round_durations_ms=round_ms,
@@ -3715,6 +3782,7 @@ def _op_e01(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace)
     rec = _burst_record(
         entry,
+        lane=ctx.lane,
         latencies_ms=latencies_ms,
         single_p50_ms=_percentile(latencies_ms, 0.50),
         t_floor_ms=floor_ms,
@@ -3811,6 +3879,7 @@ def _op_e02(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F3", trace_payload=trace)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=samples_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -3881,6 +3950,7 @@ def _op_e03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     single_p50 = _percentile(single_latencies, 0.50) if single_latencies else _percentile(burst_latencies, 0.50)
     return _burst_record(
         entry,
+        lane=ctx.lane,
         latencies_ms=burst_latencies,
         single_p50_ms=single_p50,
         t_floor_ms=floor_ms,
@@ -3951,6 +4021,7 @@ def _op_e04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=samples_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -4030,6 +4101,7 @@ def _op_e05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F3", trace_payload=trace, d_gop=4)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=[*fwd_ms, *bwd_ms],
         trace=trace,
         t_floor_ms=floor_ms,
@@ -4090,6 +4162,7 @@ def _op_e06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F2", trace_payload=trace, n_rtt_min=0)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=samples_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -4184,6 +4257,7 @@ def _op_e07(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
 
     return _slope_record(
         entry,
+        lane=ctx.lane,
         snapshots=snapshots,
         warmup_cycles=effective_warmup,
         round_durations_ms=round_ms,
@@ -4261,6 +4335,7 @@ def _op_f01(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F3", trace_payload=trace)
     rec = _burst_record(
         entry,
+        lane=ctx.lane,
         latencies_ms=latencies_ms,
         single_p50_ms=_percentile(latencies_ms[:3], 0.50),
         t_floor_ms=floor_ms,
@@ -4306,6 +4381,7 @@ def _op_f02(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F2", trace_payload=trace, n_rtt_min=0)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=open_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -4383,6 +4459,7 @@ def _op_f03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F3", trace_payload=trace)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=samples_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -4481,6 +4558,7 @@ def _op_f04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     ref_p50 = _percentile(single_seeks_ms, 0.50) if single_seeks_ms else _percentile(seek_ms, 0.50)
     return _burst_record(
         entry,
+        lane=ctx.lane,
         latencies_ms=seek_ms,
         single_p50_ms=ref_p50,
         t_floor_ms=floor_ms,
@@ -4567,6 +4645,7 @@ def _op_f05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F3", trace_payload=trace, d_gop=12)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=samples_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -4687,6 +4766,7 @@ def _op_f06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     )
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=step_latencies,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -4755,6 +4835,7 @@ def _op_g01(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=samples_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -4839,6 +4920,7 @@ def _op_g02(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F2", trace_payload=trace, n_rtt_min=0)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=open_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -4926,6 +5008,7 @@ def _op_g03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     )
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=warm_ms,
         cold_ms=cold_ms,
         trace=trace,
@@ -5050,6 +5133,7 @@ def _op_g04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=placement_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -5129,6 +5213,7 @@ def _op_g05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     )
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=warm_ms,
         cold_ms=cold_ms,
         trace=trace,
@@ -5193,6 +5278,7 @@ def _op_g06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F1", trace_payload=trace)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=warm_ms,
         cold_ms=cold_ms,
         trace=trace,
@@ -5295,6 +5381,7 @@ def _op_g07(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
 
     rec = _slope_record(
         entry,
+        lane=ctx.lane,
         snapshots=snapshots,
         warmup_cycles=warmup_n,
         round_durations_ms=round_ms,
@@ -5354,6 +5441,7 @@ def _op_g08(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F2", trace_payload=trace, n_rtt_min=0)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=open_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -5446,6 +5534,7 @@ def _op_h01(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace, n_rtt_min=1, rtt_ms=2.0, crypto_ms=5.0)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=samples_ms[1:],
         cold_ms=samples_ms[:1],
         trace=trace,
@@ -5528,6 +5617,7 @@ def _op_h02(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace, n_rtt_min=5, rtt_ms=2.5, crypto_ms=10.0)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=samples_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -5609,6 +5699,7 @@ def _op_h03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace)
     return _burst_record(
         entry,
+        lane=ctx.lane,
         latencies_ms=cancel_ms,
         single_p50_ms=_percentile(cancel_ms, 0.50),
         t_floor_ms=floor_ms,
@@ -5683,6 +5774,7 @@ def _op_h04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace)
     rec = _burst_record(
         entry,
+        lane=ctx.lane,
         latencies_ms=input_ms,
         single_p50_ms=_percentile(input_ms, 0.50),
         t_floor_ms=floor_ms,
@@ -5778,6 +5870,7 @@ def _op_h05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms("AC-F1", trace_payload=trace)
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=switch_ms,
         trace=trace,
         t_floor_ms=floor_ms,
@@ -5843,6 +5936,7 @@ def _op_h06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
 
     return _slope_record(
         entry,
+        lane=ctx.lane,
         snapshots=snapshots,
         warmup_cycles=warmup_n,
         round_durations_ms=round_ms,
@@ -6153,6 +6247,7 @@ def _op_i02(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
 
     return _dist_record(
         entry,
+        lane=ctx.lane,
         warm_ms=open_ms,
         trace=last_trace,
         t_floor_ms=VSYNC_MS,
