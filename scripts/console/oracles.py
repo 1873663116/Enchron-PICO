@@ -736,7 +736,7 @@ def evaluate_resource_slope(
         pool_conserved = (t_val <= pool_t_crit or beta_1 <= 0.0) or (beta_1_half <= 0.0)
         if not pool_conserved:
             failed_pools.append(pool_name)
-            waste_violations.append(
+            hard_violations.append(
                 f"memory-pool-positive-slope:{pool_name}:slope={beta_1:.4f}MB/cycle,"
                 f"t={t_val:.3f}>tCrit={pool_t_crit:.3f},secondHalfSlope={beta_1_half:.4f}"
             )
@@ -746,7 +746,7 @@ def evaluate_resource_slope(
 
     peak_pss = round(max(pss_series) if pss_series else 0.0, 2)
     if peak_pss > float(max_peak_working_set_mb):
-        waste_violations.append(
+        hard_violations.append(
             f"peak-working-set-exceeded:{peak_pss:.2f}MB>{float(max_peak_working_set_mb):.2f}MB"
         )
 

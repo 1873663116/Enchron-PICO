@@ -6,6 +6,9 @@
     "floorSeconds": 75,
     "seconds": 20
   },
+  "am-start": {
+    "seconds": 45
+  },
   "any-identifier-appearance": {
     "seconds": 60
   },
@@ -32,8 +35,14 @@
   "mock-service": {
     "seconds": 30
   },
+  "perf-probe-wait": {
+    "seconds": 25
+  },
   "perf-trace": {
-    "seconds": 90
+    "seconds": 120
+  },
+  "perf-ui-wait": {
+    "seconds": 25
   },
   "runtime-audit": {
     "seconds": 60
@@ -82,11 +91,20 @@
   "fixture-copy": {
     "seconds": 600
   },
+  "force-stop": {
+    "seconds": 20
+  },
   "frame-pace": {
     "seconds": 60
   },
   "halt": {
     "seconds": 60
+  },
+  "halt-session": {
+    "seconds": 60
+  },
+  "hold-seconds": {
+    "seconds": 45
   },
   "host-swift-compile": {
     "seconds": 300
@@ -111,6 +129,9 @@
   },
   "journey-audio-probe": {
     "seconds": 600
+  },
+  "keyevent": {
+    "seconds": 20
   },
   "local-tool": {
     "seconds": 120
@@ -146,6 +167,9 @@
   "progress-seek": {
     "seconds": 60
   },
+  "record": {
+    "seconds": 60
+  },
   "recording-extraction": {
     "seconds": 600
   },
@@ -169,6 +193,9 @@
   "retire-runner": {
     "seconds": 300
   },
+  "reverse-port": {
+    "seconds": 20
+  },
   "rollback-settlement": {
     "seconds": 60
   },
@@ -188,6 +215,12 @@
   "spatial-state": {
     "seconds": 30
   },
+  "stage-dir-tree": {
+    "seconds": 180
+  },
+  "stage-media": {
+    "seconds": 600
+  },
   "stop": {
     "seconds": 60
   },
@@ -196,6 +229,18 @@
   },
   "subtitle-window": {
     "seconds": 60
+  },
+  "swipeDown": {
+    "floorSeconds": 75,
+    "seconds": 20
+  },
+  "swipeLeft": {
+    "floorSeconds": 75,
+    "seconds": 20
+  },
+  "swipeRight": {
+    "floorSeconds": 75,
+    "seconds": 20
   },
   "swipeUp": {
     "floorSeconds": 75,
@@ -218,6 +263,9 @@
   },
   "viewing-storage": {
     "seconds": 60
+  },
+  "viewing-threshold-wait": {
+    "seconds": 35
   },
   "wake-device": {
     "seconds": 180

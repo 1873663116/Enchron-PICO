@@ -20,6 +20,7 @@ for _extra in (
     if str(_extra) not in sys.path:
         sys.path.insert(0, str(_extra))
 
+from harness.failures import InstrumentFault
 import oracles
 import run_perf_baseline
 from selector_resolver import SelectorRegistry
@@ -112,7 +113,7 @@ EXPECTED_17_ATRACE_SLICES: frozenset[str] = frozenset(
 
 
 class _StubPerfRunContext(run_perf_baseline.PerfRunContext):
-    def verb(self, name: str, args: dict[str, Any] | None = None, max_seconds: float = 60.0) -> dict[str, Any]:
+    def verb(self, name: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
         if name == "mock-service":
             return {"success": True, "payload": {"port": 44555, "url": "smb://127.0.0.1:44555"}}
         return {"success": True, "payload": {}}
@@ -222,6 +223,7 @@ class PerfMatrixAndBaselineRunnerTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         doc = json.loads(buf.getvalue())
         self.assertTrue(doc["ok"])
+        self.assertNotIn("usingSlice3AOracle", doc)
         checks = doc["checks"]
         self.assertEqual(checks["plus2MbPerCycleMemoryLeak"]["verdict"], "HARD_VIOLATION")
         self.assertEqual(checks["sawtoothGcPlus2MbPerCycleLeak"]["verdict"], "HARD_VIOLATION")
@@ -369,6 +371,114 @@ class PerfMatrixAndBaselineRunnerTest(unittest.TestCase):
         rc_bad, doc_bad = run_perf_baseline.evaluate_repeatability_rounds("OP-B04", noisy_rounds)
         self.assertNotEqual(rc_bad, 0)
         self.assertEqual(doc_bad["status"], "Indeterminate")
+
+    def test_recovery_policy_stage_media_failure_and_honest_zero_work_proof(self) -> None:
+        class _FailStageContext(_StubPerfRunContext):
+            def verb(self, name: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
+                if name == "media-push":
+                    return {"success": False, "payload": {}}
+                return super().verb(name, args)
+
+        fail_stage_ctx = _FailStageContext(
+            root=REPO_ROOT,
+            lane="simulator",
+            profile="quick",
+            serial="stub-device",
+            package=run_perf_baseline.DEBUG_PACKAGE,
+            env={},
+            selector_registry=SelectorRegistry(REPO_ROOT),
+            has_probe=True,
+            capabilities={"emulator": True, "space-pro": False, "host-smb2": False, "lan-sunshine": False},
+            capability_reasons={},
+        )
+        with self.assertRaises(InstrumentFault) as cm:
+            fail_stage_ctx.stage_media("testmedia:missing/clip.mkv", "perf_missing/clip.mkv")
+        self.assertEqual(cm.exception.kind, "contract-mismatch")
+
+        recoveries: list[str] = []
+
+        class _RecordingRecoveryContext(_StubPerfRunContext):
+            def verb(self, name: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
+                if name == "ensure-session":
+                    recoveries.append(name)
+                return super().verb(name, args)
+
+        rec_ctx = _RecordingRecoveryContext(
+            root=REPO_ROOT,
+            lane="simulator",
+            profile="quick",
+            serial="stub-device",
+            package=run_perf_baseline.DEBUG_PACKAGE,
+            env={},
+            selector_registry=SelectorRegistry(REPO_ROOT),
+            has_probe=True,
+            capabilities={"emulator": True, "space-pro": False, "host-smb2": False, "lan-sunshine": False},
+            capability_reasons={},
+        )
+
+        entry_a01 = dict(self.operations["OP-A01"])
+        original_a01 = run_perf_baseline.OPERATION_HANDLERS["OP-A01"]
+        attempts = {"count": 0}
+
+        def _transient_fault_handler(ctx: run_perf_baseline.PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise InstrumentFault("app-not-running", {"diagnosis": "transient crash"})
+            return run_perf_baseline._dist_record(
+                entry,
+                warm_ms=[20.0, 21.0, 20.5],
+                t_floor_ms=11.111,
+                work_proof=3,
+            )
+
+        def _persistent_fault_handler(ctx: run_perf_baseline.PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
+            raise InstrumentFault("runner-crashed", {"diagnosis": "deterministic crash"})
+
+        try:
+            run_perf_baseline.OPERATION_HANDLERS["OP-A01"] = _transient_fault_handler
+            recovered_rec = run_perf_baseline.execute_single_operation(rec_ctx, entry_a01)
+            self.assertEqual(attempts["count"], 2)
+            self.assertEqual(recoveries, ["ensure-session"])
+            self.assertEqual(recovered_rec["verdict"], "CONVERGED")
+            self.assertEqual(recovered_rec["errors"], 0)
+
+            recoveries.clear()
+            run_perf_baseline.OPERATION_HANDLERS["OP-A01"] = _persistent_fault_handler
+            with tempfile.TemporaryDirectory() as td:
+                rc_fault, fault_report = run_perf_baseline.run_perf_matrix(
+                    REPO_ROOT,
+                    lane="simulator",
+                    profile="quick",
+                    selected_ops=["OP-A01"],
+                    output_path=Path(td) / "fault.json",
+                    ctx_override=rec_ctx,
+                    as_json=True,
+                )
+            self.assertEqual(rc_fault, 2)
+            self.assertEqual(recoveries, ["ensure-session"])
+            self.assertEqual(fault_report["summary"]["instrumentFault"], 1)
+            self.assertEqual(fault_report["summary"]["errorsTotal"], 1)
+            op_fault = fault_report["operations"]["OP-A01"]
+            self.assertEqual(op_fault["verdict"], "INSTRUMENT_FAULT")
+            self.assertEqual(op_fault["samples"], 0)
+            self.assertEqual(op_fault["errors"], 1)
+        finally:
+            run_perf_baseline.OPERATION_HANDLERS["OP-A01"] = original_a01
+
+        zero_dist = run_perf_baseline._dist_record(
+            entry_a01,
+            warm_ms=[15.0, 16.0],
+            t_floor_ms=11.111,
+            work_proof=0,
+        )
+        self.assertEqual(zero_dist["verdict"], "HARD_VIOLATION")
+
+        smb_doc = run_perf_baseline.resolve_smb2_endpoint(
+            REPO_ROOT,
+            {"SMB_USER": "alice", "SMB_PASSWORD": "secret"},
+        )
+        self.assertEqual(smb_doc["user"], "alice")
+        self.assertEqual(smb_doc["password"], "secret")
 
 
 if __name__ == "__main__":

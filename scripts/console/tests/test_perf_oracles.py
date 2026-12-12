@@ -72,7 +72,7 @@ class PerfOraclesAndMocksTest(unittest.TestCase):
         v_step = oracles.evaluate_resource_slope(step_leak, warmup_cycles=3)
         self.assertFalse(v_step.ok)
         self.assertEqual(v_step.status, "Violated")
-        self.assertEqual(v_step.metrics["verdict"], "WASTE_BOUND")
+        self.assertEqual(v_step.metrics["verdict"], "HARD_VIOLATION")
         self.assertGreater(v_step.metrics["slopeTStat"], v_step.metrics["tCrit95"])
         self.assertGreater(v_step.metrics["secondHalfSlope"], 0.0)
 
@@ -82,7 +82,7 @@ class PerfOraclesAndMocksTest(unittest.TestCase):
         ]
         v_saw = oracles.evaluate_resource_slope(sawtooth_leak, warmup_cycles=3)
         self.assertFalse(v_saw.ok)
-        self.assertEqual(v_saw.metrics["verdict"], "WASTE_BOUND")
+        self.assertEqual(v_saw.metrics["verdict"], "HARD_VIOLATION")
         self.assertGreater(v_saw.metrics["slopesMbPerCycle"]["totalPssMb"], 1.5)
         self.assertGreater(v_saw.metrics["secondHalfSlope"], 0.0)
 
@@ -111,7 +111,17 @@ class PerfOraclesAndMocksTest(unittest.TestCase):
         v_2mb = oracles.evaluate_resource_slope(linear_2mb, warmup_cycles=3)
         self.assertFalse(v_2mb.ok)
         self.assertAlmostEqual(v_2mb.metrics["slopesMbPerCycle"]["totalPssMb"], 2.0, places=3)
-        self.assertEqual(v_2mb.metrics["verdict"], "WASTE_BOUND")
+        self.assertEqual(v_2mb.metrics["verdict"], "HARD_VIOLATION")
+
+        peak_exceeded = [snap(220.0 + (0.1 if k % 2 == 0 else -0.1)) for k in range(8)]
+        v_peak = oracles.evaluate_resource_slope(
+            peak_exceeded,
+            already_warmed=True,
+            max_peak_working_set_mb=200.0,
+        )
+        self.assertFalse(v_peak.ok)
+        self.assertEqual(v_peak.metrics["verdict"], "HARD_VIOLATION")
+        self.assertTrue(any(v.startswith("peak-working-set-exceeded:") for v in v_peak.violations))
 
         fd_leak_2 = warmup + [
             snap(210.0 + (0.2 if k % 2 == 0 else -0.2), fd=64 + (2 if k >= 5 else 0))
@@ -148,7 +158,7 @@ class PerfOraclesAndMocksTest(unittest.TestCase):
         ]
         v_dropped = oracles.evaluate_resource_slope(dropped_meminfo_leak, already_warmed=True)
         self.assertFalse(v_dropped.ok)
-        self.assertEqual(v_dropped.metrics["verdict"], "WASTE_BOUND")
+        self.assertEqual(v_dropped.metrics["verdict"], "HARD_VIOLATION")
         self.assertGreater(v_dropped.metrics["slopesMbPerCycle"]["totalPssMb"], 3.0)
         self.assertEqual(v_dropped.metrics["slopesMbPerCycle"]["nativeHeapMb"], 0.0)
         self.assertEqual(v_dropped.metrics["slopesMbPerCycle"]["dalvikHeapMb"], 0.0)
