@@ -900,8 +900,12 @@ fun FilesBrowserScreen(
         FilesOverlay.Smb -> AddSmbSourceSheet(
             onDismiss = { activeSurface = FilesOverlay.None },
             onAdd = { config, password ->
-                controller.addSource(config, password)
-                controller.selectSource(config.id)
+                controller.addSource(
+                    config = config,
+                    password = password,
+                    userInitiatedApproval = true,
+                    select = true
+                )
                 libraryController.exitLibrary()
                 activeSurface = FilesOverlay.None
             }
@@ -909,8 +913,12 @@ fun FilesBrowserScreen(
         FilesOverlay.WebDav -> AddWebDavSourceSheet(
             onDismiss = { activeSurface = FilesOverlay.None },
             onAdd = { config, password ->
-                controller.addSource(config, password)
-                controller.selectSource(config.id)
+                controller.addSource(
+                    config = config,
+                    password = password,
+                    userInitiatedApproval = true,
+                    select = true
+                )
                 libraryController.exitLibrary()
                 activeSurface = FilesOverlay.None
             }

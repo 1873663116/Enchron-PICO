@@ -51,14 +51,27 @@ private enum class ProgressReportingPhase {
 }
 
 @Stable
-class PlaybackRuntime(
+class PlaybackRuntime internal constructor(
     context: Context? = null,
     storageDir: File? = null,
     deferStoreLoad: Boolean = false,
-    private val onSaveArtworkBitmap: ((String, Bitmap) -> Unit)? = null
+    private val onSaveArtworkBitmap: ((String, Bitmap) -> Unit)? = null,
+    private val controller: PlaybackSessionController
 ) {
+    constructor(
+        context: Context? = null,
+        storageDir: File? = null,
+        deferStoreLoad: Boolean = false,
+        onSaveArtworkBitmap: ((String, Bitmap) -> Unit)? = null
+    ) : this(
+        context = context,
+        storageDir = storageDir,
+        deferStoreLoad = deferStoreLoad,
+        onSaveArtworkBitmap = onSaveArtworkBitmap,
+        controller = PlaybackSessionController(containerContext = context)
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val controller = PlaybackSessionController(containerContext = context)
     val viewingStateStore = ViewingStateStore(
         backingFile = storageDir?.let { File(it, "viewing_state.json") },
         deferInitialLoad = deferStoreLoad
@@ -957,6 +970,7 @@ class PlaybackRuntime(
         autoHideJob?.cancel()
         var created: PlaybackPresentationTransition? = null
         _uiState.update { cur ->
+            created = null
             if (cur.presentationTransition != null) {
                 return@update cur
             }
@@ -998,6 +1012,7 @@ class PlaybackRuntime(
             )
         }
         created?.let { t ->
+            controller.beginSurfaceHandoff(SurfaceOwnerKind.STAGE)
             transitionObserver?.onTransition(
                 t.previousPresentation.name,
                 t.targetPresentation.name,
@@ -1013,6 +1028,7 @@ class PlaybackRuntime(
         autoHideJob?.cancel()
         var created: PlaybackPresentationTransition? = null
         _uiState.update { cur ->
+            created = null
             if (cur.presentationTransition != null) {
                 return@update cur
             }
@@ -1035,6 +1051,7 @@ class PlaybackRuntime(
             )
         }
         created?.let { t ->
+            controller.beginSurfaceHandoff(SurfaceOwnerKind.WINDOW)
             transitionObserver?.onTransition(
                 t.previousPresentation.name,
                 t.targetPresentation.name,
@@ -1099,8 +1116,11 @@ class PlaybackRuntime(
     }
 
     fun rollbackPresentationTransition() {
+        var rolledBack = false
         _uiState.update { cur ->
+            rolledBack = false
             val transition = cur.presentationTransition ?: return@update cur
+            rolledBack = true
             cur.copy(
                 presentation = transition.previousPresentation,
                 settledPresentation = transition.previousPresentation,
@@ -1110,6 +1130,9 @@ class PlaybackRuntime(
                 sourceRendererMayRelease = false,
                 targetRendererMayBind = true
             )
+        }
+        if (rolledBack) {
+            controller.cancelSurfaceHandoff()
         }
     }
 

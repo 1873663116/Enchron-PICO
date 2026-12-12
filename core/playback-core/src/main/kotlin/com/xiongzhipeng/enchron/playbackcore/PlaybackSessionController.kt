@@ -82,7 +82,7 @@ class PlaybackSessionController internal constructor(
     private val videoDecoder: MediaCodecVideoDecoder
 ) : AutoCloseable {
 
-    private constructor(
+    constructor(
         containerContext: Context?,
         ownershipMachine: SpatialSurfaceOwnershipMachine
     ) : this(containerContext, ownershipMachine, MediaCodecVideoDecoder(ownershipMachine))
@@ -298,7 +298,14 @@ class PlaybackSessionController internal constructor(
             override fun isCancelled(): Boolean = cancelled.get()
         }
         val session = NativeFfmpegSession.openByteSource(callback, metered.declaredLength ?: -1L)
-            ?: return failOpen("Failed to open byte source: ${source.identifier}")
+        if (session == null) {
+            metered.discardContainerIndexOpen()
+            activeByteSource = null
+            meteredByteSource = null
+            runCatching { metered.close() }
+            return failOpen("Failed to open byte source: ${source.identifier}")
+        }
+        metered.finishContainerIndexOpen()
         return finishOpen(NativeFfmpegDemuxBackend(session), source.identifier, autoPlay, startPositionUs, bluRayPlaylistId = null)
     }
 

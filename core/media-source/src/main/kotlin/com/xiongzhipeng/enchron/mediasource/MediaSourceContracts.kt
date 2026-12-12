@@ -24,6 +24,8 @@ interface MediaByteSource : AutoCloseable {
     val declaredLength: Long?
     fun readAt(offset: Long, buffer: ByteArray, bufferOffset: Int, length: Int): Int
     fun cancel()
+    fun finishContainerIndexOpen() {}
+    fun discardContainerIndexOpen() {}
 }
 
 data class MediaSourceIdentity(

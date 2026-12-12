@@ -530,7 +530,12 @@ object DebugProbeServer {
                         override fun readAt(offset: Long, buffer: ByteArray, length: Int): Int = bs.readAt(offset, buffer, 0, length)
                         override fun isCancelled(): Boolean = false
                     }
-                    val ff = NativeFfmpegSession.openByteSource(cb, bs.declaredLength ?: -1L) ?: error("ffmpeg openByteSource failed")
+                    val ff = NativeFfmpegSession.openByteSource(cb, bs.declaredLength ?: -1L)
+                    if (ff == null) {
+                        bs.discardContainerIndexOpen()
+                        error("ffmpeg openByteSource failed")
+                    }
+                    bs.finishContainerIndexOpen()
                     ff.use { session ->
                         val p = session.probe()
                         out.put("ok", true)

@@ -28,6 +28,7 @@ import com.xiongzhipeng.enchron.medialibrary.LibraryController
 import com.xiongzhipeng.enchron.mediaserver.MediaServerController
 import com.xiongzhipeng.enchron.mediasource.CertificatePinStore
 import com.xiongzhipeng.enchron.mediasource.CleartextExposurePolicy
+import com.xiongzhipeng.enchron.mediasource.ContainerIndexCache
 import com.xiongzhipeng.enchron.mediasource.CredentialStore
 import com.xiongzhipeng.enchron.mediasource.EncryptedCredentialStore
 import com.xiongzhipeng.enchron.mediasource.MediaSourceTrace
@@ -1143,6 +1144,8 @@ class EnchronAppGraph(
     private val artworkStoreLazy = lazy { ArtworkStore(File(appContext.cacheDir, "enchron_artwork")) }
     val artworkStore: ArtworkStore by artworkStoreLazy
     val containerIndexDir: File = File(appContext.cacheDir, "enchron_container_index")
+    private val containerIndexCacheLazy = lazy { ContainerIndexCache(containerIndexDir) }
+    val containerIndexCache: ContainerIndexCache by containerIndexCacheLazy
     private val preferencesKv: JsonFileKeyValueStore = JsonFileKeyValueStore(
         backingFile = File(storageDir, "preferences.json"),
         deferInitialLoad = deferStartupIo
@@ -1184,7 +1187,8 @@ class EnchronAppGraph(
         AppStorageManager(
             artworkStore = artworkStore,
             containerIndexDirectory = containerIndexDir,
-            viewingStateStore = playbackRuntime.viewingStateStore
+            viewingStateStore = playbackRuntime.viewingStateStore,
+            containerIndexCache = containerIndexCache
         )
     }
     val storageManager: AppStorageManager by storageManagerLazy
@@ -1247,7 +1251,8 @@ class EnchronAppGraph(
                 )
             )
         },
-        deferInitialLoad = deferStartupIo
+        deferInitialLoad = deferStartupIo,
+        containerIndexCacheProvider = { containerIndexCache }
     )
     val libraryController: LibraryController = LibraryController(
         libraryFile = File(storageDir, "library.json"),

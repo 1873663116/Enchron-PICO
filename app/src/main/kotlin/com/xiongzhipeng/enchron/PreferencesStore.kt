@@ -3,6 +3,7 @@ package com.xiongzhipeng.enchron
 import com.xiongzhipeng.enchron.designsystem.ArtworkStore
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
+import com.xiongzhipeng.enchron.mediasource.ContainerIndexCache
 import com.xiongzhipeng.enchron.playback.ViewingStateStore
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -393,7 +394,8 @@ data class AppStorageReport(
 class AppStorageManager(
     private val artworkStore: ArtworkStore,
     private val containerIndexDirectory: File,
-    private val viewingStateStore: ViewingStateStore
+    private val viewingStateStore: ViewingStateStore,
+    private val containerIndexCache: ContainerIndexCache? = null
 ) {
     init {
         if (!containerIndexDirectory.exists()) {
@@ -402,9 +404,10 @@ class AppStorageManager(
     }
 
     fun report(): AppStorageReport {
+        val indexBytes = containerIndexCache?.diskUsageInBytes() ?: directoryBytes(containerIndexDirectory)
         return AppStorageReport(
             artworkCacheBytes = artworkStore.totalDiskBytes(),
-            containerIndexBytes = directoryBytes(containerIndexDirectory),
+            containerIndexBytes = indexBytes,
             viewingProgressCount = viewingStateStore.allRecords().size
         )
     }
@@ -415,8 +418,12 @@ class AppStorageManager(
     }
 
     fun clearContainerIndexCache(): AppStorageReport {
-        containerIndexDirectory.listFiles()?.forEach { child ->
-            child.deleteRecursively()
+        if (containerIndexCache != null) {
+            containerIndexCache.clear()
+        } else {
+            containerIndexDirectory.listFiles()?.forEach { child ->
+                child.deleteRecursively()
+            }
         }
         return report()
     }
