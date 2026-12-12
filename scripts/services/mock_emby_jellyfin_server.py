@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import argparse
 import base64
-import io
 import json
 import re
+import shutil
 import ssl
+import sys
 import tempfile
 import threading
 import time
@@ -16,10 +17,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-try:
-    from scripts.services.faultable_webdav_server import generate_self_signed_cert
-except ImportError:
-    from faultable_webdav_server import generate_self_signed_cert
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.services.faultable_webdav_server import (
+    generate_self_signed_cert,
+    write_throttled_stream,
+)
 
 RANGE_RE = re.compile(r"^bytes=(\d+)-(\d*)$")
 STREAM_CHUNK_BYTES = 32768
@@ -280,9 +285,17 @@ class MockMediaBrowserServer(ThreadingHTTPServer):
 
     def __init__(self, server_address: tuple[str, int], state: MockMediaBrowserState) -> None:
         self.state = state
-        self.tls_fingerprint_sha256: str = ""
         self.tls_cert_dir: Path | None = None
+        self.tls_fingerprint_sha256: str = ""
         super().__init__(server_address, MockMediaBrowserHandler)
+
+    def server_close(self) -> None:
+        try:
+            super().server_close()
+        finally:
+            if self.tls_cert_dir is not None:
+                shutil.rmtree(self.tls_cert_dir, ignore_errors=True)
+                self.tls_cert_dir = None
 
 
 class MockMediaBrowserHandler(BaseHTTPRequestHandler):
@@ -292,7 +305,8 @@ class MockMediaBrowserHandler(BaseHTTPRequestHandler):
         return
 
     def _state(self) -> MockMediaBrowserState:
-        return getattr(self.server, "state")
+        assert isinstance(self.server, MockMediaBrowserServer)
+        return self.server.state
 
     def _norm_path(self) -> tuple[str, dict[str, list[str]]]:
         parsed = urllib.parse.urlsplit(self.path)
@@ -594,31 +608,15 @@ class MockMediaBrowserHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(length))
         self.end_headers()
         if length > 0:
-            stream_start = time.monotonic()
-            bytes_sent = 0
-            remaining = length
-            reader = mf.open("rb") if has_file and mf is not None else io.BytesIO(b"\x00" * 4096)
-            try:
-                with reader as handle:
+            if has_file and mf is not None:
+                with mf.open("rb") as handle:
                     handle.seek(start)
-                    while remaining > 0:
-                        chunk = handle.read(min(STREAM_CHUNK_BYTES, remaining))
-                        if not chunk:
-                            break
-                        with st.lock:
-                            cur_throttle = st.throttle_kbps
-                        next_bytes_sent = bytes_sent + len(chunk)
-                        if cur_throttle > 0:
-                            rate_bps = cur_throttle * 1000.0 / 8.0
-                            target_elapsed = next_bytes_sent / rate_bps
-                            actual_elapsed = time.monotonic() - stream_start
-                            if target_elapsed > actual_elapsed:
-                                time.sleep(target_elapsed - actual_elapsed)
-                        self.wfile.write(chunk)
-                        self.wfile.flush()
-                        bytes_sent = next_bytes_sent
-                        remaining -= len(chunk)
-            except (BrokenPipeError, ConnectionResetError):
+                    data = handle.read(length)
+            else:
+                data = (b"\x00" * total)[start : start + length]
+            with st.lock:
+                cur_throttle = st.throttle_kbps
+            if not write_throttled_stream(self.wfile, data, cur_throttle, STREAM_CHUNK_BYTES):
                 self.close_connection = True
                 return
         st.record("GET", path, int(status))
@@ -638,12 +636,16 @@ def start_mock_media_browser_server(
     srv = MockMediaBrowserServer((host, port), state)
     if tls:
         cert_dir = Path(tempfile.mkdtemp(prefix=f"pico-{state.dialect}-tls-"))
-        cert, key, fingerprint = generate_self_signed_cert(cert_dir, host)
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(certfile=str(cert), keyfile=str(key))
-        srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
-        srv.tls_fingerprint_sha256 = fingerprint
         srv.tls_cert_dir = cert_dir
+        try:
+            cert, key, fingerprint = generate_self_signed_cert(cert_dir, host)
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(certfile=str(cert), keyfile=str(key))
+            srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+            srv.tls_fingerprint_sha256 = fingerprint
+        except Exception:
+            srv.server_close()
+            raise
     thread = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
     return srv, thread, state
@@ -680,7 +682,10 @@ def main(argv: list[str] | None = None) -> int:
         while True:
             time.sleep(1.0)
     except KeyboardInterrupt:
+        pass
+    finally:
         srv.shutdown()
+        srv.server_close()
     return 0
 
 

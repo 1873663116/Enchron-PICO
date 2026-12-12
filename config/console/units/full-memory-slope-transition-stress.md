@@ -134,7 +134,85 @@
       "args": {
         "verb": "enterImmersive",
         "arguments": {
-          "environment": "OCEAN"
+          "environment": "TIDAL",
+          "appearance": "LIGHT"
+        }
+      }
+    },
+    {
+      "verb": "device.await",
+      "args": {
+        "probe": "playbackProbe",
+        "field": "playback.surfaceOwner",
+        "equals": "STAGE",
+        "timeoutMs": 5000
+      }
+    },
+    {
+      "verb": "device.await",
+      "args": {
+        "probe": "playbackProbe",
+        "field": "playback.stageScreenHalfWidth",
+        "gte": 1.0,
+        "timeoutMs": 8000
+      }
+    },
+    {
+      "verb": "device.probe",
+      "args": {
+        "probe": "playbackProbe"
+      }
+    },
+    {
+      "verb": "device.assert-oracle",
+      "args": {
+        "kind": "transition.invariants",
+        "expectPresentation": "DOCKED"
+      }
+    },
+    {
+      "verb": "device.app-command",
+      "args": {
+        "verb": "exitImmersive",
+        "arguments": {}
+      }
+    },
+    {
+      "verb": "device.await",
+      "args": {
+        "probe": "playbackProbe",
+        "field": "playback.surfaceOwner",
+        "equals": "WINDOW",
+        "timeoutMs": 5000
+      }
+    },
+    {
+      "verb": "device.probe",
+      "args": {
+        "probe": "playbackProbe"
+      }
+    },
+    {
+      "verb": "device.assert-oracle",
+      "args": {
+        "kind": "transition.invariants",
+        "expectPresentation": "WINDOW"
+      }
+    },
+    {
+      "verb": "device.perf-trace",
+      "args": {
+        "action": "gfxinfo",
+        "seconds": 3
+      }
+    },
+    {
+      "verb": "device.app-command",
+      "args": {
+        "verb": "enterImmersive",
+        "arguments": {
+          "environment": "TIDAL",
+          "appearance": "DARK"
         }
       }
     },
@@ -286,7 +364,8 @@
       "args": {
         "verb": "enterImmersive",
         "arguments": {
-          "environment": "OCEAN"
+          "environment": "TIDAL",
+          "appearance": "LIGHT"
         }
       }
     },
@@ -362,83 +441,8 @@
       "args": {
         "verb": "enterImmersive",
         "arguments": {
-          "environment": "QUIET_ROOM"
-        }
-      }
-    },
-    {
-      "verb": "device.await",
-      "args": {
-        "probe": "playbackProbe",
-        "field": "playback.surfaceOwner",
-        "equals": "STAGE",
-        "timeoutMs": 5000
-      }
-    },
-    {
-      "verb": "device.await",
-      "args": {
-        "probe": "playbackProbe",
-        "field": "playback.stageScreenHalfWidth",
-        "gte": 1.0,
-        "timeoutMs": 8000
-      }
-    },
-    {
-      "verb": "device.probe",
-      "args": {
-        "probe": "playbackProbe"
-      }
-    },
-    {
-      "verb": "device.assert-oracle",
-      "args": {
-        "kind": "transition.invariants",
-        "expectPresentation": "DOCKED"
-      }
-    },
-    {
-      "verb": "device.app-command",
-      "args": {
-        "verb": "exitImmersive",
-        "arguments": {}
-      }
-    },
-    {
-      "verb": "device.await",
-      "args": {
-        "probe": "playbackProbe",
-        "field": "playback.surfaceOwner",
-        "equals": "WINDOW",
-        "timeoutMs": 5000
-      }
-    },
-    {
-      "verb": "device.probe",
-      "args": {
-        "probe": "playbackProbe"
-      }
-    },
-    {
-      "verb": "device.assert-oracle",
-      "args": {
-        "kind": "transition.invariants",
-        "expectPresentation": "WINDOW"
-      }
-    },
-    {
-      "verb": "device.perf-trace",
-      "args": {
-        "action": "gfxinfo",
-        "seconds": 3
-      }
-    },
-    {
-      "verb": "device.app-command",
-      "args": {
-        "verb": "enterImmersive",
-        "arguments": {
-          "environment": "OCEAN"
+          "environment": "TIDAL",
+          "appearance": "DARK"
         }
       }
     },

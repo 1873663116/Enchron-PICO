@@ -7,6 +7,7 @@ import html
 import json
 import os
 import re
+import shutil
 import ssl
 import subprocess
 import tempfile
@@ -16,9 +17,39 @@ import urllib.parse
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 
 RANGE_RE = re.compile(r"^bytes=(\d+)-(\d*)$")
 STREAM_CHUNK_BYTES = 32768
+
+
+def write_throttled_stream(
+    wfile: Any,
+    data: bytes,
+    throttle_kbps: int,
+    chunk_bytes: int = 32768,
+) -> bool:
+    if not data:
+        return True
+    stream_start = time.monotonic()
+    bytes_sent = 0
+    step = max(1, int(chunk_bytes))
+    rate_bps = (throttle_kbps * 1000.0 / 8.0) if throttle_kbps > 0 else 0.0
+    for offset in range(0, len(data), step):
+        chunk = data[offset : offset + step]
+        next_bytes_sent = bytes_sent + len(chunk)
+        if rate_bps > 0.0:
+            target_elapsed = next_bytes_sent / rate_bps
+            actual_elapsed = time.monotonic() - stream_start
+            if target_elapsed > actual_elapsed:
+                time.sleep(target_elapsed - actual_elapsed)
+        try:
+            wfile.write(chunk)
+            wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            return False
+        bytes_sent = next_bytes_sent
+    return True
 
 
 class FaultState:
@@ -61,7 +92,17 @@ class FaultableWebDAVServer(ThreadingHTTPServer):
 
     def __init__(self, server_address: tuple[str, int], state: FaultState) -> None:
         self.state = state
+        self.tls_cert_dir: Path | None = None
+        self.tls_fingerprint_sha256: str = ""
         super().__init__(server_address, FaultableWebDAVHandler)
+
+    def server_close(self) -> None:
+        try:
+            super().server_close()
+        finally:
+            if self.tls_cert_dir is not None:
+                shutil.rmtree(self.tls_cert_dir, ignore_errors=True)
+                self.tls_cert_dir = None
 
 
 class FaultableWebDAVHandler(BaseHTTPRequestHandler):
@@ -71,7 +112,8 @@ class FaultableWebDAVHandler(BaseHTTPRequestHandler):
         return
 
     def _state(self) -> FaultState:
-        return getattr(self.server, "state")
+        assert isinstance(self.server, FaultableWebDAVServer)
+        return self.server.state
 
     def _send_json(self, code: int, body: dict[str, object]) -> None:
         raw = (json.dumps(body, indent=2) + "\n").encode("utf-8")
@@ -267,36 +309,18 @@ class FaultableWebDAVHandler(BaseHTTPRequestHandler):
         self.end_headers()
         if not head_only and length > 0:
             st = self._state()
-            stream_start = time.monotonic()
-            bytes_sent = 0
-            remaining = length
-            try:
-                with target.open("rb") as handle:
-                    handle.seek(start)
-                    while remaining > 0:
-                        chunk = handle.read(min(STREAM_CHUNK_BYTES, remaining))
-                        if not chunk:
-                            break
-                        with st.lock:
-                            cur_recipe = st.recipe
-                            cur_throttle = st.throttle_kbps
-                        if cur_recipe == "drop-connection":
-                            self.close_connection = True
-                            return
-                        if cur_recipe == "corrupt-bytes":
-                            chunk = bytes((b ^ 0xFF) for b in chunk)
-                        next_bytes_sent = bytes_sent + len(chunk)
-                        if cur_throttle > 0:
-                            rate_bps = cur_throttle * 1000.0 / 8.0
-                            target_elapsed = next_bytes_sent / rate_bps
-                            actual_elapsed = time.monotonic() - stream_start
-                            if target_elapsed > actual_elapsed:
-                                time.sleep(target_elapsed - actual_elapsed)
-                        self.wfile.write(chunk)
-                        self.wfile.flush()
-                        bytes_sent = next_bytes_sent
-                        remaining -= len(chunk)
-            except (BrokenPipeError, ConnectionResetError):
+            with target.open("rb") as handle:
+                handle.seek(start)
+                data = handle.read(length)
+            with st.lock:
+                cur_recipe = st.recipe
+                cur_throttle = st.throttle_kbps
+            if cur_recipe == "drop-connection":
+                self.close_connection = True
+                return
+            if cur_recipe == "corrupt-bytes":
+                data = bytes((b ^ 0xFF) for b in data)
+            if not write_throttled_stream(self.wfile, data, cur_throttle, STREAM_CHUNK_BYTES):
                 self.close_connection = True
                 return
         self._state().record(self.command, self.path, int(status), {"start": start, "length": length})
@@ -335,13 +359,18 @@ def main(argv: list[str] | None = None) -> int:
 
     state = FaultState(args.root, args.username, args.password)
     server = FaultableWebDAVServer((args.host, args.port), state)
-    fingerprint = ""
     if args.tls:
         cert_dir = Path(tempfile.mkdtemp(prefix="pico-webdav-tls-"))
-        cert, key, fingerprint = generate_self_signed_cert(cert_dir, args.host)
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(certfile=str(cert), keyfile=str(key))
-        server.socket = ctx.wrap_socket(server.socket, server_side=True)
+        server.tls_cert_dir = cert_dir
+        try:
+            cert, key, fingerprint = generate_self_signed_cert(cert_dir, args.host)
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(certfile=str(cert), keyfile=str(key))
+            server.socket = ctx.wrap_socket(server.socket, server_side=True)
+            server.tls_fingerprint_sha256 = fingerprint
+        except Exception:
+            server.server_close()
+            raise
 
     port = server.server_address[1]
     info = {
@@ -349,7 +378,7 @@ def main(argv: list[str] | None = None) -> int:
         "host": args.host,
         "port": port,
         "url": f"{'https' if args.tls else 'http'}://{args.host}:{port}/",
-        "fingerprintSha256": fingerprint,
+        "fingerprintSha256": server.tls_fingerprint_sha256,
         "pid": os.getpid(),
     }
     if args.state_file:

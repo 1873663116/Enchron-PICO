@@ -377,6 +377,7 @@ VERBS: dict[str, Verb] = {
                 "alreadyWarmed",
                 "maxPeakWorkingSetMb",
                 "roundDurationsMs",
+                "requireTerminalIdle",
                 "latenciesMs",
                 "singleP50Ms",
                 "tFloorMs",

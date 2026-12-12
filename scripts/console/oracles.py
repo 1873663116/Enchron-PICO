@@ -636,6 +636,7 @@ def evaluate_resource_slope(
     already_warmed: bool = False,
     max_peak_working_set_mb: float = 950.0,
     round_durations_ms: Sequence[float] = (),
+    require_terminal_idle: bool = True,
 ) -> OracleVerdict:
     skip = 0 if already_warmed else max(0, int(warmup_cycles))
     steady = [s for s in snapshots[skip:] if isinstance(s, dict)]
@@ -688,12 +689,13 @@ def evaluate_resource_slope(
                 f"handle-net-growth:{canonical}:+{delta} ({series[0]}->{series[-1]})"
             )
 
-    terminal_decoders = _extract_snapshot_metric(steady[-1], ("activeVideoDecoders",))
-    if terminal_decoders is not None and int(round(terminal_decoders)) > 0:
-        hard_violations.append(f"terminal-active-video-decoders:{int(round(terminal_decoders))}")
-    terminal_audio = _extract_snapshot_metric(steady[-1], ("activeAudioTracks",))
-    if terminal_audio is not None and int(round(terminal_audio)) > 0:
-        hard_violations.append(f"terminal-active-audio-tracks:{int(round(terminal_audio))}")
+    if require_terminal_idle:
+        terminal_decoders = _extract_snapshot_metric(steady[-1], ("activeVideoDecoders",))
+        if terminal_decoders is not None and int(round(terminal_decoders)) > 0:
+            hard_violations.append(f"terminal-active-video-decoders:{int(round(terminal_decoders))}")
+        terminal_audio = _extract_snapshot_metric(steady[-1], ("activeAudioTracks",))
+        if terminal_audio is not None and int(round(terminal_audio)) > 0:
+            hard_violations.append(f"terminal-active-audio-tracks:{int(round(terminal_audio))}")
 
     pool_specs: tuple[tuple[str, tuple[str, ...]], ...] = (
         ("totalPssMb", ("totalPssMb", "memPss", "pssMb")),
@@ -706,18 +708,24 @@ def evaluate_resource_slope(
     pool_has_signal: dict[str, bool] = {}
     failed_pools: list[str] = []
     k_len = len(steady)
-    df = max(0, k_len - 2)
-    t_crit = student_t_crit_95(df)
 
     pss_series: list[float] = []
     for pool_name, keys in pool_specs:
         raw_vals = [_extract_snapshot_metric(snap, keys) for snap in steady]
-        pool_has_signal[pool_name] = any(v is not None and v > 0.0 for v in raw_vals)
-        vals = [float(v) if v is not None else 0.0 for v in raw_vals]
+        vals = [float(v) for v in raw_vals if v is not None]
+        pool_has_signal[pool_name] = len(vals) >= 2 and any(v > 0.0 for v in vals)
         if pool_name == "totalPssMb":
             pss_series = vals
-        beta_1, _, t_val, _ = _ols_slope_and_t(vals)
-        half_vals = vals[k_len // 2 :]
+        if len(vals) < 2:
+            if pool_name == "totalPssMb":
+                hard_violations.append("missing-total-pss-readings")
+            slopes_mb[pool_name] = 0.0
+            t_stats[pool_name] = 0.0
+            second_half_slopes[pool_name] = 0.0
+            continue
+        beta_1, _, t_val, pool_df = _ols_slope_and_t(vals)
+        pool_t_crit = student_t_crit_95(pool_df)
+        half_vals = vals[len(vals) // 2 :]
         if len(half_vals) >= 2:
             beta_1_half, _, _, _ = _ols_slope_and_t(half_vals)
         else:
@@ -725,13 +733,16 @@ def evaluate_resource_slope(
         slopes_mb[pool_name] = round(beta_1, 4)
         t_stats[pool_name] = round(t_val, 4)
         second_half_slopes[pool_name] = round(beta_1_half, 4)
-        pool_conserved = (t_val <= t_crit or beta_1 <= 0.0) or (beta_1_half <= 0.0)
+        pool_conserved = (t_val <= pool_t_crit or beta_1 <= 0.0) or (beta_1_half <= 0.0)
         if not pool_conserved:
             failed_pools.append(pool_name)
             waste_violations.append(
                 f"memory-pool-positive-slope:{pool_name}:slope={beta_1:.4f}MB/cycle,"
-                f"t={t_val:.3f}>tCrit={t_crit:.3f},secondHalfSlope={beta_1_half:.4f}"
+                f"t={t_val:.3f}>tCrit={pool_t_crit:.3f},secondHalfSlope={beta_1_half:.4f}"
             )
+
+    df = max(0, (len(pss_series) if len(pss_series) >= 2 else k_len) - 2)
+    t_crit = student_t_crit_95(df)
 
     peak_pss = round(max(pss_series) if pss_series else 0.0, 2)
     if peak_pss > float(max_peak_working_set_mb):
@@ -1218,6 +1229,7 @@ def evaluate_soak_stability(
             resource_snapshots,
             warmup_cycles=warmup_n,
             already_warmed=(warmup_n == 0),
+            require_terminal_idle=False,
         )
         resource_slope_verdict = str(slope_res.metrics.get("verdict"))
         if resource_slope_verdict == "HARD_VIOLATION":
@@ -1289,6 +1301,77 @@ def evaluate_soak_stability(
         metrics=metrics,
         violations=violations,
     )
+
+
+def evaluate_perf_oracle(
+    kind: str,
+    arguments: dict[str, Any],
+    *,
+    default_snapshots: Sequence[dict[str, Any]] = (),
+    default_live_samples: Sequence[dict[str, Any]] = (),
+    default_spatial_overviews: Sequence[dict[str, Any]] = (),
+) -> OracleVerdict | None:
+    if kind == "perf.resource-slope":
+        snaps = arguments.get("snapshots")
+        return evaluate_resource_slope(
+            snaps if snaps is not None else default_snapshots,
+            warmup_cycles=int(arguments.get("warmupCycles", 3)),
+            already_warmed=bool(arguments.get("alreadyWarmed", False)),
+            max_peak_working_set_mb=float(arguments.get("maxPeakWorkingSetMb", 950.0)),
+            round_durations_ms=arguments.get("roundDurationsMs") or (),
+            require_terminal_idle=bool(arguments.get("requireTerminalIdle", True)),
+        )
+    if kind == "perf.burst-latency":
+        return evaluate_burst_latency(
+            arguments.get("latenciesMs") or (),
+            single_p50_ms=arguments.get("singleP50Ms"),
+            t_floor_ms=float(arguments.get("tFloorMs", T_VSYNC_MS)),
+            atomic_block_ms=float(arguments.get("atomicBlockMs", 0.0)),
+            max_main_running_ms=float(arguments.get("maxMainRunningMs", 0.0)),
+            residual_inflight=int(arguments.get("residualInflight", 0)),
+            stale_deliveries=int(arguments.get("staleDeliveries", 0)),
+            errors=int(arguments.get("errors", 0)),
+            work_proof=float(arguments.get("workProof", 1.0)),
+            critical_lock_wait_share=float(arguments.get("criticalLockWaitShare", 0.0)),
+            top_limiter_slice=arguments.get("topLimiterSlice"),
+        )
+    if kind == "perf.operation-distribution":
+        return evaluate_operation_distribution(
+            arguments.get("warmSamplesMs") or (),
+            cold_samples_ms=arguments.get("coldSamplesMs") or (),
+            acceptance_family=str(arguments.get("acceptanceFamily", "AC-F1")),
+            t_floor_ms=float(arguments.get("tFloorMs", T_VSYNC_MS)),
+            max_main_running_ms=float(arguments.get("maxMainRunningMs", 0.0)),
+            audio_underrun_count=int(arguments.get("audioUnderrunCount", 0)),
+            black_frames=int(arguments.get("blackFrames", 0)),
+            surface_fallback_count=int(arguments.get("surfaceFallbackCount", 0)),
+            extra_hard_violations=arguments.get("extraHardViolations") or (),
+            critical_lock_wait_share=float(arguments.get("criticalLockWaitShare", 0.0)),
+            errors=int(arguments.get("errors", 0)),
+            work_proof=float(arguments.get("workProof", 1.0)),
+            top_limiter_slice=arguments.get("topLimiterSlice"),
+            contract_ceiling_ms=arguments.get("contractCeilingMs"),
+        )
+    if kind == "perf.soak-stability":
+        live = arguments.get("liveSamples")
+        spatial = arguments.get("spatialOverviews")
+        res_snaps = arguments.get("resourceSnapshots")
+        return evaluate_soak_stability(
+            live if live is not None else default_live_samples,
+            spatial_overviews=spatial if spatial is not None else default_spatial_overviews,
+            resource_snapshots=res_snaps if res_snaps is not None else default_snapshots,
+            submit_frame_p99_ms=arguments.get("submitFrameP99Ms"),
+            stream_fps=float(arguments.get("streamFps", 60.0)),
+            audio_underrun_count=int(arguments.get("audioUnderrunCount", 0)),
+            best_lag_frames=int(arguments.get("bestLagFrames", 0)),
+            dropped_video_frames=int(arguments.get("droppedVideoFrames", 0)),
+            max_main_running_ms=float(arguments.get("maxMainRunningMs", 0.0)),
+            is_physical_device=bool(arguments.get("isPhysicalDevice", False)),
+            errors=int(arguments.get("errors", 0)),
+            work_proof=float(arguments.get("workProof", 1.0)),
+            top_limiter_slice=arguments.get("topLimiterSlice"),
+        )
+    return None
 
 
 def update_perf_baseline(

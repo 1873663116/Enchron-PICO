@@ -707,8 +707,7 @@ def handle_verb(
     env = toolchain_env()
     serial = resolve_device_serial(device_override or arguments.get("device"), env)
     is_offline_ok = (
-        verb in ("assert-oracle", "device.assert-oracle")
-        or (verb == "perf-trace" and str(arguments.get("action") or "").lower() == "analyze")
+        verb == "perf-trace" and str(arguments.get("action") or "").lower() == "analyze"
     )
     if not serial and not is_offline_ok:
         return attach_failure("session-lost", "no online PICO emulator or device found via adb")
@@ -1017,12 +1016,12 @@ def handle_verb(
                         action_name="analyze",
                         env=env,
                     )
-                    if not analyzed.get("success", True):
+                    if not analyzed.get("ok"):
                         return attach_failure(
                             "runner-crashed",
                             str(analyzed.get("error") or "trace analysis failed"),
                         )
-                    return ok_response(analyzed["payload"])
+                    return ok_response(analyzed)
                 assert serial is not None
                 if perf_action == "record":
                     return _run_perf_trace_record(
@@ -1094,14 +1093,14 @@ def handle_verb(
                     if provider == "all":
                         for svc_item in list(pool._services.values()):
                             _run(["adb", "-s", serial, "reverse", "--remove", f"tcp:{svc_item.port}"], timeout_seconds=10.0, env=env)
-                            if getattr(svc_item, "https_port", None):
+                            if svc_item.https_port:
                                 _run(["adb", "-s", serial, "reverse", "--remove", f"tcp:{svc_item.https_port}"], timeout_seconds=10.0, env=env)
                         pool.stop_all()
                         return ok_response({"provider": "all", "stopped": True})
                     svc = pool.get(provider)
                     if svc is not None:
                         _run(["adb", "-s", serial, "reverse", "--remove", f"tcp:{svc.port}"], timeout_seconds=10.0, env=env)
-                        if getattr(svc, "https_port", None):
+                        if svc.https_port:
                             _run(["adb", "-s", serial, "reverse", "--remove", f"tcp:{svc.https_port}"], timeout_seconds=10.0, env=env)
                         svc.stop()
                         pool._services.pop(provider, None)
@@ -1119,22 +1118,7 @@ def handle_verb(
                     )
                     if prev_port is not None and prev_port != svc.port:
                         _run(["adb", "-s", serial, "reverse", "--remove", f"tcp:{prev_port}"], timeout_seconds=10.0, env=env)
-                    effective_recipe = (recipe if recipe != "healthy" else "auth-denied") if provider == "smb" else recipe
-                    if provider == "moonlight":
-                        svc.state.set_recipe(effective_recipe, delay_ms=delay_ms, paired=paired)
-                        state_snap = dict(svc.state.snapshot())
-                    else:
-                        state_snap = dict(
-                            svc.set_recipe(
-                                effective_recipe,
-                                delay_ms=delay_ms,
-                                throttle_kbps=throttle_kbps,
-                            )
-                        )
-                    if "delayMs" not in state_snap and hasattr(svc.state, "delay_ms"):
-                        state_snap["delayMs"] = int(svc.state.delay_ms)
-                    if "throttleKbps" not in state_snap and hasattr(svc.state, "throttle_kbps"):
-                        state_snap["throttleKbps"] = int(svc.state.throttle_kbps)
+                    state_snap = svc.snapshot()
                     rev = _run(
                         ["adb", "-s", serial, "reverse", f"tcp:{svc.port}", f"tcp:{svc.port}"],
                         timeout_seconds=15.0,
@@ -1142,7 +1126,7 @@ def handle_verb(
                     )
                     if rev.returncode != 0:
                         return attach_failure("runner-crashed", f"adb reverse tcp:{svc.port} failed: {rev.stderr.strip()}")
-                    if getattr(svc, "https_port", None):
+                    if svc.https_port:
                         rev_tls = _run(
                             ["adb", "-s", serial, "reverse", f"tcp:{svc.https_port}", f"tcp:{svc.https_port}"],
                             timeout_seconds=15.0,
@@ -1150,8 +1134,7 @@ def handle_verb(
                         )
                         if rev_tls.returncode != 0:
                             return attach_failure("runner-crashed", f"adb reverse tcp:{svc.https_port} failed: {rev_tls.stderr.strip()}")
-                    scheme = getattr(svc, "scheme", None) or ("smb" if provider == "smb" else "http")
-                    fingerprint = getattr(svc, "fingerprint_sha256", "") or ""
+                    scheme = svc.scheme or ("smb" if provider == "smb" else "http")
                     url = f"{scheme}://127.0.0.1:{svc.port}"
                     return ok_response(
                         {
@@ -1159,10 +1142,10 @@ def handle_verb(
                             "scheme": scheme,
                             "host": "127.0.0.1",
                             "port": svc.port,
-                            "httpsPort": getattr(svc, "https_port", None),
+                            "httpsPort": svc.https_port,
                             "url": url,
                             "tls": scheme == "https",
-                            "fingerprintSha256": fingerprint,
+                            "fingerprintSha256": svc.fingerprint_sha256,
                             "recipe": recipe,
                             "delayMs": delay_ms,
                             "throttleKbps": int(state_snap.get("throttleKbps", throttle_kbps)),
@@ -1174,42 +1157,29 @@ def handle_verb(
                 if svc is None:
                     return attach_failure("contract-mismatch", f"mock-service {provider} is not running")
                 if action == "fault":
-                    if provider == "moonlight" and "paired" in arguments:
-                        svc.state.set_recipe(recipe, delay_ms=delay_ms, paired=bool(arguments["paired"]))
-                        snap = dict(svc.state.snapshot())
-                    else:
-                        snap = dict(
-                            svc.set_recipe(
-                                recipe,
-                                delay_ms=delay_ms,
-                                throttle_kbps=throttle_kbps,
-                            )
-                        )
-                    if "delayMs" not in snap and hasattr(svc.state, "delay_ms"):
-                        snap["delayMs"] = int(svc.state.delay_ms)
-                    if "throttleKbps" not in snap and hasattr(svc.state, "throttle_kbps"):
-                        snap["throttleKbps"] = int(svc.state.throttle_kbps)
+                    snap = svc.set_recipe(
+                        recipe,
+                        delay_ms=delay_ms,
+                        throttle_kbps=throttle_kbps,
+                        paired=bool(arguments["paired"]) if "paired" in arguments else None,
+                    )
                     return ok_response(
                         {
                             "provider": provider,
                             "port": svc.port,
-                            "scheme": getattr(svc, "scheme", "http"),
-                            "fingerprintSha256": getattr(svc, "fingerprint_sha256", ""),
+                            "scheme": svc.scheme,
+                            "fingerprintSha256": svc.fingerprint_sha256,
                             "throttleKbps": int(snap.get("throttleKbps", throttle_kbps)),
                             "state": snap,
                         }
                     )
-                cur_snap = dict(svc.state.snapshot())
-                if "delayMs" not in cur_snap and hasattr(svc.state, "delay_ms"):
-                    cur_snap["delayMs"] = int(svc.state.delay_ms)
-                if "throttleKbps" not in cur_snap and hasattr(svc.state, "throttle_kbps"):
-                    cur_snap["throttleKbps"] = int(svc.state.throttle_kbps)
+                cur_snap = svc.snapshot()
                 return ok_response(
                     {
                         "provider": provider,
                         "port": svc.port,
-                        "scheme": getattr(svc, "scheme", "http"),
-                        "fingerprintSha256": getattr(svc, "fingerprint_sha256", ""),
+                        "scheme": svc.scheme,
+                        "fingerprintSha256": svc.fingerprint_sha256,
                         "throttleKbps": int(cur_snap.get("throttleKbps", 0)),
                         "state": cur_snap,
                     }
@@ -1486,9 +1456,6 @@ def handle_verb(
                 if proc.returncode != 0:
                     return attach_failure("runner-crashed", f"pico-cli log failed: {proc.stderr.strip()}")
                 return ok_response(parsed or {"raw": proc.stdout})
-
-            if verb in ("assert-oracle", "device.assert-oracle"):
-                return _run_assert_oracle_verb(arguments)
 
             return attach_failure("contract-mismatch", f"unsupported transport verb: {verb}")
     except subprocess.TimeoutExpired as exc:
@@ -2176,10 +2143,8 @@ def analyze_perf_trace_file(
         err = f"trace file missing or empty: {trace_file}"
         return {
             "ok": False,
-            "success": False,
             "error": err,
             "tracePath": str(trace_file),
-            "payload": {},
         }
 
     load_proc = _run(
@@ -2258,10 +2223,8 @@ def analyze_perf_trace_file(
     except _PerfQueryError as exc:
         return {
             "ok": False,
-            "success": False,
             "error": str(exc),
             "tracePath": str(trace_file),
-            "payload": {},
         }
 
     enchron_slices = aggregate_enchron_slices(slice_rows)
@@ -2273,7 +2236,8 @@ def analyze_perf_trace_file(
         else _empty_resource_snapshot(pkg)
     )
 
-    flat: dict[str, Any] = {
+    return {
+        "ok": True,
         "action": action_name,
         "source": "perfetto",
         "package": pkg,
@@ -2298,12 +2262,6 @@ def analyze_perf_trace_file(
         "totalPssMb": resource_snap["totalPssMb"],
         "frameIntervalsMs": [],
         "sampleCount": 0,
-    }
-    return {
-        **flat,
-        "ok": True,
-        "success": True,
-        "payload": dict(flat),
     }
 
 
@@ -2396,7 +2354,9 @@ def record_perf_trace_around(
                     env=resolved_env,
                 )
                 box["analysis"] = analysis
-                box["ok"] = bool(analysis.get("ok", True))
+                box["ok"] = bool(analysis.get("ok"))
+                if not box["ok"] and analysis.get("error"):
+                    box["error"] = str(analysis["error"])
             else:
                 reason = (
                     f"timed out after {wait_timeout:.1f}s"
@@ -2408,87 +2368,9 @@ def record_perf_trace_around(
                 box["ok"] = False
                 box["analysis"] = {
                     "ok": False,
-                    "success": False,
                     "error": err_msg,
                     "tracePath": str(trace_path),
-                    "payload": {},
                 }
-
-
-def _run_assert_oracle_verb(arguments: dict[str, Any]) -> dict[str, Any]:
-    console_dir = REPOSITORY_ROOT / "scripts/console"
-    if str(console_dir) not in sys.path:
-        sys.path.insert(0, str(console_dir))
-    import oracles
-
-    kind = str(arguments.get("kind") or "")
-    if kind == "perf.resource-slope":
-        verdict = oracles.evaluate_resource_slope(
-            arguments.get("snapshots") or (),
-            warmup_cycles=int(arguments.get("warmupCycles", 3)),
-            already_warmed=bool(arguments.get("alreadyWarmed", False)),
-            max_peak_working_set_mb=float(arguments.get("maxPeakWorkingSetMb", 950.0)),
-            round_durations_ms=arguments.get("roundDurationsMs") or (),
-        )
-    elif kind == "perf.burst-latency":
-        verdict = oracles.evaluate_burst_latency(
-            arguments.get("latenciesMs") or (),
-            single_p50_ms=arguments.get("singleP50Ms"),
-            t_floor_ms=float(arguments.get("tFloorMs", oracles.T_VSYNC_MS)),
-            atomic_block_ms=float(arguments.get("atomicBlockMs", 0.0)),
-            max_main_running_ms=float(arguments.get("maxMainRunningMs", 0.0)),
-            residual_inflight=int(arguments.get("residualInflight", 0)),
-            stale_deliveries=int(arguments.get("staleDeliveries", 0)),
-            errors=int(arguments.get("errors", 0)),
-            work_proof=float(arguments.get("workProof", 1.0)),
-            critical_lock_wait_share=float(arguments.get("criticalLockWaitShare", 0.0)),
-            top_limiter_slice=arguments.get("topLimiterSlice"),
-        )
-    elif kind == "perf.operation-distribution":
-        verdict = oracles.evaluate_operation_distribution(
-            arguments.get("warmSamplesMs") or (),
-            cold_samples_ms=arguments.get("coldSamplesMs") or (),
-            acceptance_family=str(arguments.get("acceptanceFamily", "AC-F1")),
-            t_floor_ms=float(arguments.get("tFloorMs", oracles.T_VSYNC_MS)),
-            max_main_running_ms=float(arguments.get("maxMainRunningMs", 0.0)),
-            audio_underrun_count=int(arguments.get("audioUnderrunCount", 0)),
-            black_frames=int(arguments.get("blackFrames", 0)),
-            surface_fallback_count=int(arguments.get("surfaceFallbackCount", 0)),
-            extra_hard_violations=arguments.get("extraHardViolations") or (),
-            critical_lock_wait_share=float(arguments.get("criticalLockWaitShare", 0.0)),
-            errors=int(arguments.get("errors", 0)),
-            work_proof=float(arguments.get("workProof", 1.0)),
-            top_limiter_slice=arguments.get("topLimiterSlice"),
-            contract_ceiling_ms=arguments.get("contractCeilingMs"),
-        )
-    elif kind == "perf.soak-stability":
-        verdict = oracles.evaluate_soak_stability(
-            arguments.get("liveSamples") or (),
-            spatial_overviews=arguments.get("spatialOverviews") or (),
-            resource_snapshots=arguments.get("resourceSnapshots") or (),
-            submit_frame_p99_ms=arguments.get("submitFrameP99Ms"),
-            stream_fps=float(arguments.get("streamFps", 60.0)),
-            audio_underrun_count=int(arguments.get("audioUnderrunCount", 0)),
-            best_lag_frames=int(arguments.get("bestLagFrames", 0)),
-            dropped_video_frames=int(arguments.get("droppedVideoFrames", 0)),
-            max_main_running_ms=float(arguments.get("maxMainRunningMs", 0.0)),
-            is_physical_device=bool(arguments.get("isPhysicalDevice", False)),
-            errors=int(arguments.get("errors", 0)),
-            work_proof=float(arguments.get("workProof", 1.0)),
-            top_limiter_slice=arguments.get("topLimiterSlice"),
-        )
-    elif kind == "perf.smoothness":
-        verdict = oracles.evaluate_smoothness_and_jank(
-            arguments.get("frameIntervalsMs") or (),
-            nominal_fps=float(arguments.get("nominalFps", 60.0)),
-        )
-    else:
-        return attach_failure("contract-mismatch", f"unsupported transport assert-oracle kind: {kind!r}")
-
-    doc = verdict.to_dict()
-    if verdict.ok:
-        return ok_response(doc)
-    return attach_failure("assertion-mismatch", verdict.summary, extra_payload=doc)
 
 
 def _run_perf_trace_record(
@@ -2540,9 +2422,9 @@ def _run_perf_trace_record(
         action_name=str(arguments.get("action") or "record"),
         env=env,
     )
-    if not analyzed.get("success", True):
+    if not analyzed.get("ok"):
         return attach_failure("runner-crashed", str(analyzed.get("error") or "trace analysis failed"))
-    return ok_response(analyzed["payload"])
+    return ok_response(analyzed)
 
 
 def _read_cpu_temp_c(serial: str, env: dict[str, str]) -> float | None:

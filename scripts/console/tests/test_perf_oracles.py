@@ -17,14 +17,20 @@ from unittest import mock
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CONSOLE_DIR = REPO_ROOT / "scripts/console"
 SCRIPTS_DIR = REPO_ROOT / "scripts"
-for _p in (CONSOLE_DIR, SCRIPTS_DIR):
+for _p in (REPO_ROOT, CONSOLE_DIR, SCRIPTS_DIR):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
+import engine
 from journey_units import write_journey_units
+from model import Plan, Step, Terminal
 import oracles
 from service_pool import HostMockServicePool
-from services.faultable_webdav_server import FaultState, FaultableWebDAVServer
+from scripts.services.faultable_webdav_server import (
+    FaultState,
+    FaultableWebDAVServer,
+    write_throttled_stream,
+)
 import transport
 import vocab
 
@@ -131,6 +137,40 @@ class PerfOraclesAndMocksTest(unittest.TestCase):
         self.assertFalse(v_round_drift.ok)
         self.assertEqual(v_round_drift.metrics["verdict"], "WASTE_BOUND")
 
+        dropped_meminfo_leak = [
+            {"totalPssMb": 210.0, "nativeHeapMb": None, "dalvikHeapMb": None, "fdCount": 64},
+            {"totalPssMb": 214.0, "nativeHeapMb": None, "dalvikHeapMb": None, "fdCount": 64},
+            {"totalPssMb": None, "nativeHeapMb": None, "dalvikHeapMb": None, "fdCount": 64},
+            {"totalPssMb": 222.0, "nativeHeapMb": None, "dalvikHeapMb": None, "fdCount": 64},
+            {"totalPssMb": 226.0, "nativeHeapMb": None, "dalvikHeapMb": None, "fdCount": 64},
+            {"totalPssMb": 230.0, "nativeHeapMb": None, "dalvikHeapMb": None, "fdCount": 64},
+            {"totalPssMb": None, "nativeHeapMb": None, "dalvikHeapMb": None, "fdCount": 64},
+        ]
+        v_dropped = oracles.evaluate_resource_slope(dropped_meminfo_leak, already_warmed=True)
+        self.assertFalse(v_dropped.ok)
+        self.assertEqual(v_dropped.metrics["verdict"], "WASTE_BOUND")
+        self.assertGreater(v_dropped.metrics["slopesMbPerCycle"]["totalPssMb"], 3.0)
+        self.assertEqual(v_dropped.metrics["slopesMbPerCycle"]["nativeHeapMb"], 0.0)
+        self.assertEqual(v_dropped.metrics["slopesMbPerCycle"]["dalvikHeapMb"], 0.0)
+
+        optional_pools_missing_flat = [
+            {"totalPssMb": 210.0 + (0.2 if k % 2 == 0 else -0.2), "nativeHeapMb": None, "dalvikHeapMb": None, "fdCount": 64}
+            for k in range(8)
+        ]
+        v_opt_flat = oracles.evaluate_resource_slope(optional_pools_missing_flat, already_warmed=True)
+        self.assertTrue(v_opt_flat.ok, msg=v_opt_flat.summary)
+        self.assertEqual(v_opt_flat.metrics["verdict"], "CONVERGED")
+
+        missing_pss = [
+            {"totalPssMb": 210.0, "fdCount": 64},
+            {"totalPssMb": None, "fdCount": 64},
+            {"totalPssMb": None, "fdCount": 64},
+        ]
+        v_missing_pss = oracles.evaluate_resource_slope(missing_pss, already_warmed=True)
+        self.assertFalse(v_missing_pss.ok)
+        self.assertEqual(v_missing_pss.metrics["verdict"], "HARD_VIOLATION")
+        self.assertIn("missing-total-pss-readings", v_missing_pss.violations)
+
     def test_zero_work_proof_rejected_across_oracles(self) -> None:
         v_op = oracles.evaluate_operation_distribution(
             [12.0, 12.2, 11.9, 12.1, 12.0, 12.3, 12.1],
@@ -215,12 +255,39 @@ class PerfOraclesAndMocksTest(unittest.TestCase):
                 {"passRate": 0.996, "p99Ms": 9.8, "maxConsecutiveDrops": 0},
                 {"passRate": 0.995, "p99Ms": 10.1, "maxConsecutiveDrops": 1},
             ],
+            resource_snapshots=[
+                {
+                    "totalPssMb": 220.0 + (0.2 if i % 2 == 0 else -0.2),
+                    "fdCount": 72,
+                    "threadCount": 36,
+                    "activeVideoDecoders": 1,
+                    "activeSurfaces": 1,
+                    "activeAudioTracks": 1,
+                }
+                for i in range(8)
+            ],
             submit_frame_p99_ms=11.5,
             stream_fps=60.0,
             is_physical_device=True,
         )
         self.assertTrue(v_soak_ok.ok, msg=v_soak_ok.summary)
         self.assertEqual(v_soak_ok.metrics["verdict"], "CONVERGED")
+        self.assertEqual(v_soak_ok.metrics["resourceSlopeVerdict"], "CONVERGED")
+
+        v_soak_decoder_growth = oracles.evaluate_soak_stability(
+            [{"sysFps": 90.0, "cpuTemp": 44.0} for _ in range(6)],
+            resource_snapshots=[
+                {
+                    "totalPssMb": 220.0,
+                    "fdCount": 72,
+                    "activeVideoDecoders": 2 if i >= 5 else 1,
+                    "activeAudioTracks": 1,
+                }
+                for i in range(7)
+            ],
+        )
+        self.assertFalse(v_soak_decoder_growth.ok)
+        self.assertEqual(v_soak_decoder_growth.metrics["verdict"], "HARD_VIOLATION")
 
         v_soak_bad_pass = oracles.evaluate_soak_stability(
             [{"sysFps": 82.0, "cpuTemp": 58.0} for _ in range(8)],
@@ -271,15 +338,17 @@ class PerfOraclesAndMocksTest(unittest.TestCase):
             media_dir = Path(tmp)
             (media_dir / "sample.mp4").write_bytes(b"MP4DATA!" * 8192)
             pool = HostMockServicePool(media_dir)
+            cert_dirs: list[Path] = []
             try:
                 for dialect in ("emby", "jellyfin"):
                     svc = pool.start(dialect, tls=True, throttle_kbps=4000)
                     self.assertEqual(svc.scheme, "https")
                     self.assertTrue(svc.fingerprint_sha256)
-                    cert_dir = getattr(svc.server, "tls_cert_dir", None)
+                    cert_dir = svc.server.tls_cert_dir
                     self.assertIsNotNone(cert_dir)
                     assert cert_dir is not None
-                    self.assertTrue(Path(cert_dir).is_dir())
+                    self.assertTrue(cert_dir.is_dir())
+                    cert_dirs.append(cert_dir)
 
                     ssl_ctx = ssl._create_unverified_context()
                     conn = http.client.HTTPSConnection("127.0.0.1", svc.port, timeout=5, context=ssl_ctx)
@@ -348,6 +417,20 @@ class PerfOraclesAndMocksTest(unittest.TestCase):
                 dav_tls = pool.start("webdav", tls=True, throttle_kbps=3000)
                 self.assertEqual(dav_tls.scheme, "https")
                 self.assertTrue(dav_tls.fingerprint_sha256)
+                dav_cert_dir = dav_tls.server.tls_cert_dir
+                self.assertIsNotNone(dav_cert_dir)
+                assert dav_cert_dir is not None
+                self.assertTrue(dav_cert_dir.is_dir())
+                cert_dirs.append(dav_cert_dir)
+
+                class BrokenWriter:
+                    def write(self, chunk: bytes) -> None:
+                        raise BrokenPipeError("client closed")
+
+                    def flush(self) -> None:
+                        return
+
+                self.assertFalse(write_throttled_stream(BrokenWriter(), b"payload", 0))
 
                 with (
                     mock.patch.object(transport, "toolchain_env", return_value={"PATH": "/usr/bin"}),
@@ -375,6 +458,8 @@ class PerfOraclesAndMocksTest(unittest.TestCase):
                     self.assertEqual(started_tls["payload"]["state"]["throttleKbps"], 4500)
             finally:
                 pool.stop_all()
+            for cd in cert_dirs:
+                self.assertFalse(cd.exists())
 
     def test_concurrent_record_perf_trace_around_does_not_block_handle_verb_lock(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -451,6 +536,7 @@ class PerfOraclesAndMocksTest(unittest.TestCase):
 
                 self.assertTrue(box["ok"])
                 self.assertIsNotNone(box["analysis"])
+                self.assertNotIn("payload", box["analysis"])
                 self.assertEqual(box["analysis"]["topLimiterSlice"], "enchron.codec.flush")
                 self.assertAlmostEqual(box["analysis"]["maxMainThreadRunningMs"], 4.1, places=2)
 
@@ -465,21 +551,91 @@ class PerfOraclesAndMocksTest(unittest.TestCase):
                     timeout_seconds=30.0,
                 )
                 self.assertTrue(offline_analyze["success"], msg=str(offline_analyze))
+                self.assertNotIn("payload", offline_analyze["payload"])
                 self.assertEqual(offline_analyze["payload"]["action"], "analyze")
                 self.assertEqual(offline_analyze["payload"]["topLimiterSlice"], "enchron.codec.flush")
 
-                oracle_resp = transport.handle_verb(
-                    "assert-oracle",
-                    {
-                        "kind": "perf.operation-distribution",
-                        "warmSamplesMs": [14.0, 14.5, 14.2, 14.8, 14.1, 14.4, 14.3],
-                        "tFloorMs": oracles.T_VSYNC_MS,
-                        "workProof": 120.0,
-                    },
-                    timeout_seconds=10.0,
-                )
-                self.assertTrue(oracle_resp["success"], msg=str(oracle_resp))
-                self.assertEqual(oracle_resp["payload"]["metrics"]["verdict"], "CONVERGED")
+            plan = Plan(
+                unit="perf-oracles-engine-dispatch",
+                tier="unit",
+                transport="local",
+                target="local",
+                layer=2,
+                requires=frozenset({"python"}),
+                steps=(
+                    Step(
+                        index=1,
+                        verb="device.assert-oracle",
+                        args={
+                            "kind": "perf.resource-slope",
+                            "alreadyWarmed": True,
+                            "snapshots": [
+                                {"totalPssMb": 200.0, "fdCount": 50, "activeVideoDecoders": 0, "activeAudioTracks": 0},
+                                {"totalPssMb": 200.2, "fdCount": 50, "activeVideoDecoders": 0, "activeAudioTracks": 0},
+                                {"totalPssMb": 199.9, "fdCount": 50, "activeVideoDecoders": 0, "activeAudioTracks": 0},
+                                {"totalPssMb": 200.0, "fdCount": 50, "activeVideoDecoders": 0, "activeAudioTracks": 0},
+                            ],
+                        },
+                        expect=None,
+                        evidence="oracle.json",
+                    ),
+                    Step(
+                        index=2,
+                        verb="device.assert-oracle",
+                        args={
+                            "kind": "perf.burst-latency",
+                            "latenciesMs": [38.0, 39.5, 41.0, 42.0, 45.0, 48.0],
+                            "singleP50Ms": 39.0,
+                            "tFloorMs": 34.0,
+                            "workProof": 6.0,
+                        },
+                        expect=None,
+                        evidence="oracle.json",
+                    ),
+                    Step(
+                        index=3,
+                        verb="device.assert-oracle",
+                        args={
+                            "kind": "perf.operation-distribution",
+                            "warmSamplesMs": [14.0, 14.5, 14.2, 14.8, 14.1, 14.4, 14.3],
+                            "tFloorMs": oracles.T_VSYNC_MS,
+                            "workProof": 120.0,
+                        },
+                        expect=None,
+                        evidence="oracle.json",
+                    ),
+                    Step(
+                        index=4,
+                        verb="device.assert-oracle",
+                        args={
+                            "kind": "perf.soak-stability",
+                            "liveSamples": [{"sysFps": 90.0, "cpuTemp": 42.0} for _ in range(6)],
+                            "workProof": 360.0,
+                        },
+                        expect=None,
+                        evidence="oracle.json",
+                    ),
+                ),
+                terminal=Terminal(kind="artifact", path="oracle.json", equals=None, schema=None),
+                guardrails=(),
+                evidence=("oracle.json",),
+                digest="test-digest",
+            )
+            engine_root = Path(tmp) / "engine_root"
+            engine_root.mkdir()
+            report = engine.execute_plan(engine_root, plan)
+            self.assertEqual(report.verdict, "passed", msg=str(report))
+            oracle_doc = json.loads((engine_root / report.evidence_dir / "oracle.json").read_text(encoding="utf-8"))
+            self.assertTrue(oracle_doc["allPassed"])
+            self.assertEqual(
+                [v["oracle"] for v in oracle_doc["verdicts"]],
+                [
+                    "perf.resource-slope",
+                    "perf.burst-latency",
+                    "perf.operation-distribution",
+                    "perf.soak-stability",
+                ],
+            )
 
     def test_vocab_and_tidal_transition_stress_unit(self) -> None:
         ao = vocab.verb_or_none("device.assert-oracle")
@@ -505,6 +661,29 @@ class PerfOraclesAndMocksTest(unittest.TestCase):
         self.assertIn("analyze", pt.choices["action"])
         self.assertIn("tracePath", pt.parameter)
 
+        expected_transitions = [
+            {"environment": "QUIET_ROOM"},
+            {"environment": "TIDAL", "appearance": "LIGHT"},
+            {"environment": "TIDAL", "appearance": "DARK"},
+            {"environment": "QUIET_ROOM"},
+            {"environment": "TIDAL", "appearance": "LIGHT"},
+            {"environment": "TIDAL", "appearance": "DARK"},
+        ]
+        checked_in_path = REPO_ROOT / "config/console/units/full-memory-slope-transition-stress.md"
+        self.assertTrue(checked_in_path.is_file())
+        checked_in_md = checked_in_path.read_text(encoding="utf-8")
+        self.assertIn("TIDAL", checked_in_md)
+        self.assertIn("LIGHT", checked_in_md)
+        self.assertIn("DARK", checked_in_md)
+        self.assertNotIn("OCEAN", checked_in_md)
+        checked_in_spec = json.loads(checked_in_md.split("---")[1].strip())
+        checked_in_enters = [
+            a["args"]["arguments"]
+            for a in checked_in_spec["actions"]
+            if a["verb"] == "device.app-command" and a["args"].get("verb") == "enterImmersive"
+        ]
+        self.assertEqual(checked_in_enters, expected_transitions)
+
         with tempfile.TemporaryDirectory() as tmp:
             units_dir = Path(tmp) / "units"
             features_dir = Path(tmp) / "features"
@@ -512,24 +691,7 @@ class PerfOraclesAndMocksTest(unittest.TestCase):
             features_dir.mkdir()
             write_journey_units(units_dir, features_dir)
             stress_md = (units_dir / "full-memory-slope-transition-stress.md").read_text(encoding="utf-8")
-            front_matter = stress_md.split("---")[1].strip()
-            spec = json.loads(front_matter)
-            enter_calls = [
-                a["args"]["arguments"]
-                for a in spec["actions"]
-                if a["verb"] == "device.app-command" and a["args"].get("verb") == "enterImmersive"
-            ]
-            self.assertEqual(
-                enter_calls,
-                [
-                    {"environment": "QUIET_ROOM"},
-                    {"environment": "TIDAL", "appearance": "LIGHT"},
-                    {"environment": "TIDAL", "appearance": "DARK"},
-                    {"environment": "QUIET_ROOM"},
-                    {"environment": "TIDAL", "appearance": "LIGHT"},
-                    {"environment": "TIDAL", "appearance": "DARK"},
-                ],
-            )
+            self.assertEqual(checked_in_md, stress_md)
 
 
 if __name__ == "__main__":

@@ -30,33 +30,56 @@ class ManagedMockService:
     https_port: int | None = None
     scheme: str = "http"
     fingerprint_sha256: str = ""
+    https_server: Any = None
+    extra_cert_dir: Path | None = None
 
-    def set_recipe(self, recipe: str, delay_ms: int = 0, throttle_kbps: int = 0) -> dict[str, Any]:
-        if hasattr(self.state, "throttle_kbps"):
-            self.state.set_recipe(recipe, delay_ms=delay_ms, throttle_kbps=throttle_kbps)
+    def snapshot(self) -> dict[str, Any]:
+        snap = dict(self.state.snapshot())
+        if "delayMs" not in snap:
+            snap["delayMs"] = int(self.state.delay_ms)
+        if "throttleKbps" not in snap:
+            snap["throttleKbps"] = 0
+        return snap
+
+    def set_recipe(
+        self,
+        recipe: str,
+        delay_ms: int = 0,
+        throttle_kbps: int = 0,
+        *,
+        paired: bool | None = None,
+    ) -> dict[str, Any]:
+        effective = (
+            (recipe if recipe != "healthy" else "auth-denied")
+            if self.kind == "smb"
+            else recipe
+        )
+        if self.kind == "moonlight":
+            self.state.set_recipe(effective, delay_ms=delay_ms, paired=paired)
+        elif self.kind in ("webdav", "emby", "jellyfin"):
+            self.state.set_recipe(effective, delay_ms=delay_ms, throttle_kbps=throttle_kbps)
         else:
-            self.state.set_recipe(recipe, delay_ms=delay_ms)
-        return self.state.snapshot()
+            self.state.set_recipe(effective, delay_ms=delay_ms)
+        return self.snapshot()
 
     def stop(self) -> None:
         if isinstance(self.server, MockSmbFaultServer):
             self.server.shutdown()
-        else:
-            https_srv = getattr(self.server, "https_server", None)
-            if https_srv is not None:
-                try:
-                    https_srv.shutdown()
-                    https_srv.server_close()
-                except Exception:
-                    pass
-            cert_dir = getattr(self.server, "tls_cert_dir", None)
-            if cert_dir is not None:
-                shutil.rmtree(cert_dir, ignore_errors=True)
+            return
+        if self.https_server is not None:
             try:
-                self.server.shutdown()
-                self.server.server_close()
+                self.https_server.shutdown()
+                self.https_server.server_close()
             except Exception:
                 pass
+        if self.extra_cert_dir is not None:
+            shutil.rmtree(self.extra_cert_dir, ignore_errors=True)
+            self.extra_cert_dir = None
+        try:
+            self.server.shutdown()
+            self.server.server_close()
+        except Exception:
+            pass
 
 
 class HostMockServicePool:
@@ -83,15 +106,11 @@ class HostMockServicePool:
         existing = self._services.get(normalized)
         if existing is not None:
             if existing.scheme == wanted_scheme:
-                effective_existing = (
-                    (recipe if recipe != "healthy" else "auth-denied")
-                    if normalized == "smb"
-                    else recipe
-                )
                 existing.set_recipe(
-                    effective_existing,
+                    recipe,
                     delay_ms=delay_ms,
                     throttle_kbps=throttle_kbps,
+                    paired=paired if normalized == "moonlight" else None,
                 )
                 return existing
             existing.stop()
@@ -99,17 +118,19 @@ class HostMockServicePool:
 
         if normalized == "webdav":
             state = FaultState(self.media_root, username="enchron", password="enchron-test")
-            state.set_recipe(recipe, delay_ms=delay_ms, throttle_kbps=throttle_kbps)
             srv = FaultableWebDAVServer(("127.0.0.1", 0), state)
-            fingerprint = ""
             if tls:
                 cert_dir = Path(tempfile.mkdtemp(prefix="pico-webdav-tls-"))
-                cert, key, fingerprint = generate_self_signed_cert(cert_dir, "127.0.0.1")
-                ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-                ctx.load_cert_chain(certfile=str(cert), keyfile=str(key))
-                srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
-                setattr(srv, "tls_cert_dir", cert_dir)
-                setattr(srv, "tls_fingerprint_sha256", fingerprint)
+                srv.tls_cert_dir = cert_dir
+                try:
+                    cert, key, fingerprint = generate_self_signed_cert(cert_dir, "127.0.0.1")
+                    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                    ctx.load_cert_chain(certfile=str(cert), keyfile=str(key))
+                    srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+                    srv.tls_fingerprint_sha256 = fingerprint
+                except Exception:
+                    srv.server_close()
+                    raise
             threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
             svc = ManagedMockService(
                 kind="webdav",
@@ -119,7 +140,7 @@ class HostMockServicePool:
                 state=state,
                 credentials={"username": "enchron", "password": "enchron-test"},
                 scheme="https" if tls else "http",
-                fingerprint_sha256=fingerprint,
+                fingerprint_sha256=srv.tls_fingerprint_sha256,
             )
         elif normalized in ("emby", "jellyfin"):
             srv, _, state = start_mock_media_browser_server(
@@ -127,7 +148,6 @@ class HostMockServicePool:
                 dialect=normalized,
                 tls=tls,
             )
-            state.set_recipe(recipe, delay_ms=delay_ms, throttle_kbps=throttle_kbps)
             svc = ManagedMockService(
                 kind=normalized,
                 host="127.0.0.1",
@@ -136,11 +156,10 @@ class HostMockServicePool:
                 state=state,
                 credentials={"username": state.username, "password": state.password, "token": state.token},
                 scheme="https" if tls else "http",
-                fingerprint_sha256=getattr(srv, "tls_fingerprint_sha256", ""),
+                fingerprint_sha256=srv.tls_fingerprint_sha256,
             )
         elif normalized == "plex":
             srv, _, state = start_mock_plex_server(self.media_root)
-            state.set_recipe(recipe, delay_ms=delay_ms)
             svc = ManagedMockService(
                 kind="plex",
                 host="127.0.0.1",
@@ -152,8 +171,7 @@ class HostMockServicePool:
             )
         elif normalized == "moonlight":
             srv, _, state = start_mock_moonlight_server(paired=paired)
-            state.set_recipe(recipe, delay_ms=delay_ms, paired=paired)
-            https_srv = getattr(srv, "https_server", None)
+            https_srv = srv.https_server
             svc = ManagedMockService(
                 kind="moonlight",
                 host="127.0.0.1",
@@ -163,13 +181,11 @@ class HostMockServicePool:
                 credentials={},
                 https_port=int(https_srv.server_address[1]) if https_srv is not None else None,
                 scheme="http",
+                https_server=https_srv,
+                extra_cert_dir=srv.tls_cert_dir,
             )
         elif normalized == "smb":
             srv = start_mock_smb_server()
-            srv.state.set_recipe(
-                recipe if recipe != "healthy" else "auth-denied",
-                delay_ms=delay_ms,
-            )
             svc = ManagedMockService(
                 kind="smb",
                 host=srv.host,
@@ -182,6 +198,12 @@ class HostMockServicePool:
         else:
             raise ValueError(f"Unsupported mock service kind: {kind}")
 
+        svc.set_recipe(
+            recipe,
+            delay_ms=delay_ms,
+            throttle_kbps=throttle_kbps,
+            paired=paired if normalized == "moonlight" else None,
+        )
         self._services[normalized] = svc
         return svc
 

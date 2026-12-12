@@ -245,6 +245,9 @@ def _execute_plan_body(
     perf_intervals_history: list[float] = []
     perf_interval_windows: list[list[float]] = []
     rss_history_mb: list[float] = []
+    resource_snapshots_history: list[dict[str, Any]] = []
+    live_samples_history: list[dict[str, Any]] = []
+    spatial_overviews_history: list[dict[str, Any]] = []
     active_locale = "en"
     selector_registry = SelectorRegistry(root)
     oracle_verdicts: list[oracles.OracleVerdict] = []
@@ -318,6 +321,19 @@ def _execute_plan_body(
                         interval_windows_ms=perf_interval_windows or None,
                         nominal_fps=float(resolved_args.get("nominalFps", 60.0)),
                         rss_samples_mb=rss_history_mb,
+                    )
+                elif kind in (
+                    "perf.resource-slope",
+                    "perf.burst-latency",
+                    "perf.operation-distribution",
+                    "perf.soak-stability",
+                ):
+                    verdict_obj = oracles.evaluate_perf_oracle(
+                        kind,
+                        resolved_args,
+                        default_snapshots=resource_snapshots_history,
+                        default_live_samples=live_samples_history,
+                        default_spatial_overviews=spatial_overviews_history,
                     )
                 if verdict_obj is None:
                     ok = False
@@ -443,6 +459,14 @@ def _execute_plan_body(
                     perf_interval_windows.append(window_dts)
                 if isinstance(step_payload.get("totalPssMb"), (int, float)):
                     rss_history_mb.append(float(step_payload["totalPssMb"]))
+                if step_payload.get("action") == "resource-snapshot":
+                    resource_snapshots_history.append(step_payload)
+                elif isinstance(step_payload.get("resourceSnapshot"), dict):
+                    resource_snapshots_history.append(step_payload["resourceSnapshot"])
+                if step_payload.get("action") == "live" or step_payload.get("source") == "pico-perf-live":
+                    live_samples_history.append(step_payload)
+                if isinstance(step_payload.get("spatialOverview"), dict):
+                    spatial_overviews_history.append(step_payload["spatialOverview"])
             elif step.verb == "device.set-locale" and ok:
                 active_locale = str(step_payload.get("locale") or active_locale)
             elif step.verb == "device.session.ensure" and ok and step_payload.get("locale"):
