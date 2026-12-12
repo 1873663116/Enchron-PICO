@@ -1563,9 +1563,10 @@ def _op_a04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             ctx.poll_probe_until("residency.stageAlive", equals=False)
         return dt_ms, bool(opened.get("success") and stage_ok and closed.get("success"))
 
-    for _ in range(warmup_n):
+    effective_warmup = warmup_n if ctx.is_quick else max(5, warmup_n)
+    for _ in range(effective_warmup):
         _one_preview_cycle(True)
-        snapshots.append(ctx.resource_snapshot(settle_ms=1000))
+        snapshots.append(ctx.resource_snapshot(settle_ms=settle_ms))
 
     def _measured_cycles() -> None:
         nonlocal completed, errors
@@ -1601,7 +1602,7 @@ def _op_a04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         entry,
         lane=ctx.lane,
         snapshots=snapshots,
-        warmup_cycles=warmup_n,
+        warmup_cycles=effective_warmup,
         round_durations_ms=enter_ms,
         trace=trace,
         work_proof=completed,
@@ -3702,15 +3703,16 @@ def _op_d06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 ctx.probe("resetState", {"keepSources": "false", "resetLibrary": "false"})
             return (time.perf_counter() - t0) * 1000.0
 
-        for w in range(warmup_n):
+        effective_warmup = warmup_n if ctx.is_quick else max(5, warmup_n)
+        for w in range(effective_warmup):
             _cycle(w)
-            snapshots.append(ctx.resource_snapshot(settle_ms=1000))
+            snapshots.append(ctx.resource_snapshot(settle_ms=settle_ms))
 
         def _measured() -> None:
             nonlocal completed, errors
             for m in range(measure_n):
                 try:
-                    dt = _cycle(warmup_n + m)
+                    dt = _cycle(effective_warmup + m)
                     round_ms.append(dt)
                     completed += 1
                 except Exception:
@@ -3725,7 +3727,7 @@ def _op_d06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         entry,
         lane=ctx.lane,
         snapshots=snapshots,
-        warmup_cycles=warmup_n,
+        warmup_cycles=effective_warmup,
         round_durations_ms=round_ms,
         trace=trace,
         work_proof=completed,
