@@ -592,6 +592,7 @@ fun ImmersiveCinemaStage(
     val rig = remember { SpatialVideoRig() }
     val localContext = LocalContext.current
     var acquiredSurface by remember(rig) { mutableStateOf<android.view.Surface?>(null) }
+    var stageSpatialContent by remember(rig) { mutableStateOf<SpatialViewContent?>(null) }
     var isStageSceneLoading by remember { mutableStateOf(false) }
     var loadedStageEnvironment by remember { mutableStateOf<CinemaEnvironmentId?>(null) }
     var stageSceneLoadToken by remember { mutableStateOf(0) }
@@ -622,6 +623,10 @@ fun ImmersiveCinemaStage(
         }
         onDispose {
             acquiredSurface = null
+            stageSpatialContent?.let { content ->
+                runCatching { content.removeEntity(rig.rootEntity) }
+            }
+            stageSpatialContent = null
             runtime.detachSpatialAudioEntity(rig.screenEntity)
             runtime.detachSurface(SurfaceOwnerKind.STAGE, acquired)
             rig.close()
@@ -893,6 +898,7 @@ fun ImmersiveCinemaStage(
                 }
             },
             initial = { content, attachments ->
+                stageSpatialContent = content
                 content.addEntity(rig.rootEntity)
                 attachments.entity(IMMERSIVE_LOADING_INDICATOR_PANEL_ID)?.let { loadingEntity ->
                     lastAppliedLoadingPose = applyImmersiveLoadingPoseIfChanged(
@@ -948,6 +954,7 @@ fun ImmersiveCinemaStage(
                 }
             },
             update = { content, attachments ->
+                stageSpatialContent = content
                 attachments.entity(IMMERSIVE_LOADING_INDICATOR_PANEL_ID)?.let { loadingEntity ->
                     if (showImmersiveLoading) {
                         lastAppliedLoadingPose = applyImmersiveLoadingPoseIfChanged(

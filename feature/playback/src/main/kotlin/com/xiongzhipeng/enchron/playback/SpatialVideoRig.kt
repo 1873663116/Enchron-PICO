@@ -146,6 +146,7 @@ class SpatialVideoRig(
 
     private var videoMaterial: VideoMaterial? = null
     private var videoComponent: VideoComponent? = null
+    private var acquiredSurface: android.view.Surface? = null
     private var subtitleMaterial: UnlitMaterial? = null
     private var lastSubtitleTexture: TextureResource? = null
     private var stageLightEntity: Entity? = null
@@ -898,7 +899,15 @@ class SpatialVideoRig(
         vc.setVideoBlurConfig(VideoBlurConfig(true, 128, 72, 1))
     }
 
-    fun acquireSurface(): android.view.Surface? = surfaceRenderTexture.acquireSurface()
+    fun acquireSurface(): android.view.Surface? {
+        if (closed) return null
+        val existing = acquiredSurface
+        if (existing != null && existing.isValid) {
+            return existing
+        }
+        existing?.let { runCatching { it.release() } }
+        return surfaceRenderTexture.acquireSurface().also { acquiredSurface = it }
+    }
 
     private fun attachVideoMesh(
         mesh: MeshResource,
@@ -1155,6 +1164,7 @@ class SpatialVideoRig(
         lastSubtitleTexture = null
         subtitleMaterial?.let { runCatching { it.close() } }
         subtitleMaterial = null
+        videoComponent = null
         videoMaterial?.let { runCatching { it.close() } }
         videoMaterial = null
         runCatching { interactionRootEntity.removeFromParent() }
@@ -1165,6 +1175,8 @@ class SpatialVideoRig(
         runCatching { screenEntity.destroy(true) }
         runCatching { rootEntity.removeFromParent() }
         runCatching { rootEntity.destroy(true) }
+        acquiredSurface?.let { runCatching { it.release() } }
+        acquiredSurface = null
         runCatching { surfaceRenderTexture.close() }
         if (surfaceRegistered.compareAndSet(true, false)) {
             liveSurfaces.decrementAndGet()
