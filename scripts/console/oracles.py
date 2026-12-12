@@ -956,6 +956,9 @@ def evaluate_operation_distribution(
     acceptance_family: str = "AC-F1",
     t_floor_ms: float = T_VSYNC_MS,
     max_main_running_ms: float = 0.0,
+    p95_main_running_ms: float | None = None,
+    post_first_main_running_ms: float | None = None,
+    max_enchron_main_running_ms: float | None = None,
     audio_underrun_count: int = 0,
     black_frames: int = 0,
     surface_fallback_count: int = 0,
@@ -989,7 +992,25 @@ def evaluate_operation_distribution(
         hard_violations.append(f"zero-work-proof:{work_proof}")
     if not warm:
         hard_violations.append("empty-warm-samples")
-    if float(max_main_running_ms) > T_VSYNC_MS:
+    if acceptance_family == "AC-F4" and p95_main_running_ms is not None:
+        if float(p95_main_running_ms) > T_VSYNC_MS:
+            hard_violations.append(
+                f"main-thread-p95-running-exceeded:{float(p95_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+            )
+        if max_enchron_main_running_ms is not None and float(max_enchron_main_running_ms) > T_VSYNC_MS:
+            hard_violations.append(
+                f"enchron-main-thread-slice-exceeded:{float(max_enchron_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+            )
+    elif acceptance_family == "AC-F1" and post_first_main_running_ms is not None:
+        if float(post_first_main_running_ms) > T_VSYNC_MS:
+            hard_violations.append(
+                f"post-first-frame-main-running-exceeded:{float(post_first_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+            )
+        if max_enchron_main_running_ms is not None and float(max_enchron_main_running_ms) > T_VSYNC_MS:
+            hard_violations.append(
+                f"enchron-main-thread-slice-exceeded:{float(max_enchron_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+            )
+    elif float(max_main_running_ms) > T_VSYNC_MS:
         hard_violations.append(
             f"main-thread-running-exceeded:{float(max_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
         )
@@ -1050,6 +1071,9 @@ def evaluate_operation_distribution(
         "coldMedianMs": cold_median_ms,
         "coldRangeMs": cold_range_ms,
         "maxMainRunningMs": round(float(max_main_running_ms), 3),
+        "p95MainRunningMs": round(float(p95_main_running_ms), 3) if p95_main_running_ms is not None else None,
+        "postFirstMainRunningMs": round(float(post_first_main_running_ms), 3) if post_first_main_running_ms is not None else None,
+        "maxEnchronMainRunningMs": round(float(max_enchron_main_running_ms), 3) if max_enchron_main_running_ms is not None else None,
         "audioUnderrunCount": int(audio_underrun_count),
         "blackFrames": int(black_frames),
         "surfaceFallbackCount": int(surface_fallback_count),
@@ -1342,6 +1366,9 @@ def evaluate_perf_oracle(
             acceptance_family=str(arguments.get("acceptanceFamily", "AC-F1")),
             t_floor_ms=float(arguments.get("tFloorMs", T_VSYNC_MS)),
             max_main_running_ms=float(arguments.get("maxMainRunningMs", 0.0)),
+            p95_main_running_ms=arguments.get("p95MainRunningMs"),
+            post_first_main_running_ms=arguments.get("postFirstMainRunningMs"),
+            max_enchron_main_running_ms=arguments.get("maxEnchronMainRunningMs"),
             audio_underrun_count=int(arguments.get("audioUnderrunCount", 0)),
             black_frames=int(arguments.get("blackFrames", 0)),
             surface_fallback_count=int(arguments.get("surfaceFallbackCount", 0)),

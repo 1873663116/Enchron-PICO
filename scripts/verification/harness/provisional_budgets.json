@@ -36,13 +36,19 @@
     "seconds": 30
   },
   "perf-probe-wait": {
-    "seconds": 25
+    "seconds": 25,
+    "floorSeconds": 25
+  },
+  "perf-settle-check": {
+    "seconds": 6,
+    "floorSeconds": 6
   },
   "perf-trace": {
     "seconds": 120
   },
   "perf-ui-wait": {
-    "seconds": 25
+    "seconds": 25,
+    "floorSeconds": 25
   },
   "runtime-audit": {
     "seconds": 60

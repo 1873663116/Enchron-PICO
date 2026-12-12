@@ -813,6 +813,32 @@ def _stage_media_path(
     return ok_response({"source": str(src), "remotePath": remote_path})
 
 
+_IDENTIFIER_TEXT_PREFIXES: tuple[str, ...] = (
+    "SourceRow_",
+    "FileCard_",
+    "ServerRow_",
+    "FolderChip_",
+    "LibraryFolderCard_",
+    "EpisodeCard_",
+    "LibraryRow_",
+)
+_BRAND_TAB_IDENTIFIERS: frozenset[str] = frozenset({
+    "Tab_EMBY",
+    "Tab_PLEX",
+    "Tab_JELLYFIN",
+    "Tab_MOONLIGHT",
+})
+
+
+def _infer_text_from_identifier(ident_val: str) -> str:
+    for tag_prefix in _IDENTIFIER_TEXT_PREFIXES:
+        if ident_val.startswith(tag_prefix):
+            return ident_val[len(tag_prefix):]
+    if ident_val in _BRAND_TAB_IDENTIFIERS:
+        return ident_val[4:].title()
+    return ""
+
+
 def handle_verb(
     verb: str,
     arguments: dict[str, Any],
@@ -1010,49 +1036,59 @@ def handle_verb(
                 return ok_response({"results": results})
 
             if verb in ("tap", "doubleTap", "press", "tapFirstMatch", "tapAnyOf"):
-                cmd = ["pico-cli", "interact", "act", "-d", serial, "--package", target_pkg, "--action", "click", "--format", "json"]
+                raw_ids = arguments.get("identifiers")
+                first_list_ident = str(raw_ids[0]) if isinstance(raw_ids, list) and raw_ids else ""
+                ident_val = str(arguments.get("identifier") or first_list_ident or "")
+                inferred_text = _infer_text_from_identifier(ident_val)
+
+                cmd: list[str] | None = [
+                    "pico-cli", "interact", "act",
+                    "-d", serial,
+                    "--package", target_pkg,
+                    "--action", "click",
+                    "--compact",
+                    "--format", "json",
+                ]
                 if arguments.get("component"):
                     cmd.extend(["--project", str(REPOSITORY_ROOT), "--contract", ".pico/accessibility/contract.json", "--component", str(arguments["component"])])
                 elif arguments.get("semanticId"):
                     cmd.extend(["--semantic-id", str(arguments["semanticId"])])
-                elif arguments.get("identifier"):
-                    cmd.extend(["--semantic-id", str(arguments["identifier"])])
                 elif arguments.get("node"):
                     cmd.extend(["--node", str(arguments["node"])])
                 elif arguments.get("label"):
                     cmd.extend(["--text", str(arguments["label"])])
                 elif arguments.get("text"):
                     cmd.extend(["--text", str(arguments["text"])])
-                elif arguments.get("identifiers"):
-                    ids = arguments["identifiers"]
-                    if isinstance(ids, list) and ids:
-                        cmd.extend(["--semantic-id", str(ids[0])])
+                elif inferred_text:
+                    cmd.extend(["--text", inferred_text])
+                elif ident_val == "enchron_immersive_controls_panel":
+                    cmd.extend(["--semantic-id", ident_val])
+                elif ident_val or arguments.get("identifiers"):
+                    cmd = None
                 else:
                     return attach_failure("contract-mismatch", f"{verb} requires component, semanticId, identifier, node, label, or text")
-                if arguments.get("role"):
-                    cmd.extend(["--role", str(arguments["role"])])
-                proc = _run(cmd, timeout_seconds=timeout_seconds, env=env)
-                parsed = _parse_json_stdout(proc.stdout)
-                parsed_data = parsed.get("data") if isinstance(parsed, dict) and isinstance(parsed.get("data"), dict) else parsed
-                act_ok = (
-                    proc.returncode == 0
-                    and isinstance(parsed, dict)
-                    and parsed.get("tool_status") != "FAILED"
-                    and isinstance(parsed_data, dict)
-                    and parsed_data.get("performed") is not False
-                    and not parsed_data.get("failure")
-                )
-                if act_ok:
-                    return ok_response(parsed)
+                proc = None
+                if cmd is not None:
+                    if arguments.get("role"):
+                        cmd.extend(["--role", str(arguments["role"])])
+                    proc = _run(cmd, timeout_seconds=timeout_seconds, env=env)
+                    parsed = _parse_json_stdout(proc.stdout)
+                    parsed_data = parsed.get("data") if isinstance(parsed, dict) and isinstance(parsed.get("data"), dict) else parsed
+                    act_ok = (
+                        proc.returncode == 0
+                        and isinstance(parsed, dict)
+                        and parsed.get("tool_status") != "FAILED"
+                        and isinstance(parsed_data, dict)
+                        and parsed_data.get("performed") is not False
+                        and not parsed_data.get("failure")
+                    )
+                    if act_ok:
+                        return ok_response(parsed)
                 q = _interact_query(serial, env, timeout_seconds=15.0, package=target_pkg)
                 if q.get("success"):
                     controls = q["payload"].get("controls") or q["payload"].get("data", {}).get("controls") or []
-                    needle = str(arguments.get("label") or arguments.get("text") or arguments.get("identifier") or arguments.get("semanticId") or "")
-                    stripped_needle = ""
-                    for tag_prefix in ("SourceRow_", "FileCard_", "ServerRow_", "FolderChip_"):
-                        if needle.startswith(tag_prefix):
-                            stripped_needle = needle[len(tag_prefix):]
-                            break
+                    needle = str(arguments.get("label") or arguments.get("text") or ident_val or arguments.get("semanticId") or "")
+                    stripped_needle = _infer_text_from_identifier(needle)
                     wanted_role = str(arguments.get("role") or "").lower()
                     matched_node = None
                     for pass_role in (True, False):
@@ -1084,7 +1120,7 @@ def handle_verb(
                             break
                     if matched_node:
                         p2 = _run(
-                            ["pico-cli", "interact", "perform", "-d", serial, "--package", target_pkg, "--node", str(matched_node), "--action-id", "16", "--format", "json"],
+                            ["pico-cli", "interact", "perform", "-d", serial, "--package", target_pkg, "--node", str(matched_node), "--action-id", "16", "--compact", "--format", "json"],
                             timeout_seconds=timeout_seconds,
                             env=env,
                         )
@@ -1100,9 +1136,11 @@ def handle_verb(
                         )
                         if act2_ok:
                             return ok_response(parsed2)
+                err_detail = (proc.stderr.strip() or proc.stdout.strip()[:300]) if proc is not None else f"target not matched in interact query: {arguments}"
+                err_rc = proc.returncode if proc is not None else 1
                 return attach_failure(
                     "assertion-mismatch",
-                    f"interact act failed (rc={proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()[:300]}",
+                    f"interact act failed (rc={err_rc}): {err_detail}",
                 )
 
             if verb in ("swipeUp", "swipeDown", "swipeLeft", "swipeRight"):
@@ -1531,6 +1569,7 @@ def handle_verb(
                     "--node", str(node_id),
                     "--action-id", "2097152",
                     "--arguments", arg_json,
+                    "--compact",
                     "--format", "json",
                 ]
                 proc = _run(cmd, timeout_seconds=timeout_seconds, env=env)
@@ -2216,14 +2255,40 @@ def _main_thread_running_sql(pkg: str) -> str:
         " JOIN main_threads mt ON tt.utid = mt.utid"
         " WHERE s.depth = 0 AND s.dur > 0"
         "), slice_running AS ("
-        " SELECT tsl.id, tsl.name, tsl.dur AS slice_dur_ns,"
+        " SELECT tsl.id, tsl.ts, tsl.name, tsl.dur AS slice_dur_ns,"
         " COALESCE(SUM(MAX(0, MIN(mr.ts + mr.dur, tsl.end_ts) - MAX(mr.ts, tsl.ts))), 0) AS running_ns"
         " FROM top_slices tsl LEFT JOIN main_running mr"
         " ON mr.utid = tsl.utid AND mr.ts < tsl.end_ts AND mr.ts + mr.dur > tsl.ts"
-        " GROUP BY tsl.id, tsl.name, tsl.dur"
+        " GROUP BY tsl.id, tsl.ts, tsl.name, tsl.dur"
         "), best_slice AS ("
         " SELECT name, slice_dur_ns, running_ns FROM slice_running"
         " ORDER BY running_ns DESC, slice_dur_ns DESC LIMIT 1"
+        "), ordered_top AS ("
+        " SELECT running_ns, ROW_NUMBER() OVER (ORDER BY running_ns ASC) AS rn, COUNT(*) OVER () AS cnt"
+        " FROM slice_running"
+        "), p95_top AS ("
+        " SELECT running_ns AS p95_running_ns FROM ordered_top"
+        " WHERE rn = MAX(1, CAST((cnt * 95 + 99) / 100 AS INT)) LIMIT 1"
+        "), first_frame AS ("
+        " SELECT MIN(ts + dur) AS first_frame_end_ts FROM top_slices"
+        " WHERE name GLOB 'Choreographer#doFrame*'"
+        "), post_first_top AS ("
+        " SELECT MAX(sr.running_ns) AS post_first_max_running_ns"
+        " FROM slice_running sr JOIN first_frame ff ON 1 = 1"
+        " WHERE ff.first_frame_end_ts IS NOT NULL AND sr.ts >= ff.first_frame_end_ts"
+        "), enchron_main_slices AS ("
+        " SELECT s.id, s.ts, s.ts + s.dur AS end_ts, tt.utid"
+        " FROM slice s JOIN thread_track tt ON s.track_id = tt.id"
+        " JOIN main_threads mt ON tt.utid = mt.utid"
+        " WHERE s.name GLOB 'enchron.*' AND s.dur > 0"
+        "), enchron_main_running AS ("
+        " SELECT ems.id,"
+        " COALESCE(SUM(MAX(0, MIN(mr.ts + mr.dur, ems.end_ts) - MAX(mr.ts, ems.ts))), 0) AS running_ns"
+        " FROM enchron_main_slices ems LEFT JOIN main_running mr"
+        " ON mr.utid = ems.utid AND mr.ts < ems.end_ts AND mr.ts + mr.dur > ems.ts"
+        " GROUP BY ems.id"
+        "), max_enchron_main AS ("
+        " SELECT COALESCE(MAX(running_ns), 0) AS max_enchron_running_ns FROM enchron_main_running"
         "), quantum_stats AS ("
         " SELECT COALESCE(MAX(dur), 0) AS max_quantum_ns,"
         " COALESCE(SUM(dur), 0) AS total_running_ns,"
@@ -2235,8 +2300,15 @@ def _main_thread_running_sql(pkg: str) -> str:
         " COALESCE(bs.running_ns, 0) / 1e6 AS max_top_slice_running_ms,"
         " MAX(COALESCE(bs.running_ns, 0), qs.max_quantum_ns) / 1e6 AS max_slice_running_ms,"
         " COALESCE(bs.slice_dur_ns, qs.max_quantum_ns) / 1e6 AS max_slice_dur_ms,"
-        " bs.name AS max_slice_name"
-        " FROM quantum_stats qs LEFT JOIN best_slice bs ON 1 = 1;"
+        " bs.name AS max_slice_name,"
+        " pt.p95_running_ns / 1e6 AS p95_top_slice_running_ms,"
+        " pft.post_first_max_running_ns / 1e6 AS post_first_max_running_ms,"
+        " mem.max_enchron_running_ns / 1e6 AS max_enchron_main_running_ms"
+        " FROM quantum_stats qs"
+        " LEFT JOIN best_slice bs ON 1 = 1"
+        " LEFT JOIN p95_top pt ON 1 = 1"
+        " LEFT JOIN post_first_top pft ON 1 = 1"
+        " LEFT JOIN max_enchron_main mem ON 1 = 1;"
     )
 
 
@@ -2294,12 +2366,21 @@ def _parse_main_thread_running(rows: Sequence[dict[str, Any]]) -> dict[str, Any]
     max_top = round(float(row.get("max_top_slice_running_ms") or 0.0), 3)
     raw_max_slice = row.get("max_slice_running_ms")
     max_single = round(float(raw_max_slice if raw_max_slice is not None else max(max_top, max_q)), 3)
+    raw_p95 = row.get("p95_top_slice_running_ms")
+    p95_top = round(float(raw_p95), 3) if raw_p95 is not None else None
+    raw_post_first = row.get("post_first_max_running_ms")
+    post_first_top = round(float(raw_post_first), 3) if raw_post_first is not None else None
+    raw_enchron_main = row.get("max_enchron_main_running_ms")
+    max_enchron_main = round(float(raw_enchron_main), 3) if raw_enchron_main is not None else None
     max_dur = round(float(row.get("max_slice_dur_ms") or max_single), 3)
     total_run = round(float(row.get("total_running_ms") or 0.0), 3)
     q_cnt = int(row.get("quantum_count") or 0)
     slice_name = row.get("max_slice_name")
     return {
         "maxSingleSliceRunningMs": max_single,
+        "p95TopSliceRunningMs": p95_top,
+        "postFirstMaxSliceRunningMs": post_first_top,
+        "maxEnchronMainSliceRunningMs": max_enchron_main,
         "maxTopSliceRunningMs": max_top,
         "maxSingleSliceDurMs": max_dur,
         "maxSingleSliceName": str(slice_name) if isinstance(slice_name, str) and slice_name else None,
@@ -2549,6 +2630,9 @@ def analyze_perf_trace_file(
         "topLimiterSlice": enchron_slices[0]["name"] if enchron_slices else None,
         "mainThreadRunning": main_running,
         "maxMainThreadRunningMs": main_running["maxSingleSliceRunningMs"],
+        "p95MainThreadRunningMs": main_running["p95TopSliceRunningMs"],
+        "postFirstMainThreadRunningMs": main_running["postFirstMaxSliceRunningMs"],
+        "maxEnchronMainThreadRunningMs": main_running["maxEnchronMainSliceRunningMs"],
         "lockWait": lock_wait,
         "criticalLockWaitShare": lock_wait["criticalLockWaitShare"],
         "resourceSnapshot": resource_snap,
