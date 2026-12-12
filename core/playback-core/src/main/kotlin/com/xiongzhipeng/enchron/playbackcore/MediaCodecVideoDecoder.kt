@@ -416,13 +416,20 @@ class MediaCodecVideoDecoder internal constructor(
 
     fun isAwaitingKeyframe(): Boolean = awaitingKeyframe
 
+    fun resetSessionCounters() {
+        decodedFrameCount = 0L
+        droppedFrameCount = 0L
+        lastDisplayedPtsUs = 0L
+        consecutiveDrops = 0
+    }
+
     fun releaseCodec() {
         lifecycleLock.writeLock().withLock {
             releaseCodecLocked()
             activeCodecName = ""
             ptsToEpoch.clear()
             queuedPacketCount.set(0L)
-            consecutiveDrops = 0
+            resetSessionCounters()
             skippedNonKeyframeCount = 0
             awaitingKeyframe = false
         }
@@ -1171,6 +1178,7 @@ class MediaCodecVideoDecoder internal constructor(
             activeSurface = null
             ptsToEpoch.clear()
             queuedPacketCount.set(0L)
+            resetSessionCounters()
         }
     }
 

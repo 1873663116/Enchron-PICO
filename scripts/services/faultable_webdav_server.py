@@ -221,7 +221,19 @@ class FaultableWebDAVHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self._state().record("OPTIONS", self.path, 200)
 
+    def _drain_request_body(self) -> None:
+        raw_len = self.headers.get("Content-Length")
+        if not raw_len:
+            return
+        try:
+            length = int(raw_len)
+        except ValueError:
+            return
+        if length > 0:
+            self.rfile.read(length)
+
     def do_PROPFIND(self) -> None:
+        self._drain_request_body()
         if not self._check_auth():
             return
         if self._apply_fault("PROPFIND"):

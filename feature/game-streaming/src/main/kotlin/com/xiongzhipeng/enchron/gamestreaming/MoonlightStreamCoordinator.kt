@@ -311,6 +311,7 @@ class MoonlightStreamCoordinator(
         val priorLaunch = launchJob
         val priorQuit = quitJob
         if (priorLaunch != null) {
+            runCatching { httpClient.cancelInFlightLaunch() }
             runCatching { NativeMoonlightClient.interruptConnection() }
             priorLaunch.cancel()
         }
@@ -406,6 +407,7 @@ class MoonlightStreamCoordinator(
                 pointerCaptured = false
             )
         )
+        runCatching { httpClient.cancelInFlightLaunch() }
         runCatching { NativeMoonlightClient.interruptConnection() }
         prevLaunch?.cancel()
         if (!isMainLooperThread()) {

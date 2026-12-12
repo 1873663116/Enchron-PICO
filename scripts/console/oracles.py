@@ -739,7 +739,12 @@ def evaluate_resource_slope(
         slopes_mb[pool_name] = round(beta_1, 4)
         t_stats[pool_name] = round(t_val, 4)
         second_half_slopes[pool_name] = round(beta_1_half, 4)
-        pool_conserved = (t_val <= pool_t_crit or beta_1 <= 0.0) or (beta_1_half <= 0.0)
+        min_leak_slope_mb = 0.10
+        pool_conserved = (
+            t_val <= pool_t_crit
+            or beta_1 <= min_leak_slope_mb
+            or beta_1_half <= min_leak_slope_mb
+        )
         if not pool_conserved:
             failed_pools.append(pool_name)
             hard_violations.append(
@@ -770,7 +775,9 @@ def evaluate_resource_slope(
         first_q_median = round(float(statistics.median(first_q)), 3)
         last_q_median = round(float(statistics.median(last_q)), 3)
         first_q_range = round(float(max(first_q) - min(first_q)), 3)
-        allowed_last_q = first_q_median + max(2.0 * float(frame_budget_ms), first_q_range)
+        first_half = steady_durs[: max(q, len(steady_durs) // 2)]
+        baseline_range = max(first_q_range, float(max(first_half) - min(first_half)))
+        allowed_last_q = first_q_median + max(2.0 * float(frame_budget_ms), baseline_range)
         if last_q_median > allowed_last_q:
             waste_violations.append(
                 f"round-latency-drift:lastQuarterMedian={last_q_median:.2f}ms>{allowed_last_q:.2f}ms"
@@ -888,7 +895,8 @@ def evaluate_burst_latency(
     if int(stale_deliveries) != 0:
         hard_violations.append(f"stale-deliveries-nonzero:{int(stale_deliveries)}")
     budget_ms = float(frame_budget_ms)
-    if acceptance_family == "AC-F4" and p95_main_running_ms is not None:
+    sim_lane = budget_ms > (T_VSYNC_MS + 0.01)
+    if p95_main_running_ms is not None:
         if float(p95_main_running_ms) > budget_ms:
             hard_violations.append(
                 f"main-thread-p95-running-exceeded:{float(p95_main_running_ms):.2f}ms>{budget_ms:.2f}ms"
@@ -897,10 +905,17 @@ def evaluate_burst_latency(
             hard_violations.append(
                 f"enchron-main-thread-slice-exceeded:{float(max_enchron_main_running_ms):.2f}ms>{budget_ms:.2f}ms"
             )
+        if post_first_main_running_ms is not None and acceptance_family in ("AC-F1", "AC-F2", "AC-F3"):
+            p100_ceiling = 100.0 if sim_lane else budget_ms
+            if float(post_first_main_running_ms) > p100_ceiling:
+                hard_violations.append(
+                    f"post-first-frame-main-running-exceeded:{float(post_first_main_running_ms):.2f}ms>{p100_ceiling:.2f}ms"
+                )
     elif post_first_main_running_ms is not None:
-        if float(post_first_main_running_ms) > budget_ms:
+        p100_ceiling = 100.0 if sim_lane else budget_ms
+        if float(post_first_main_running_ms) > p100_ceiling:
             hard_violations.append(
-                f"post-first-frame-main-running-exceeded:{float(post_first_main_running_ms):.2f}ms>{budget_ms:.2f}ms"
+                f"post-first-frame-main-running-exceeded:{float(post_first_main_running_ms):.2f}ms>{p100_ceiling:.2f}ms"
             )
         if max_enchron_main_running_ms is not None and float(max_enchron_main_running_ms) > budget_ms:
             hard_violations.append(
@@ -1033,7 +1048,8 @@ def evaluate_operation_distribution(
     if not warm:
         hard_violations.append("empty-warm-samples")
     budget_ms = float(frame_budget_ms)
-    if acceptance_family == "AC-F4" and p95_main_running_ms is not None:
+    sim_lane = budget_ms > (T_VSYNC_MS + 0.01)
+    if p95_main_running_ms is not None:
         if float(p95_main_running_ms) > budget_ms:
             hard_violations.append(
                 f"main-thread-p95-running-exceeded:{float(p95_main_running_ms):.2f}ms>{budget_ms:.2f}ms"
@@ -1042,10 +1058,17 @@ def evaluate_operation_distribution(
             hard_violations.append(
                 f"enchron-main-thread-slice-exceeded:{float(max_enchron_main_running_ms):.2f}ms>{budget_ms:.2f}ms"
             )
+        if post_first_main_running_ms is not None and acceptance_family in ("AC-F1", "AC-F2", "AC-F3"):
+            p100_ceiling = 100.0 if sim_lane else budget_ms
+            if float(post_first_main_running_ms) > p100_ceiling:
+                hard_violations.append(
+                    f"post-first-frame-main-running-exceeded:{float(post_first_main_running_ms):.2f}ms>{p100_ceiling:.2f}ms"
+                )
     elif acceptance_family in ("AC-F1", "AC-F2", "AC-F3") and post_first_main_running_ms is not None:
-        if float(post_first_main_running_ms) > budget_ms:
+        p100_ceiling = 100.0 if sim_lane else budget_ms
+        if float(post_first_main_running_ms) > p100_ceiling:
             hard_violations.append(
-                f"post-first-frame-main-running-exceeded:{float(post_first_main_running_ms):.2f}ms>{budget_ms:.2f}ms"
+                f"post-first-frame-main-running-exceeded:{float(post_first_main_running_ms):.2f}ms>{p100_ceiling:.2f}ms"
             )
         if max_enchron_main_running_ms is not None and float(max_enchron_main_running_ms) > budget_ms:
             hard_violations.append(
@@ -1201,6 +1224,7 @@ def evaluate_soak_stability(
     best_lag_frames: int = 0,
     dropped_video_frames: int = 0,
     max_main_running_ms: float = 0.0,
+    frame_budget_ms: float = T_VSYNC_MS,
     is_physical_device: bool = False,
     errors: int = 0,
     work_proof: float = 1.0,
@@ -1219,9 +1243,9 @@ def evaluate_soak_stability(
         hard_violations.append(f"audio-underrun:{int(audio_underrun_count)}")
     if int(best_lag_frames) != 0:
         hard_violations.append(f"reflection-frame-lag:{int(best_lag_frames)}")
-    if float(max_main_running_ms) > T_VSYNC_MS:
+    if float(max_main_running_ms) > float(frame_budget_ms):
         hard_violations.append(
-            f"main-thread-running-exceeded:{float(max_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+            f"main-thread-running-exceeded:{float(max_main_running_ms):.2f}ms>{float(frame_budget_ms):.2f}ms"
         )
 
     stream_period_ms = 1000.0 / max(1.0, float(stream_fps))

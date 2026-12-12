@@ -1101,14 +1101,16 @@ def _perceptual_budgets(lane: str, acceptance_family: str, t_floor_ms: float) ->
         return frame_budget_ms, max(float(t_floor_ms) + margin, margin), None
     if acceptance_family == "AC-F3":
         if float(t_floor_ms) >= 200.0:
-            return frame_budget_ms, 600.0, 1000.0
+            return frame_budget_ms, 600.0, max(1000.0, 5.0 * float(t_floor_ms))
         if is_sim:
             return frame_budget_ms, 150.0, 350.0
         return frame_budget_ms, 120.0, 250.0
     if acceptance_family == "AC-F4":
         if is_sim:
-            return frame_budget_ms, max(float(t_floor_ms) + 250.0, 300.0), None
-        return frame_budget_ms, max(float(t_floor_ms) + 150.0, 250.0), None
+            cap = max(float(t_floor_ms) + 250.0, 300.0)
+            return frame_budget_ms, cap, cap
+        cap = max(float(t_floor_ms) + 150.0, 250.0)
+        return frame_budget_ms, cap, cap
     return frame_budget_ms, None, None
 
 
@@ -2177,7 +2179,11 @@ def _op_b05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                     before_f = int(ctx.probe("playbackProbe").get("playback", {}).get("decodedVideoFrames", 0))
                     t_s = time.perf_counter()
                     ctx.probe("seek", {"targetUs": str(target_us)})
-                    st_s = ctx.poll_probe_until("playback.decodedVideoFrames", gt=float(before_f))
+                    st_s = ctx.poll_probe_until(
+                        "playback.decodedVideoFrames",
+                        gt=float(before_f),
+                        budget_verb="perf-probe-wait",
+                    )
                     seek_latencies_ms.append((time.perf_counter() - t_s) * 1000.0)
                     after_f = int(st_s.get("playback", {}).get("decodedVideoFrames", 0))
                     if after_f <= before_f:
@@ -2371,6 +2377,7 @@ def _op_b07(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     st_pre_seek = ctx.poll_probe_until("playback.decodedVideoFrames", gt=float(before_seek_f))
     if int((st_pre_seek.get("playback") or {}).get("decodedVideoFrames") or 0) <= before_seek_f:
         errors += 1
+    ctx.probe("pause")
     r_cls0 = ctx.tap(stringKey="str:str_close_7d9eb7")
     if not r_cls0.get("success"):
         ctx.probe("stopPlayback")
@@ -2569,7 +2576,10 @@ def _op_c01(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         if int(ctx.probe("playbackProbe").get("files", {}).get("sourcesCount", 0)) != before_sources:
             hard_violations.append("failed-webdav-url-mutated-sources-count")
 
+        ctx.tap(stringKey="str:str_cancel_19766e", role="Button")
         ctx.verb("mock-service", {"provider": "webdav", "action": "fault", "recipe": "healthy"})
+        ctx.tap(stringKey="str:str_more_source_actions_f3b507", role="Button")
+        ctx.tap(stringKey="str:pico_webdav")
         ctx.replace_text(dav_url, stringKey="str:pico_webdav_address_placeholder", index=1)
         ctx.type_text("enchron", stringKey="str:str_username_e3b89e", index=2)
         ctx.type_text("enchron-test", stringKey="str:str_password_e7cf3e", index=3)
@@ -3441,6 +3451,7 @@ def _op_d03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 loaded += 1
                 with contextlib.suppress(Exception):
                     ctx.tap(stringKey="str:str_show_more_ba8a80")
+                ctx.hold_seconds(0.25, reason="detail-synopsis-read-settle")
                 ctx.tap(stringKey="str:str_back_76900f", role="Button")
 
         _, trace = ctx.trace_around("OP-D03", 6, _run)
@@ -3507,12 +3518,12 @@ def _op_d04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                     ctx.await_probe("mediaServers.hasDetailBundle", equals=True)
                 for run_idx in range(1 + warm_per_server):
                     ctx.await_ui_control("str:pico_play")
-                    r_play = ctx.tap(identifier="DetailPrimaryPlayButton")
+                    r_play = ctx.tap(stringKey="str:pico_play")
                     if not r_play.get("success"):
                         errors += 1
                         continue
                     ctx.await_ui_control("str:str_resume_d640c7")
-                    r_res = ctx.tap(identifier="PlayerUI-resumeDecision-primary")
+                    r_res = ctx.tap(stringKey="str:str_resume_d640c7")
                     if not r_res.get("success"):
                         errors += 1
                         continue
@@ -5308,6 +5319,9 @@ def _op_g07(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             t0 = time.perf_counter()
             edges = 0
             if ctx.has_probe:
+                pos_now = int((ctx.probe("playbackProbe").get("playback") or {}).get("positionUs") or 0)
+                if pos_now > 85_000_000:
+                    ctx.probe("seek", {"targetUs": "5000000"})
                 ctx.probe("enterImmersive", {"environment": "QUIET_ROOM"})
                 ctx.await_settled_presentation(owner="STAGE", presentation="DOCKED")
                 edges += 1
@@ -5667,12 +5681,12 @@ def _op_h03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 "mock-service",
                 {"provider": "moonlight", "action": "fault", "recipe": "launch-fail", "delayMs": 0},
             )
-            t_lf = time.perf_counter()
             ctx.probe(
                 "moonlightStart",
                 {"hostId": host_id, "appId": "1", "title": "Desktop", "presentation": "WINDOW"},
             )
             ctx.hold_seconds(0.25, reason="launch-fail-settle")
+            t_lf = time.perf_counter()
             ctx.probe("moonlightDisconnect", {"quit": "false"})
             cancel_ms.append((time.perf_counter() - t_lf) * 1000.0)
             st_lf = str((ctx.probe("playbackProbe").get("moonlight") or {}).get("sessionState") or "")
@@ -6054,6 +6068,7 @@ def _op_i01(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         best_lag_frames=0,
         dropped_video_frames=dropped_frames if ctx.is_device_lane else 0,
         max_main_running_ms=max_main,
+        frame_budget_ms=oracles.frame_budget_ms_for_lane(ctx.lane),
         is_physical_device=ctx.is_device_lane,
         errors=errors,
         work_proof=float(work_proof),

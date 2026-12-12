@@ -1131,6 +1131,7 @@ class PlaybackSessionController internal constructor(
                 runCatching { oldByteSource?.close() }
             }
         }
+        videoDecoder.resetSessionCounters()
         updateSnapshot {
             it.copy(
                 status = PlaybackPipelineStatus.STOPPED,
@@ -1318,6 +1319,7 @@ class PlaybackSessionController internal constructor(
         lastSnapshotPublishNanos.set(0L)
         val isAudioOnly = metadata.width <= 0
 
+        videoDecoder.resetSessionCounters()
         updateSnapshot {
             it.copy(
                 epoch = epoch,

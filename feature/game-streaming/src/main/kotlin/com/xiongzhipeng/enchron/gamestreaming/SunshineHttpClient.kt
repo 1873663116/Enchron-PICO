@@ -2,6 +2,7 @@ package com.xiongzhipeng.enchron.gamestreaming
 
 import com.xiongzhipeng.enchron.nativemedia.NativeClientIdentity
 import com.xiongzhipeng.enchron.nativemedia.NativeMoonlightClient
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayInputStream
@@ -21,6 +22,7 @@ import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
@@ -113,6 +115,11 @@ class SunshineHttpClient(
         .build()
 
     private val mtlsClientCache = ConcurrentHashMap<MtlsClientKey, OkHttpClient>()
+    private val inFlightLaunchCall = AtomicReference<Call?>(null)
+
+    fun cancelInFlightLaunch() {
+        inFlightLaunchCall.getAndSet(null)?.cancel()
+    }
 
     fun fetchServerInfo(address: String, httpPort: Int = 47989, httpsPort: Int? = null, identity: NativeClientIdentity? = null): SunshineServerInfo {
         val (scheme, port, client) = if (httpsPort != null && identity != null && identity.ok) {
@@ -121,7 +128,7 @@ class SunshineHttpClient(
             Triple("http", httpPort, plainClient)
         }
         val url = "$scheme://$address:$port/serverinfo?uniqueid=$clientUniqueId&uuid=${UUID.randomUUID()}"
-        val xml = executeGet(client, url)
+        val xml = executeGet(client, url, trackLaunch = true)
         return parseServerInfoXml(xml)
     }
 
@@ -130,7 +137,7 @@ class SunshineHttpClient(
         val scheme = if (customHttpClient != null) "http" else "https"
         val port = if (customHttpClient != null) host.httpPort else host.httpsPort
         val url = "$scheme://${host.address}:$port/applist?uniqueid=$clientUniqueId&uuid=${UUID.randomUUID()}"
-        val xml = executeGet(client, url)
+        val xml = executeGet(client, url, trackLaunch = true)
         return parseAppListXml(xml)
     }
 
@@ -155,7 +162,7 @@ class SunshineHttpClient(
             "&appid=$appId&mode=$mode&additionalStates=1&sops=$sops" +
             "&rikey=$riKeyHex&rikeyid=$riAesKeyId&localAudioPlayMode=${if (settings.playAudioOnHost) 1 else 0}" +
             "&surroundAudioInfo=$surroundInfo&remoteControllersBitmap=1&gcmap=1&gcpersist=1"
-        val xml = executeGet(client, url)
+        val xml = executeGet(client, url, trackLaunch = true)
         val sessionUrl = extractXmlTag(xml, "sessionUrl0").orEmpty()
         val statusCode = extractXmlAttr(xml, "status_code")?.toIntOrNull() ?: 200
         val statusMsg = extractXmlAttr(xml, "status_message").orEmpty()
@@ -169,7 +176,7 @@ class SunshineHttpClient(
         val port = if (customHttpClient != null) host.httpPort else host.httpsPort
         val url = "$scheme://${host.address}:$port/cancel?uniqueid=$clientUniqueId&uuid=${UUID.randomUUID()}"
         return runCatching {
-            val xml = executeGet(client, url)
+            val xml = executeGet(client, url, trackLaunch = true)
             extractXmlTag(xml, "cancel") == "1" || extractXmlAttr(xml, "status_code") == "200"
         }.getOrDefault(false)
     }
@@ -242,11 +249,21 @@ class SunshineHttpClient(
         return serverCertPem
     }
 
-    private fun executeGet(client: OkHttpClient, url: String): String {
+    private fun executeGet(client: OkHttpClient, url: String, trackLaunch: Boolean = false): String {
         val req = Request.Builder().url(url).get().build()
-        return client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw IOException("Sunshine HTTP ${resp.code} for $url")
-            resp.body?.string().orEmpty()
+        val call = client.newCall(req)
+        if (trackLaunch) {
+            inFlightLaunchCall.getAndSet(call)?.cancel()
+        }
+        return try {
+            call.execute().use { resp ->
+                if (!resp.isSuccessful) throw IOException("Sunshine HTTP ${resp.code} for $url")
+                resp.body?.string().orEmpty()
+            }
+        } finally {
+            if (trackLaunch) {
+                inFlightLaunchCall.compareAndSet(call, null)
+            }
         }
     }
 
