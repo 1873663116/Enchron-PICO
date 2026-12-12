@@ -80,41 +80,66 @@ data class StreamSessionMetrics(
 )
 
 class HostStore(
-    private val backingFile: File? = null
+    private val backingFile: File? = null,
+    deferInitialLoad: Boolean = false
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val hosts = LinkedHashMap<String, MoonlightHostRecord>()
+    private var loaded: Boolean = false
 
     init {
+        if (!deferInitialLoad) {
+            ensureLoadedLocked()
+        }
+    }
+
+    @Synchronized
+    fun prewarm() {
+        ensureLoadedLocked()
+    }
+
+    private fun ensureLoadedLocked() {
+        if (loaded) return
+        loaded = true
         load()
     }
 
     @Synchronized
     fun upsert(record: MoonlightHostRecord) {
+        ensureLoadedLocked()
         hosts[record.id] = record
         save()
     }
 
     @Synchronized
     fun remove(id: String) {
+        ensureLoadedLocked()
         hosts.remove(id)
         save()
     }
 
     @Synchronized
-    fun get(id: String): MoonlightHostRecord? = hosts[id]
+    fun get(id: String): MoonlightHostRecord? {
+        ensureLoadedLocked()
+        return hosts[id]
+    }
 
     @Synchronized
-    fun list(): List<MoonlightHostRecord> = hosts.values.toList()
+    fun list(): List<MoonlightHostRecord> {
+        ensureLoadedLocked()
+        return hosts.values.toList()
+    }
 
     @Synchronized
     fun clear() {
+        loaded = true
         hosts.clear()
         backingFile?.delete()
     }
 
     @Synchronized
     fun reload() {
+        loaded = true
         hosts.clear()
         load()
     }
@@ -138,26 +163,46 @@ class HostStore(
 }
 
 class StreamSettingsStore(
-    private val backingFile: File? = null
+    private val backingFile: File? = null,
+    deferInitialLoad: Boolean = false
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private var settings: MoonlightStreamSettings = MoonlightStreamSettings()
+    private var loaded: Boolean = false
 
     init {
+        if (!deferInitialLoad) {
+            ensureLoadedLocked()
+        }
+    }
+
+    @Synchronized
+    fun prewarm() {
+        ensureLoadedLocked()
+    }
+
+    private fun ensureLoadedLocked() {
+        if (loaded) return
+        loaded = true
         load()
     }
 
     @Synchronized
-    fun current(): MoonlightStreamSettings = settings
+    fun current(): MoonlightStreamSettings {
+        ensureLoadedLocked()
+        return settings
+    }
 
     @Synchronized
     fun update(next: MoonlightStreamSettings) {
+        loaded = true
         settings = next
         save()
     }
 
     @Synchronized
     fun reset() {
+        loaded = true
         settings = MoonlightStreamSettings()
         backingFile?.delete()
     }

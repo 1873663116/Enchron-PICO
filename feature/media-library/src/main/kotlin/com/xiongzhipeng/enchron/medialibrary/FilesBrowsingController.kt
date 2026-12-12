@@ -80,7 +80,7 @@ private data class BluRayBrowseSessionState(
 
 class FilesBrowsingController(
     private val credentialStore: CredentialStore = InMemoryCredentialStore(),
-    private val trustPolicy: ServerTrustPolicy = ServerTrustPolicy(),
+    private val trustPolicyProvider: () -> ServerTrustPolicy,
     private val cleartextPolicy: CleartextExposurePolicy = CleartextExposurePolicy(),
     private val sourcesFile: File? = null,
     private val contentResolver: ContentResolver? = null,
@@ -90,8 +90,42 @@ class FilesBrowsingController(
     private val localDataSourceId: String = UUID.randomUUID().toString(),
     private val makeRemoteAdapter: ((PersistedDataSource, CredentialStore) -> MediaLibraryFileSource?)? = null,
     private val bluRayCatalogLoader: (suspend (String) -> BluRayDiscCatalog)? = null,
-    private val onPlayItem: ((LibraryPlaybackItem) -> Unit)? = null
+    private val onPlayItem: ((LibraryPlaybackItem) -> Unit)? = null,
+    deferInitialLoad: Boolean = false
 ) {
+    constructor(
+        credentialStore: CredentialStore = InMemoryCredentialStore(),
+        trustPolicy: ServerTrustPolicy = ServerTrustPolicy(),
+        cleartextPolicy: CleartextExposurePolicy = CleartextExposurePolicy(),
+        sourcesFile: File? = null,
+        contentResolver: ContentResolver? = null,
+        onSourceError: ((sourceTitle: String, error: Throwable) -> Unit)? = null,
+        uiState: MediaLibraryUiState? = null,
+        localFileSource: MediaLibraryFileSource? = null,
+        localDataSourceId: String = UUID.randomUUID().toString(),
+        makeRemoteAdapter: ((PersistedDataSource, CredentialStore) -> MediaLibraryFileSource?)? = null,
+        bluRayCatalogLoader: (suspend (String) -> BluRayDiscCatalog)? = null,
+        onPlayItem: ((LibraryPlaybackItem) -> Unit)? = null
+    ) : this(
+        credentialStore = credentialStore,
+        trustPolicyProvider = { trustPolicy },
+        cleartextPolicy = cleartextPolicy,
+        sourcesFile = sourcesFile,
+        contentResolver = contentResolver,
+        onSourceError = onSourceError,
+        uiState = uiState,
+        localFileSource = localFileSource,
+        localDataSourceId = localDataSourceId,
+        makeRemoteAdapter = makeRemoteAdapter,
+        bluRayCatalogLoader = bluRayCatalogLoader,
+        onPlayItem = onPlayItem,
+        deferInitialLoad = false
+    )
+
+    private val trustPolicy: ServerTrustPolicy by lazy { trustPolicyProvider() }
+    private val initialLoadLock = Any()
+    @Volatile
+    private var initialSourcesLoaded: Boolean = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val locationCache = LinkedHashMap<String, List<MediaFileEntry>>()
@@ -116,9 +150,24 @@ class FilesBrowsingController(
     val state: StateFlow<FilesBrowserUiState> = _state.asStateFlow()
 
     init {
-        loadSavedSources()
+        if (!deferInitialLoad) {
+            ensureInitialSourcesLoaded()
+        }
         uiState?.observeSortCriteriaChanges { criteria ->
             applySharedSort(criteria)
+        }
+    }
+
+    fun prewarm() {
+        ensureInitialSourcesLoaded()
+    }
+
+    private fun ensureInitialSourcesLoaded() {
+        if (initialSourcesLoaded) return
+        synchronized(initialLoadLock) {
+            if (initialSourcesLoaded) return
+            initialSourcesLoaded = true
+            loadSavedSources()
         }
     }
 
@@ -477,6 +526,7 @@ class FilesBrowsingController(
     }
 
     fun addSource(config: FileSourceConfig, password: String? = null) {
+        ensureInitialSourcesLoaded()
         saveSourceConfig(config, password)
         if (_state.value.selectedSourceId == null) {
             selectSource(config.id)
@@ -488,6 +538,7 @@ class FilesBrowsingController(
         password: String? = null,
         pathOverride: String? = null
     ): List<MediaFileEntry> {
+        ensureInitialSourcesLoaded()
         loadJob?.cancel()
         val previouslyExisted = _state.value.sources.any { it.id == config.id }
         val previousCredential = if (previouslyExisted) credentialStore.get(config.id) else null
@@ -554,6 +605,7 @@ class FilesBrowsingController(
     }
 
     fun removeSource(sourceId: String) {
+        ensureInitialSourcesLoaded()
         credentialStore.remove(sourceId)
         val updated = _state.value.sources.filterNot { it.id == sourceId }
         val nextSelected = if (_state.value.selectedSourceId == sourceId) updated.firstOrNull()?.id else _state.value.selectedSourceId
@@ -570,6 +622,7 @@ class FilesBrowsingController(
     }
 
     fun reorderSource(fromIndex: Int, toIndex: Int) {
+        ensureInitialSourcesLoaded()
         val current = _state.value.sources.toMutableList()
         if (fromIndex !in current.indices || toIndex !in current.indices) return
         val moved = current.removeAt(fromIndex)
@@ -579,6 +632,7 @@ class FilesBrowsingController(
     }
 
     fun removeSources(sourceIds: Set<String>) {
+        ensureInitialSourcesLoaded()
         if (sourceIds.isEmpty()) return
         sourceIds.forEach { credentialStore.remove(it) }
         val updated = _state.value.sources.filterNot { it.id in sourceIds }
@@ -670,6 +724,7 @@ class FilesBrowsingController(
     }
 
     fun openByteSourceFor(entry: MediaFileEntry): MediaByteSource? {
+        ensureInitialSourcesLoaded()
         val document = entry.contentUri?.trim().orEmpty()
         if (document.isNotEmpty()) {
             val resolver = contentResolver
@@ -705,6 +760,9 @@ class FilesBrowsingController(
     }
 
     fun resetCleanState() {
+        synchronized(initialLoadLock) {
+            initialSourcesLoaded = true
+        }
         loadJob?.cancel()
         _state.value.sources.forEach { credentialStore.remove(it.id) }
         synchronized(locationCache) { locationCache.clear() }
@@ -713,6 +771,7 @@ class FilesBrowsingController(
     }
 
     fun resetTransientSources() {
+        ensureInitialSourcesLoaded()
         val current = _state.value
         val persisted = current.sources.filter { it.kind.isPersistedSource }
         if (persisted.size == current.sources.size) return
@@ -729,13 +788,16 @@ class FilesBrowsingController(
     }
 
     fun reloadPersistedSources() {
-        loadJob?.cancel()
-        synchronized(locationCache) { locationCache.clear() }
-        _state.value = FilesBrowserUiState(
-            sortKey = _state.value.sortKey,
-            sortAscending = _state.value.sortAscending
-        )
-        loadSavedSources()
+        synchronized(initialLoadLock) {
+            initialSourcesLoaded = true
+            loadJob?.cancel()
+            synchronized(locationCache) { locationCache.clear() }
+            _state.value = FilesBrowserUiState(
+                sortKey = _state.value.sortKey,
+                sortAscending = _state.value.sortAscending
+            )
+            loadSavedSources()
+        }
     }
 
     private fun loadLocation(src: FileSourceConfig, loc: BrowseLocation, isRefresh: Boolean) {

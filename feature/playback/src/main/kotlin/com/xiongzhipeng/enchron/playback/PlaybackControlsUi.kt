@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -74,6 +75,7 @@ import com.xiongzhipeng.enchron.designsystem.EnchronButtonStyles
 import com.xiongzhipeng.enchron.designsystem.EnchronDetentedRangeSlider
 import com.xiongzhipeng.enchron.designsystem.EnchronFloatingGlassCircleButton
 import com.xiongzhipeng.enchron.designsystem.EnchronGlassCircleButton
+import com.xiongzhipeng.enchron.designsystem.EnchronIcon
 import com.xiongzhipeng.enchron.designsystem.EnchronIconView
 import com.xiongzhipeng.enchron.designsystem.EnchronIcons
 import com.xiongzhipeng.enchron.designsystem.EnchronPlaybackProgressBar
@@ -125,6 +127,110 @@ private fun primaryTransportDescription(action: PlaybackPrimaryTransportAction):
         PlaybackPrimaryTransportAction.PLAY -> com.xiongzhipeng.enchron.designsystem.R.string.pico_play
     }
 )
+
+@Composable
+fun LivePlayerDeveloperStatsHud(
+    runtime: PlaybackRuntime,
+    modifier: Modifier = Modifier
+) {
+    val liveState by runtime.uiState.collectAsState()
+    PlayerDeveloperStatsHud(state = liveState, modifier = modifier)
+}
+
+@Composable
+private fun PlaybackTransportProgressBarLeaf(
+    runtime: PlaybackRuntime?,
+    fallbackPositionUs: Long,
+    fallbackDurationUs: Long,
+    enabled: Boolean,
+    shortcutsEnabled: Boolean,
+    onSeekCommit: (Long) -> Unit,
+    onDoubleTapTimeline: () -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier
+) {
+    if (runtime != null) {
+        val tick by runtime.timelineTickFlow.collectAsState(
+            initial = runtime.uiState.value.toTimelineTick()
+        )
+        EnchronPlaybackProgressBar(
+            positionUs = tick.positionUs,
+            durationUs = tick.durationUs,
+            enabled = enabled,
+            shortcutsEnabled = shortcutsEnabled,
+            onSeekCommit = onSeekCommit,
+            onDoubleTapTimeline = onDoubleTapTimeline,
+            tag = tag,
+            modifier = modifier
+        )
+    } else {
+        EnchronPlaybackProgressBar(
+            positionUs = fallbackPositionUs,
+            durationUs = fallbackDurationUs,
+            enabled = enabled,
+            shortcutsEnabled = shortcutsEnabled,
+            onSeekCommit = onSeekCommit,
+            onDoubleTapTimeline = onDoubleTapTimeline,
+            tag = tag,
+            modifier = modifier
+        )
+    }
+}
+
+@Composable
+private fun PlaybackPrecisionTimelineLeaf(
+    runtime: PlaybackRuntime?,
+    fallbackPositionUs: Long,
+    fallbackDurationUs: Long,
+    fps: Float,
+    isPlaying: Boolean,
+    onClose: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onStepFrames: (Int) -> Unit,
+    onSeekTo: (Long) -> Unit,
+    embedInOuterShell: Boolean,
+    primaryIcon: EnchronIcon,
+    primaryContentDescription: String,
+    primaryEnabled: Boolean,
+    canStepForward: Boolean
+) {
+    if (runtime != null) {
+        val tick by runtime.timelineTickFlow.collectAsState(
+            initial = runtime.uiState.value.toTimelineTick()
+        )
+        EnchronPrecisionTimeline(
+            positionUs = tick.positionUs,
+            durationUs = tick.durationUs,
+            fps = fps,
+            isPlaying = isPlaying,
+            onClose = onClose,
+            onTogglePlayPause = onTogglePlayPause,
+            onStepFrames = onStepFrames,
+            onSeekTo = onSeekTo,
+            embedInOuterShell = embedInOuterShell,
+            primaryIcon = primaryIcon,
+            primaryContentDescription = primaryContentDescription,
+            primaryEnabled = primaryEnabled,
+            canStepForward = canStepForward
+        )
+    } else {
+        EnchronPrecisionTimeline(
+            positionUs = fallbackPositionUs,
+            durationUs = fallbackDurationUs,
+            fps = fps,
+            isPlaying = isPlaying,
+            onClose = onClose,
+            onTogglePlayPause = onTogglePlayPause,
+            onStepFrames = onStepFrames,
+            onSeekTo = onSeekTo,
+            embedInOuterShell = embedInOuterShell,
+            primaryIcon = primaryIcon,
+            primaryContentDescription = primaryContentDescription,
+            primaryEnabled = primaryEnabled,
+            canStepForward = canStepForward
+        )
+    }
+}
 
 @Composable
 fun PlayerDeveloperStatsHud(
@@ -723,7 +829,8 @@ fun WindowPlaybackBottomDeck(
     onClosePlayback: () -> Unit,
     onDismissIssue: () -> Unit,
     modifier: Modifier = Modifier,
-    onPrecisionSeekTo: (Long) -> Unit = onSeekTo
+    onPrecisionSeekTo: (Long) -> Unit = onSeekTo,
+    runtime: PlaybackRuntime? = null
 ) {
     var mediaInfoExpanded by remember(state.controlsVisible) { mutableStateOf(false) }
     val isPlaying = state.pipeline.status == PlaybackPipelineStatus.RUNNING
@@ -753,9 +860,10 @@ fun WindowPlaybackBottomDeck(
         PlaybackMorphingDeckShell(mode = expansionMode, useFixedEnvelope = false) { mode ->
             when (mode) {
                 DeckExpansionMode.PRECISION_TIMELINE -> {
-                    EnchronPrecisionTimeline(
-                        positionUs = state.pipeline.positionUs,
-                        durationUs = state.pipeline.durationUs,
+                    PlaybackPrecisionTimelineLeaf(
+                        runtime = runtime,
+                        fallbackPositionUs = state.pipeline.positionUs,
+                        fallbackDurationUs = state.pipeline.durationUs,
                         fps = state.pipeline.metadata.fps.toFloat(),
                         isPlaying = isPlaying,
                         onClose = onTogglePrecisionTimeline,
@@ -817,9 +925,10 @@ fun WindowPlaybackBottomDeck(
                                         onClick = { onSeekRelative(15_000_000L) }
                                     )
                                 }
-                                EnchronPlaybackProgressBar(
-                                    positionUs = state.pipeline.positionUs,
-                                    durationUs = state.pipeline.durationUs,
+                                PlaybackTransportProgressBarLeaf(
+                                    runtime = runtime,
+                                    fallbackPositionUs = state.pipeline.positionUs,
+                                    fallbackDurationUs = state.pipeline.durationUs,
                                     enabled = !state.isPlaybackLocked,
                                     shortcutsEnabled = state.playbackShortcutsEnabled,
                                     onSeekCommit = onSeekTo,
@@ -868,7 +977,8 @@ fun PlaybackControlOverlay(
     onClosePlayback: () -> Unit,
     onDismissIssue: () -> Unit,
     modifier: Modifier = Modifier,
-    onPrecisionSeekTo: (Long) -> Unit = onSeekTo
+    onPrecisionSeekTo: (Long) -> Unit = onSeekTo,
+    runtime: PlaybackRuntime? = null
 ) {
     var mediaInfoExpanded by remember(state.controlsVisible) { mutableStateOf(false) }
     var placementExpanded by remember(state.controlsVisible) { mutableStateOf(false) }
@@ -903,9 +1013,10 @@ fun PlaybackControlOverlay(
         PlaybackMorphingDeckShell(mode = expansionMode, useFixedEnvelope = false) { mode ->
             when (mode) {
                 DeckExpansionMode.PRECISION_TIMELINE -> {
-                    EnchronPrecisionTimeline(
-                        positionUs = state.pipeline.positionUs,
-                        durationUs = state.pipeline.durationUs,
+                    PlaybackPrecisionTimelineLeaf(
+                        runtime = runtime,
+                        fallbackPositionUs = state.pipeline.positionUs,
+                        fallbackDurationUs = state.pipeline.durationUs,
                         fps = state.pipeline.metadata.fps.toFloat(),
                         isPlaying = isPlaying,
                         onClose = onTogglePrecisionTimeline,
@@ -1038,9 +1149,10 @@ fun PlaybackControlOverlay(
                         }
 
                         if (state.externalSession == null) {
-                            EnchronPlaybackProgressBar(
-                                positionUs = state.pipeline.positionUs,
-                                durationUs = state.pipeline.durationUs,
+                            PlaybackTransportProgressBarLeaf(
+                                runtime = runtime,
+                                fallbackPositionUs = state.pipeline.positionUs,
+                                fallbackDurationUs = state.pipeline.durationUs,
                                 enabled = !state.isPlaybackLocked,
                                 shortcutsEnabled = state.playbackShortcutsEnabled,
                                 onSeekCommit = onSeekTo,

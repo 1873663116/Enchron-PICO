@@ -184,4 +184,60 @@ class DebrisOrbitTest {
         now += 1_000_000L
         assertEquals(0.1, clock.tick() ?: -1.0, 1e-9)
     }
+
+    @Test
+    fun memberNormalizedAxisIsCachedAndOrbitWriteAppliesRotationsWithoutRedundantWrites() {
+        for (group in DebrisGroup.entries) {
+            val firstRead = group.normalizedAxis
+            val secondRead = group.normalizedAxis
+            assertTrue(firstRead === secondRead)
+            val member = DebrisMember(entity = null, name = "SM_Debris_Test_01", group = group, classIndex = 3)
+            assertTrue(member.normalizedAxis === group.normalizedAxis)
+        }
+
+        val recorded = LinkedHashMap<Pair<DebrisGroup, Int>, MutableList<com.pico.spatial.core.math.Quat>>()
+        val slots = buildList {
+            for (group in DebrisGroup.entries) {
+                for (classIndex in 0 until DebrisOrbit.CLASS_COUNT) {
+                    val key = group to classIndex
+                    recorded[key] = mutableListOf()
+                    add(
+                        DebrisRootSlot(
+                            group = group,
+                            classIndex = classIndex,
+                            entity = null,
+                            rotationSink = { quat -> recorded.getValue(key).add(quat) }
+                        )
+                    )
+                }
+            }
+        }
+        val orbit = DebrisOrbit.makeForSlots(emptyList(), slots)
+        assertEquals(24, orbit.classRootCount)
+
+        orbit.write(120.0)
+        val expectedAt120 = orbit.quaternions(120.0)
+        for (group in DebrisGroup.entries) {
+            for (classIndex in 0 until DebrisOrbit.CLASS_COUNT) {
+                val history = recorded.getValue(group to classIndex)
+                assertEquals(1, history.size)
+                assertEquals(expectedAt120.getValue(group)[classIndex], history.single())
+            }
+        }
+
+        orbit.write(120.0)
+        for (history in recorded.values) {
+            assertEquals(1, history.size)
+        }
+
+        orbit.write(240.0)
+        val expectedAt240 = orbit.quaternions(240.0)
+        for (group in DebrisGroup.entries) {
+            for (classIndex in 0 until DebrisOrbit.CLASS_COUNT) {
+                val history = recorded.getValue(group to classIndex)
+                assertEquals(2, history.size)
+                assertEquals(expectedAt240.getValue(group)[classIndex], history.last())
+            }
+        }
+    }
 }

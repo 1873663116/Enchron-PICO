@@ -73,6 +73,18 @@ sealed interface ResidencyEffect {
     data class FinishOrphanContainer(val kind: ContainerKind) : ResidencyEffect
 }
 
+data class PlayerWindowResidencySlice(
+    val phase: AppResidencyPhase = AppResidencyPhase.BROWSING,
+    val hasActiveSession: Boolean = false,
+    val orphanPlayerLaunched: Boolean = false
+)
+
+data class StageResidencySlice(
+    val hasActiveSession: Boolean = false,
+    val environmentPreviewOpen: Boolean = false,
+    val orphanPlayerLaunched: Boolean = false
+)
+
 data class AppResidencyState(
     val phase: AppResidencyPhase = AppResidencyPhase.BROWSING,
     val appForeground: AppForegroundState = AppForegroundState.FOREGROUND,
@@ -86,6 +98,21 @@ data class AppResidencyState(
     val orphanPlayerLaunched: Boolean = false,
     val orphanBlockedCount: Int = 0
 ) {
+    val shouldComposeBrowseShell: Boolean
+        get() = browseVisible || phase == AppResidencyPhase.CLOSING
+
+    fun toPlayerWindowResidencySlice(): PlayerWindowResidencySlice = PlayerWindowResidencySlice(
+        phase = phase,
+        hasActiveSession = hasActiveSession,
+        orphanPlayerLaunched = orphanPlayerLaunched
+    )
+
+    fun toStageResidencySlice(): StageResidencySlice = StageResidencySlice(
+        hasActiveSession = hasActiveSession,
+        environmentPreviewOpen = environmentPreviewOpen,
+        orphanPlayerLaunched = orphanPlayerLaunched
+    )
+
     val activeContainerName: String
         get() = when (phase) {
             AppResidencyPhase.BROWSING ->

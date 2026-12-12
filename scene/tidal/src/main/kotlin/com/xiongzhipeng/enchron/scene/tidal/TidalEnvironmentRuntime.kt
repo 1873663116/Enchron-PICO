@@ -10,21 +10,111 @@ import com.pico.spatial.core.math.Vector3
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
 import kotlin.math.PI
 
+internal interface TidalMaterialHandle {
+    fun parameterNames(): Set<String>
+    fun readFloat(name: String): Float?
+    fun writeFloat(name: String, value: Float)
+    fun writeVector3(name: String, value: Vector3)
+}
+
+internal class ShaderGraphMaterialHandle(
+    val material: ShaderGraphMaterial
+) : TidalMaterialHandle {
+    override fun parameterNames(): Set<String> =
+        runCatching { material.getParameterNames().toSet() }.getOrDefault(emptySet())
+
+    override fun readFloat(name: String): Float? =
+        runCatching { material.getParameter(name, Float::class.javaObjectType) }.getOrNull()
+
+    override fun writeFloat(name: String, value: Float) {
+        runCatching { material.setParameter(name, value) }
+    }
+
+    override fun writeVector3(name: String, value: Vector3) {
+        runCatching { material.setParameter(name, value) }
+    }
+}
+
+internal interface TidalTransformHandle {
+    fun setQuaternion(rotation: Quat)
+}
+
+internal class EntityTransformHandle(
+    private val entity: Entity,
+    initialTransform: TransformComponent? = runCatching {
+        entity.components.get(TransformComponent::class.java)
+    }.getOrNull()
+) : TidalTransformHandle {
+    private var cachedTransform: TransformComponent? = initialTransform
+
+    override fun setQuaternion(rotation: Quat) {
+        val transform = cachedTransform
+            ?: runCatching { entity.components.get(TransformComponent::class.java) }.getOrNull()?.also {
+                cachedTransform = it
+            }
+            ?: runCatching {
+                TransformComponent().also { created ->
+                    entity.components.set(created)
+                    cachedTransform = created
+                }
+            }.getOrNull()
+        if (transform != null) {
+            runCatching { transform.setQuaternion(rotation) }
+        }
+    }
+}
+
 internal class TidalSurface(
-    val entity: Entity,
+    val entity: Entity?,
     val index: Int,
-    material: ShaderGraphMaterial
+    internal val materialHandle: TidalMaterialHandle
 ) {
-    val parameterNames: Set<String> = runCatching { material.getParameterNames().toSet() }.getOrDefault(emptySet())
-    val hasSky: Boolean = parameterNames.contains(SKY_AXIS) || parameterNames.contains(SKY_W)
+    constructor(
+        entity: Entity,
+        index: Int,
+        material: ShaderGraphMaterial
+    ) : this(
+        entity = entity,
+        index = index,
+        materialHandle = ShaderGraphMaterialHandle(material)
+    )
+
+    val material: ShaderGraphMaterial?
+        get() = (materialHandle as? ShaderGraphMaterialHandle)?.material
+
+    val parameterNames: Set<String> = materialHandle.parameterNames()
+    private val hasSkyAxis: Boolean = parameterNames.contains(SKY_AXIS)
+    private val hasSkyW: Boolean = parameterNames.contains(SKY_W)
+    val hasSky: Boolean = hasSkyAxis || hasSkyW
     val hasDarkMix: Boolean = parameterNames.contains(DARK_MIX)
     val hasSceneFrame: Boolean = parameterNames.contains(SCENE_FRAME_ORIGIN)
     val hasScreen: Boolean = parameterNames.contains(SCREEN_CENTER)
     val hasLightSpillGamma: Boolean = parameterNames.contains(LIGHT_SPILL_GAMMA)
 
     val highlights: Map<String, Float>
+    private val highlightNames: Array<String>
+    private val highlightAuthored: FloatArray
 
     val reflectionGain: Float?
+    val hasDynamicUniforms: Boolean
+
+    private var lastDarkMix: Float = Float.NaN
+    private var lastHighlightGain: Float = Float.NaN
+    private var hasLastSky: Boolean = false
+    private var lastSkyX: Float = Float.NaN
+    private var lastSkyY: Float = Float.NaN
+    private var lastSkyZ: Float = Float.NaN
+    private var lastSkyW: Float = Float.NaN
+    private var lastSceneOrigin: Vector3? = null
+    private var lastSceneX: Vector3? = null
+    private var lastSceneY: Vector3? = null
+    private var lastSceneZ: Vector3? = null
+    private var lastLightSpillGamma: Float = Float.NaN
+    private var lastScreenReflectionGain: Float = Float.NaN
+    private var lastScreenCenter: Vector3? = null
+    private var lastScreenForward: Vector3? = null
+    private var lastScreenHalfWidth: Float = Float.NaN
+    private var lastScreenHalfHeight: Float = Float.NaN
 
     init {
         val dimmable = parameterNames.contains("GlassOpacity") || parameterNames.contains("HighlightStrength")
@@ -33,24 +123,135 @@ internal class TidalSurface(
         } else {
             emptyList()
         }
-        val collected = mutableMapOf<String, Float>()
+        val collected = LinkedHashMap<String, Float>(names.size)
         for (name in names) {
-            val value = runCatching {
-                material.getParameter(name, Float::class.javaObjectType)
-            }.getOrNull()
+            val value = materialHandle.readFloat(name)
             if (value != null) collected[name] = value
         }
         highlights = collected
+        highlightNames = collected.keys.toTypedArray()
+        highlightAuthored = FloatArray(highlightNames.size) { idx ->
+            collected.getValue(highlightNames[idx])
+        }
         reflectionGain = if (parameterNames.contains(SCREEN_REFLECTION_GAIN)) {
-            runCatching {
-                material.getParameter(SCREEN_REFLECTION_GAIN, Float::class.javaObjectType)
-            }.getOrNull()
+            materialHandle.readFloat(SCREEN_REFLECTION_GAIN)
         } else {
             null
         }
+        hasDynamicUniforms =
+            hasDarkMix ||
+                hasSky ||
+                hasSceneFrame ||
+                reflectionGain != null ||
+                hasLightSpillGamma ||
+                highlights.isNotEmpty()
     }
 
-    fun read(material: ShaderGraphMaterial) {
+    fun invalidateDarkMixCache() {
+        lastDarkMix = Float.NaN
+        lastHighlightGain = Float.NaN
+    }
+
+    fun writeDarkMixAndHighlights(mix: Float, highlightGain: Float) {
+        if (hasDarkMix && lastDarkMix != mix) {
+            materialHandle.writeFloat(DARK_MIX, mix)
+            lastDarkMix = mix
+        }
+        if (highlightNames.isNotEmpty() && lastHighlightGain != highlightGain) {
+            for (i in highlightNames.indices) {
+                materialHandle.writeFloat(highlightNames[i], highlightAuthored[i] * highlightGain)
+            }
+            lastHighlightGain = highlightGain
+        }
+    }
+
+    fun writeSkyOrientation(axis: Vector3, x: Float, y: Float, z: Float, w: Float) {
+        if (!hasSky) return
+        if (hasLastSky && lastSkyX == x && lastSkyY == y && lastSkyZ == z && lastSkyW == w) {
+            return
+        }
+        if (hasSkyAxis) {
+            materialHandle.writeVector3(SKY_AXIS, axis)
+        }
+        if (hasSkyW) {
+            materialHandle.writeFloat(SKY_W, w)
+        }
+        hasLastSky = true
+        lastSkyX = x
+        lastSkyY = y
+        lastSkyZ = z
+        lastSkyW = w
+    }
+
+    fun writeSceneFrame(origin: Vector3, right: Vector3, up: Vector3, back: Vector3) {
+        if (!hasSceneFrame) return
+        if (lastSceneOrigin != origin) {
+            materialHandle.writeVector3(SCENE_FRAME_ORIGIN, origin)
+            lastSceneOrigin = origin
+        }
+        if (lastSceneX != right) {
+            materialHandle.writeVector3(SCENE_FRAME_X, right)
+            lastSceneX = right
+        }
+        if (lastSceneY != up) {
+            materialHandle.writeVector3(SCENE_FRAME_Y, up)
+            lastSceneY = up
+        }
+        if (lastSceneZ != back) {
+            materialHandle.writeVector3(SCENE_FRAME_Z, back)
+            lastSceneZ = back
+        }
+    }
+
+    fun writeLightSpillGamma(gamma: Float) {
+        if (!hasLightSpillGamma) return
+        if (lastLightSpillGamma != gamma) {
+            materialHandle.writeFloat(LIGHT_SPILL_GAMMA, gamma)
+            lastLightSpillGamma = gamma
+        }
+    }
+
+    fun writeScreenReflection(
+        hasActiveScreen: Boolean,
+        localCenter: Vector3?,
+        localForward: Vector3?,
+        halfWidth: Float,
+        halfHeight: Float
+    ) {
+        val gain = reflectionGain ?: return
+        val effectiveGain = if (hasActiveScreen) gain else 0f
+        if (lastScreenReflectionGain != effectiveGain) {
+            materialHandle.writeFloat(SCREEN_REFLECTION_GAIN, effectiveGain)
+            lastScreenReflectionGain = effectiveGain
+        }
+        if (!hasScreen) return
+        if (hasActiveScreen && localCenter != null) {
+            if (lastScreenCenter != localCenter) {
+                materialHandle.writeVector3(SCREEN_CENTER, localCenter)
+                lastScreenCenter = localCenter
+            }
+            if (lastScreenHalfWidth != halfWidth) {
+                materialHandle.writeFloat(SCREEN_HALF_WIDTH, halfWidth)
+                lastScreenHalfWidth = halfWidth
+            }
+            if (lastScreenHalfHeight != halfHeight) {
+                materialHandle.writeFloat(SCREEN_HALF_HEIGHT, halfHeight)
+                lastScreenHalfHeight = halfHeight
+            }
+            if (localForward != null && lastScreenForward != localForward) {
+                materialHandle.writeVector3(SCREEN_FORWARD, localForward)
+                lastScreenForward = localForward
+            }
+        } else {
+            if (lastScreenHalfWidth != 0f) {
+                materialHandle.writeFloat(SCREEN_HALF_WIDTH, 0f)
+                lastScreenHalfWidth = 0f
+            }
+            if (lastScreenHalfHeight != 0f) {
+                materialHandle.writeFloat(SCREEN_HALF_HEIGHT, 0f)
+                lastScreenHalfHeight = 0f
+            }
+        }
     }
 
     companion object {
@@ -80,16 +281,44 @@ internal class TidalSurface(
 }
 
 class TidalEnvironmentRuntime internal constructor(
-    private val rootEntity: Entity,
-    private val skyEntity: Entity,
+    private val rootEntity: Entity?,
+    private val skyTransform: TidalTransformHandle,
     private val skyBaseOrientation: Quat,
     private val skyBaseReflection: Quat,
-    private val surfaces: List<TidalSurface>,
+    internal val surfaces: List<TidalSurface>,
     private val orbit: DebrisOrbit,
     private val clock: DebrisClock = DebrisClock()
 ) {
+    internal constructor(
+        rootEntity: Entity,
+        skyEntity: Entity,
+        skyBaseOrientation: Quat,
+        skyBaseReflection: Quat,
+        surfaces: List<TidalSurface>,
+        orbit: DebrisOrbit,
+        clock: DebrisClock = DebrisClock()
+    ) : this(
+        rootEntity = rootEntity,
+        skyTransform = EntityTransformHandle(skyEntity),
+        skyBaseOrientation = skyBaseOrientation,
+        skyBaseReflection = skyBaseReflection,
+        surfaces = surfaces,
+        orbit = orbit,
+        clock = clock
+    )
+
+    private val frameSurfaces: List<TidalSurface> =
+        surfaces.filter { it.hasSky || it.hasDarkMix || it.highlights.isNotEmpty() }
+    private val skyOnlySurfaces: List<TidalSurface> =
+        surfaces.filter { it.hasSky }
+    private val screenSurfaces: List<TidalSurface> =
+        surfaces.filter { it.hasSceneFrame || it.reflectionGain != null || it.hasLightSpillGamma }
+
     private val timeline = TidalMotionTimeline()
     private var lastMix: Float? = null
+    private var lastSkyQuat: Quat? = null
+    private var lastSkyReflectionQuat: Quat? = null
+    private var cachedSkyAxis: Vector3 = Vector3.ZERO
 
     val debrisMemberCount: Int
         get() = orbit.members.size
@@ -136,39 +365,60 @@ class TidalEnvironmentRuntime internal constructor(
         updateScreen(null, hasScreen = false)
         timeline.prepareForReuse()
         lastMix = null
+        lastSkyQuat = null
+        lastSkyReflectionQuat = null
         write(timeline.sample(), forceDarkMix = true)
     }
 
     private fun write(sample: TidalMotionTimeline.Sample, forceDarkMix: Boolean) {
-        val sky = Quat(Vector3(0f, 1f, 0f), sample.skyYaw).times(skyBaseOrientation)
-        val skyReflection = sky.times(skyBaseReflection)
-        runCatching {
-            val transform = skyEntity.components.get(TransformComponent::class.java)
-                ?: TransformComponent().also { skyEntity.components.set(it) }
-            transform.setQuaternion(sky)
+        val sky = Quat(Y_AXIS, sample.skyYaw).times(skyBaseOrientation)
+        if (lastSkyQuat != sky) {
+            skyTransform.setQuaternion(sky)
+            lastSkyQuat = sky
         }
-        val changed = lastMix == null || lastMix != sample.darkMix
         val mix = sample.darkMix
-        for (surface in surfaces) {
-            if (!surface.hasSky && !changed) continue
-            if (!forceDarkMix && !changed && !surface.hasSky) continue
-            modify(surface) { material ->
-                if (changed && surface.hasDarkMix) {
-                    material.setParameter(TidalSurface.DARK_MIX, mix)
-                }
-                if (changed) {
-                    val gain = 1f - mix + TidalSurface.DARK_HIGHLIGHT_FLOOR * mix
-                    for ((name, authored) in surface.highlights) {
-                        material.setParameter(name, authored * gain)
-                    }
-                }
-                if (surface.hasSky) {
-                    material.setParameter(TidalSurface.SKY_AXIS, Vector3(skyReflection.x, skyReflection.y, skyReflection.z))
-                    material.setParameter(TidalSurface.SKY_W, skyReflection.w)
+        val changed = forceDarkMix || lastMix == null || lastMix != mix
+        if (!changed && skyOnlySurfaces.isEmpty()) {
+            return
+        }
+        val skyReflection = sky.times(skyBaseReflection)
+        if (lastSkyReflectionQuat != skyReflection) {
+            cachedSkyAxis = Vector3(skyReflection.x, skyReflection.y, skyReflection.z)
+            lastSkyReflectionQuat = skyReflection
+        }
+        val skyAxis = cachedSkyAxis
+        if (changed) {
+            if (forceDarkMix) {
+                for (i in frameSurfaces.indices) {
+                    frameSurfaces[i].invalidateDarkMixCache()
                 }
             }
+            val gain = 1f - mix + TidalSurface.DARK_HIGHLIGHT_FLOOR * mix
+            for (i in frameSurfaces.indices) {
+                val surface = frameSurfaces[i]
+                surface.writeDarkMixAndHighlights(mix, gain)
+                if (surface.hasSky) {
+                    surface.writeSkyOrientation(
+                        axis = skyAxis,
+                        x = skyReflection.x,
+                        y = skyReflection.y,
+                        z = skyReflection.z,
+                        w = skyReflection.w
+                    )
+                }
+            }
+            lastMix = mix
+        } else {
+            for (i in skyOnlySurfaces.indices) {
+                skyOnlySurfaces[i].writeSkyOrientation(
+                    axis = skyAxis,
+                    x = skyReflection.x,
+                    y = skyReflection.y,
+                    z = skyReflection.z,
+                    w = skyReflection.w
+                )
+            }
         }
-        lastMix = mix
     }
 
     fun updateScreen(
@@ -181,43 +431,26 @@ class TidalEnvironmentRuntime internal constructor(
         rootWorldRotation: Quat? = null,
         lightSpillGamma: Float = 1.0f
     ) {
+        if (screenSurfaces.isEmpty()) return
         val position = rootWorldPosition ?: readWorldPosition()
         val rotation = rootWorldRotation ?: readWorldRotation()
-        val right = rotation.rotateVector(Vector3(1f, 0f, 0f))
-        val up = rotation.rotateVector(Vector3(0f, 1f, 0f))
-        val back = rotation.rotateVector(Vector3(0f, 0f, 1f))
+        val right = rotation.rotateVector(X_AXIS)
+        val up = rotation.rotateVector(Y_AXIS)
+        val back = rotation.rotateVector(Z_AXIS)
         val localCenter = center?.let { toRootLocal(it, position, rotation) }
         val localForward = forward?.let { rotateInverse(it, rotation) }
-        for (surface in surfaces) {
-            if (!surface.hasSceneFrame && surface.reflectionGain == null && !surface.hasLightSpillGamma) {
-                continue
-            }
-            modify(surface) { material ->
-                if (surface.hasSceneFrame) {
-                    material.setParameter(TidalSurface.SCENE_FRAME_ORIGIN, position)
-                    material.setParameter(TidalSurface.SCENE_FRAME_X, right)
-                    material.setParameter(TidalSurface.SCENE_FRAME_Y, up)
-                    material.setParameter(TidalSurface.SCENE_FRAME_Z, back)
-                }
-                if (surface.hasLightSpillGamma) {
-                    material.setParameter(TidalSurface.LIGHT_SPILL_GAMMA, if (hasScreen) lightSpillGamma else 1.0f)
-                }
-                val gain = surface.reflectionGain ?: return@modify
-                material.setParameter(TidalSurface.SCREEN_REFLECTION_GAIN, if (hasScreen) gain else 0f)
-                if (surface.hasScreen) {
-                    if (hasScreen && localCenter != null) {
-                        material.setParameter(TidalSurface.SCREEN_CENTER, localCenter)
-                        material.setParameter(TidalSurface.SCREEN_HALF_WIDTH, halfWidth)
-                        material.setParameter(TidalSurface.SCREEN_HALF_HEIGHT, halfHeight)
-                        if (localForward != null) {
-                            material.setParameter(TidalSurface.SCREEN_FORWARD, localForward)
-                        }
-                    } else {
-                        material.setParameter(TidalSurface.SCREEN_HALF_WIDTH, 0f)
-                        material.setParameter(TidalSurface.SCREEN_HALF_HEIGHT, 0f)
-                    }
-                }
-            }
+        val effectiveGamma = if (hasScreen) lightSpillGamma else 1.0f
+        for (i in screenSurfaces.indices) {
+            val surface = screenSurfaces[i]
+            surface.writeSceneFrame(position, right, up, back)
+            surface.writeLightSpillGamma(effectiveGamma)
+            surface.writeScreenReflection(
+                hasActiveScreen = hasScreen,
+                localCenter = localCenter,
+                localForward = localForward,
+                halfWidth = halfWidth,
+                halfHeight = halfHeight
+            )
         }
     }
 
@@ -229,29 +462,18 @@ class TidalEnvironmentRuntime internal constructor(
     private fun rotateInverse(value: Vector3, rotation: Quat): Vector3 =
         runCatching { rotation.conjugate().rotateVector(value) }.getOrDefault(value)
 
-    private fun readWorldPosition(): Vector3 =
-        runCatching {
-            rootEntity.convertPositionTo(Vector3(0f, 0f, 0f), null)
-        }.getOrNull() ?: TransformComponent().let { tc ->
-            rootEntity.components.get(TransformComponent::class.java)?.position ?: Vector3(0f, 0f, 0f)
-        }
+    private fun readWorldPosition(): Vector3 {
+        val root = rootEntity ?: return Vector3.ZERO
+        return runCatching {
+            root.convertPositionTo(Vector3.ZERO, null)
+        }.getOrNull() ?: root.components.get(TransformComponent::class.java)?.position ?: Vector3.ZERO
+    }
 
-    private fun readWorldRotation(): Quat =
-        runCatching {
-            rootEntity.convertRotationTo(Quat(0f, 0f, 0f, 1f), null)
-        }.getOrNull() ?: rootEntity.components.get(TransformComponent::class.java)?.quaternion
-            ?: Quat(0f, 0f, 0f, 1f)
-
-    private fun modify(surface: TidalSurface, edit: (ShaderGraphMaterial) -> Unit) {
-        runCatching {
-            val model = surface.entity.components.get(ModelComponent::class.java) ?: return
-            val materials = model.materials
-            if (surface.index >= materials.size) return
-            val material = materials[surface.index] as? ShaderGraphMaterial ?: return
-            edit(material)
-            materials.set(surface.index, material)
-            surface.entity.components.set(model)
-        }
+    private fun readWorldRotation(): Quat {
+        val root = rootEntity ?: return IDENTITY_QUAT
+        return runCatching {
+            root.convertRotationTo(IDENTITY_QUAT, null)
+        }.getOrNull() ?: root.components.get(TransformComponent::class.java)?.quaternion ?: IDENTITY_QUAT
     }
 
     companion object {
@@ -259,14 +481,23 @@ class TidalEnvironmentRuntime internal constructor(
         private const val SKY_ENTITY_FALLBACK = "SkyDome"
         private const val SKY_FOLD_ENTITY = "skybox_cube_v3"
 
+        private val X_AXIS: Vector3 = Vector3(1f, 0f, 0f)
+        private val Y_AXIS: Vector3 = Vector3(0f, 1f, 0f)
+        private val Z_AXIS: Vector3 = Vector3(0f, 0f, 1f)
+        private val IDENTITY_QUAT: Quat = Quat(0f, 0f, 0f, 1f)
+
         val REFLECTION_FOLD: Quat = Quat(Vector3(0f, 0f, 1f), PI.toFloat()).conjugate()
+
+        internal fun filterDynamicSurfaces(candidates: Iterable<TidalSurface>): List<TidalSurface> =
+            candidates.filter { it.hasDynamicUniforms }
 
         fun make(
             root: Entity,
             clock: DebrisClock = DebrisClock()
         ): TidalEnvironmentRuntime? {
             val skyEntity = root.findEntity(SKY_ENTITY) ?: root.findEntity(SKY_ENTITY_FALLBACK) ?: return null
-            val skyBase = skyEntity.components.get(TransformComponent::class.java)?.quaternion ?: Quat(0f, 0f, 0f, 1f)
+            val skyTransformComponent = skyEntity.components.get(TransformComponent::class.java)
+            val skyBase = skyTransformComponent?.quaternion ?: IDENTITY_QUAT
             val skyReflectionBase = if (runCatching { skyEntity.getName() }.getOrNull() == SKY_FOLD_ENTITY) {
                 skyBase.times(REFLECTION_FOLD)
             } else {
@@ -283,7 +514,10 @@ class TidalEnvironmentRuntime internal constructor(
                             val material = runCatching { materials[index] as? ShaderGraphMaterial }.getOrNull()
                             if (material == null) continue
                             if (!seen.add(material)) continue
-                            surfaces.add(TidalSurface(entity, index, material))
+                            val surface = TidalSurface(entity, index, material)
+                            if (surface.hasDynamicUniforms) {
+                                surfaces.add(surface)
+                            }
                         }
                     }
                 }
@@ -295,7 +529,7 @@ class TidalEnvironmentRuntime internal constructor(
             val orbit = DebrisOrbit.make(DebrisOrbit.collectGroups(root))
             return TidalEnvironmentRuntime(
                 rootEntity = root,
-                skyEntity = skyEntity,
+                skyTransform = EntityTransformHandle(skyEntity, skyTransformComponent),
                 skyBaseOrientation = skyBase,
                 skyBaseReflection = skyReflectionBase,
                 surfaces = surfaces,

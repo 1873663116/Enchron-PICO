@@ -8,28 +8,31 @@ import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.sqrt
 
-enum class DebrisGroup(val regionName: String, val baseRateDegreesPerSecond: Double) {
-    NEAR("Debris_Near", 0.070),
-    MID("Debris_Mid", 0.045),
-    FAR("Debris_Far", 0.025);
-
+enum class DebrisGroup(
+    val regionName: String,
+    val baseRateDegreesPerSecond: Double,
     val axis: Vector3
-        get() = when (this) {
-            NEAR -> Vector3(0f, 1f, 0f)
-            MID -> Vector3(0f, 0.7071068f, 0.7071068f)
-            FAR -> Vector3(0f, 0f, 1f)
-        }
+) {
+    NEAR("Debris_Near", 0.070, Vector3(0f, 1f, 0f)),
+    MID("Debris_Mid", 0.045, Vector3(0f, 0.7071068f, 0.7071068f)),
+    FAR("Debris_Far", 0.025, Vector3(0f, 0f, 1f));
 
-    val normalizedAxis: Vector3
-        get() {
-            val axis = axis
-            val length = sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z)
-            return if (length > 1e-6f) Vector3(axis.x / length, axis.y / length, axis.z / length) else axis
-        }
+    val normalizedAxis: Vector3 = run {
+        val length = sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z)
+        if (length > 1e-6f) Vector3(axis.x / length, axis.y / length, axis.z / length) else axis
+    }
 
-    fun multiplier(classIndex: Int): Double =
-        1.0 + DebrisOrbit.SPREAD *
+    private val precomputedMultipliers: DoubleArray = DoubleArray(8) { classIndex ->
+        1.0 + 0.05 * (2.0 * classIndex.toDouble() / 7.0 - 1.0)
+    }
+
+    fun multiplier(classIndex: Int): Double {
+        if (classIndex in precomputedMultipliers.indices) {
+            return precomputedMultipliers[classIndex]
+        }
+        return 1.0 + DebrisOrbit.SPREAD *
             (2.0 * classIndex.toDouble() / (DebrisOrbit.CLASS_COUNT - 1).toDouble() - 1.0)
+    }
 
     fun degreesAt(classIndex: Int, seconds: Double): Double =
         (multiplier(classIndex) * baseRateDegreesPerSecond * seconds) % 360.0
@@ -76,7 +79,26 @@ object DebrisClass {
     }
 }
 
-data class DebrisMember(val entity: Entity?, val name: String, val group: DebrisGroup, val classIndex: Int)
+data class DebrisMember(
+    val entity: Entity?,
+    val name: String,
+    val group: DebrisGroup,
+    val classIndex: Int
+) {
+    val normalizedAxis: Vector3 = group.normalizedAxis
+
+    internal var cachedTransform: TransformComponent? =
+        entity?.let { runCatching { it.components.get(TransformComponent::class.java) }.getOrNull() }
+
+    internal fun resolveTransform(): TransformComponent? {
+        cachedTransform?.let { return it }
+        val lookedUp = entity?.let { runCatching { it.components.get(TransformComponent::class.java) }.getOrNull() }
+        if (lookedUp != null) {
+            cachedTransform = lookedUp
+        }
+        return lookedUp
+    }
+}
 
 class DebrisClock(
     private val clockNanos: () -> Long = { System.nanoTime() },
@@ -98,9 +120,49 @@ class DebrisClock(
     }
 }
 
-class DebrisOrbit private constructor(
+internal class DebrisRootSlot(
+    val group: DebrisGroup,
+    val classIndex: Int,
+    val entity: Entity?,
+    initialTransform: TransformComponent? = null,
+    private val transformLookup: (() -> TransformComponent?)? = null,
+    private val rotationSink: ((Quat) -> Unit)? = null
+) {
+    private var cachedTransform: TransformComponent? = initialTransform
+    private var lastWrittenQuat: Quat? = null
+
+    fun writeRotation(rotation: Quat) {
+        if (lastWrittenQuat == rotation) return
+        val sink = rotationSink
+        if (sink != null) {
+            sink(rotation)
+            lastWrittenQuat = rotation
+            return
+        }
+        val transform = resolveTransform() ?: return
+        if (runCatching { transform.setQuaternion(rotation) }.isSuccess) {
+            lastWrittenQuat = rotation
+        }
+    }
+
+    internal fun resolveTransform(): TransformComponent? {
+        cachedTransform?.let { return it }
+        val lookedUp = if (transformLookup != null) {
+            transformLookup.invoke()
+        } else {
+            entity?.let { runCatching { it.components.get(TransformComponent::class.java) }.getOrNull() }
+        }
+        if (lookedUp != null) {
+            cachedTransform = lookedUp
+        }
+        return lookedUp
+    }
+}
+
+class DebrisOrbit internal constructor(
     val members: List<DebrisMember>,
-    private val classRoots: Map<DebrisGroup, List<Entity>>
+    private val classRoots: Map<DebrisGroup, List<Entity>>,
+    private val rootSlots: List<DebrisRootSlot>
 ) {
     fun quaternions(seconds: Double): Map<DebrisGroup, List<Quat>> =
         DebrisGroup.entries.associateWith { group ->
@@ -108,20 +170,19 @@ class DebrisOrbit private constructor(
         }
 
     fun write(seconds: Double) {
-        val table = quaternions(seconds)
-        for (group in DebrisGroup.entries) {
-            val roots = classRoots[group] ?: continue
-            val rotations = table[group] ?: continue
-            roots.forEachIndexed { index, root ->
-                val rotation = rotations.getOrNull(index) ?: return@forEachIndexed
-                val transform = root.components.get(TransformComponent::class.java) ?: return@forEachIndexed
-                runCatching { transform.setQuaternion(rotation) }
-            }
+        for (index in rootSlots.indices) {
+            val slot = rootSlots[index]
+            val rotation = slot.group.quaternionAt(slot.classIndex, seconds)
+            slot.writeRotation(rotation)
         }
     }
 
     val classRootCount: Int
-        get() = classRoots.values.sumOf { it.size }
+        get() = if (classRoots.isNotEmpty()) {
+            classRoots.values.sumOf { it.size }
+        } else {
+            rootSlots.size
+        }
 
     companion object {
         const val CLASS_COUNT = 8
@@ -162,6 +223,7 @@ class DebrisOrbit private constructor(
         fun make(groups: Map<DebrisGroup, List<Entity>>): DebrisOrbit {
             val members = mutableListOf<DebrisMember>()
             val roots = mutableMapOf<DebrisGroup, List<Entity>>()
+            val slots = ArrayList<DebrisRootSlot>(DebrisGroup.entries.size * CLASS_COUNT)
             for (group in DebrisGroup.entries) {
                 val entities = groups[group] ?: emptyList()
                 val region = entities.firstOrNull()?.let { regionRootOf(it) }
@@ -179,13 +241,24 @@ class DebrisOrbit private constructor(
                         runCatching { created.setName(name) }
                         runCatching { region.addChild(created) }
                     }
-                    root.components.get(TransformComponent::class.java)?.let { transform ->
+                    val cachedTransform = runCatching {
+                        root.components.get(TransformComponent::class.java)
+                    }.getOrNull()
+                    cachedTransform?.let { transform ->
                         runCatching {
                             transform.setPosition(Vector3(0f, 0f, 0f))
                             transform.setQuaternion(Quat(0f, 0f, 0f, 1f))
                             transform.setScaleVector(Vector3(1f, 1f, 1f))
                         }
                     }
+                    slots.add(
+                        DebrisRootSlot(
+                            group = group,
+                            classIndex = index,
+                            entity = root,
+                            initialTransform = cachedTransform
+                        )
+                    )
                     root
                 }
                 val names = entities.map { runCatching { it.getName() }.getOrNull().orEmpty() }
@@ -197,8 +270,17 @@ class DebrisOrbit private constructor(
                 }
                 roots[group] = classRoots
             }
-            return DebrisOrbit(members, roots)
+            return DebrisOrbit(members, roots, slots)
         }
+
+        internal fun makeForSlots(
+            members: List<DebrisMember>,
+            slots: List<DebrisRootSlot>
+        ): DebrisOrbit = DebrisOrbit(
+            members = members,
+            classRoots = emptyMap(),
+            rootSlots = slots
+        )
 
         private fun regionRootOf(entity: Entity): Entity? {
             var node = runCatching { entity.getParent() }.getOrNull()
