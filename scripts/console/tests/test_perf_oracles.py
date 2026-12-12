@@ -148,6 +148,21 @@ class PerfOraclesAndMocksTest(unittest.TestCase):
         self.assertTrue(v_jitter.ok, msg=v_jitter.summary)
         self.assertEqual(v_jitter.metrics["verdict"], "CONVERGED")
 
+        thread_pool_plateau = warmup + [
+            {**snap(210.0), "threadCount": 56 if k < 3 else 58}
+            for k in range(10)
+        ]
+        v_tp = oracles.evaluate_resource_slope(thread_pool_plateau, warmup_cycles=3)
+        self.assertTrue(v_tp.ok, msg=v_tp.summary)
+
+        thread_continuous_leak = warmup + [
+            {**snap(210.0), "threadCount": 56 + k}
+            for k in range(10)
+        ]
+        v_tl = oracles.evaluate_resource_slope(thread_continuous_leak, warmup_cycles=3)
+        self.assertFalse(v_tl.ok)
+        self.assertEqual(v_tl.metrics["verdict"], "HARD_VIOLATION")
+
         leaked_decoder = warmup + [snap(210.0, decoders=0) for _ in range(9)] + [snap(210.0, decoders=1)]
         v_dec = oracles.evaluate_resource_slope(leaked_decoder, warmup_cycles=3)
         self.assertFalse(v_dec.ok)

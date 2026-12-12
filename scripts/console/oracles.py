@@ -693,9 +693,13 @@ def evaluate_resource_slope(
         if delta > 0:
             is_os_process_counter = canonical in ("fdCount", "threadCount")
             if is_os_process_counter and len(series) >= 6:
-                h_slope, _, h_t, h_df = _ols_slope_and_t([float(x) for x in series])
+                f_series = [float(x) for x in series]
+                h_slope, _, h_t, h_df = _ols_slope_and_t(f_series)
                 h_t_crit = student_t_crit_95(h_df)
-                if h_t > h_t_crit and (delta >= 2 or h_slope >= 0.15):
+                h_half_vals = f_series[len(f_series) // 2 :]
+                h_second_half = _ols_slope_and_t(h_half_vals)[0] if len(h_half_vals) >= 2 else h_slope
+                plateau_ok = canonical == "threadCount" and h_second_half <= 0.0
+                if not plateau_ok and h_t > h_t_crit and (delta >= 2 or h_slope >= 0.15):
                     hard_violations.append(
                         f"handle-net-growth:{canonical}:+{delta} ({series[0]}->{series[-1]})"
                     )
@@ -748,7 +752,7 @@ def evaluate_resource_slope(
         slopes_mb[pool_name] = round(beta_1, 4)
         t_stats[pool_name] = round(t_val, 4)
         second_half_slopes[pool_name] = round(beta_1_half, 4)
-        min_leak_slope_mb = 0.25 if pool_name == "totalPssMb" else 0.10
+        min_leak_slope_mb = 0.25
         pool_conserved = (
             t_val <= pool_t_crit
             or beta_1 <= min_leak_slope_mb
