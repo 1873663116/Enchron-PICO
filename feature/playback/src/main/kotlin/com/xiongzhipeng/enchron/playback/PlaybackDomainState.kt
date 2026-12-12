@@ -798,7 +798,14 @@ data class PlaybackUiState(
         durationUs = pipeline.durationUs
     )
 
+    fun toLoadingSlice(): PlaybackLoadingSlice = PlaybackLoadingSlice(
+        loadingStage = loadingStage,
+        isPresentationTransitionActive = isPresentationTransitionActive,
+        activeIssue = activeIssue
+    )
+
     fun structuralChromeSlice(): PlaybackUiState = copy(
+        loadingStage = null,
         pipeline = pipeline.copy(
             epoch = 0L,
             positionUs = 0L,
@@ -812,11 +819,19 @@ data class PlaybackUiState(
             queuedVideoPackets = 0L,
             lastVideoPacketStatus = "",
             lastCodecOutputCode = 0,
+            isSeekInProgress = false,
             sourceReadBytesPerSecond = null,
             sourceReadPendingSeconds = 0.0
         )
     )
 }
+
+@Immutable
+data class PlaybackLoadingSlice(
+    val loadingStage: PlaybackLoadingStage? = null,
+    val isPresentationTransitionActive: Boolean = false,
+    val activeIssue: PlaybackUserVisibleIssue? = null
+)
 
 @Immutable
 data class PlayerWindowContainerSlice(

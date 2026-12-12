@@ -101,4 +101,37 @@ class EnvironmentSceneRepositoryTest {
         quietRoomCancelled.await()
         assertFalse(repo.isPrepared(CinemaEnvironmentId.QUIET_ROOM))
     }
+
+    @Test
+    fun prefetchWhileSceneCheckedOutSkipsDuplicateReloadAndReusesReturnedScene() = runBlocking {
+        val loadCount = AtomicInteger(0)
+        val repo = EnvironmentSceneRepository(
+            dispatcher = Dispatchers.Default,
+            loader = { env, _ ->
+                loadCount.incrementAndGet()
+                FakePreparedScene(env)
+            }
+        )
+
+        assertTrue(repo.waitForPrefetch(CinemaEnvironmentId.TIDAL, EnvironmentAppearance.DARK))
+        assertEquals(1, loadCount.get())
+
+        val checkedOut = repo.takeReadyPrepared(CinemaEnvironmentId.TIDAL) as? FakePreparedScene
+        assertNotNull(checkedOut)
+        assertFalse(repo.isPrepared(CinemaEnvironmentId.TIDAL))
+
+        repo.prefetch(listOf(CinemaEnvironmentId.TIDAL), EnvironmentPrefetchOwner.APP, EnvironmentAppearance.DARK)
+        delay(60L)
+        assertEquals(1, loadCount.get())
+        assertFalse(repo.isPrepared(CinemaEnvironmentId.TIDAL))
+
+        repo.returnPrepared(CinemaEnvironmentId.TIDAL, checkedOut!!)
+        assertEquals(0, checkedOut.closeCount.get())
+        assertEquals(1, checkedOut.reuseCount.get())
+        assertTrue(repo.isPrepared(CinemaEnvironmentId.TIDAL))
+
+        val reused = repo.takeOrLoad(CinemaEnvironmentId.TIDAL, EnvironmentAppearance.DARK)
+        assertSame(checkedOut, reused)
+        assertEquals(1, loadCount.get())
+    }
 }

@@ -3,6 +3,7 @@ package com.xiongzhipeng.enchron.mediasource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
@@ -12,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 import kotlin.math.min
 
 class BufferedMediaByteSource(
@@ -32,6 +34,9 @@ class BufferedMediaByteSource(
 
     @Volatile
     private var effectivePipelineBlockSize: Long = blockSize.coerceAtLeast(1L)
+
+    @Volatile
+    private var slidingPrefetchJob: Job? = null
 
     override val identifier: String
         get() = delegate.identifier
@@ -158,12 +163,14 @@ class BufferedMediaByteSource(
         }
         val buf = ByteArray(requested)
         var filled = 0
+        val maxSubRead = 262_144
         while (filled < requested) {
             currentCoroutineContext().ensureActive()
             if (cancelled.get()) {
                 throw CancellationException("BufferedMediaByteSource cancelled")
             }
-            val n = delegate.readAt(start + filled.toLong(), buf, filled, requested - filled)
+            val subLength = min(maxSubRead, requested - filled)
+            val n = delegate.readAt(start + filled.toLong(), buf, filled, subLength)
             if (n == 0) {
                 break
             }
@@ -193,13 +200,20 @@ class BufferedMediaByteSource(
         val currentBlock = offset / blkSize
         val previous = lastTriggeredBlock.getAndSet(currentBlock)
         if (previous == currentBlock) return
+        val nonContiguousJump = previous >= 0L && abs(currentBlock - previous) > 1L
+        if (nonContiguousJump) {
+            slidingPrefetchJob?.cancel()
+        }
         val lookaheadBlocks = min(maxPrefetchBlocks, maxConcurrentReads.coerceAtLeast(2)).toLong()
         val prefetchStart = (currentBlock + 1L) * blkSize
         if (prefetchStart >= totalLength) return
         val prefetchEndExclusive = min(prefetchStart + lookaheadBlocks * blkSize, totalLength)
         if (prefetchEndExclusive <= prefetchStart) return
-        prefetchScope.launch {
+        slidingPrefetchJob = prefetchScope.launch {
             if (!cancelled.get()) {
+                if (nonContiguousJump) {
+                    runCatching { activePipeline.cancelStalePrefetches(currentBlock) }
+                }
                 runCatching { activePipeline.preload(prefetchStart until prefetchEndExclusive) }
             }
         }

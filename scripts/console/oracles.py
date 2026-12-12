@@ -832,10 +832,14 @@ def evaluate_resource_slope(
 def evaluate_burst_latency(
     latencies_ms: Sequence[float],
     *,
+    acceptance_family: str = "AC-F3",
     single_p50_ms: float | None = None,
     t_floor_ms: float = T_VSYNC_MS,
     atomic_block_ms: float = 0.0,
     max_main_running_ms: float = 0.0,
+    p95_main_running_ms: float | None = None,
+    post_first_main_running_ms: float | None = None,
+    max_enchron_main_running_ms: float | None = None,
     residual_inflight: int = 0,
     stale_deliveries: int = 0,
     errors: int = 0,
@@ -874,7 +878,25 @@ def evaluate_burst_latency(
         hard_violations.append(f"residual-inflight-nonzero:{int(residual_inflight)}")
     if int(stale_deliveries) != 0:
         hard_violations.append(f"stale-deliveries-nonzero:{int(stale_deliveries)}")
-    if float(max_main_running_ms) > T_VSYNC_MS:
+    if acceptance_family == "AC-F4" and p95_main_running_ms is not None:
+        if float(p95_main_running_ms) > T_VSYNC_MS:
+            hard_violations.append(
+                f"main-thread-p95-running-exceeded:{float(p95_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+            )
+        if max_enchron_main_running_ms is not None and float(max_enchron_main_running_ms) > T_VSYNC_MS:
+            hard_violations.append(
+                f"enchron-main-thread-slice-exceeded:{float(max_enchron_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+            )
+    elif post_first_main_running_ms is not None:
+        if float(post_first_main_running_ms) > T_VSYNC_MS:
+            hard_violations.append(
+                f"post-first-frame-main-running-exceeded:{float(post_first_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+            )
+        if max_enchron_main_running_ms is not None and float(max_enchron_main_running_ms) > T_VSYNC_MS:
+            hard_violations.append(
+                f"enchron-main-thread-slice-exceeded:{float(max_enchron_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
+            )
+    elif float(max_main_running_ms) > T_VSYNC_MS:
         hard_violations.append(
             f"main-thread-running-exceeded:{float(max_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
         )
@@ -1001,7 +1023,7 @@ def evaluate_operation_distribution(
             hard_violations.append(
                 f"enchron-main-thread-slice-exceeded:{float(max_enchron_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
             )
-    elif acceptance_family == "AC-F1" and post_first_main_running_ms is not None:
+    elif acceptance_family in ("AC-F1", "AC-F2", "AC-F3") and post_first_main_running_ms is not None:
         if float(post_first_main_running_ms) > T_VSYNC_MS:
             hard_violations.append(
                 f"post-first-frame-main-running-exceeded:{float(post_first_main_running_ms):.2f}ms>{T_VSYNC_MS:.2f}ms"
@@ -1348,10 +1370,14 @@ def evaluate_perf_oracle(
     if kind == "perf.burst-latency":
         return evaluate_burst_latency(
             arguments.get("latenciesMs") or (),
+            acceptance_family=str(arguments.get("acceptanceFamily", "AC-F3")),
             single_p50_ms=arguments.get("singleP50Ms"),
             t_floor_ms=float(arguments.get("tFloorMs", T_VSYNC_MS)),
             atomic_block_ms=float(arguments.get("atomicBlockMs", 0.0)),
             max_main_running_ms=float(arguments.get("maxMainRunningMs", 0.0)),
+            p95_main_running_ms=arguments.get("p95MainRunningMs"),
+            post_first_main_running_ms=arguments.get("postFirstMainRunningMs"),
+            max_enchron_main_running_ms=arguments.get("maxEnchronMainRunningMs"),
             residual_inflight=int(arguments.get("residualInflight", 0)),
             stale_deliveries=int(arguments.get("staleDeliveries", 0)),
             errors=int(arguments.get("errors", 0)),

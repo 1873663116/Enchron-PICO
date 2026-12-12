@@ -66,14 +66,19 @@ class PlaybackUiSliceAndStorePrewarmTest {
                     queuedVideoPackets = (step % 16).toLong(),
                     lastVideoPacketStatus = "OK:$step",
                     lastCodecOutputCode = step,
+                    isSeekInProgress = (step % 2 == 0),
                     sourceReadBytesPerSecond = 8_000_000L + step,
                     sourceReadPendingSeconds = 0.01 * step
-                )
+                ),
+                loadingStage = if (step % 2 == 0) PlaybackLoadingStage.SEEKING else null
             )
             assertEquals(windowContainer0, ticked.toPlayerWindowContainerSlice())
             assertEquals(stageContainer0, ticked.toStageContainerSlice())
             assertEquals(videoSurface0, ticked.toWindowVideoSurfaceState())
             assertEquals(chrome0, ticked.structuralChromeSlice())
+            if (step % 2 == 0) {
+                assertNotEquals(baseState.toLoadingSlice(), ticked.toLoadingSlice())
+            }
             assertNotEquals(baseState.toTimelineTick(), ticked.toTimelineTick())
         }
 

@@ -7,6 +7,7 @@ import com.xiongzhipeng.enchron.scene.quietroom.QuietRoomSceneLoader
 import com.xiongzhipeng.enchron.scene.tidal.LoadedTidalScene
 import com.xiongzhipeng.enchron.scene.tidal.TidalSceneLoader
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class EnvironmentPrefetchOwner {
     APP,
@@ -67,6 +69,8 @@ class EnvironmentSceneRepository(
     private val inFlight = LinkedHashMap<CinemaEnvironmentId, Deferred<PreparedEnvironmentScene?>>()
     private val activeOwners = LinkedHashMap<CinemaEnvironmentId, MutableSet<EnvironmentPrefetchOwner>>()
     private val foregroundDemands = LinkedHashSet<CinemaEnvironmentId>()
+    private val checkedOutCounts = HashMap<CinemaEnvironmentId, Int>()
+    private val returnWaiters = HashMap<CinemaEnvironmentId, MutableList<CompletableDeferred<Unit>>>()
     private var backgroundPrefetchJob: Job? = null
     private var cacheGeneration: Long = 0L
 
@@ -100,7 +104,7 @@ class EnvironmentSceneRepository(
             for (env in ordered) {
                 activeOwners.getOrPut(env) { LinkedHashSet() }.add(owner)
             }
-            ordered.filter { !warmCache.isPrepared(it) }
+            ordered.filter { !warmCache.isPrepared(it) && (checkedOutCounts[it] ?: 0) <= 0 }
         }
         if (toLoad.isEmpty()) return
         val previousJob = synchronized(lock) {
@@ -124,6 +128,25 @@ class EnvironmentSceneRepository(
     ): Boolean {
         val key = canonicalKey(environment)
         if (isPrepared(key)) return true
+        val returnWaiter = synchronized(lock) {
+            if (!warmCache.isPrepared(key) && (checkedOutCounts[key] ?: 0) > 0 && inFlight[key] == null) {
+                CompletableDeferred<Unit>().also { waiter ->
+                    returnWaiters.getOrPut(key) { mutableListOf() }.add(waiter)
+                }
+            } else {
+                null
+            }
+        }
+        if (returnWaiter != null) {
+            withTimeoutOrNull(350L) { returnWaiter.await() }
+            synchronized(lock) {
+                returnWaiters[key]?.remove(returnWaiter)
+                if (returnWaiters[key]?.isEmpty() == true) {
+                    returnWaiters.remove(key)
+                }
+            }
+            if (isPrepared(key)) return true
+        }
         val deferred = getOrStartLoadLocked(key, appearance, foreground = true)
         return try {
             val loaded = deferred.await()
@@ -144,6 +167,7 @@ class EnvironmentSceneRepository(
         return synchronized(lock) {
             val taken = warmCache.takeReadyPrepared(key)
             if (taken != null) {
+                checkedOutCounts[key] = (checkedOutCounts[key] ?: 0) + 1
                 syncObservedSetsLocked()
             }
             taken
@@ -167,7 +191,14 @@ class EnvironmentSceneRepository(
         val key = canonicalKey(environment)
         resource.prepareForReuse()
         var duplicateToClose: PreparedEnvironmentScene? = null
+        val waitersToNotify: List<CompletableDeferred<Unit>>
         synchronized(lock) {
+            val remaining = (checkedOutCounts[key] ?: 0) - 1
+            if (remaining > 0) {
+                checkedOutCounts[key] = remaining
+            } else {
+                checkedOutCounts.remove(key)
+            }
             activeOwners.getOrPut(key) { LinkedHashSet() }.add(owner)
             if (warmCache.isPrepared(key)) {
                 duplicateToClose = resource
@@ -175,7 +206,9 @@ class EnvironmentSceneRepository(
                 warmCache.returnPrepared(key, resource)
                 syncObservedSetsLocked()
             }
+            waitersToNotify = returnWaiters.remove(key).orEmpty()
         }
+        waitersToNotify.forEach { it.complete(Unit) }
         duplicateToClose?.let { runCatching { it.close() } }
     }
 
@@ -202,6 +235,7 @@ class EnvironmentSceneRepository(
     fun evictAll() {
         val toClose = mutableListOf<PreparedEnvironmentScene>()
         val toCancel = mutableListOf<Deferred<PreparedEnvironmentScene?>>()
+        val waitersToNotify = mutableListOf<CompletableDeferred<Unit>>()
         val bgJob: Job?
         synchronized(lock) {
             cacheGeneration += 1L
@@ -211,12 +245,16 @@ class EnvironmentSceneRepository(
             inFlight.clear()
             foregroundDemands.clear()
             activeOwners.clear()
+            checkedOutCounts.clear()
+            returnWaiters.values.forEach { waitersToNotify.addAll(it) }
+            returnWaiters.clear()
             for (env in CinemaEnvironmentId.entries) {
                 warmCache.takeReadyPrepared(env)?.let { toClose.add(it) }
             }
             warmCache.evictAll()
             syncObservedSetsLocked()
         }
+        waitersToNotify.forEach { it.complete(Unit) }
         bgJob?.cancel()
         toCancel.forEach { it.cancel() }
         toClose.forEach { runCatching { it.close() } }

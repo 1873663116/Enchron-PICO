@@ -342,6 +342,7 @@ class MediaReadPipeline(
     private var prefetchBytes = 0L
     private val inFlight = HashMap<Long, Deferred<MediaByteRangeRead>>()
     private val prefetchTasks = HashMap<Long, Job>()
+    private val prefetchInFlight = HashSet<Long>()
     private var activeReads = 0
     private var observedContentLength: Long? = null
     private val probe = SourceProbe()
@@ -522,9 +523,39 @@ class MediaReadPipeline(
             jobs.addAll(prefetchTasks.values)
             inFlight.clear()
             prefetchTasks.clear()
+            prefetchInFlight.clear()
             jobs
         }
         toCancel.forEach { it.cancel() }
+    }
+
+    suspend fun cancelStalePrefetches(anchorBlock: Long) {
+        val toCancel = stateMutex.withLock {
+            collectStalePrefetchesLocked(anchorBlock)
+        }
+        toCancel.forEach { it.cancel() }
+    }
+
+    private fun collectStalePrefetchesLocked(anchorBlock: Long): List<Job> {
+        val windowEnd = anchorBlock + config.normalizedMaxPrefetchBlocks.toLong()
+        val jobs = ArrayList<Job>()
+        val taskIter = prefetchTasks.entries.iterator()
+        while (taskIter.hasNext()) {
+            val entry = taskIter.next()
+            if (entry.key < anchorBlock || entry.key > windowEnd) {
+                jobs.add(entry.value)
+                taskIter.remove()
+            }
+        }
+        val inFlightIter = prefetchInFlight.iterator()
+        while (inFlightIter.hasNext()) {
+            val pfBlock = inFlightIter.next()
+            if (pfBlock < anchorBlock || pfBlock > windowEnd) {
+                inFlight.remove(pfBlock)?.let { jobs.add(it) }
+                inFlightIter.remove()
+            }
+        }
+        return jobs
     }
 
     private fun wallClockSeconds(): Double = System.nanoTime() / 1_000_000_000.0
@@ -617,6 +648,7 @@ class MediaReadPipeline(
         val existing: Deferred<MediaByteRangeRead>?
         val created: CompletableDeferred<MediaByteRangeRead>?
         val blockRange: LongRange
+        val staleToCancel: List<Job>
 
         stateMutex.withLock {
             val cached = cache[block]
@@ -626,10 +658,15 @@ class MediaReadPipeline(
             }
             val pending = inFlight[block]
             if (pending != null) {
+                if (demand) {
+                    prefetchInFlight.remove(block)
+                }
                 existing = pending
                 created = null
                 blockRange = 0L..0L
+                staleToCancel = if (demand) collectStalePrefetchesLocked(block) else emptyList()
             } else {
+                staleToCancel = if (demand) collectStalePrefetchesLocked(block) else emptyList()
                 if (!demand && activeReads >= config.normalizedMaxConcurrentReads) {
                     throw CancellationException("Concurrency limit reached for prefetch")
                 }
@@ -638,10 +675,14 @@ class MediaReadPipeline(
                 activeReads += 1
                 val deferred = CompletableDeferred<MediaByteRangeRead>()
                 inFlight[block] = deferred
+                if (!demand) {
+                    prefetchInFlight.add(block)
+                }
                 existing = null
                 created = deferred
             }
         }
+        staleToCancel.forEach { it.cancel() }
 
         if (existing != null) {
             return existing.await()
@@ -667,6 +708,7 @@ class MediaReadPipeline(
                 stateMutex.withLock {
                     activeReads = max(0, activeReads - 1)
                     if (inFlight[block] === deferred) inFlight.remove(block)
+                    prefetchInFlight.remove(block)
                     updateObservedLengthLocked(read.contentLength)
                     probe.record(read.data.size, startedAt, finishedAt)
                     if (demand) {
@@ -690,6 +732,7 @@ class MediaReadPipeline(
                 stateMutex.withLock {
                     activeReads = max(0, activeReads - 1)
                     if (inFlight[block] === deferred) inFlight.remove(block)
+                    prefetchInFlight.remove(block)
                     probe.recordFailure()
                 }
                 deferred.completeExceptionally(err)

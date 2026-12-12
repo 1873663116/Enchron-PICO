@@ -84,6 +84,9 @@ fun PlayerWindowScreen(
     val state by remember(runtime) {
         runtime.structuralChromeStateFlow
     }.collectAsState(initial = runtime.uiState.value.structuralChromeSlice())
+    val loadingSlice by remember(runtime) {
+        runtime.loadingSliceFlow
+    }.collectAsState(initial = runtime.uiState.value.toLoadingSlice())
     val surfaceState by remember(runtime) {
         runtime.windowVideoSurfaceStateFlow
     }.collectAsState(initial = runtime.uiState.value.toWindowVideoSurfaceState())
@@ -163,7 +166,7 @@ fun PlayerWindowScreen(
             )
         }
 
-        val loadingVisibility = if (state.loadingStage != null) {
+        val loadingVisibility = if (loadingSlice.loadingStage != null) {
             PlaybackLoadingVisibility.LOADING
         } else {
             PlaybackLoadingVisibility.NONE
@@ -174,9 +177,9 @@ fun PlayerWindowScreen(
                 ?: (state.pipeline.surfaceOwner == SurfaceOwnerKind.NONE)
             )
         val showWindowLoading = !suppressLoadingOverlay && WindowPlaybackLoadingVisibility.shouldShow(
-            hasPlaybackError = state.activeIssue != null,
+            hasPlaybackError = loadingSlice.activeIssue != null,
             loadingVisibility = if (isStreamingConnecting) PlaybackLoadingVisibility.LOADING else loadingVisibility,
-            isPresentationTransitionActive = state.isPresentationTransitionActive
+            isPresentationTransitionActive = loadingSlice.isPresentationTransitionActive
         )
         if (showWindowLoading) {
             EnchronLoadingRing(
@@ -462,6 +465,10 @@ private fun WindowVideoRigBinding(
         }
         onDispose {
             acquiredSurface = null
+            spatialContent?.let { content ->
+                runCatching { content.removeEntity(rig.rootEntity) }
+            }
+            runCatching { rig.rootEntity.removeFromParent() }
             runtime.detachSpatialAudioEntity(rig.screenEntity)
             runtime.detachSurface(SurfaceOwnerKind.WINDOW, acquired)
             rig.close()
@@ -589,6 +596,9 @@ fun ImmersiveCinemaStage(
     val state by remember(runtime) {
         runtime.structuralChromeStateFlow
     }.collectAsState(initial = runtime.uiState.value.structuralChromeSlice())
+    val loadingSlice by remember(runtime) {
+        runtime.loadingSliceFlow
+    }.collectAsState(initial = runtime.uiState.value.toLoadingSlice())
     val rig = remember { SpatialVideoRig() }
     val localContext = LocalContext.current
     var acquiredSurface by remember(rig) { mutableStateOf<android.view.Surface?>(null) }
@@ -750,9 +760,9 @@ fun ImmersiveCinemaStage(
     }
 
     val showImmersiveLoading = ImmersivePlaybackStallIndicatorPlacement.isVisible(
-        loadingStage = state.loadingStage,
+        loadingStage = loadingSlice.loadingStage,
         presentation = state.presentation,
-        transitionIsActive = state.isPresentationTransitionActive
+        transitionIsActive = loadingSlice.isPresentationTransitionActive
     )
     var lastAppliedLoadingPose by remember(rig) { mutableStateOf<SpatialOverlayPose?>(null) }
     var lastControlsA11yVisible by remember(rig) { mutableStateOf<Boolean?>(null) }

@@ -100,6 +100,9 @@ class PlaybackRuntime internal constructor(
     val structuralChromeStateFlow: Flow<PlaybackUiState> =
         _uiState.map { it.structuralChromeSlice() }.distinctUntilChanged()
 
+    val loadingSliceFlow: Flow<PlaybackLoadingSlice> =
+        _uiState.map { it.toLoadingSlice() }.distinctUntilChanged()
+
     val timelineTickFlow: Flow<PlaybackTimelineTick> =
         _uiState.map { it.toTimelineTick() }.distinctUntilChanged()
 

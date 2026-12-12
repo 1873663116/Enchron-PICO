@@ -368,6 +368,10 @@ class EnchronContainerCoordinator(
             override fun onActivityStopped(activity: Activity) {
                 if (activity.isChangingConfigurations) return
                 val kind = resolveContainerKind(activity) ?: return
+                val currentRef = activityRefs[kind]?.get()
+                if (currentRef != null && currentRef !== activity) {
+                    return
+                }
                 if (activity.isFinishing || isSpatialContainerClosed(activity)) {
                     dispatch(
                         ResidencyAction.ContainerDestroyed(
@@ -390,7 +394,12 @@ class EnchronContainerCoordinator(
             override fun onActivityDestroyed(activity: Activity) {
                 if (activity.isChangingConfigurations) return
                 val kind = resolveContainerKind(activity) ?: return
-                if (activityRefs[kind]?.get() === activity) {
+                val currentRef = activityRefs[kind]?.get()
+                if (currentRef != null && currentRef !== activity) {
+                    containerObservedAlive.remove(activity)
+                    return
+                }
+                if (currentRef === activity) {
                     activityRefs.remove(kind)
                 }
                 if (kind == ContainerKind.IMMERSIVE_STAGE) {
@@ -516,7 +525,12 @@ class EnchronContainerCoordinator(
         dispatch(ResidencyAction.PlaybackSessionSynced(hasActiveSession = isActive, isPlaying = isPlaying))
     }
 
-    fun onContainerStaged(kind: ContainerKind) {
+    fun onContainerStaged(kind: ContainerKind, activity: Activity? = null) {
+        if (activity != null) {
+            activityRefs[kind] = WeakReference(activity)
+            activityKinds[activity] = kind
+            markContainerAliveIfPresent(activity)
+        }
         if (kind == ContainerKind.IMMERSIVE_STAGE) {
             stageContainerStaged.set(true)
             requestPausedFrameRefresh(playbackRuntime)
@@ -528,7 +542,13 @@ class EnchronContainerCoordinator(
         dispatch(ResidencyAction.ContainerStaged(kind))
     }
 
-    fun onContainerUnstaged(kind: ContainerKind) {
+    fun onContainerUnstaged(kind: ContainerKind, activity: Activity? = null) {
+        if (activity != null) {
+            val currentRef = activityRefs[kind]?.get()
+            if (currentRef != null && currentRef !== activity) {
+                return
+            }
+        }
         if (kind == ContainerKind.IMMERSIVE_STAGE) {
             stageContainerStaged.set(false)
         }
@@ -847,9 +867,10 @@ class EnchronContainerCoordinator(
                 }
             }
             if (stageTransitionDelayMs > 0L) {
-                delay(stageTransitionDelayMs)
+                val pollStepMs = minOf(STAGE_READY_POLL_MS, stageTransitionDelayMs).coerceAtLeast(1L)
+                val maxStageWaitMs = stageTransitionDelayMs + STAGE_READY_TIMEOUT_MS
                 var waitedMs = 0L
-                while (waitedMs < STAGE_READY_TIMEOUT_MS &&
+                while (waitedMs < maxStageWaitMs &&
                     transitionEpoch.get() == epoch &&
                     (!stageContainerStaged.get() || !_residencyState.value.stageAlive)
                 ) {
@@ -859,8 +880,8 @@ class EnchronContainerCoordinator(
                             baselineFrames = 0L
                         }
                     }
-                    delay(STAGE_READY_POLL_MS)
-                    waitedMs += STAGE_READY_POLL_MS
+                    delay(pollStepMs)
+                    waitedMs += pollStepMs
                 }
             }
             if (transitionEpoch.get() != epoch) return

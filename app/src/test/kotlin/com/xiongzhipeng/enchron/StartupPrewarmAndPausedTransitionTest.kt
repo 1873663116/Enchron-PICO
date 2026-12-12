@@ -343,4 +343,90 @@ class StartupPrewarmAndPausedTransitionTest {
             tempRoot.deleteRecursively()
         }
     }
+
+    @Test
+    fun staleStageActivityUnstageDoesNotClobberNewlyStagedContainer() = runBlocking {
+        val snapshotRef = AtomicReference(
+            PlaybackPipelineSnapshot(
+                epoch = 5L,
+                status = PlaybackPipelineStatus.RUNNING,
+                positionUs = 8_000_000L,
+                durationUs = 120_000_000L,
+                displayedPtsUs = 8_000_000L,
+                decodedVideoFrames = 240L,
+                surfaceOwner = SurfaceOwnerKind.WINDOW,
+                metadata = PlaybackMediaMetadata(width = 1920, height = 1080, fps = 30.0, videoCodec = "h264")
+            )
+        )
+        val openStageCalls = AtomicInteger(0)
+        val fakeActions = object : SpatialContainerPlatformActions {
+            override fun openPlayerWindow() {}
+            override fun minimizeBrowseWindow() {}
+            override fun restoreBrowseWindow(): Boolean = true
+            override fun restoreOrOpenPlayerWindow() {}
+            override fun minimizePlayerWindow() {}
+            override fun closePlayerWindow() {}
+            override suspend fun openStage(style: StageStyle, surroundings: ImmersiveSurroundingsEffect) {
+                openStageCalls.incrementAndGet()
+                snapshotRef.updateAndGet { it.copy(surfaceOwner = SurfaceOwnerKind.STAGE, decodedVideoFrames = it.decodedVideoFrames + 2L) }
+            }
+            override suspend fun closeStage() {}
+            override fun launchMainBrowseActivity() {}
+            override fun finishActivity(activity: Activity) {}
+        }
+        val repo = EnvironmentSceneRepository(
+            dispatcher = Dispatchers.Default,
+            loader = { env, _ ->
+                object : PreparedEnvironmentScene {
+                    override val environment: CinemaEnvironmentId = env
+                    override fun prepareForReuse() {}
+                    override fun close() {}
+                }
+            }
+        )
+        val tempRoot = Files.createTempDirectory("enchron_stale_stage").toFile()
+        try {
+            val ctx = TempDirTestContext(tempRoot)
+            val runtime = PlaybackRuntime()
+            val coordinator = EnchronContainerCoordinator(
+                appContext = ctx,
+                playbackRuntime = runtime,
+                scopeDispatcher = Dispatchers.Default,
+                platformActions = fakeActions,
+                transitionStepDelayMs = 10L,
+                stageTransitionDelayMs = 200L,
+                exitStageDelayMs = 10L,
+                environmentSceneRepository = repo,
+                exitScreenFadeDelayMs = 10L,
+                enterCutoverDurationMs = 10L,
+                exitCutoverDurationMs = 10L,
+                pipelineSnapshotOverride = { snapshotRef.get() }
+            )
+            val oldStageActivity = Activity()
+            val newStageActivity = Activity()
+            coordinator.openPlayerWindow()
+            coordinator.onContainerStaged(ContainerKind.PLAYER_WINDOW)
+            delay(20L)
+
+            val t0 = System.nanoTime()
+            coordinator.transitionToImmersiveStage(CinemaEnvironmentId.TIDAL, EnvironmentAppearance.DARK)
+            while (openStageCalls.get() == 0) {
+                delay(5L)
+            }
+            coordinator.onContainerStaged(ContainerKind.IMMERSIVE_STAGE, newStageActivity)
+            coordinator.onContainerUnstaged(ContainerKind.IMMERSIVE_STAGE, oldStageActivity)
+
+            var waitedMs = 0L
+            while (waitedMs < 1_500L && runtime.uiState.value.isPresentationTransitionActive) {
+                delay(10L)
+                waitedMs += 10L
+            }
+            val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
+            assertFalse(runtime.uiState.value.isPresentationTransitionActive)
+            assertEquals(PlaybackPresentation.DOCKED, runtime.uiState.value.settledPresentation)
+            assertTrue("Stale stage activity unstage triggered timeout: ${elapsedMs}ms", elapsedMs < 500L)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
 }
