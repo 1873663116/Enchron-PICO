@@ -1,6 +1,9 @@
 package com.xiongzhipeng.enchron.mediaserver
 
 import com.xiongzhipeng.enchron.mediasource.CleartextExposurePolicy
+import com.xiongzhipeng.enchron.mediasource.ContainerIndexCache
+import com.xiongzhipeng.enchron.mediasource.ContainerIndexMediaByteSource
+import com.xiongzhipeng.enchron.mediasource.ContentRevision
 import com.xiongzhipeng.enchron.mediasource.CredentialStore
 import com.xiongzhipeng.enchron.mediasource.InMemoryCredentialStore
 import com.xiongzhipeng.enchron.mediasource.MediaIdentity
@@ -62,7 +65,8 @@ class MediaServerController(
     private val trustPolicyProvider: () -> ServerTrustPolicy,
     private val cleartextPolicy: CleartextExposurePolicy = CleartextExposurePolicy(),
     private val serversFile: File? = null,
-    deferInitialLoad: Boolean = false
+    deferInitialLoad: Boolean = false,
+    private val containerIndexCacheProvider: () -> ContainerIndexCache? = { null }
 ) {
     constructor(
         credentialStore: CredentialStore = InMemoryCredentialStore(),
@@ -645,11 +649,25 @@ class MediaServerController(
             serverDefaultSubtitleIndex = version.defaultSubtitleStreamIndex,
             externalSubtitles = externalSubtitles,
             byteSourceFactory = {
-                when (srv.kind) {
+                val baseSource = when (srv.kind) {
                     MediaServerKind.EMBY, MediaServerKind.JELLYFIN ->
                         MediaBrowserClient(srv, token, trustPolicy, cleartextPolicy).openStreamByteSource(version)
                     MediaServerKind.PLEX ->
                         PlexClient(srv, token, trustPolicy = trustPolicy, cleartextPolicy = cleartextPolicy).openStreamByteSource(version)
+                }
+                val cache = containerIndexCacheProvider()
+                if (cache != null && version.sizeBytes > 0L) {
+                    ContainerIndexMediaByteSource(
+                        delegate = baseSource,
+                        cache = cache,
+                        contentRevision = ContentRevision.remote(
+                            entityTag = "${srv.kind.rawValue}:${srv.id}:${item.id}:${version.id}",
+                            sizeInBytes = version.sizeBytes
+                        ),
+                        knownLengthHint = version.sizeBytes
+                    )
+                } else {
+                    baseSource
                 }
             },
             progressReporter = reporter

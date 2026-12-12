@@ -93,6 +93,14 @@ class BufferedMediaByteSource(
         }
     }
 
+    override fun onSeek() {
+        slidingPrefetchJob?.cancel()
+        val active = pipeline ?: return
+        prefetchScope.launch {
+            runCatching { active.cancelAllPrefetches() }
+        }
+    }
+
     override fun cancel() {
         cancelled.set(true)
         prefetchScope.cancel()
@@ -170,7 +178,19 @@ class BufferedMediaByteSource(
                 throw CancellationException("BufferedMediaByteSource cancelled")
             }
             val subLength = min(maxSubRead, requested - filled)
-            val n = delegate.readAt(start + filled.toLong(), buf, filled, subLength)
+            val callScope = CallCancelScope()
+            val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+                if (cause != null) {
+                    callScope.abort()
+                }
+            }
+            val n = try {
+                MediaSourceCallCancellation.withScope(callScope) {
+                    delegate.readAt(start + filled.toLong(), buf, filled, subLength)
+                }
+            } finally {
+                cancelHandle?.dispose()
+            }
             if (n == 0) {
                 break
             }

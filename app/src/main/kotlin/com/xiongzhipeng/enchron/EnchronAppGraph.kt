@@ -1116,11 +1116,16 @@ class EnchronContainerCoordinator(
     private suspend fun ensurePlayerContainerOpened(epoch: Long) {
         if (transitionStepDelayMs <= 0L || playerContainerReady.get()) return
         var waitedMs = 0L
-        while (waitedMs < 250L && transitionEpoch.get() == epoch && !playerContainerReady.get()) {
+        while (waitedMs < 450L && transitionEpoch.get() == epoch && !playerContainerReady.get()) {
             delay(STAGE_READY_POLL_MS)
             waitedMs += STAGE_READY_POLL_MS
         }
-        if (!playerContainerReady.get() && transitionEpoch.get() == epoch) {
+        val activePlayerAct = activityRefs[ContainerKind.PLAYER_WINDOW]?.get()
+        val hasMountingPlayer = activePlayerAct != null &&
+            !activePlayerAct.isFinishing &&
+            !activePlayerAct.isDestroyed &&
+            closingPlayerActivityRef?.get() !== activePlayerAct
+        if (!playerContainerReady.get() && !hasMountingPlayer && transitionEpoch.get() == epoch) {
             platformActions.openPlayerWindow()
             var retryWaitedMs = 0L
             while (retryWaitedMs < 350L && transitionEpoch.get() == epoch && !playerContainerReady.get()) {
@@ -1352,7 +1357,8 @@ class EnchronAppGraph(
         trustPolicyProvider = { trustPolicy },
         cleartextPolicy = cleartextPolicy,
         serversFile = File(storageDir, "media_servers.json"),
-        deferInitialLoad = deferStartupIo
+        deferInitialLoad = deferStartupIo,
+        containerIndexCacheProvider = { containerIndexCache }
     )
     private val moonlightCoordinatorLazy = lazy {
         MoonlightStreamCoordinator(

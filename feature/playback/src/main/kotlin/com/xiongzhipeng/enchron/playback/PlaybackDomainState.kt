@@ -667,6 +667,7 @@ enum class PlayerMenuRoute {
     ENVIRONMENTS
 }
 
+@Immutable
 data class PlaybackUiState(
     val isActive: Boolean = false,
     val queue: List<PlaybackQueueItem> = emptyList(),
@@ -730,16 +731,20 @@ data class PlaybackUiState(
 
     val productLifecycle: PlaybackProductLifecycle
         get() = when (pipeline.status) {
-            PlaybackPipelineStatus.RUNNING -> PlaybackProductLifecycle.PLAYING
+            PlaybackPipelineStatus.RUNNING,
+            PlaybackPipelineStatus.STARVED,
+            PlaybackPipelineStatus.FLUSHING -> PlaybackProductLifecycle.PLAYING
             PlaybackPipelineStatus.PAUSED -> PlaybackProductLifecycle.PAUSED
             PlaybackPipelineStatus.ENDED -> if (endedRecoveryInFlight) {
                 PlaybackProductLifecycle.PAUSED
             } else {
                 PlaybackProductLifecycle.ENDED
             }
-            PlaybackPipelineStatus.PREPARING,
-            PlaybackPipelineStatus.STARVED,
-            PlaybackPipelineStatus.FLUSHING -> PlaybackProductLifecycle.LOADING
+            PlaybackPipelineStatus.PREPARING -> if (!pipeline.isOpening && pipeline.decodedVideoFrames > 0L) {
+                PlaybackProductLifecycle.PLAYING
+            } else {
+                PlaybackProductLifecycle.LOADING
+            }
             PlaybackPipelineStatus.FAILED -> PlaybackProductLifecycle.FAILED
             PlaybackPipelineStatus.IDLE,
             PlaybackPipelineStatus.STOPPED -> PlaybackProductLifecycle.IDLE

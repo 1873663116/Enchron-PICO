@@ -541,6 +541,20 @@ class MediaReadPipeline(
         toCancel.forEach { it.cancel() }
     }
 
+    suspend fun cancelAllPrefetches() {
+        val toCancel = stateMutex.withLock {
+            val jobs = ArrayList<Job>(prefetchTasks.size + prefetchInFlight.size)
+            jobs.addAll(prefetchTasks.values)
+            prefetchTasks.clear()
+            for (pfBlock in prefetchInFlight) {
+                inFlight.remove(pfBlock)?.let { jobs.add(it) }
+            }
+            prefetchInFlight.clear()
+            jobs
+        }
+        toCancel.forEach { it.cancel() }
+    }
+
     private fun collectStalePrefetchesLocked(anchorBlock: Long): List<Job> {
         val windowEnd = anchorBlock + config.normalizedMaxPrefetchBlocks.toLong()
         val jobs = ArrayList<Job>()

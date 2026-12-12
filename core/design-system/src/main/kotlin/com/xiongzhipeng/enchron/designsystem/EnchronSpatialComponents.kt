@@ -429,31 +429,37 @@ fun EnchronLoadingRing(
     statusText: String? = null,
     sourceReadBytesPerSecondProvider: (() -> Long?)? = null,
     sourceReadPendingSecondsProvider: (() -> Double)? = null,
-    statusLinesProvider: (() -> List<String>)? = null
+    statusLinesProvider: (() -> List<String>)? = null,
+    active: Boolean = true
 ) {
-    val transition = rememberInfiniteTransition(label = "EnchronLoadingRing")
-    val animationFraction by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = DesignTokens.LoadingSpinner.cycleDurationMs,
-                easing = LinearEasing
+    val animationFraction = if (active) {
+        val transition = rememberInfiniteTransition(label = "EnchronLoadingRing")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = DesignTokens.LoadingSpinner.cycleDurationMs,
+                    easing = LinearEasing
+                ),
+                repeatMode = RepeatMode.Restart
             ),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "EnchronLoadingRingCycle"
-    )
+            label = "EnchronLoadingRingCycle"
+        )
+        animated
+    } else {
+        0f
+    }
     val latestBytesProvider by rememberUpdatedState(sourceReadBytesPerSecondProvider)
     val latestPendingProvider by rememberUpdatedState(sourceReadPendingSecondsProvider)
     val latestStatusProvider by rememberUpdatedState(statusLinesProvider)
 
-    var polledBytesPerSecond by remember { mutableStateOf(sourceReadBytesPerSecondProvider?.invoke()) }
-    var polledPendingSeconds by remember { mutableStateOf(sourceReadPendingSecondsProvider?.invoke() ?: 0.0) }
+    var polledBytesPerSecond by remember { mutableStateOf(if (active) sourceReadBytesPerSecondProvider?.invoke() else null) }
+    var polledPendingSeconds by remember { mutableStateOf(if (active) (sourceReadPendingSecondsProvider?.invoke() ?: 0.0) else 0.0) }
     var statusTickIndex by remember { mutableIntStateOf(0) }
-    var polledStatusLines by remember { mutableStateOf(statusLinesProvider?.invoke().orEmpty()) }
+    var polledStatusLines by remember { mutableStateOf(if (active) statusLinesProvider?.invoke().orEmpty() else emptyList()) }
 
-    val hasTelemetryProviders = sourceReadBytesPerSecondProvider != null || sourceReadPendingSecondsProvider != null
+    val hasTelemetryProviders = active && (sourceReadBytesPerSecondProvider != null || sourceReadPendingSecondsProvider != null)
     LaunchedEffect(hasTelemetryProviders) {
         if (!hasTelemetryProviders) return@LaunchedEffect
         while (true) {
@@ -463,7 +469,7 @@ fun EnchronLoadingRing(
         }
     }
 
-    val hasStatusProvider = statusLinesProvider != null
+    val hasStatusProvider = active && statusLinesProvider != null
     LaunchedEffect(hasStatusProvider) {
         if (!hasStatusProvider) return@LaunchedEffect
         statusTickIndex = 0

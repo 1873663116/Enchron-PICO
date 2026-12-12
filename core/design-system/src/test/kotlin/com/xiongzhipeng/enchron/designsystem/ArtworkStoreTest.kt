@@ -37,4 +37,20 @@ class ArtworkStoreTest {
         assertEquals(0L, store.totalDiskBytes())
         dir.deleteRecursively()
     }
+
+    @Test
+    fun putRawEnforcesDiskBudgetIncrementally() {
+        val dir = Files.createTempDirectory("enchron_art_budget").toFile()
+        try {
+            val store = ArtworkStore(dir, maxMemoryEntries = 8, maxDiskBytes = 300L)
+            val revBefore = store.revision.value
+            for (idx in 0 until 5) {
+                store.putRaw("entry:$idx", ByteArray(100) { idx.toByte() }, hasAlpha = false)
+            }
+            assertEquals(revBefore + 5L, store.revision.value)
+            assertTrue(store.totalDiskBytes() in 100L..300L)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

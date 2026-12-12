@@ -38,6 +38,10 @@ class MeteredMediaByteSource(
         }
     }
 
+    override fun onSeek() {
+        delegate.onSeek()
+    }
+
     override fun cancel() {
         inFlightStartNanos.set(0L)
         delegate.cancel()

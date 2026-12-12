@@ -1,8 +1,11 @@
 package com.xiongzhipeng.enchron.mediasource
 
+import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -10,6 +13,50 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+
+class CallCancelScope {
+    private val aborted = AtomicBoolean(false)
+    @Volatile
+    private var currentCall: okhttp3.Call? = null
+
+    val isAborted: Boolean
+        get() = aborted.get()
+
+    fun bind(call: okhttp3.Call) {
+        currentCall = call
+        if (aborted.get()) {
+            call.cancel()
+        }
+    }
+
+    fun unbind(call: okhttp3.Call) {
+        if (currentCall === call) {
+            currentCall = null
+        }
+    }
+
+    fun abort() {
+        if (aborted.compareAndSet(false, true)) {
+            currentCall?.cancel()
+        }
+    }
+}
+
+object MediaSourceCallCancellation {
+    private val threadScope = ThreadLocal<CallCancelScope?>()
+
+    fun current(): CallCancelScope? = threadScope.get()
+
+    fun <T> withScope(scope: CallCancelScope, block: () -> T): T {
+        val prev = threadScope.get()
+        threadScope.set(scope)
+        return try {
+            block()
+        } finally {
+            threadScope.set(prev)
+        }
+    }
+}
 
 object ReconnectBackoffPolicy {
     const val CIRCUIT_BREAKER_THRESHOLD = 3
@@ -78,6 +125,9 @@ class ResilientMediaByteSource(
         val maxAttempts = if (degradedFlag.get()) 1 else 1 + policy.maxRetriesBeforeDegrade
         while (attempt < maxAttempts) {
             if (cancelled.get()) return -1
+            if (MediaSourceCallCancellation.current()?.isAborted == true) {
+                throw CancellationException("ResilientMediaByteSource call aborted")
+            }
             try {
                 val got = delegate.readAt(offset, buffer, bufferOffset, length)
                 if (got >= 0) {
@@ -87,11 +137,19 @@ class ResilientMediaByteSource(
                     }
                     return got
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (err: MediaSourceReadFailureException) {
+                if (MediaSourceCallCancellation.current()?.isAborted == true) {
+                    throw CancellationException("ResilientMediaByteSource call aborted")
+                }
                 if (err.failure != MediaSourceReadFailure.TRANSPORT_INTERRUPTED) {
                     throw err
                 }
             } catch (_: IOException) {
+                if (MediaSourceCallCancellation.current()?.isAborted == true) {
+                    throw CancellationException("ResilientMediaByteSource call aborted")
+                }
             }
             attempt++
             if (attempt < maxAttempts) {
@@ -129,8 +187,8 @@ class HttpRangeByteSource(
     @Volatile
     private var resolvedLength: Long? = knownLength
 
-    @Volatile
-    private var activeCall: okhttp3.Call? = null
+    private val activeCalls: MutableSet<okhttp3.Call> =
+        Collections.newSetFromMap(ConcurrentHashMap<okhttp3.Call, Boolean>())
 
     override val declaredLength: Long?
         get() {
@@ -144,22 +202,29 @@ class HttpRangeByteSource(
         val reqBuilder = Request.Builder().url(url).head()
         headers.forEach { (k, v) -> reqBuilder.header(k, v) }
         val call = client.newCall(reqBuilder.build())
-        activeCall = call
-        runCatching {
-            call.execute().use { resp ->
-                if (resp.isSuccessful) {
-                    val cl = resp.header("Content-Length")?.toLongOrNull()
-                    if (cl != null && cl >= 0L) {
-                        resolvedLength = cl
+        activeCalls.add(call)
+        try {
+            runCatching {
+                call.execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val cl = resp.header("Content-Length")?.toLongOrNull()
+                        if (cl != null && cl >= 0L) {
+                            resolvedLength = cl
+                        }
                     }
                 }
             }
+        } finally {
+            activeCalls.remove(call)
         }
-        activeCall = null
     }
 
     override fun readAt(offset: Long, buffer: ByteArray, bufferOffset: Int, length: Int): Int {
         if (cancelled.get() || offset < 0L || length <= 0) return -1
+        val cancelScope = MediaSourceCallCancellation.current()
+        if (cancelScope?.isAborted == true) {
+            throw CancellationException("HttpRangeByteSource call aborted")
+        }
         val total = resolvedLength
         if (total != null && offset >= total) return 0
         val end = if (total != null) {
@@ -173,7 +238,8 @@ class HttpRangeByteSource(
             .header("Range", "bytes=$offset-$end")
         headers.forEach { (k, v) -> reqBuilder.header(k, v) }
         val call = client.newCall(reqBuilder.build())
-        activeCall = call
+        activeCalls.add(call)
+        cancelScope?.bind(call)
         return try {
             call.execute().use { resp ->
                 if (resp.code == 416) return 0
@@ -192,20 +258,32 @@ class HttpRangeByteSource(
                 val stream = resp.body?.byteStream() ?: return 0
                 var filled = 0
                 while (filled < length && !cancelled.get()) {
+                    if (cancelScope?.isAborted == true) {
+                        call.cancel()
+                        throw CancellationException("HttpRangeByteSource stream aborted")
+                    }
                     val n = stream.read(buffer, bufferOffset + filled, length - filled)
                     if (n <= 0) break
                     filled += n
                 }
                 filled
             }
+        } catch (err: IOException) {
+            if (cancelScope?.isAborted == true) {
+                throw CancellationException("HttpRangeByteSource IO aborted")
+            }
+            throw err
         } finally {
-            activeCall = null
+            cancelScope?.unbind(call)
+            activeCalls.remove(call)
         }
     }
 
     override fun cancel() {
         cancelled.set(true)
-        activeCall?.cancel()
+        for (c in activeCalls) {
+            c.cancel()
+        }
     }
 
     override fun close() {

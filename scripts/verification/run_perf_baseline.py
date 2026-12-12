@@ -296,6 +296,32 @@ def _tcp_reachable(host: str, port: int, max_seconds: float = 1.5) -> bool:
             sock.close()
 
 
+def _measure_device_tcp_rtt_ms(serial: str) -> float:
+    if ":" not in serial:
+        return 3.0
+    host, _, raw_port = serial.rpartition(":")
+    try:
+        port = int(raw_port)
+    except ValueError:
+        return 3.0
+    if not host or port <= 0 or port > 65535:
+        return 3.0
+    samples: list[float] = []
+    for _ in range(3):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        t0 = time.perf_counter()
+        try:
+            sock.settimeout(1.5)
+            sock.connect((host, port))
+            samples.append((time.perf_counter() - t0) * 1000.0)
+        except OSError:
+            pass
+        finally:
+            with contextlib.suppress(OSError):
+                sock.close()
+    return max(3.0, statistics.median(samples)) if samples else 3.0
+
+
 def resolve_smb2_endpoint(root: Path, env: dict[str, str]) -> dict[str, Any]:
     host = env.get("ENCHRON_SMB_HOST", "").strip()
     port = int(env.get("ENCHRON_SMB_PORT", "445") or "445")
@@ -1402,22 +1428,24 @@ def _op_a03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     settle_ms = 500 if ctx.is_quick else 2000
 
     try:
-        for loc in locales:
-            ctx.verb("set-locale", {"locale": loc, "relaunch": False})
-            ctx.active_locale = loc
-            ctx.tap(stringKey="str:str_settings_74a883", role="Button")
-            ctx.tap(stringKey="str:str_environments_07437c", role="Button")
-            ctx.tap(stringKey="str:str_files_abc7e9", role="Button")
-            ctx.ui_snapshot()
+        warmup_sweeps = 1 if ctx.is_quick else 2
+        for _ in range(warmup_sweeps):
+            for loc in locales:
+                ctx.verb("set-locale", {"locale": loc, "relaunch": False})
+                ctx.active_locale = loc
+                ctx.tap(stringKey="str:str_settings_74a883", role="Button")
+                ctx.tap(stringKey="str:str_environments_07437c", role="Button")
+                ctx.tap(stringKey="str:str_files_abc7e9", role="Button")
+                ctx.ui_snapshot()
         for w_idx in range(warmup_n):
-            loc = locales[w_idx % len(locales)]
+            loc = locales[(len(locales) - warmup_n + w_idx) % len(locales)]
             ctx.verb("set-locale", {"locale": loc, "relaunch": False})
             ctx.active_locale = loc
             ctx.tap(stringKey="str:str_settings_74a883", role="Button")
             ctx.tap(stringKey="str:str_environments_07437c", role="Button")
             ctx.tap(stringKey="str:str_files_abc7e9", role="Button")
             ctx.ui_snapshot()
-            snapshots.append(ctx.resource_snapshot(settle_ms=1000))
+            snapshots.append(ctx.resource_snapshot(settle_ms=settle_ms))
 
         def _measure_locales() -> None:
             nonlocal clean_locales, errors
@@ -2208,10 +2236,11 @@ def _op_b06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 if ctx.has_probe:
                     ctx.await_probe("playback.isActive", equals=False)
                     ctx.poll_probe_until("residency.phase", equals="BROWSING")
-                    ctx.verb("am-start", {"package": ctx.package, "activity": MAIN_ACTIVITY})
                 else:
                     ctx.await_ui_control("BrowseWindowRoot")
                 close_ms.append((time.perf_counter() - t0) * 1000.0)
+                if ctx.has_probe:
+                    ctx.verb("am-start", {"package": ctx.package, "activity": MAIN_ACTIVITY})
 
     _, trace = ctx.trace_around("OP-B06", 12, _run_double_exit)
     if ctx.has_probe:
@@ -2818,7 +2847,7 @@ def _op_c05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             "provider": "webdav",
             "action": "start",
             "recipe": "healthy",
-            "delayMs": 0,
+            "delayMs": 150,
             "throttleKbps": 12000,
             "mediaSource": str(src),
         },
@@ -3371,29 +3400,40 @@ def _op_d04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     if ctx.has_probe:
         ctx.probe("resetState", {"keepSources": "false", "resetLibrary": "false"})
     srvs = _start_three_media_servers(ctx)
-    play_ms: list[float] = []
-    played_servers = 0
+    _, warm_n = ctx.scaled_cold_warm(entry)
+    cold_ms: list[float] = []
+    warm_ms: list[float] = []
+    played_servers: set[str] = set()
     errors = 0
     report_counts: dict[str, int] = {}
 
+    trace: dict[str, Any] = {}
     try:
-        def _run() -> None:
-            nonlocal played_servers, errors
-            configs = (
-                ("emby", "str:str_emby_745833", "Enchron Sample Film", False),
-                ("jellyfin", "str:str_jellyfin_8e03b3", "Enchron Sample Film", False),
-                ("plex", "str:str_plex_f9624f", "Plex Sample Film 2025", True),
-            )
-            for kind, tab_key, film_title, is_plex in configs:
-                info = srvs[kind]
+        configs = (
+            ("emby", "str:str_emby_745833", "Enchron Sample Film", False),
+            ("jellyfin", "str:str_jellyfin_8e03b3", "Enchron Sample Film", False),
+            ("plex", "str:str_plex_f9624f", "Plex Sample Film 2025", True),
+        )
+        connected_configs: list[tuple[str, str, str]] = []
+        for kind, tab_key, film_title, is_plex in configs:
+            info = srvs[kind]
+            ctx.tap(stringKey=tab_key, role="Button")
+            ctx.replace_text(info["url"], stringKey="str:pico_server_address_placeholder", index=0)
+            if is_plex:
+                ctx.replace_text("mock-plex-token-001", stringKey="str:pico_x_plex_token", index=1)
+            else:
+                ctx.replace_text("enchron", stringKey="str:str_username_e3b89e", index=1)
+                ctx.replace_text("enchron-test", stringKey="str:str_password_e7cf3e", index=2)
+            ctx.tap(stringKey="str:str_connect_1a2303", role="Button")
+            ctx.await_ui_control(film_title)
+            connected_configs.append((kind, tab_key, film_title))
+
+        warm_per_server = max(1, warm_n // max(1, len(configs)))
+
+        def _play_all_servers() -> None:
+            nonlocal errors
+            for kind, tab_key, film_title in connected_configs:
                 ctx.tap(stringKey=tab_key, role="Button")
-                ctx.replace_text(info["url"], stringKey="str:pico_server_address_placeholder", index=0)
-                if is_plex:
-                    ctx.replace_text("mock-plex-token-001", stringKey="str:pico_x_plex_token", index=1)
-                else:
-                    ctx.replace_text("enchron", stringKey="str:str_username_e3b89e", index=1)
-                    ctx.replace_text("enchron-test", stringKey="str:str_password_e7cf3e", index=2)
-                ctx.tap(stringKey="str:str_connect_1a2303", role="Button")
                 ctx.await_ui_control(film_title)
                 tapped_film = ctx.tap(label=film_title, index=0)
                 if not tapped_film.get("success"):
@@ -3401,54 +3441,70 @@ def _op_d04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                     continue
                 if ctx.has_probe:
                     ctx.await_probe("mediaServers.hasDetailBundle", equals=True)
+                for run_idx in range(1 + warm_per_server):
+                    ctx.await_ui_control("DetailPrimaryPlayButton")
+                    r_play = ctx.tap(identifier="DetailPrimaryPlayButton")
+                    if not r_play.get("success"):
+                        errors += 1
+                        continue
+                    ctx.await_ui_control("PlayerUI-resumeDecision-primary")
+                    r_res = ctx.tap(identifier="PlayerUI-resumeDecision-primary")
+                    if not r_res.get("success"):
+                        errors += 1
+                        continue
+                    t0 = time.perf_counter()
+                    if ctx.has_probe:
+                        st_pb = ctx.await_new_playback_frames("", min_frames=1)
+                        dt = (time.perf_counter() - t0) * 1000.0
+                        pos_us = int((st_pb.get("playback") or {}).get("positionUs") or 0)
+                        if abs(pos_us - 5_000_000) > 1_500_000:
+                            errors += 1
+                        ctx.await_new_playback_frames("", min_frames=30 if run_idx == 0 else 15)
+                        if int((st_pb.get("playback") or {}).get("decodedVideoFrames") or 0) > 0:
+                            played_servers.add(kind)
+                    else:
+                        ctx.await_ui_control("PlayerWindowRoot")
+                        dt = (time.perf_counter() - t0) * 1000.0
+                        ctx.hold_seconds(1.2, reason="media-server-progress-report")
+                        played_servers.add(kind)
+                    if run_idx == 0:
+                        cold_ms.append(dt)
+                    else:
+                        warm_ms.append(dt)
+                    ctx.close_playback_on_lane()
 
-                ctx.tap(stringKey="str:pico_play")
-                t0 = time.perf_counter()
-                if ctx.has_probe:
-                    st_pb = ctx.poll_probe_until("playback.isActive", equals=True)
-                    if not bool((st_pb.get("playback") or {}).get("isActive")):
-                        r_res = ctx.tap(stringKey="str:str_play_from_start_2d5355")
-                        if not r_res.get("success"):
-                            ctx.tap(stringKey="str:str_resume_d640c7")
-                        t0 = time.perf_counter()
-                    st_pb = ctx.await_new_playback_frames("", min_frames=1)
-                    play_ms.append((time.perf_counter() - t0) * 1000.0)
-                    ctx.await_new_playback_frames("", min_frames=30)
-                    if int((st_pb.get("playback") or {}).get("decodedVideoFrames") or 0) > 0:
-                        played_servers += 1
-                else:
-                    with contextlib.suppress(Exception):
-                        r_res = ctx.tap(stringKey="str:str_play_from_start_2d5355")
-                        if r_res.get("success"):
-                            t0 = time.perf_counter()
-                    ctx.await_ui_control("PlayerWindowRoot")
-                    play_ms.append((time.perf_counter() - t0) * 1000.0)
-                    ctx.hold_seconds(1.2, reason="media-server-progress-report")
-                    played_servers += 1
-                ctx.close_playback_on_lane()
+        _, trace = ctx.trace_around("OP-D04", 60, _play_all_servers)
 
-                st_srv = ctx.verb("mock-service", {"provider": kind, "action": "state"})
-                ctrl = dict(((st_srv.get("payload") or {}).get("state")) or {})
-                reps = ctrl.get("playbackReports") or ctrl.get("timelineReports") or []
-                report_counts[kind] = len(reps)
-
-        _, trace = ctx.trace_around("OP-D04", 10, _run)
+        for kind, _, _ in configs:
+            st_srv = ctx.verb("mock-service", {"provider": kind, "action": "state"})
+            ctrl = dict(((st_srv.get("payload") or {}).get("state")) or {})
+            reps = ctrl.get("playbackReports") or ctrl.get("timelineReports") or []
+            report_counts[kind] = len(reps)
     finally:
         ctx.verb("mock-service", {"provider": "all", "action": "stop"})
 
+    played_count = len(played_servers)
     if not ctx.has_probe and _trace_slice_count(trace, "enchron.codec.dequeueOutput") <= 0:
-        played_servers = 0
+        played_count = 0
 
-    floor_ms = compute_physical_floor_ms("AC-F2", trace_payload=trace, n_rtt_min=1, rtt_ms=3.0)
+    floor_ms = compute_physical_floor_ms(
+        "AC-F2",
+        trace_payload=trace,
+        n_rtt_min=1,
+        rtt_ms=_measure_device_tcp_rtt_ms(ctx.serial),
+        min_bytes=262_144,
+        bandwidth_bps=80_000_000.0,
+    )
     return _dist_record(
         entry,
-        warm_ms=play_ms,
+        warm_ms=warm_ms or cold_ms,
+        cold_ms=cold_ms if warm_ms else (),
         trace=trace,
         t_floor_ms=floor_ms,
-        work_proof=played_servers,
+        work_proof=played_count,
         errors=errors,
         contract_ceiling_ms=45_000.0,
-        details={"serversPlayed": played_servers, "serverTimelineReports": report_counts},
+        details={"serversPlayed": played_count, "serverTimelineReports": report_counts},
     )
 
 
@@ -4508,7 +4564,7 @@ def _op_f05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     if not ctx.has_probe:
         bitmap_producing = _trace_slice_count(trace, "enchron.sub.textureUpload") if errors == 0 else 0
 
-    floor_ms = compute_physical_floor_ms("AC-F3", trace_payload=trace)
+    floor_ms = compute_physical_floor_ms("AC-F3", trace_payload=trace, d_gop=12)
     return _dist_record(
         entry,
         warm_ms=samples_ms,
@@ -5754,6 +5810,7 @@ def _op_h06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             ctx.probe("moonlightProbeHost", {"address": "127.0.0.1", "port": str(ml_port)})
             ctx.probe("moonlightApps", {"hostId": host_id})
             ctx.probe("moonlightStart", {"hostId": host_id, "appId": "1", "title": "Desktop", "presentation": "WINDOW"})
+            ctx.poll_probe_until("residency.playerWindowAlive", equals=True)
             ctx.hold_seconds(0.6 if ctx.is_quick else 1.5, reason="moonlight-session-active-window")
             ctx.probe("moonlightDisconnect", {"quit": "true"})
             ctx.await_probe("playback.isActive", equals=False)

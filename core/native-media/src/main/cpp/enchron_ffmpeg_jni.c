@@ -112,6 +112,22 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeFfmpegBridge_nativeOpenPath(
 }
 
 JNIEXPORT jlong JNICALL
+Java_com_xiongzhipeng_enchron_nativemedia_NativeFfmpegBridge_nativeOpenBluRayPath(
+    JNIEnv *env,
+    jobject thiz,
+    jstring jpath,
+    jint playlistId
+) {
+    (void)thiz;
+    if (!jpath || playlistId < 0) return 0;
+    const char *path = (*env)->GetStringUTFChars(env, jpath, NULL);
+    if (!path) return 0;
+    EnchronDemuxSession *s = enchron_demux_open_bluray_path(path, (uint32_t)playlistId);
+    (*env)->ReleaseStringUTFChars(env, jpath, path);
+    return (jlong)(intptr_t)s;
+}
+
+JNIEXPORT jlong JNICALL
 Java_com_xiongzhipeng_enchron_nativemedia_NativeFfmpegBridge_nativeOpenFd(
     JNIEnv *env,
     jobject thiz,

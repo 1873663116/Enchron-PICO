@@ -9,6 +9,7 @@ import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
 import kotlin.math.PI
+import kotlin.math.abs
 
 internal interface TidalMaterialHandle {
     fun parameterNames(): Set<String>
@@ -316,6 +317,7 @@ class TidalEnvironmentRuntime internal constructor(
 
     private val timeline = TidalMotionTimeline()
     private var lastMix: Float? = null
+    private var lastSkyYaw: Float = Float.NaN
     private var lastSkyQuat: Quat? = null
     private var lastSkyReflectionQuat: Quat? = null
     private var cachedSkyAxis: Vector3 = Vector3.ZERO
@@ -365,19 +367,25 @@ class TidalEnvironmentRuntime internal constructor(
         updateScreen(null, hasScreen = false)
         timeline.prepareForReuse()
         lastMix = null
+        lastSkyYaw = Float.NaN
         lastSkyQuat = null
         lastSkyReflectionQuat = null
         write(timeline.sample(), forceDarkMix = true)
     }
 
     private fun write(sample: TidalMotionTimeline.Sample, forceDarkMix: Boolean) {
+        val mix = sample.darkMix
+        val changed = forceDarkMix || lastMix == null || lastMix != mix
+        val yawMoved = lastSkyYaw.isNaN() || angularDistanceRadians(sample.skyYaw, lastSkyYaw) >= SKY_DRIFT_EPSILON_RAD
+        if (!changed && !yawMoved) {
+            return
+        }
         val sky = Quat(Y_AXIS, sample.skyYaw).times(skyBaseOrientation)
         if (lastSkyQuat != sky) {
             skyTransform.setQuaternion(sky)
             lastSkyQuat = sky
         }
-        val mix = sample.darkMix
-        val changed = forceDarkMix || lastMix == null || lastMix != mix
+        lastSkyYaw = sample.skyYaw
         if (!changed && skyOnlySurfaces.isEmpty()) {
             return
         }
@@ -485,6 +493,13 @@ class TidalEnvironmentRuntime internal constructor(
         private val Y_AXIS: Vector3 = Vector3(0f, 1f, 0f)
         private val Z_AXIS: Vector3 = Vector3(0f, 0f, 1f)
         private val IDENTITY_QUAT: Quat = Quat(0f, 0f, 0f, 1f)
+        private const val TWO_PI_F: Float = (2.0 * PI).toFloat()
+        private const val SKY_DRIFT_EPSILON_RAD: Float = 8e-5f
+
+        private fun angularDistanceRadians(a: Float, b: Float): Float {
+            val raw = abs(a - b) % TWO_PI_F
+            return if (raw > PI.toFloat()) TWO_PI_F - raw else raw
+        }
 
         val REFLECTION_FOLD: Quat = Quat(Vector3(0f, 0f, 1f), PI.toFloat()).conjugate()
 

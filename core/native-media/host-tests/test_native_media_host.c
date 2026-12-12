@@ -1524,6 +1524,71 @@ static void test_ffmpeg_seek_targets_video_stream_keyframe_and_audio_only_fallba
     free(pkt_buf);
 }
 
+static void test_bluray_multi_clip_playlist_ep_map_burst_seek(void) {
+    const char *root = bluray_resolve_corpus_root();
+    if (!root) {
+        return;
+    }
+    char iso_path[1024];
+    snprintf(iso_path, sizeof(iso_path), "%s/Sintel-Editions/Sintel-Editions.iso", root);
+    if (access(iso_path, R_OK) != 0) {
+        return;
+    }
+    char err[256] = {0};
+    PBBlurayCatalog *cat = PBBlurayCatalogOpen(iso_path, err, sizeof(err));
+    CHECK(cat != NULL, "failed to open Sintel-Editions.iso catalog");
+    uint32_t title_count = PBBlurayCatalogCount(cat);
+    CHECK(title_count >= 1, "expected at least one Blu-ray title");
+    uint32_t main_playlist = 0;
+    uint64_t main_dur90k = 0;
+    for (uint32_t i = 0; i < title_count; ++i) {
+        PBBlurayTitleInfo ti;
+        if (PBBlurayCatalogTitleAt(cat, i, &ti)) {
+            if (ti.isMain || ti.duration90k > main_dur90k) {
+                main_playlist = ti.playlistID;
+                main_dur90k = ti.duration90k;
+                if (ti.isMain) break;
+            }
+        }
+    }
+    PBBlurayCatalogClose(cat);
+    CHECK(main_dur90k > 90000ULL, "expected positive Blu-ray playlist duration");
+
+    EnchronDemuxSession *bs = enchron_demux_open_bluray_path(iso_path, main_playlist);
+    CHECK(bs != NULL, "enchron_demux_open_bluray_path failed");
+    char *probe = enchron_demux_probe_json_alloc(bs);
+    CHECK(probe != NULL && strstr(probe, "\"startTimeUs\":0") != NULL, "Blu-ray probe startTimeUs must be normalized to 0");
+    free(probe);
+
+    int64_t dur_us = (int64_t)((main_dur90k * 1000000ULL) / 90000ULL);
+    uint8_t *pkt_buf = (uint8_t *)malloc(2 * 1024 * 1024);
+    CHECK(pkt_buf != NULL, "alloc Blu-ray pkt_buf failed");
+    int64_t vmeta[7] = {0};
+    CHECK(enchron_demux_read_video_packet(bs, pkt_buf, 2 * 1024 * 1024, vmeta) == 0, "initial Blu-ray video packet read failed");
+
+    const double fracs[10] = { 0.15, 0.72, 0.28, 0.85, 0.10, 0.63, 0.35, 0.78, 0.22, 0.50 };
+    for (int r = 0; r < 2; ++r) {
+        for (int i = 0; i < 10; ++i) {
+            int64_t target_us = (int64_t)((double)dur_us * fracs[i]);
+            int64_t ep = (int64_t)(r * 10 + i + 2);
+            CHECK(enchron_demux_seek(bs, target_us, ep), "Blu-ray ep_map seek failed");
+            bool saw_keyframe = false;
+            for (int k = 0; k < 48; ++k) {
+                int rc = enchron_demux_read_video_packet(bs, pkt_buf, 2 * 1024 * 1024, vmeta);
+                CHECK(rc == 0 && vmeta[0] > 0 && vmeta[5] == ep, "Blu-ray post-seek video packet read failed");
+                if (vmeta[4] == 1) {
+                    saw_keyframe = true;
+                    CHECK(vmeta[1] >= 0 && vmeta[1] <= dur_us + 2000000LL, "Blu-ray post-seek normalized PTS out of playlist bounds");
+                    break;
+                }
+            }
+            CHECK(saw_keyframe, "Blu-ray post-seek stream must yield a video keyframe across clip boundaries");
+        }
+    }
+    free(pkt_buf);
+    enchron_demux_close(bs);
+}
+
 static void write_junit_xml(const char *path) {
     FILE *fp = fopen(path, "w");
     if (!fp) {
@@ -1578,6 +1643,7 @@ int main(int argc, char **argv) {
     run_case("test_bitmap_subtitle_pgs_decoder_lifecycle", test_bitmap_subtitle_pgs_decoder_lifecycle);
     run_case("test_ffmpeg_probe_demux_audio_seek_and_custom_io", test_ffmpeg_probe_demux_audio_seek_and_custom_io);
     run_case("test_ffmpeg_seek_targets_video_stream_keyframe_and_audio_only_fallback", test_ffmpeg_seek_targets_video_stream_keyframe_and_audio_only_fallback);
+    run_case("test_bluray_multi_clip_playlist_ep_map_burst_seek", test_bluray_multi_clip_playlist_ep_map_burst_seek);
 
     if (junit_out) {
         write_junit_xml(junit_out);

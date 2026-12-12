@@ -89,6 +89,7 @@ class FaultState:
 
 class FaultableWebDAVServer(ThreadingHTTPServer):
     allow_reuse_address = True
+    daemon_threads = True
 
     def __init__(self, server_address: tuple[str, int], state: FaultState) -> None:
         self.state = state

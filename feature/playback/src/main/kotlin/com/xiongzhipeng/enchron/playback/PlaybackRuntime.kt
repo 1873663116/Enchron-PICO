@@ -750,6 +750,7 @@ class PlaybackRuntime internal constructor(
         event: PlaybackSeekEvent = PlaybackSeekEvent.PROGRESS_BAR,
         summonControls: Boolean = true
     ): Boolean {
+        syncPipelineSnapshot()
         val st = _uiState.value
         if (st.isPlaybackLocked) return false
         if (summonControls && !st.precisionTimelineExpanded && event != PlaybackSeekEvent.PRECISION_TIMELINE) {

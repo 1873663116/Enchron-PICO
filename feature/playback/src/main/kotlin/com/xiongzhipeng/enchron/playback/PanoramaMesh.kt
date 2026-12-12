@@ -11,12 +11,79 @@ import com.pico.spatial.core.ecs.resource.RawMeshDescriptorBuilder
 import com.pico.spatial.core.ecs.resource.RawMeshStreamAttribute
 import com.pico.spatial.core.ecs.resource.RawMeshStreamLayout
 import com.pico.spatial.core.math.Vector3
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 object PanoramaMesh {
     private const val STRIDE_BYTES = 32
+
+    private class CachedGeometry(
+        val vertices: ByteArray,
+        val indices: ByteArray
+    )
+
+    private val geometryCache = ConcurrentHashMap<String, CachedGeometry>()
+
+    private fun resolveGeometry(
+        safeRadius: Float,
+        span: Float,
+        segments: Int,
+        rings: Int,
+        vertexOrder: ByteOrder,
+        indexOrder: ByteOrder
+    ): CachedGeometry {
+        val key = "${(safeRadius * 1000f).toInt()}:${(span * 100f).toInt()}:$segments:$rings:$vertexOrder:$indexOrder"
+        geometryCache[key]?.let { return it }
+        val cols = segments + 1
+        val rows = rings + 1
+        val vBuf = ByteBuffer.allocate(cols * rows * STRIDE_BYTES).order(vertexOrder)
+        val spanRad = span * PI.toFloat() / 180f
+        val lonStart = -spanRad / 2f
+        val inv = if (safeRadius > 0f) 1f / safeRadius else 0f
+        for (row in 0 until rows) {
+            val rowFraction = row.toFloat() / rings.toFloat()
+            val lat = (0.5f - rowFraction) * PI.toFloat()
+            val cosLat = cos(lat)
+            val sinLat = sin(lat)
+            for (col in 0 until cols) {
+                val u = col.toFloat() / segments.toFloat()
+                val lon = lonStart + u * spanRad
+                val x = safeRadius * cosLat * sin(lon)
+                val y = safeRadius * sinLat
+                val z = -safeRadius * cosLat * cos(lon)
+                vBuf.putFloat(x)
+                vBuf.putFloat(y)
+                vBuf.putFloat(z)
+                vBuf.putFloat(x * inv)
+                vBuf.putFloat(y * inv)
+                vBuf.putFloat(z * inv)
+                vBuf.putFloat(u)
+                vBuf.putFloat(1f - rowFraction)
+            }
+        }
+        val iBuf = ByteBuffer.allocate(segments * rings * 6 * 2).order(indexOrder)
+        for (row in 0 until rings) {
+            for (col in 0 until segments) {
+                val topLeft = row * cols + col
+                val topRight = topLeft + 1
+                val bottomLeft = topLeft + cols
+                val bottomRight = bottomLeft + 1
+                iBuf.putShort(topLeft.toShort())
+                iBuf.putShort(bottomLeft.toShort())
+                iBuf.putShort(topRight.toShort())
+                iBuf.putShort(topRight.toShort())
+                iBuf.putShort(bottomLeft.toShort())
+                iBuf.putShort(bottomRight.toShort())
+            }
+        }
+        val built = CachedGeometry(vBuf.array(), iBuf.array())
+        geometryCache.putIfAbsent(key, built)
+        return geometryCache[key] ?: built
+    }
 
     fun create(
         radius: Float,
@@ -72,52 +139,19 @@ object PanoramaMesh {
             RawMesh.create(desc).use { rawMesh ->
                 check(
                     rawMesh.populateVertexBuffer(0) { buffer ->
-                        val spanRad = span * PI.toFloat() / 180f
-                        val lonStart = -spanRad / 2f
-                        for (row in 0 until rows) {
-                            val rowFraction = row.toFloat() / rings.toFloat()
-                            val lat = (0.5f - rowFraction) * PI.toFloat()
-                            val cosLat = cos(lat)
-                            val sinLat = sin(lat)
-                            for (col in 0 until cols) {
-                                val u = col.toFloat() / segments.toFloat()
-                                val lon = lonStart + u * spanRad
-                                val x = safeRadius * cosLat * sin(lon)
-                                val y = safeRadius * sinLat
-                                val z = -safeRadius * cosLat * cos(lon)
-                                val base = ((row * cols) + col) * STRIDE_BYTES
-                                buffer.putFloat(base, x)
-                                buffer.putFloat(base + 4, y)
-                                buffer.putFloat(base + 8, z)
-                                val inv = if (safeRadius > 0f) 1f / safeRadius else 0f
-                                buffer.putFloat(base + 12, x * inv)
-                                buffer.putFloat(base + 16, y * inv)
-                                buffer.putFloat(base + 20, z * inv)
-                                buffer.putFloat(base + 24, u)
-                                buffer.putFloat(base + 28, 1f - rowFraction)
-                            }
-                        }
+                        val geom = resolveGeometry(safeRadius, span, segments, rings, buffer.order(), buffer.order())
+                        val dup = buffer.duplicate()
+                        dup.position(0)
+                        dup.put(geom.vertices)
                         true
                     }
                 )
                 check(
                     rawMesh.populateIndicesBuffer { buffer ->
-                        var index = 0
-                        for (row in 0 until rings) {
-                            for (col in 0 until segments) {
-                                val topLeft = row * cols + col
-                                val topRight = topLeft + 1
-                                val bottomLeft = topLeft + cols
-                                val bottomRight = bottomLeft + 1
-                                buffer.putShort(index * 2, topLeft.toShort())
-                                buffer.putShort(index * 2 + 2, bottomLeft.toShort())
-                                buffer.putShort(index * 2 + 4, topRight.toShort())
-                                buffer.putShort(index * 2 + 6, topRight.toShort())
-                                buffer.putShort(index * 2 + 8, bottomLeft.toShort())
-                                buffer.putShort(index * 2 + 10, bottomRight.toShort())
-                                index += 6
-                            }
-                        }
+                        val geom = resolveGeometry(safeRadius, span, segments, rings, buffer.order(), buffer.order())
+                        val dup = buffer.duplicate()
+                        dup.position(0)
+                        dup.put(geom.indices)
                         true
                     }
                 )

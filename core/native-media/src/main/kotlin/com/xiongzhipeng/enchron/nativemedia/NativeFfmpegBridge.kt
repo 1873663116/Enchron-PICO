@@ -280,6 +280,12 @@ class NativeFfmpegSession private constructor(
             return if (h != 0L) NativeFfmpegSession(h) else null
         }
 
+        fun openBluRayPath(path: String, playlistId: Int): NativeFfmpegSession? {
+            NativeMediaRuntime.ensureLoaded()
+            val h = NativeFfmpegBridge.nativeOpenBluRayPath(path, playlistId)
+            return if (h != 0L) NativeFfmpegSession(h) else null
+        }
+
         fun openFd(fd: Int, declaredLength: Long = -1L): NativeFfmpegSession? {
             NativeMediaRuntime.ensureLoaded()
             val h = NativeFfmpegBridge.nativeOpenFd(fd, declaredLength)
@@ -296,6 +302,7 @@ class NativeFfmpegSession private constructor(
 
 internal object NativeFfmpegBridge {
     external fun nativeOpenPath(path: String): Long
+    external fun nativeOpenBluRayPath(path: String, playlistId: Int): Long
     external fun nativeOpenFd(fd: Int, declaredLength: Long): Long
     external fun nativeOpenByteSource(callback: NativeByteSourceCallback, declaredLength: Long): Long
     external fun nativeInterrupt(handle: Long)

@@ -1,6 +1,7 @@
 #include "enchron_ffmpeg_core.h"
 #include "enchron_strbuf.h"
 #include "enchron_trace.h"
+#include "vendor/BluRayDiscBridge.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -68,6 +69,7 @@ typedef struct EnchronStreamLane {
 typedef struct EnchronAvioState {
     int posix_fd;
     bool owns_fd;
+    PBBlurayReader *bluray_disc;
     int64_t pos;
     int64_t length;
     EnchronByteSourceVTable vt;
@@ -140,6 +142,19 @@ static int enchron_avio_read(void *opaque, uint8_t *buf, int buf_size) {
     if (atomic_load(&st->interrupted)) {
         return AVERROR_EXIT;
     }
+    if (st->bluray_disc) {
+        enchron_trace_begin("enchron.bluray.read");
+        int got = PBBlurayRead(st->bluray_disc, buf, buf_size);
+        enchron_trace_end();
+        if (got == 0) {
+            return AVERROR_EOF;
+        }
+        if (got < 0) {
+            return atomic_load(&st->interrupted) ? AVERROR_EXIT : AVERROR(EIO);
+        }
+        st->pos += (int64_t)got;
+        return got;
+    }
     if (st->posix_fd >= 0) {
         ssize_t got = pread(st->posix_fd, buf, (size_t)buf_size, (off_t)st->pos);
         if (got < 0) {
@@ -197,6 +212,20 @@ static int64_t enchron_avio_seek(void *opaque, int64_t offset, int whence) {
     if (st->length >= 0 && target > st->length) {
         target = st->length;
     }
+    if (st->bluray_disc) {
+        if ((uint64_t)target != PBBlurayTell(st->bluray_disc)) {
+            enchron_trace_begin("enchron.bluray.read");
+            int64_t landed = PBBluraySeekBytes(st->bluray_disc, (uint64_t)target);
+            enchron_trace_end();
+            if (landed < 0) {
+                return AVERROR(EIO);
+            }
+            st->pos = landed;
+            return landed;
+        }
+        st->pos = target;
+        return target;
+    }
     st->pos = target;
     return target;
 }
@@ -218,7 +247,13 @@ static void lane_clear(EnchronStreamLane *lane) {
 }
 
 static int64_t session_start_time_us(const EnchronDemuxSession *s) {
-    if (!s || !s->fmt_ctx || s->fmt_ctx->start_time == AV_NOPTS_VALUE) {
+    if (!s || !s->fmt_ctx) {
+        return 0;
+    }
+    if (s->io_state && s->io_state->bluray_disc) {
+        return 0;
+    }
+    if (s->fmt_ctx->start_time == AV_NOPTS_VALUE) {
         return 0;
     }
     return s->fmt_ctx->start_time;
@@ -498,6 +533,59 @@ static int pump_until_lane_has_packet_locked(EnchronDemuxSession *s, int target_
             result = ret;
             goto done;
         }
+        PBBlurayReader *disc = s->io_state ? s->io_state->bluray_disc : NULL;
+        if (disc && pkt->pos >= 0 && pkt->stream_index >= 0 && (unsigned int)pkt->stream_index < s->fmt_ctx->nb_streams) {
+            PBBlurayClipInfo clip;
+            uint32_t clip_count = PBBlurayReaderClipCount(disc);
+            uint32_t clip_idx = 0;
+            for (; clip_idx < clip_count; ++clip_idx) {
+                if (PBBlurayReaderClipAt(disc, clip_idx, &clip) &&
+                    (uint64_t)pkt->pos >= clip.byteStart &&
+                    (uint64_t)pkt->pos < clip.byteEnd) {
+                    break;
+                }
+            }
+            if (clip_idx < clip_count) {
+                AVStream *src_stream = s->fmt_ctx->streams[pkt->stream_index];
+                if (src_stream->codecpar->codec_type == AVMEDIA_TYPE_AUDIO &&
+                    pkt->pts != AV_NOPTS_VALUE &&
+                    av_compare_ts(
+                        pkt->pts,
+                        src_stream->time_base,
+                        (int64_t)clip.outTime90k,
+                        (AVRational){1, 90000}
+                    ) >= 0) {
+                    av_packet_free(&pkt);
+                    continue;
+                }
+                int64_t ts_offset = av_rescale_q(
+                    (int64_t)clip.startTime90k - (int64_t)clip.inTime90k,
+                    (AVRational){1, 90000},
+                    src_stream->time_base
+                );
+                if (pkt->pts != AV_NOPTS_VALUE) pkt->pts += ts_offset;
+                if (pkt->dts != AV_NOPTS_VALUE) pkt->dts += ts_offset;
+                for (uint32_t ord = 0; ord < clip.streamCount; ++ord) {
+                    PBBlurayStreamInfo cur_si;
+                    PBBlurayStreamInfo first_si;
+                    if (!PBBlurayReaderStreamAt(disc, clip_idx, ord, &cur_si) ||
+                        cur_si.pid != src_stream->id ||
+                        !PBBlurayReaderStreamAt(disc, 0, ord, &first_si) ||
+                        first_si.kind != cur_si.kind ||
+                        first_si.codingType != cur_si.codingType) {
+                        continue;
+                    }
+                    for (unsigned int s_idx = 0; s_idx < s->fmt_ctx->nb_streams; ++s_idx) {
+                        if (s->fmt_ctx->streams[s_idx]->id == first_si.pid) {
+                            av_packet_rescale_ts(pkt, src_stream->time_base, s->fmt_ctx->streams[s_idx]->time_base);
+                            pkt->stream_index = (int)s_idx;
+                            break;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
         int idx = pkt->stream_index;
         if (idx >= 0 && idx < s->lane_count) {
             AVRational tb = s->fmt_ctx->streams[idx]->time_base;
@@ -739,6 +827,50 @@ EnchronDemuxSession *enchron_demux_open_custom(EnchronByteSourceVTable vt, int64
     return s;
 }
 
+EnchronDemuxSession *enchron_demux_open_bluray_path(const char *path, uint32_t playlist_id) {
+    if (!path) {
+        return NULL;
+    }
+    char err[256] = {0};
+    PBBlurayReader *disc = PBBlurayOpen(path, playlist_id, err, sizeof(err));
+    if (!disc) {
+        return NULL;
+    }
+    EnchronDemuxSession *s = alloc_session();
+    if (!s) {
+        PBBlurayClose(disc);
+        return NULL;
+    }
+    EnchronAvioState *io = (EnchronAvioState *)calloc(1, sizeof(EnchronAvioState));
+    if (!io) {
+        PBBlurayClose(disc);
+        enchron_demux_close(s);
+        return NULL;
+    }
+    io->posix_fd = -1;
+    io->owns_fd = false;
+    io->bluray_disc = disc;
+    io->pos = 0;
+    io->length = (int64_t)PBBluraySize(disc);
+    atomic_store(&io->interrupted, false);
+    s->io_state = io;
+    s->avio_buf = (uint8_t *)av_malloc(ENCHRON_AVIO_BUFFER_SIZE);
+    s->avio_ctx = avio_alloc_context(
+        s->avio_buf,
+        ENCHRON_AVIO_BUFFER_SIZE,
+        0,
+        io,
+        enchron_avio_read,
+        NULL,
+        enchron_avio_seek
+    );
+    if (!s->avio_ctx || !init_session_format(s, NULL)) {
+        enchron_demux_close(s);
+        return NULL;
+    }
+    return s;
+}
+
 void enchron_demux_interrupt(EnchronDemuxSession *s) {
     if (!s) {
         return;
@@ -746,6 +878,9 @@ void enchron_demux_interrupt(EnchronDemuxSession *s) {
     atomic_store(&s->interrupted, true);
     if (s->io_state) {
         atomic_store(&s->io_state->interrupted, true);
+        if (s->io_state->bluray_disc) {
+            PBBlurayReaderSetInterrupted(s->io_state->bluray_disc, true);
+        }
     }
 }
 
@@ -756,6 +891,9 @@ void enchron_demux_close(EnchronDemuxSession *s) {
     atomic_store(&s->interrupted, true);
     if (s->io_state) {
         atomic_store(&s->io_state->interrupted, true);
+        if (s->io_state->bluray_disc) {
+            PBBlurayReaderSetInterrupted(s->io_state->bluray_disc, true);
+        }
     }
     pthread_mutex_lock(&s->lock);
     destroy_audio_decoder_locked(s);
@@ -779,6 +917,10 @@ void enchron_demux_close(EnchronDemuxSession *s) {
         av_freep(&s->avio_buf);
     }
     if (s->io_state) {
+        if (s->io_state->bluray_disc) {
+            PBBlurayClose(s->io_state->bluray_disc);
+            s->io_state->bluray_disc = NULL;
+        }
         if (s->io_state->owns_fd && s->io_state->posix_fd >= 0) {
             close(s->io_state->posix_fd);
         }
@@ -823,6 +965,13 @@ char *enchron_demux_probe_json_alloc(EnchronDemuxSession *s) {
 
     int64_t dur_us = (fc->duration != AV_NOPTS_VALUE && fc->duration > 0) ? fc->duration : 0;
     int64_t start_us = (fc->start_time != AV_NOPTS_VALUE) ? fc->start_time : 0;
+    if (s->io_state && s->io_state->bluray_disc) {
+        uint64_t bd_dur90k = PBBlurayDuration(s->io_state->bluray_disc);
+        if (bd_dur90k > 0) {
+            dur_us = av_rescale_q((int64_t)bd_dur90k, (AVRational){1, 90000}, AV_TIME_BASE_Q);
+        }
+        start_us = 0;
+    }
 
     EnchronStrBuf sb;
     enchron_sb_init(&sb);
@@ -1311,42 +1460,62 @@ bool enchron_demux_seek(EnchronDemuxSession *s, int64_t target_us, int64_t new_e
         avcodec_flush_buffers(s->audio_decoder);
     }
     int64_t clamped_target_us = target_us < 0 ? 0 : target_us;
-    int64_t seek_ts = clamped_target_us;
-    if (s->fmt_ctx->start_time != AV_NOPTS_VALUE) {
-        seek_ts += s->fmt_ctx->start_time;
-    }
     int ret = -1;
-    if (s->video_stream_index >= 0 &&
-        (unsigned int)s->video_stream_index < s->fmt_ctx->nb_streams) {
-        AVStream *vst = s->fmt_ctx->streams[s->video_stream_index];
-        if (vst && vst->time_base.num > 0 && vst->time_base.den > 0) {
-            int64_t video_seek_ts = av_rescale_q(seek_ts, AV_TIME_BASE_Q, vst->time_base);
-            if (s->fmt_ctx->start_time == AV_NOPTS_VALUE && vst->start_time != AV_NOPTS_VALUE) {
-                video_seek_ts += vst->start_time;
-            }
-            ret = av_seek_frame(
-                s->fmt_ctx,
-                s->video_stream_index,
-                video_seek_ts,
-                AVSEEK_FLAG_BACKWARD
-            );
-            if (ret < 0) {
-                ret = avformat_seek_file(
-                    s->fmt_ctx,
-                    s->video_stream_index,
-                    INT64_MIN,
-                    video_seek_ts,
-                    video_seek_ts,
-                    0
-                );
+    if (s->io_state && s->io_state->bluray_disc) {
+        PBBlurayReader *disc = s->io_state->bluray_disc;
+        uint64_t dur90k = PBBlurayDuration(disc);
+        int64_t raw90k = av_rescale_q(clamped_target_us, AV_TIME_BASE_Q, (AVRational){1, 90000});
+        uint64_t target90k = raw90k > 0 ? (uint64_t)raw90k : 0ULL;
+        if (dur90k > 0 && target90k >= dur90k) {
+            target90k = dur90k > 45000 ? (dur90k - 45000) : 0ULL;
+        }
+        enchron_trace_begin("enchron.bluray.read");
+        int64_t byte_pos = PBBluraySeekTime(disc, target90k);
+        enchron_trace_end();
+        if (byte_pos >= 0 && s->fmt_ctx->pb) {
+            s->io_state->pos = byte_pos;
+            if (avio_seek(s->fmt_ctx->pb, byte_pos, SEEK_SET) >= 0) {
+                avformat_flush(s->fmt_ctx);
+                ret = 0;
             }
         }
-    }
-    if (ret < 0) {
-        ret = av_seek_frame(s->fmt_ctx, -1, seek_ts, AVSEEK_FLAG_BACKWARD);
-    }
-    if (ret < 0) {
-        ret = avformat_seek_file(s->fmt_ctx, -1, INT64_MIN, seek_ts, seek_ts, 0);
+    } else {
+        int64_t seek_ts = clamped_target_us;
+        if (s->fmt_ctx->start_time != AV_NOPTS_VALUE) {
+            seek_ts += s->fmt_ctx->start_time;
+        }
+        if (s->video_stream_index >= 0 &&
+            (unsigned int)s->video_stream_index < s->fmt_ctx->nb_streams) {
+            AVStream *vst = s->fmt_ctx->streams[s->video_stream_index];
+            if (vst && vst->time_base.num > 0 && vst->time_base.den > 0) {
+                int64_t video_seek_ts = av_rescale_q(seek_ts, AV_TIME_BASE_Q, vst->time_base);
+                if (s->fmt_ctx->start_time == AV_NOPTS_VALUE && vst->start_time != AV_NOPTS_VALUE) {
+                    video_seek_ts += vst->start_time;
+                }
+                ret = av_seek_frame(
+                    s->fmt_ctx,
+                    s->video_stream_index,
+                    video_seek_ts,
+                    AVSEEK_FLAG_BACKWARD
+                );
+                if (ret < 0) {
+                    ret = avformat_seek_file(
+                        s->fmt_ctx,
+                        s->video_stream_index,
+                        INT64_MIN,
+                        video_seek_ts,
+                        video_seek_ts,
+                        0
+                    );
+                }
+            }
+        }
+        if (ret < 0) {
+            ret = av_seek_frame(s->fmt_ctx, -1, seek_ts, AVSEEK_FLAG_BACKWARD);
+        }
+        if (ret < 0) {
+            ret = avformat_seek_file(s->fmt_ctx, -1, INT64_MIN, seek_ts, seek_ts, 0);
+        }
     }
     s->eof_reached = false;
     s->epoch = new_epoch;

@@ -1,6 +1,6 @@
 package com.xiongzhipeng.enchron.playback
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -18,7 +18,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -26,12 +25,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -84,9 +86,6 @@ fun PlayerWindowScreen(
     val state by remember(runtime) {
         runtime.structuralChromeStateFlow
     }.collectAsState(initial = runtime.uiState.value.structuralChromeSlice())
-    val loadingSlice by remember(runtime) {
-        runtime.loadingSliceFlow
-    }.collectAsState(initial = runtime.uiState.value.toLoadingSlice())
     val surfaceState by remember(runtime) {
         runtime.windowVideoSurfaceStateFlow
     }.collectAsState(initial = runtime.uiState.value.toWindowVideoSurfaceState())
@@ -166,40 +165,15 @@ fun PlayerWindowScreen(
             )
         }
 
-        val loadingVisibility = if (loadingSlice.loadingStage != null) {
-            PlaybackLoadingVisibility.LOADING
-        } else {
-            PlaybackLoadingVisibility.NONE
-        }
-        val externalSession = state.externalSession
-        val isStreamingConnecting = externalSession != null && (
-            externalSession.isLoadingProvider?.invoke()
-                ?: (state.pipeline.surfaceOwner == SurfaceOwnerKind.NONE)
-            )
-        val showWindowLoading = !suppressLoadingOverlay && WindowPlaybackLoadingVisibility.shouldShow(
-            hasPlaybackError = loadingSlice.activeIssue != null,
-            loadingVisibility = if (isStreamingConnecting) PlaybackLoadingVisibility.LOADING else loadingVisibility,
-            isPresentationTransitionActive = loadingSlice.isPresentationTransitionActive
+        WindowLoadingRingHost(
+            runtime = runtime,
+            externalSession = state.externalSession,
+            surfaceOwner = state.pipeline.surfaceOwner,
+            suppressLoadingOverlay = suppressLoadingOverlay,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .offset(z = DesignTokens.Window.loadingOverlayFrontOffsetZ)
         )
-        if (showWindowLoading) {
-            EnchronLoadingRing(
-                sourceReadBytesPerSecondProvider = if (isStreamingConnecting) {
-                    null
-                } else {
-                    { runtime.uiState.value.pipeline.sourceReadBytesPerSecond }
-                },
-                sourceReadPendingSecondsProvider = if (isStreamingConnecting) {
-                    null
-                } else {
-                    { runtime.uiState.value.pipeline.sourceReadPendingSeconds }
-                },
-                statusLinesProvider = if (isStreamingConnecting) externalSession?.statusLinesProvider else null,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .offset(z = DesignTokens.Window.loadingOverlayFrontOffsetZ)
-                    .semantics { testTag = "PlayerUI-loading-spinner" }
-            )
-        }
 
         val activeSurfacePreview = state.surfaceGesturePreview
         if (activeSurfacePreview != null) {
@@ -211,10 +185,8 @@ fun PlayerWindowScreen(
             )
         }
 
-        AnimatedVisibility(
+        ResidentChromeFadeHost(
             visible = (state.controlsVisible && state.showsWindowBottomChrome) || developerStatsEnabled,
-            enter = EnchronTransitions.chromeFadeIn,
-            exit = EnchronTransitions.chromeFadeOut,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
@@ -233,30 +205,35 @@ fun PlayerWindowScreen(
                 if (developerStatsEnabled) {
                     LivePlayerDeveloperStatsHud(runtime = runtime)
                 }
-                if (state.controlsVisible && state.showsWindowBottomChrome) {
-                    PlayerTopChromeBar(
-                        state = state,
-                        onClosePlayback = {
-                            runtime.stopPlayback()
-                            onClosePlayerWindow()
-                        },
-                        onToggleImmersive = {
-                            onEnterImmersiveStage(null, null)
-                        },
-                        onSelectEnvironmentAndEnter = { env, appearance ->
-                            onEnterImmersiveStage(env, appearance)
-                        },
-                        onUpdatePictureFormat = { runtime.setPictureFormat(it) },
-                        onRestoreAutomaticFormat = { runtime.restoreAutomaticPictureFormat() },
-                        onSelectAudio = { runtime.selectAudioTrack(it) },
-                        onSelectSubtitle = { runtime.selectSubtitleTrack(it) },
-                        onSetRate = { runtime.setPlaybackRate(it) },
-                        onSelectEpisode = { runtime.selectQueueIndex(it) },
-                        onPopupVisibilityChanged = { open ->
-                            runtime.openMenu(if (open) PlayerMenuRoute.ROOT else PlayerMenuRoute.NONE)
+                PlayerTopChromeBar(
+                    state = state,
+                    onClosePlayback = {
+                        runtime.stopPlayback()
+                        onClosePlayerWindow()
+                    },
+                    onToggleImmersive = {
+                        onEnterImmersiveStage(null, null)
+                    },
+                    onSelectEnvironmentAndEnter = { env, appearance ->
+                        onEnterImmersiveStage(env, appearance)
+                    },
+                    onUpdatePictureFormat = { runtime.setPictureFormat(it) },
+                    onRestoreAutomaticFormat = { runtime.restoreAutomaticPictureFormat() },
+                    onSelectAudio = { runtime.selectAudioTrack(it) },
+                    onSelectSubtitle = { runtime.selectSubtitleTrack(it) },
+                    onSetRate = { runtime.setPlaybackRate(it) },
+                    onSelectEpisode = { runtime.selectQueueIndex(it) },
+                    onPopupVisibilityChanged = { open ->
+                        runtime.openMenu(if (open) PlayerMenuRoute.ROOT else PlayerMenuRoute.NONE)
+                    },
+                    modifier = Modifier.let { base ->
+                        if (!(state.controlsVisible && state.showsWindowBottomChrome)) {
+                            base.graphicsLayer { alpha = 0f }.clearAndSetSemantics {}
+                        } else {
+                            base
                         }
-                    )
-                }
+                    }
+                )
             }
         }
 
@@ -270,10 +247,8 @@ fun PlayerWindowScreen(
             ),
             enableMaterialBackground = false
         ) {
-            AnimatedVisibility(
-                visible = state.controlsVisible && state.showsWindowBottomChrome,
-                enter = EnchronTransitions.chromeFadeIn,
-                exit = EnchronTransitions.chromeFadeOut
+            ResidentChromeFadeHost(
+                visible = state.controlsVisible && state.showsWindowBottomChrome
             ) {
                 WindowPlaybackBottomDeck(
                     state = state,
@@ -371,21 +346,19 @@ private fun SpatialWindowVideoSurface(
         syncPhysicalMetrics(content, containerSizePx)
     }
 
-    key(surfaceState.windowRigGeneration) {
-        WindowVideoRigBinding(
-            runtime = runtime,
-            surfaceState = surfaceState,
-            aspectRatio = aspectRatio,
-            spatialContent = spatialContent,
-            measuredMeters = measuredMeters,
-            measuredCenterOffset = measuredCenterOffset,
-            measuredCornerRadiusMeters = measuredCornerRadiusMeters,
-            containerSizePx = containerSizePx,
-            dragYawRadians = dragYawRadians,
-            dragPitchRadians = dragPitchRadians,
-            dragRotationEnabled = dragRotationEnabled
-        )
-    }
+    WindowVideoRigBinding(
+        runtime = runtime,
+        surfaceState = surfaceState,
+        aspectRatio = aspectRatio,
+        spatialContent = spatialContent,
+        measuredMeters = measuredMeters,
+        measuredCenterOffset = measuredCenterOffset,
+        measuredCornerRadiusMeters = measuredCornerRadiusMeters,
+        containerSizePx = containerSizePx,
+        dragYawRadians = dragYawRadians,
+        dragPitchRadians = dragPitchRadians,
+        dragRotationEnabled = dragRotationEnabled
+    )
 
     Box(
         modifier = modifier
@@ -452,7 +425,7 @@ private fun WindowVideoRigBinding(
         } else {
             rig.setScreenOpacity(1f)
         }
-        val acquired = rig.acquireSurface()
+        val acquired = rig.ensureSurfaceForGeneration(currentState.windowRigGeneration)
         acquiredSurface = acquired
         if (!currentState.presentation.usesImmersiveStage && currentState.targetRendererMayBind) {
             acquired?.let { surface ->
@@ -464,31 +437,33 @@ private fun WindowVideoRigBinding(
             }
         }
         onDispose {
+            val disposedSurface = acquiredSurface
             acquiredSurface = null
             spatialContent?.let { content ->
                 runCatching { content.removeEntity(rig.rootEntity) }
             }
             runCatching { rig.rootEntity.removeFromParent() }
             runtime.detachSpatialAudioEntity(rig.screenEntity)
-            runtime.detachSurface(SurfaceOwnerKind.WINDOW, acquired)
+            runtime.detachSurface(SurfaceOwnerKind.WINDOW, disposedSurface)
             rig.close()
         }
     }
 
     LaunchedEffect(
+        surfaceState.windowRigGeneration,
         surfaceState.presentation,
         surfaceState.targetRendererMayBind,
         surfaceState.surfaceOwner,
-        acquiredSurface,
         localContext
     ) {
-        val surface = acquiredSurface ?: return@LaunchedEffect
-        if (!surfaceState.presentation.usesImmersiveStage &&
-            surfaceState.targetRendererMayBind &&
-            surfaceState.surfaceOwner != SurfaceOwnerKind.WINDOW
-        ) {
-            runtime.attachSurface(SurfaceOwnerKind.WINDOW, surface)
-            runtime.attachSpatialAudioEntity(rig.screenEntity, localContext)
+        if (!surfaceState.presentation.usesImmersiveStage && surfaceState.targetRendererMayBind) {
+            val surface = rig.ensureSurfaceForGeneration(surfaceState.windowRigGeneration) ?: return@LaunchedEffect
+            val previousSurface = acquiredSurface
+            acquiredSurface = surface
+            if (surfaceState.surfaceOwner != SurfaceOwnerKind.WINDOW || previousSurface !== surface) {
+                runtime.attachSurface(SurfaceOwnerKind.WINDOW, surface)
+                runtime.attachSpatialAudioEntity(rig.screenEntity, localContext)
+            }
         }
     }
 
@@ -569,6 +544,118 @@ private fun WindowVideoRigBinding(
                 rig.rootEntity.components.set(it)
             }
             tc.setQuaternion(rotation)
+        }
+    }
+}
+
+@Composable
+private fun WindowLoadingRingHost(
+    runtime: PlaybackRuntime,
+    externalSession: ExternalVideoSessionDescriptor?,
+    surfaceOwner: SurfaceOwnerKind,
+    suppressLoadingOverlay: Boolean,
+    modifier: Modifier = Modifier
+) {
+    if (suppressLoadingOverlay) return
+    val loadingSlice by remember(runtime) {
+        runtime.loadingSliceFlow
+    }.collectAsState(initial = runtime.uiState.value.toLoadingSlice())
+    val loadingVisibility = if (loadingSlice.loadingStage != null) {
+        PlaybackLoadingVisibility.LOADING
+    } else {
+        PlaybackLoadingVisibility.NONE
+    }
+    val isStreamingConnecting = externalSession != null && (
+        externalSession.isLoadingProvider?.invoke()
+            ?: (surfaceOwner == SurfaceOwnerKind.NONE)
+        )
+    val showWindowLoading = WindowPlaybackLoadingVisibility.shouldShow(
+        hasPlaybackError = loadingSlice.activeIssue != null,
+        loadingVisibility = if (isStreamingConnecting) PlaybackLoadingVisibility.LOADING else loadingVisibility,
+        isPresentationTransitionActive = loadingSlice.isPresentationTransitionActive
+    )
+    ResidentImmediateHost(
+        visible = showWindowLoading,
+        modifier = modifier
+    ) {
+        EnchronLoadingRing(
+            sourceReadBytesPerSecondProvider = if (isStreamingConnecting) {
+                null
+            } else {
+                { runtime.uiState.value.pipeline.sourceReadBytesPerSecond }
+            },
+            sourceReadPendingSecondsProvider = if (isStreamingConnecting) {
+                null
+            } else {
+                { runtime.uiState.value.pipeline.sourceReadPendingSeconds }
+            },
+            statusLinesProvider = if (isStreamingConnecting) externalSession?.statusLinesProvider else null,
+            active = showWindowLoading,
+            modifier = if (showWindowLoading) {
+                Modifier.semantics { testTag = "PlayerUI-loading-spinner" }
+            } else {
+                Modifier
+            }
+        )
+    }
+}
+
+@Composable
+private fun ResidentChromeFadeHost(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val alpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = EnchronTransitions.controlsFloatSpec,
+        label = "ResidentChromeFade"
+    )
+    val hidden = !visible && alpha <= 0.001f
+    Layout(
+        content = content,
+        modifier = modifier
+            .graphicsLayer { this.alpha = alpha }
+            .let { base -> if (!visible) base.clearAndSetSemantics {} else base }
+    ) { measurables, constraints ->
+        if (hidden || measurables.isEmpty()) {
+            layout(0, 0) {}
+        } else {
+            val placeables = measurables.map { it.measure(constraints) }
+            val width = placeables.maxOf { it.width }
+            val height = placeables.maxOf { it.height }
+            layout(width, height) {
+                for (p in placeables) {
+                    p.placeRelative(0, 0)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResidentImmediateHost(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Layout(
+        content = content,
+        modifier = modifier
+            .graphicsLayer { alpha = if (visible) 1f else 0f }
+            .let { base -> if (!visible) base.clearAndSetSemantics {} else base }
+    ) { measurables, constraints ->
+        if (!visible || measurables.isEmpty()) {
+            layout(0, 0) {}
+        } else {
+            val placeables = measurables.map { it.measure(constraints) }
+            val width = placeables.maxOf { it.width }
+            val height = placeables.maxOf { it.height }
+            layout(width, height) {
+                for (p in placeables) {
+                    p.placeRelative(0, 0)
+                }
+            }
         }
     }
 }
@@ -870,10 +957,8 @@ fun ImmersiveCinemaStage(
                             if (developerStatsEnabled) {
                                 LivePlayerDeveloperStatsHud(runtime = runtime)
                             }
-                            AnimatedVisibility(
-                                visible = state.controlsVisible,
-                                enter = EnchronTransitions.chromeFadeIn,
-                                exit = EnchronTransitions.chromeFadeOut
+                            ResidentChromeFadeHost(
+                                visible = state.controlsVisible
                             ) {
                                 PlaybackControlOverlay(
                                     state = state,

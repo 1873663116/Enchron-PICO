@@ -566,6 +566,10 @@ class ContainerIndexMediaByteSource(
         session.discard()
     }
 
+    override fun onSeek() {
+        delegate.onSeek()
+    }
+
     override fun cancel() {
         cancelled.set(true)
         delegate.cancel()

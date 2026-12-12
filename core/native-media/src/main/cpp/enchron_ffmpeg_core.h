@@ -17,6 +17,7 @@ typedef struct EnchronByteSourceVTable {
 EnchronDemuxSession *enchron_demux_open_path(const char *path);
 EnchronDemuxSession *enchron_demux_open_fd(int fd, int64_t declared_length);
 EnchronDemuxSession *enchron_demux_open_custom(EnchronByteSourceVTable vt, int64_t declared_length);
+EnchronDemuxSession *enchron_demux_open_bluray_path(const char *path, uint32_t playlist_id);
 void enchron_demux_interrupt(EnchronDemuxSession *s);
 void enchron_demux_close(EnchronDemuxSession *s);
 

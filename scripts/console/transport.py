@@ -275,7 +275,11 @@ def resolve_device_serial(preferred: str | None = None, env: dict[str, str] | No
         or resolved_env.get("ENCHRON_ADB_SERIAL", "").strip()
     )
     now = time.monotonic()
-    if not explicit and _CACHED_SERIAL is not None and (now - _CACHED_SERIAL[1]) < _SERIAL_CACHE_TTL_SEC:
+    if (
+        _CACHED_SERIAL is not None
+        and (now - _CACHED_SERIAL[1]) < _SERIAL_CACHE_TTL_SEC
+        and (not explicit or _CACHED_SERIAL[0] == explicit)
+    ):
         return _CACHED_SERIAL[0]
     online = _adb_wire_devices()
     if online is None:
@@ -288,7 +292,10 @@ def resolve_device_serial(preferred: str | None = None, env: dict[str, str] | No
             if "\tdevice" in line
         ]
     if explicit:
-        return explicit if explicit in online else None
+        if explicit in online:
+            _CACHED_SERIAL = (explicit, now)
+            return explicit
+        return None
     emu = next((s for s in online if s.startswith("emulator-")), None)
     chosen = emu or (online[0] if online else None)
     if chosen:
@@ -2288,7 +2295,14 @@ def _main_thread_running_sql(pkg: str) -> str:
         "), spatial_engine_hooks AS ("
         " SELECT s.id, s.track_id, s.ts, s.ts + s.dur AS end_ts, mtk.utid"
         " FROM slice s JOIN main_tracks mtk ON s.track_id = mtk.track_id"
-        " WHERE ((s.depth = 1 AND (s.name = 'Choreographer#beginSpatialFrame' OR s.name = 'Choreographer#endSpatialFrame')) OR (s.depth = 2 AND s.name = '3d_ec')) AND s.dur > 0"
+        " WHERE s.depth >= 1 AND s.dur > 0 AND ("
+        " s.name = 'Choreographer#beginSpatialFrame'"
+        " OR s.name = 'Choreographer#endSpatialFrame'"
+        " OR (s.name = '3d_ec' AND NOT EXISTS ("
+        " SELECT 1 FROM slice p WHERE p.track_id = s.track_id AND p.ts <= s.ts AND p.ts + p.dur >= s.ts + s.dur"
+        " AND (p.name = 'Choreographer#beginSpatialFrame' OR p.name = 'Choreographer#endSpatialFrame')"
+        " ))"
+        " )"
         "), seh_running AS ("
         " SELECT seh.id, seh.track_id, seh.ts, seh.end_ts,"
         " COALESCE(SUM(MAX(0, MIN(mr.ts + mr.dur, seh.end_ts) - MAX(mr.ts, seh.ts))), 0) AS engine_hook_ns"

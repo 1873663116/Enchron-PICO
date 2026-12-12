@@ -208,4 +208,47 @@ class PlaybackUiSliceAndStorePrewarmTest {
         assertEquals(0xEE, cropped[innerOffset].toInt() and 0xFF)
         assertEquals(0xFF, cropped[innerOffset + 3].toInt() and 0xFF)
     }
+
+    @Test
+    fun productLifecyclePreservesPlayingDuringStarvationAndSeekFlushing() {
+        val openingState = PlaybackUiState(
+            isActive = true,
+            pipeline = PlaybackPipelineSnapshot(
+                status = PlaybackPipelineStatus.PREPARING,
+                isOpening = true,
+                decodedVideoFrames = 0L
+            )
+        )
+        assertEquals(PlaybackProductLifecycle.LOADING, openingState.productLifecycle)
+
+        val starvedPlaying = PlaybackUiState(
+            isActive = true,
+            pipeline = PlaybackPipelineSnapshot(
+                status = PlaybackPipelineStatus.STARVED,
+                isOpening = false,
+                isStarved = true,
+                decodedVideoFrames = 45L
+            )
+        )
+        assertEquals(PlaybackProductLifecycle.PLAYING, starvedPlaying.productLifecycle)
+
+        val flushingPlaying = PlaybackUiState(
+            isActive = true,
+            pipeline = PlaybackPipelineSnapshot(
+                status = PlaybackPipelineStatus.FLUSHING,
+                isOpening = false,
+                isSeekInProgress = true,
+                decodedVideoFrames = 45L
+            )
+        )
+        assertEquals(PlaybackProductLifecycle.PLAYING, flushingPlaying.productLifecycle)
+        assertEquals(
+            PlaybackAfterSeekIntent.PRESERVE_CURRENT_PLAYBACK_INTENT,
+            PlaybackSeekPolicy.intent(
+                event = PlaybackSeekEvent.PROGRESS_BAR,
+                lifecycle = starvedPlaying.productLifecycle,
+                targetBoundary = PlaybackSeekTargetBoundary.BEFORE_END
+            )
+        )
+    }
 }
