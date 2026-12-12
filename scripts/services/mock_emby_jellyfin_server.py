@@ -113,6 +113,9 @@ class MockMediaBrowserState:
         if self.media_root.is_file():
             return self.media_root
         if self.media_root.is_dir():
+            default_sample = self.media_root / "sample.mp4"
+            if default_sample.is_file():
+                return default_sample
             for ext in ("*.mp4", "*.mkv", "*.mov", "*.webm"):
                 matches = sorted(self.media_root.glob(ext))
                 if matches:

@@ -216,8 +216,7 @@ private sealed interface PreparedSubtitleUpload {
     data object Empty : PreparedSubtitleUpload
     data class Cropped(
         val bounds: SubtitleCropBounds,
-        val bitmap: Bitmap?,
-        val texture: TextureResource?
+        val bitmap: Bitmap
     ) : PreparedSubtitleUpload
 }
 
@@ -926,24 +925,7 @@ class SpatialVideoRig(
                 created.recycle()
                 return@withContext null
             }
-            var offThreadTex: TextureResource? = null
-            beginRigTrace("enchron.sub.textureUpload")
-            try {
-                offThreadTex = runCatching { createSubtitleTextureNoMip(created) }.getOrNull()
-            } finally {
-                endRigTrace()
-            }
-            if (offThreadTex != null) {
-                created.recycle()
-                if (closed || pendingSubtitleFrame?.changeId != frame.changeId || !currentCoroutineContext().isActive) {
-                    runCatching { offThreadTex.close() }
-                    null
-                } else {
-                    PreparedSubtitleUpload.Cropped(bounds = bounds, bitmap = null, texture = offThreadTex)
-                }
-            } else {
-                PreparedSubtitleUpload.Cropped(bounds = bounds, bitmap = created, texture = null)
-            }
+            PreparedSubtitleUpload.Cropped(bounds = bounds, bitmap = created)
         } ?: return
 
         when (prepared) {
@@ -954,42 +936,32 @@ class SpatialVideoRig(
                 }
             }
             is PreparedSubtitleUpload.Cropped -> {
-                var texToCloseOnAbort = prepared.texture
-                val fallbackBitmap = prepared.bitmap
                 try {
                     val currentMat = subtitleMaterial
                     if (closed || currentMat == null || pendingSubtitleFrame?.changeId != frame.changeId || frame.changeId == lastSubtitleChangeId) {
                         return
                     }
-                    val resolvedTex = texToCloseOnAbort ?: run {
-                        val bmp = fallbackBitmap ?: return
-                        var createdMainTex: TextureResource? = null
-                        beginRigTrace("enchron.sub.textureUpload")
-                        try {
-                            createdMainTex = runCatching { createSubtitleTextureNoMip(bmp) }.getOrNull()
-                        } finally {
-                            endRigTrace()
-                        }
-                        createdMainTex ?: return
+                    var resolvedTex: TextureResource? = null
+                    beginRigTrace("enchron.sub.textureUpload")
+                    try {
+                        resolvedTex = runCatching { createSubtitleTextureNoMip(prepared.bitmap) }.getOrNull()
+                    } finally {
+                        endRigTrace()
                     }
-                    texToCloseOnAbort = null
+                    val tex = resolvedTex ?: return
                     lastSubtitleChangeId = frame.changeId
                     lastSubtitleCropBounds = prepared.bounds
                     applySubtitleQuadTransform(prepared.bounds)
-                    currentMat.setBaseColorTexture(resolvedTex)
+                    currentMat.setBaseColorTexture(tex)
                     val previousTex = lastSubtitleTexture
-                    lastSubtitleTexture = resolvedTex
+                    lastSubtitleTexture = tex
                     subtitleEntity.components.get(ModelComponent::class.java)?.let { it.isVisible = true }
                     if (previousTex != null) {
                         runCatching { previousTex.close() }
                     }
                 } finally {
-                    if (fallbackBitmap != null && !fallbackBitmap.isRecycled) {
-                        fallbackBitmap.recycle()
-                    }
-                    val orphaned = texToCloseOnAbort
-                    if (orphaned != null) {
-                        runCatching { orphaned.close() }
+                    if (!prepared.bitmap.isRecycled) {
+                        prepared.bitmap.recycle()
                     }
                 }
             }

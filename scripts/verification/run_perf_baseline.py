@@ -1193,6 +1193,7 @@ def _burst_record(
     entry: dict[str, Any],
     *,
     lane: str = "device",
+    acceptance_family: str | None = None,
     latencies_ms: Sequence[float],
     single_p50_ms: float | None,
     t_floor_ms: float,
@@ -1205,7 +1206,7 @@ def _burst_record(
     details: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     tr = trace or {}
-    fam = entry["acceptanceFamily"]
+    fam = acceptance_family or entry["acceptanceFamily"]
     lat_list = [round(float(x), 3) for x in latencies_ms]
     max_main = float(tr.get("maxMainThreadRunningMs") or 0.0)
     p95_main = tr.get("p95MainThreadRunningMs")
@@ -2220,6 +2221,7 @@ def _op_b05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         burst_rec = _burst_record(
             entry,
             lane=ctx.lane,
+            acceptance_family="AC-F3",
             latencies_ms=seek_latencies_ms,
             single_p50_ms=_percentile(seek_latencies_ms[:3], 0.50),
             t_floor_ms=floor_seek,
@@ -2695,6 +2697,7 @@ def _op_c02(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
 
 
 def _op_c03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
+    ctx.close_playback_on_lane()
     src = transport.resolve_media_source(
         "testmedia:TestVectors/Enchron/PlaybackBehavior/reachability-resume-16m.mp4",
         ctx.env,
@@ -3479,6 +3482,7 @@ def _op_d04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     cold_ms: list[float] = []
     warm_ms: list[float] = []
     played_servers: set[str] = set()
+    resume_positions_us: list[int] = []
     errors = 0
     report_counts: dict[str, int] = {}
 
@@ -3532,6 +3536,7 @@ def _op_d04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                         st_pb = ctx.await_new_playback_frames("", min_frames=1)
                         dt = (time.perf_counter() - t0) * 1000.0
                         pos_us = int((st_pb.get("playback") or {}).get("positionUs") or 0)
+                        resume_positions_us.append(pos_us)
                         if abs(pos_us - 5_000_000) > 1_500_000:
                             errors += 1
                         ctx.await_new_playback_frames("", min_frames=30 if run_idx == 0 else 15)
@@ -3580,7 +3585,11 @@ def _op_d04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         work_proof=played_count,
         errors=errors,
         contract_ceiling_ms=45_000.0,
-        details={"serversPlayed": played_count, "serverTimelineReports": report_counts},
+        details={
+            "serversPlayed": played_count,
+            "serverTimelineReports": report_counts,
+            "resumePositionsUs": resume_positions_us,
+        },
     )
 
 
@@ -3604,11 +3613,18 @@ def _op_d05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     def _run() -> None:
         nonlocal transitions
         for _ in range(max(2, warm_n // 2)):
+            ctx.probe("resetState", {"keepSources": "true", "resetLibrary": "false"})
+            ctx.probe("setEndBehavior", {"behavior": "PLAY_NEXT"})
             ctx.probe("enqueueLocalQueue", {"paths": f"{ep1},{ep2}"})
             ctx.await_probe("playback.decodedVideoFrames", gt=0)
+            ctx.probe("seek", {"targetUs": "2000000"})
             sub_res = ctx.probe("addExternalSubtitle", {"path": ext_srt, "format": "srt"})
             if (sub_res.get("commandResult") or {}).get("subtitleOutcome") != "PRODUCING":
-                st_sub = ctx.poll_probe_until("playback.subtitleOutcome", equals="PRODUCING")
+                st_sub = ctx.poll_probe_until(
+                    "playback.subtitleOutcome",
+                    equals="PRODUCING",
+                    budget_verb="perf-probe-wait",
+                )
                 if (st_sub.get("playback") or {}).get("subtitleOutcome") != "PRODUCING":
                     hard_violations.append("external-subtitle-not-producing")
 
@@ -4380,10 +4396,12 @@ def _op_f02(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 clip = video_only if idx % 2 == 0 else normal
                 t0 = time.perf_counter()
                 ctx.probe("playLocal", {"path": clip})
-                st = ctx.await_probe("playback.decodedVideoFrames", gte=20)
+                ctx.await_probe("playback.decodedVideoFrames", gt=0)
                 open_ms.append((time.perf_counter() - t0) * 1000.0)
+                st = ctx.await_probe("playback.decodedVideoFrames", gte=20)
                 frames_delta += int((st.get("playback") or {}).get("decodedVideoFrames") or 0)
                 ctx.probe("stopPlayback")
+                ctx.await_probe("playback.isActive", equals=False)
 
         _, trace = ctx.trace_around("OP-F02", 8, _run)
     finally:

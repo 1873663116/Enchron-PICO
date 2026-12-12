@@ -135,21 +135,20 @@ def _get_mock_pool(media_source: str | None, env: dict[str, str]) -> Any:
     from scripts.console.service_pool import HostMockServicePool
 
     media_dir = Path(tempfile.mkdtemp(prefix="enchron-mock-media-"))
+    default_src = resolve_media_source(
+        "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4",
+        env,
+    )
+    if default_src.is_file():
+        shutil.copy2(default_src, media_dir / "sample.mp4")
+    else:
+        (media_dir / "sample.mp4").write_bytes(b"\x00" * 4096)
     if media_source:
         src = resolve_media_source(media_source, env)
         if not src.is_file():
             shutil.rmtree(media_dir, ignore_errors=True)
             raise FileNotFoundError(f"mock-service mediaSource does not exist: {src}")
         shutil.copy2(src, media_dir / src.name)
-    else:
-        default_src = resolve_media_source(
-            "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4",
-            env,
-        )
-        if default_src.is_file():
-            shutil.copy2(default_src, media_dir / "sample.mp4")
-        else:
-            (media_dir / "sample.mp4").write_bytes(b"\x00" * 4096)
     _MOCK_POOL_MEDIA_DIR = media_dir
     _MOCK_POOL = HostMockServicePool(media_dir)
     return _MOCK_POOL
