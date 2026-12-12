@@ -21,6 +21,8 @@ import com.pico.spatial.core.ecs.resource.PhysicsMaterialResource
 import com.pico.spatial.core.ecs.resource.PortalMaterial
 import com.pico.spatial.core.ecs.resource.ShapeResource
 import com.pico.spatial.core.ecs.resource.SurfaceRenderTexture
+import com.pico.spatial.core.ecs.resource.TextureCreateOption
+import com.pico.spatial.core.ecs.resource.TextureMipmapMode
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.ecs.resource.VideoMaterial
@@ -47,17 +49,23 @@ import com.xiongzhipeng.enchron.scene.quietroom.QuietRoomEnvironmentDescriptor
 import com.xiongzhipeng.enchron.scene.tidal.LoadedTidalScene
 import com.xiongzhipeng.enchron.scene.tidal.TidalEnvironmentDescriptor
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 private val PLAYBACK_RIG_TRACE_AVAILABLE: Boolean = try {
     Trace.isEnabled()
@@ -116,6 +124,103 @@ data class SpatialOverlayPose(
     val scale: Float = 1f
 )
 
+internal data class SubtitleCropBounds(
+    val x0: Int,
+    val y0: Int,
+    val x1: Int,
+    val y1: Int,
+    val canvasWidth: Int,
+    val canvasHeight: Int
+) {
+    val cropWidth: Int get() = x1 - x0
+    val cropHeight: Int get() = y1 - y0
+    val fracWidth: Float get() = cropWidth.toFloat() / canvasWidth.toFloat()
+    val fracHeight: Float get() = cropHeight.toFloat() / canvasHeight.toFloat()
+    val offsetNormX: Float get() = ((x0 + x1) * 0.5f / canvasWidth.toFloat()) - 0.5f
+    val offsetNormY: Float get() = 0.5f - ((y0 + y1) * 0.5f / canvasHeight.toFloat())
+}
+
+internal fun computeSubtitleCropBounds(
+    rgbaBytes: ByteArray,
+    canvasWidth: Int,
+    canvasHeight: Int,
+    padPx: Int = 2
+): SubtitleCropBounds? {
+    if (canvasWidth <= 0 || canvasHeight <= 0) return null
+    val totalPixels = canvasWidth * canvasHeight
+    if (rgbaBytes.size < totalPixels * 4) return null
+    val ints = ByteBuffer.wrap(rgbaBytes, 0, totalPixels * 4)
+        .order(ByteOrder.LITTLE_ENDIAN)
+        .asIntBuffer()
+    var minX = canvasWidth
+    var minY = canvasHeight
+    var maxX = -1
+    var maxY = -1
+    var idx = 0
+    for (y in 0 until canvasHeight) {
+        var rowMinX = -1
+        var rowMaxX = -1
+        val rowStart = idx
+        for (x in 0 until canvasWidth) {
+            if ((ints.get(rowStart + x) ushr 24) != 0) {
+                if (rowMinX < 0) rowMinX = x
+                rowMaxX = x
+            }
+        }
+        if (rowMinX >= 0) {
+            if (rowMinX < minX) minX = rowMinX
+            if (rowMaxX > maxX) maxX = rowMaxX
+            if (y < minY) minY = y
+            maxY = y
+        }
+        idx += canvasWidth
+    }
+    if (maxX < minX || maxY < minY) return null
+    val x0 = (minX - padPx).coerceAtLeast(0)
+    val y0 = (minY - padPx).coerceAtLeast(0)
+    val x1 = (maxX + 1 + padPx).coerceAtMost(canvasWidth)
+    val y1 = (maxY + 1 + padPx).coerceAtMost(canvasHeight)
+    return SubtitleCropBounds(
+        x0 = x0,
+        y0 = y0,
+        x1 = x1,
+        y1 = y1,
+        canvasWidth = canvasWidth,
+        canvasHeight = canvasHeight
+    )
+}
+
+internal fun extractCroppedSubtitleBytes(
+    rgbaBytes: ByteArray,
+    bounds: SubtitleCropBounds
+): ByteArray {
+    if (bounds.x0 == 0 && bounds.y0 == 0 &&
+        bounds.cropWidth == bounds.canvasWidth && bounds.cropHeight == bounds.canvasHeight
+    ) {
+        return rgbaBytes
+    }
+    val rowBytes = bounds.cropWidth * 4
+    val srcStride = bounds.canvasWidth * 4
+    val out = ByteArray(rowBytes * bounds.cropHeight)
+    var srcOffset = (bounds.y0 * bounds.canvasWidth + bounds.x0) * 4
+    var dstOffset = 0
+    for (row in 0 until bounds.cropHeight) {
+        System.arraycopy(rgbaBytes, srcOffset, out, dstOffset, rowBytes)
+        srcOffset += srcStride
+        dstOffset += rowBytes
+    }
+    return out
+}
+
+private sealed interface PreparedSubtitleUpload {
+    data object Empty : PreparedSubtitleUpload
+    data class Cropped(
+        val bounds: SubtitleCropBounds,
+        val bitmap: Bitmap?,
+        val texture: TextureResource?
+    ) : PreparedSubtitleUpload
+}
+
 class SpatialVideoRig(
     private val widthPx: Int = 1920,
     private val heightPx: Int = 1080
@@ -164,6 +269,14 @@ class SpatialVideoRig(
     private var lastSubtitleChangeId: Long = -1L
     @Volatile
     private var pendingSubtitleFrame: SubtitleOverlayFrame? = null
+    private val rigAsyncScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var subtitleBaseWidth: Float = 1f
+    private var subtitleBaseHeight: Float = 1f
+    private var subtitleBaseX: Float = 0f
+    private var subtitleBaseY: Float = 0f
+    private var subtitleBaseZ: Float = 0f
+    private var subtitleBaseRotation: Quat = Quat(0f, 0f, 0f, 1f)
+    private var lastSubtitleCropBounds: SubtitleCropBounds? = null
     private var stagedScreenWidthMeters: Float = 0f
     private var blurReflectionEnabled: Boolean = false
     private var frameChoreographer: Choreographer? = null
@@ -735,6 +848,56 @@ class SpatialVideoRig(
         lastFrameNanos = 0L
     }
 
+    private fun createSubtitleTextureNoMip(bitmap: Bitmap): TextureResource {
+        val option = TextureCreateOption().apply {
+            mipmapMode = TextureMipmapMode.NONE
+        }
+        return TextureResource.create(bitmap, option)
+    }
+
+    private fun hideSubtitleEntity() {
+        lastSubtitleCropBounds = null
+        subtitleEntity.components.get(ModelComponent::class.java)?.let { mc ->
+            mc.isVisible = false
+        }
+    }
+
+    private fun rotateOffsetByQuat(q: Quat, dx: Float, dy: Float, dz: Float): Vector3 {
+        val len = sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
+        val nx = if (len > 1e-6f) q.x / len else 0f
+        val ny = if (len > 1e-6f) q.y / len else 0f
+        val nz = if (len > 1e-6f) q.z / len else 0f
+        val nw = if (len > 1e-6f) q.w / len else 1f
+        val tx = 2f * (ny * dz - nz * dy)
+        val ty = 2f * (nz * dx - nx * dz)
+        val tz = 2f * (nx * dy - ny * dx)
+        return Vector3(
+            dx + nw * tx + (ny * tz - nz * ty),
+            dy + nw * ty + (nz * tx - nx * tz),
+            dz + nw * tz + (nx * ty - ny * tx)
+        )
+    }
+
+    private fun applySubtitleQuadTransform(bounds: SubtitleCropBounds?) {
+        val subW = ((bounds?.fracWidth ?: 1f) * subtitleBaseWidth).coerceAtLeast(1e-4f)
+        val subH = ((bounds?.fracHeight ?: 1f) * subtitleBaseHeight).coerceAtLeast(1e-4f)
+        val localDx = (bounds?.offsetNormX ?: 0f) * subtitleBaseWidth
+        val localDy = (bounds?.offsetNormY ?: 0f) * subtitleBaseHeight
+        val rotated = rotateOffsetByQuat(subtitleBaseRotation, localDx, localDy, 0f)
+        val tc = subtitleEntity.components.get(TransformComponent::class.java) ?: TransformComponent().also {
+            subtitleEntity.components.set(it)
+        }
+        tc.setPosition(
+            Vector3(
+                subtitleBaseX + rotated.x,
+                subtitleBaseY + rotated.y,
+                subtitleBaseZ + rotated.z
+            )
+        )
+        tc.setQuaternion(subtitleBaseRotation)
+        tc.setScaleVector(Vector3(subW, subH, 1f))
+    }
+
     suspend fun updateSubtitleOverlayAsync(frame: SubtitleOverlayFrame?) {
         pendingSubtitleFrame = frame
         if (closed) return
@@ -742,42 +905,97 @@ class SpatialVideoRig(
         if (frame == null) {
             if (lastSubtitleChangeId != 0L) {
                 lastSubtitleChangeId = 0L
-                val mc = subtitleEntity.components.get(ModelComponent::class.java)
-                if (mc != null) {
-                    mc.isVisible = false
-                }
+                hideSubtitleEntity()
             }
             return
         }
         if (frame.changeId == lastSubtitleChangeId) return
-        val bitmap = withContext(Dispatchers.Default) {
+        val prepared = withContext(Dispatchers.Default) {
             if (closed || pendingSubtitleFrame?.changeId != frame.changeId) {
                 return@withContext null
             }
-            runCatching {
-                val created = Bitmap.createBitmap(frame.canvasWidth, frame.canvasHeight, Bitmap.Config.ARGB_8888)
-                created.copyPixelsFromBuffer(ByteBuffer.wrap(frame.rgbaBytes))
+            val bounds = computeSubtitleCropBounds(frame.rgbaBytes, frame.canvasWidth, frame.canvasHeight)
+                ?: return@withContext PreparedSubtitleUpload.Empty
+            val croppedBytes = extractCroppedSubtitleBytes(frame.rgbaBytes, bounds)
+            val created = runCatching {
+                Bitmap.createBitmap(bounds.cropWidth, bounds.cropHeight, Bitmap.Config.ARGB_8888).also { bmp ->
+                    bmp.copyPixelsFromBuffer(ByteBuffer.wrap(croppedBytes))
+                }
+            }.getOrNull() ?: return@withContext null
+            if (closed || pendingSubtitleFrame?.changeId != frame.changeId || !currentCoroutineContext().isActive) {
+                created.recycle()
+                return@withContext null
+            }
+            var offThreadTex: TextureResource? = null
+            beginRigTrace("enchron.sub.textureUpload")
+            try {
+                offThreadTex = runCatching { createSubtitleTextureNoMip(created) }.getOrNull()
+            } finally {
+                endRigTrace()
+            }
+            if (offThreadTex != null) {
+                created.recycle()
                 if (closed || pendingSubtitleFrame?.changeId != frame.changeId || !currentCoroutineContext().isActive) {
-                    created.recycle()
+                    runCatching { offThreadTex.close() }
                     null
                 } else {
-                    created
+                    PreparedSubtitleUpload.Cropped(bounds = bounds, bitmap = null, texture = offThreadTex)
                 }
-            }.getOrNull()
+            } else {
+                PreparedSubtitleUpload.Cropped(bounds = bounds, bitmap = created, texture = null)
+            }
         } ?: return
-        try {
-            val currentMat = subtitleMaterial
-            if (closed || currentMat == null || pendingSubtitleFrame?.changeId != frame.changeId) {
-                return
+
+        when (prepared) {
+            PreparedSubtitleUpload.Empty -> {
+                if (!closed && pendingSubtitleFrame?.changeId == frame.changeId) {
+                    lastSubtitleChangeId = frame.changeId
+                    hideSubtitleEntity()
+                }
             }
-            if (frame.changeId == lastSubtitleChangeId) {
-                return
-            }
-            lastSubtitleChangeId = frame.changeId
-            applySubtitleFrame(currentMat, bitmap, frame.changeId, verifyAsyncCurrent = true)
-        } finally {
-            if (!bitmap.isRecycled) {
-                bitmap.recycle()
+            is PreparedSubtitleUpload.Cropped -> {
+                var texToCloseOnAbort = prepared.texture
+                val fallbackBitmap = prepared.bitmap
+                try {
+                    val currentMat = subtitleMaterial
+                    if (closed || currentMat == null || pendingSubtitleFrame?.changeId != frame.changeId || frame.changeId == lastSubtitleChangeId) {
+                        return
+                    }
+                    val resolvedTex = texToCloseOnAbort ?: run {
+                        val bmp = fallbackBitmap ?: return
+                        var createdMainTex: TextureResource? = null
+                        beginRigTrace("enchron.sub.textureUpload")
+                        try {
+                            createdMainTex = runCatching { createSubtitleTextureNoMip(bmp) }.getOrNull()
+                        } finally {
+                            endRigTrace()
+                        }
+                        createdMainTex ?: return
+                    }
+                    texToCloseOnAbort = null
+                    lastSubtitleChangeId = frame.changeId
+                    lastSubtitleCropBounds = prepared.bounds
+                    applySubtitleQuadTransform(prepared.bounds)
+                    currentMat.setBaseColorTexture(resolvedTex)
+                    val previousTex = lastSubtitleTexture
+                    lastSubtitleTexture = resolvedTex
+                    subtitleEntity.components.get(ModelComponent::class.java)?.let { it.isVisible = true }
+                    if (previousTex != null) {
+                        CoroutineScope(Dispatchers.Default).launch {
+                            runCatching { previousTex.close() }
+                        }
+                    }
+                } finally {
+                    if (fallbackBitmap != null && !fallbackBitmap.isRecycled) {
+                        fallbackBitmap.recycle()
+                    }
+                    val orphaned = texToCloseOnAbort
+                    if (orphaned != null) {
+                        CoroutineScope(Dispatchers.Default).launch {
+                            runCatching { orphaned.close() }
+                        }
+                    }
+                }
             }
         }
     }
@@ -788,51 +1006,43 @@ class SpatialVideoRig(
         if (frame == null) {
             if (lastSubtitleChangeId != 0L) {
                 lastSubtitleChangeId = 0L
-                val mc = subtitleEntity.components.get(ModelComponent::class.java)
-                if (mc != null) {
-                    mc.isVisible = false
-                }
+                hideSubtitleEntity()
             }
             return
         }
         if (frame.changeId == lastSubtitleChangeId) return
         lastSubtitleChangeId = frame.changeId
+        val bounds = computeSubtitleCropBounds(frame.rgbaBytes, frame.canvasWidth, frame.canvasHeight)
+        if (bounds == null) {
+            hideSubtitleEntity()
+            return
+        }
+        val croppedBytes = extractCroppedSubtitleBytes(frame.rgbaBytes, bounds)
         val bitmap = runCatching {
-            val created = Bitmap.createBitmap(frame.canvasWidth, frame.canvasHeight, Bitmap.Config.ARGB_8888)
-            created.copyPixelsFromBuffer(ByteBuffer.wrap(frame.rgbaBytes))
+            val created = Bitmap.createBitmap(bounds.cropWidth, bounds.cropHeight, Bitmap.Config.ARGB_8888)
+            created.copyPixelsFromBuffer(ByteBuffer.wrap(croppedBytes))
             created
         }.getOrNull() ?: return
         try {
-            applySubtitleFrame(mat, bitmap, frame.changeId, verifyAsyncCurrent = false)
+            beginRigTrace("enchron.sub.textureUpload")
+            try {
+                runCatching {
+                    val tex = createSubtitleTextureNoMip(bitmap)
+                    lastSubtitleCropBounds = bounds
+                    applySubtitleQuadTransform(bounds)
+                    mat.setBaseColorTexture(tex)
+                    lastSubtitleTexture?.close()
+                    lastSubtitleTexture = tex
+                    subtitleEntity.components.get(ModelComponent::class.java)?.let { it.isVisible = true }
+                    Unit
+                }
+            } finally {
+                endRigTrace()
+            }
         } finally {
             if (!bitmap.isRecycled) {
                 bitmap.recycle()
             }
-        }
-    }
-
-    private fun applySubtitleFrame(
-        currentMat: UnlitMaterial,
-        bitmap: Bitmap,
-        changeId: Long,
-        verifyAsyncCurrent: Boolean
-    ) {
-        beginRigTrace("enchron.sub.textureUpload")
-        try {
-            runCatching {
-                val tex = TextureResource.create(bitmap)
-                if (verifyAsyncCurrent && (closed || subtitleMaterial !== currentMat || pendingSubtitleFrame?.changeId != changeId)) {
-                    runCatching { tex.close() }
-                    return@runCatching
-                }
-                currentMat.setBaseColorTexture(tex)
-                lastSubtitleTexture?.close()
-                lastSubtitleTexture = tex
-                subtitleEntity.components.get(ModelComponent::class.java)?.let { it.isVisible = true }
-                Unit
-            }
-        } finally {
-            endRigTrace()
         }
     }
 
@@ -966,29 +1176,39 @@ class SpatialVideoRig(
         z: Float,
         rotation: Quat = Quat(0f, 0f, 0f, 1f)
     ) {
+        subtitleBaseWidth = width
+        subtitleBaseHeight = height
+        subtitleBaseX = x
+        subtitleBaseY = y
+        subtitleBaseZ = z
+        subtitleBaseRotation = rotation
         val mat = subtitleMaterial ?: UnlitMaterial.create(BlendingMode.TRANSPARENT).also {
             it.setDepthWrite(false)
             it.setDepthTest(false)
             subtitleMaterial = it
         }
-        val mesh = MeshResource.createPlane(width, height, 0f)
-        val previousMesh = subtitleMesh
-        subtitleMesh = mesh
-        if (previousMesh !== null) {
-            runCatching { previousMesh.close() }
+        val mesh = subtitleMesh ?: MeshResource.createPlane(1f, 1f, 0f).also {
+            subtitleMesh = it
         }
-        val mc = ModelComponent(mesh, mat)
-        mc.isVisible = lastSubtitleTexture != null && lastSubtitleChangeId > 0L
-        subtitleEntity.components.set(mc)
-        setEntityPosition(subtitleEntity, x, y, z)
-        setEntityQuaternion(subtitleEntity, rotation)
+        val existingMc = subtitleEntity.components.get(ModelComponent::class.java)
+        val shouldShow = lastSubtitleTexture != null && lastSubtitleChangeId > 0L && lastSubtitleCropBounds != null
+        if (existingMc == null) {
+            val mc = ModelComponent(mesh, mat)
+            mc.isVisible = shouldShow
+            subtitleEntity.components.set(mc)
+        } else {
+            existingMc.isVisible = shouldShow
+        }
+        applySubtitleQuadTransform(lastSubtitleCropBounds)
         if (subtitleEntity.getParent() !== rootEntity) {
             runCatching { subtitleEntity.removeFromParent() }
             rootEntity.addChild(subtitleEntity)
         }
         val pending = pendingSubtitleFrame
         if (pending != null && pending.changeId != lastSubtitleChangeId) {
-            updateSubtitleOverlay(pending)
+            rigAsyncScope.launch {
+                updateSubtitleOverlayAsync(pending)
+            }
         }
     }
 
@@ -1151,6 +1371,7 @@ class SpatialVideoRig(
 
     override fun close() {
         closed = true
+        rigAsyncScope.cancel()
         clearSceneAttachments()
         videoMesh?.let { runCatching { it.close() } }
         videoMesh = null

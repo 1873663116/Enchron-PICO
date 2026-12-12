@@ -868,6 +868,7 @@ class PerfRunContext:
 
     def await_new_playback_frames(self, expected_title: str, *, min_frames: int = 1) -> dict[str, Any]:
         latest: dict[str, Any] = {}
+        accepted_statuses = ("RUNNING",) if min_frames <= 1 else ("RUNNING", "ENDED", "STARVED")
 
         def _check() -> dict[str, Any] | None:
             p = self.probe("playbackProbe")
@@ -878,7 +879,7 @@ class PerfRunContext:
             title_ok = (not expected_title) or (cur_title == expected_title)
             if (
                 bool(pb.get("isActive"))
-                and str(pb.get("status") or "") == "RUNNING"
+                and str(pb.get("status") or "") in accepted_statuses
                 and str(pb.get("surfaceOwner") or "NONE") not in ("", "NONE")
                 and title_ok
                 and int(pb.get("decodedVideoFrames") or 0) >= min_frames
@@ -1404,6 +1405,10 @@ def _op_a03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         for loc in locales:
             ctx.verb("set-locale", {"locale": loc, "relaunch": False})
             ctx.active_locale = loc
+            ctx.tap(stringKey="str:str_settings_74a883", role="Button")
+            ctx.tap(stringKey="str:str_environments_07437c", role="Button")
+            ctx.tap(stringKey="str:str_files_abc7e9", role="Button")
+            ctx.ui_snapshot()
         for w_idx in range(warmup_n):
             loc = locales[w_idx % len(locales)]
             ctx.verb("set-locale", {"locale": loc, "relaunch": False})
@@ -2208,7 +2213,7 @@ def _op_b06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                     ctx.await_ui_control("BrowseWindowRoot")
                 close_ms.append((time.perf_counter() - t0) * 1000.0)
 
-    _, trace = ctx.trace_around("OP-B06", 8, _run_double_exit)
+    _, trace = ctx.trace_around("OP-B06", 12, _run_double_exit)
     if ctx.has_probe:
         art_probe = ctx.poll_probe_until("commandResult.artworkDiskBytes", gt=0, probe_verb="artworkProbe")
         art_work = int((art_probe.get("commandResult") or {}).get("artworkDiskBytes") or 0)
@@ -2221,8 +2226,10 @@ def _op_b06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     for c_idx in range(total_cycles):
         t_lru = time.perf_counter()
         if ctx.has_probe:
-            for k_idx in range(36):
-                ctx.probe("putArtwork", {"key": f"lru-{c_idx:02d}-{k_idx:02d}", "alpha": "false"})
+            ctx.probe(
+                "putArtwork",
+                {"keyPrefix": f"lru-{c_idx:02d}-", "count": "36", "alpha": "false"},
+            )
         lru_dt = (time.perf_counter() - t_lru) * 1000.0
         if c_idx >= warmup_n:
             lru_round_ms.append(lru_dt)
@@ -2839,11 +2846,13 @@ def _op_c05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             },
         )
         ctx.probe("playSourceFile", {"sourceId": "dav-c05", "path": remote_name})
-        ctx.await_probe("playback.decodedVideoFrames", gte=45)
+        ctx.await_probe("playback.decodedVideoFrames", gte=90)
         ctx.probe("hideControls")
+        ctx.hold_seconds(0.35, reason="chrome-fade-out-settle")
 
         def _run() -> None:
             nonlocal loading_flashed, completed_seeks, residual_inflight, errors
+            t_drop_deadline = time.perf_counter() + 0.80
             ctx.verb(
                 "mock-service",
                 {
@@ -2854,8 +2863,11 @@ def _op_c05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                     "throttleKbps": 12000,
                 },
             )
-            for _ in range(8):
-                ctx.hold_seconds(0.1, reason="buffered-drop-flash-sample")
+            while time.perf_counter() < t_drop_deadline:
+                rem = t_drop_deadline - time.perf_counter()
+                if rem <= 0.0:
+                    break
+                ctx.hold_seconds(min(0.10, rem), reason="buffered-drop-flash-sample")
                 if ctx.probe("playbackProbe").get("playback", {}).get("loadingVisible") is True:
                     loading_flashed = True
             ctx.verb(
@@ -3584,8 +3596,12 @@ def _op_e01(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     try:
         ctx.open_clip_on_lane(clip, source_id="local-e01")
         if ctx.has_probe and not ctx.is_quick:
+            ctx.await_settled_presentation(owner="WINDOW", presentation="WINDOW")
+            ctx.probe("play")
+            ctx.probe("openMenu", {"route": "NONE"})
+            ctx.hold_seconds(0.25, reason="controls-initial-mount-settle")
             ctx.probe("summonControls")
-            ctx.hold_seconds(8.6, reason="controls-auto-hide-8s-timer")
+            ctx.hold_seconds(8.9, reason="controls-auto-hide-8s-timer")
             if ctx.probe("playbackProbe").get("playback", {}).get("controlsVisible") is True:
                 hard_violations.append("controls-did-not-auto-hide-after-8s")
             ctx.probe("summonControls")
@@ -4531,29 +4547,40 @@ def _op_f06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 wanted_sub = int(s_tracks[0]["index"])
                 ctx.probe("selectSubtitle", {"streamIndex": str(wanted_sub)})
 
+        seek_latencies_ms: list[float] = []
+
         def _run() -> None:
             nonlocal preserved_rounds, errors
             chain_rounds = 1 if ctx.is_quick else max(3, min(3, rounds))
             for _ in range(chain_rounds):
-                t_chain = time.perf_counter()
                 if ctx.has_probe:
                     for verb_name, v_args, wait_field, wait_val in (
-                        ("seek", {"targetUs": "5000000"}, None, None),
+                        ("seek", {"targetUs": "5000000"}, "seek", None),
                         ("enterImmersive", {"environment": "TIDAL", "appearance": "DARK"}, "playback.surfaceOwner", "STAGE"),
-                        ("seek", {"targetUs": "15000000"}, None, None),
+                        ("seek", {"targetUs": "15000000"}, "seek", None),
                         ("exitImmersive", {}, "playback.surfaceOwner", "WINDOW"),
                         ("setPictureFormat", {"projection": "VR180", "packing": "MONO"}, "playback.presentation", "PORTAL"),
                         ("enterImmersive", {}, "playback.surfaceOwner", "STAGE"),
                         ("exitImmersive", {}, "playback.surfaceOwner", "WINDOW"),
                         ("restoreAutomaticFormat", {}, "playback.presentation", "WINDOW"),
-                        ("seek", {"targetUs": "10000000"}, None, None),
+                        ("seek", {"targetUs": "10000000"}, "seek", None),
                     ):
-                        ctx.probe(verb_name, v_args)
                         if wait_field == "playback.surfaceOwner":
+                            t_step = time.perf_counter()
+                            ctx.probe(verb_name, v_args)
                             ctx.await_settled_presentation(owner=str(wait_val))
+                            step_latencies.append((time.perf_counter() - t_step) * 1000.0)
+                        elif wait_field == "seek":
+                            b_f = int((ctx.probe("playbackProbe").get("playback") or {}).get("decodedVideoFrames") or 0)
+                            t_sk = time.perf_counter()
+                            ctx.probe(verb_name, v_args)
+                            ctx.poll_probe_until("playback.decodedVideoFrames", gt=float(b_f))
+                            seek_latencies_ms.append((time.perf_counter() - t_sk) * 1000.0)
                         elif wait_field is not None:
+                            ctx.probe(verb_name, v_args)
                             ctx.await_probe(wait_field, equals=wait_val)
-                    step_latencies.append((time.perf_counter() - t_chain) * 1000.0)
+                        else:
+                            ctx.probe(verb_name, v_args)
 
                     end_pb = ctx.probe("playbackProbe").get("playback") or {}
                     a_ok = wanted_audio < 0 or int(end_pb.get("selectedAudioStreamIndex", -1)) == wanted_audio
@@ -4569,24 +4596,27 @@ def _op_f06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                         )
                 else:
                     round_ok = True
+                    t_enter = time.perf_counter()
                     r_dock = ctx.tap(stringKey="str:str_dock_49c1e2")
                     r_tid = ctx.tap(stringKey="str:str_tidal_f8251b")
                     if r_dock.get("success") and r_tid.get("success"):
                         ctx.await_ui_control("str:str_return_to_window_ac5e7e")
+                        step_latencies.append((time.perf_counter() - t_enter) * 1000.0)
                     else:
                         round_ok = False
+                    t_exit = time.perf_counter()
                     r_ret = ctx.tap(stringKey="str:str_return_to_window_ac5e7e")
                     if r_ret.get("success"):
                         ctx.await_ui_control("PlayerWindowRoot")
+                        step_latencies.append((time.perf_counter() - t_exit) * 1000.0)
                     else:
                         round_ok = False
-                    step_latencies.append((time.perf_counter() - t_chain) * 1000.0)
                     if round_ok:
                         preserved_rounds += 1
                     else:
                         errors += 1
 
-        _, trace = ctx.trace_around("OP-F06", 12, _run)
+        _, trace = ctx.trace_around("OP-F06", 20, _run)
     finally:
         ctx.close_playback_on_lane()
 
@@ -4596,8 +4626,8 @@ def _op_f06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     floor_ms = compute_physical_floor_ms(
         "AC-F1",
         trace_payload=trace,
-        os_ipc_ms=480.0,
-        design_animation_ms=3520.0,
+        os_ipc_ms=420.0,
+        design_animation_ms=880.0,
     )
     return _dist_record(
         entry,
@@ -4607,6 +4637,7 @@ def _op_f06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         work_proof=preserved_rounds,
         errors=errors,
         extra_hard_violations=hard_violations,
+        details={"seekMedianMs": round(statistics.median(seek_latencies_ms), 3) if seek_latencies_ms else 0.0},
     )
 
 

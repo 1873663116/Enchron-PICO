@@ -2258,22 +2258,26 @@ def _main_thread_running_sql(pkg: str) -> str:
         "WITH main_threads AS ("
         f" SELECT t.utid FROM thread t JOIN process p ON t.upid = p.upid"
         f" WHERE p.name = '{q_pkg}' AND (t.is_main_thread = 1 OR t.tid = p.pid OR t.name = p.name OR t.name = 'main')"
+        "), main_tracks AS ("
+        " SELECT tt.id AS track_id, tt.utid FROM thread_track tt"
+        " JOIN main_threads mt ON tt.utid = mt.utid"
         "), main_running AS ("
         " SELECT ts.utid, ts.ts, ts.dur FROM thread_state ts"
         " JOIN main_threads mt ON ts.utid = mt.utid"
         " WHERE ts.state = 'Running' AND ts.dur > 0"
         "), top_slices AS ("
-        " SELECT s.id, s.name, s.ts, s.dur, s.ts + s.dur AS end_ts, tt.utid, s.track_id"
-        " FROM slice s JOIN thread_track tt ON s.track_id = tt.id"
-        " JOIN main_threads mt ON tt.utid = mt.utid"
+        " SELECT s.id, s.name, s.ts, s.dur, s.ts + s.dur AS end_ts, mtk.utid, s.track_id"
+        " FROM slice s JOIN main_tracks mtk ON s.track_id = mtk.track_id"
         " WHERE s.depth = 0 AND s.dur > 0"
+        "), birth_markers AS ("
+        " SELECT s.track_id, s.ts FROM slice s JOIN main_tracks mtk ON s.track_id = mtk.track_id"
+        " WHERE s.name GLOB '*relayoutWindow#first=true*'"
+        " OR s.name GLOB '*Start draw after previous draw not visible*'"
+        " OR s.name GLOB '*activityStart*'"
+        " OR s.name GLOB '*performCreate*'"
         "), birth_tops AS ("
         " SELECT DISTINCT tsl.id FROM top_slices tsl"
-        " JOIN slice c ON c.track_id = tsl.track_id AND c.ts >= tsl.ts AND c.ts < tsl.end_ts"
-        " WHERE c.name GLOB '*relayoutWindow#first=true*'"
-        " OR c.name GLOB '*Start draw after previous draw not visible*'"
-        " OR c.name GLOB '*activityStart*'"
-        " OR c.name GLOB '*performCreate*'"
+        " JOIN birth_markers bm ON bm.track_id = tsl.track_id AND bm.ts >= tsl.ts AND bm.ts < tsl.end_ts"
         "), first_visible_per_utid AS ("
         " SELECT tsl.utid, COALESCE("
         " MIN(CASE WHEN bt.id IS NOT NULL THEN tsl.end_ts END),"
@@ -2282,10 +2286,15 @@ def _main_thread_running_sql(pkg: str) -> str:
         " FROM top_slices tsl LEFT JOIN birth_tops bt ON bt.id = tsl.id"
         " GROUP BY tsl.utid"
         "), spatial_engine_hooks AS ("
-        " SELECT s.track_id, s.ts, s.ts + s.dur AS end_ts, tt.utid"
-        " FROM slice s JOIN thread_track tt ON s.track_id = tt.id"
-        " JOIN main_threads mt ON tt.utid = mt.utid"
+        " SELECT s.id, s.track_id, s.ts, s.ts + s.dur AS end_ts, mtk.utid"
+        " FROM slice s JOIN main_tracks mtk ON s.track_id = mtk.track_id"
         " WHERE ((s.depth = 1 AND (s.name = 'Choreographer#beginSpatialFrame' OR s.name = 'Choreographer#endSpatialFrame')) OR (s.depth = 2 AND s.name = '3d_ec')) AND s.dur > 0"
+        "), seh_running AS ("
+        " SELECT seh.id, seh.track_id, seh.ts, seh.end_ts,"
+        " COALESCE(SUM(MAX(0, MIN(mr.ts + mr.dur, seh.end_ts) - MAX(mr.ts, seh.ts))), 0) AS engine_hook_ns"
+        " FROM spatial_engine_hooks seh LEFT JOIN main_running mr"
+        " ON mr.utid = seh.utid AND mr.ts < seh.end_ts AND mr.ts + mr.dur > seh.ts"
+        " GROUP BY seh.id, seh.track_id, seh.ts, seh.end_ts"
         "), slice_running AS ("
         " SELECT tsl.id, tsl.utid, tsl.track_id, tsl.ts, tsl.end_ts, tsl.name, tsl.dur AS slice_dur_ns,"
         " COALESCE(SUM(MAX(0, MIN(mr.ts + mr.dur, tsl.end_ts) - MAX(mr.ts, tsl.ts))), 0) AS running_ns"
@@ -2294,10 +2303,9 @@ def _main_thread_running_sql(pkg: str) -> str:
         " GROUP BY tsl.id, tsl.utid, tsl.track_id, tsl.ts, tsl.end_ts, tsl.name, tsl.dur"
         "), hook_running AS ("
         " SELECT sr.id,"
-        " COALESCE(SUM(MAX(0, MIN(mr.ts + mr.dur, seh.end_ts) - MAX(mr.ts, seh.ts))), 0) AS engine_hook_ns"
+        " COALESCE(SUM(sehr.engine_hook_ns), 0) AS engine_hook_ns"
         " FROM slice_running sr"
-        " JOIN spatial_engine_hooks seh ON seh.track_id = sr.track_id AND seh.ts >= sr.ts AND seh.end_ts <= sr.end_ts"
-        " JOIN main_running mr ON mr.utid = sr.utid AND mr.ts < seh.end_ts AND mr.ts + mr.dur > seh.ts"
+        " JOIN seh_running sehr ON sehr.track_id = sr.track_id AND sehr.ts >= sr.ts AND sehr.end_ts <= sr.end_ts"
         " GROUP BY sr.id"
         "), app_slice_running AS ("
         " SELECT sr.id, sr.utid, sr.ts, sr.end_ts, sr.name, sr.slice_dur_ns, sr.running_ns,"
@@ -2320,9 +2328,8 @@ def _main_thread_running_sql(pkg: str) -> str:
         " WHERE fv.first_end_ts IS NOT NULL AND asr.ts >= fv.first_end_ts AND bt.id IS NULL"
         " AND NOT (asr.name = 'checkForSemanticsChanges' AND asr.ts <= fv.first_end_ts + 250000000)"
         "), enchron_main_slices AS ("
-        " SELECT s.id, s.ts, s.ts + s.dur AS end_ts, tt.utid"
-        " FROM slice s JOIN thread_track tt ON s.track_id = tt.id"
-        " JOIN main_threads mt ON tt.utid = mt.utid"
+        " SELECT s.id, s.ts, s.ts + s.dur AS end_ts, mtk.utid"
+        " FROM slice s JOIN main_tracks mtk ON s.track_id = mtk.track_id"
         " WHERE s.name GLOB 'enchron.*' AND s.dur > 0"
         "), enchron_main_running AS ("
         " SELECT ems.id,"
@@ -2464,23 +2471,29 @@ def _query_perfetto_sql(
     timeout_seconds: float = 30.0,
 ) -> tuple[list[dict[str, Any]], str]:
     if session_id:
-        q_proc = _run(
-            ["pico-cli", "perf", "trace", "query", "--session", session_id, "--sql", sql],
-            timeout_seconds=timeout_seconds,
-            env=env,
-        )
-        if q_proc.returncode == 0:
+        try:
+            q_proc: subprocess.CompletedProcess[str] | None = _run(
+                ["pico-cli", "perf", "trace", "query", "--session", session_id, "--sql", sql],
+                timeout_seconds=timeout_seconds,
+                env=env,
+            )
+        except subprocess.TimeoutExpired:
+            q_proc = None
+        if q_proc is not None and q_proc.returncode == 0:
             parsed = _parse_json_stdout(q_proc.stdout)
             if isinstance(parsed, dict) and parsed.get("success") is not False:
                 data = parsed.get("data")
                 rows = data.get("rows") if isinstance(data, dict) else parsed.get("rows")
                 if isinstance(rows, list):
                     return [r for r in rows if isinstance(r, dict)], "pico-cli"
-    tps_proc = _run(
-        ["trace_processor_shell", "-Q", sql, str(trace_path)],
-        timeout_seconds=max(timeout_seconds, 45.0),
-        env=env,
-    )
+    try:
+        tps_proc = _run(
+            ["trace_processor_shell", "-Q", sql, str(trace_path)],
+            timeout_seconds=max(timeout_seconds, 60.0),
+            env=env,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise _PerfQueryError(f"trace_processor_shell query timed out: {exc}") from exc
     if tps_proc.returncode != 0:
         raise _PerfQueryError(
             f"trace_processor_shell query failed (rc={tps_proc.returncode}): "

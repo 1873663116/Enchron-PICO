@@ -170,4 +170,42 @@ class PlaybackUiSliceAndStorePrewarmTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun subtitleCropBoundsSkipsTransparentCanvasAndPreservesPixelWorldMapping() {
+        val width = 1280
+        val height = 720
+        val empty = ByteArray(width * height * 4)
+        assertEquals(null, computeSubtitleCropBounds(empty, width, height))
+
+        val populated = ByteArray(width * height * 4)
+        for (y in 620..660) {
+            for (x in 340..939) {
+                val base = (y * width + x) * 4
+                populated[base] = 0xEE.toByte()
+                populated[base + 1] = 0xF0.toByte()
+                populated[base + 2] = 0xFF.toByte()
+                populated[base + 3] = 0xFF.toByte()
+            }
+        }
+        val bounds = computeSubtitleCropBounds(populated, width, height, padPx = 2)
+        assertNotNull(bounds)
+        val nonNullBounds = bounds!!
+        assertEquals(338, nonNullBounds.x0)
+        assertEquals(618, nonNullBounds.y0)
+        assertEquals(942, nonNullBounds.x1)
+        assertEquals(663, nonNullBounds.y1)
+        assertEquals(0.0f, nonNullBounds.offsetNormX, 1e-6f)
+        assertEquals(0.5f - ((618 + 663) * 0.5f / 720f), nonNullBounds.offsetNormY, 1e-6f)
+
+        val cropped = extractCroppedSubtitleBytes(populated, nonNullBounds)
+        assertEquals(nonNullBounds.cropWidth * nonNullBounds.cropHeight * 4, cropped.size)
+        val padBase = 0
+        assertEquals(0, cropped[padBase + 3].toInt() and 0xFF)
+        val innerRow = 2
+        val innerCol = 2
+        val innerOffset = (innerRow * nonNullBounds.cropWidth + innerCol) * 4
+        assertEquals(0xEE, cropped[innerOffset].toInt() and 0xFF)
+        assertEquals(0xFF, cropped[innerOffset + 3].toInt() and 0xFF)
+    }
 }

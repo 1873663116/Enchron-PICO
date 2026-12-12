@@ -450,10 +450,18 @@ fun PlayerTopChromeBar(
     var showEnvPopup by remember { mutableStateOf(false) }
     var showFormatPopup by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var hadOpenPopup by remember { mutableStateOf(false) }
+    val anyPopupOpen = showEnvPopup || showFormatPopup || showMoreMenu
     val isPanoramic = state.pipeline.pictureFormat.projectionKind.isPanoramic
 
-    LaunchedEffect(showEnvPopup, showFormatPopup, showMoreMenu) {
-        onPopupVisibilityChanged(showEnvPopup || showFormatPopup || showMoreMenu)
+    LaunchedEffect(anyPopupOpen) {
+        if (anyPopupOpen) {
+            hadOpenPopup = true
+            onPopupVisibilityChanged(true)
+        } else if (hadOpenPopup) {
+            hadOpenPopup = false
+            onPopupVisibilityChanged(false)
+        }
     }
 
     LaunchedEffect(showEnvPopup, state.cardEnvironment, state.appearance) {

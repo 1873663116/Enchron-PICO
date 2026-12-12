@@ -292,6 +292,8 @@ class EnchronContainerCoordinator(
     private val applicationAttached = AtomicBoolean(false)
     private val stageContainerStaged = AtomicBoolean(false)
     private val playerContainerReady = AtomicBoolean(false)
+    @Volatile
+    private var closingPlayerActivityRef: WeakReference<Activity>? = null
     private val activityRefs = ConcurrentHashMap<ContainerKind, WeakReference<Activity>>()
     private val activityKinds = Collections.synchronizedMap(WeakHashMap<Activity, ContainerKind>())
     private val containerObservedAlive = Collections.synchronizedSet(
@@ -317,6 +319,9 @@ class EnchronContainerCoordinator(
                     stageContainerStaged.set(true)
                 }
                 if (kind == ContainerKind.PLAYER_WINDOW) {
+                    if (closingPlayerActivityRef?.get() !== activity) {
+                        closingPlayerActivityRef = null
+                    }
                     playerContainerReady.set(true)
                 }
                 if (kind == ContainerKind.PLAYER_WINDOW || kind == ContainerKind.IMMERSIVE_STAGE) {
@@ -338,6 +343,9 @@ class EnchronContainerCoordinator(
                     stageContainerStaged.set(true)
                 }
                 if (kind == ContainerKind.PLAYER_WINDOW) {
+                    if (closingPlayerActivityRef?.get() !== activity) {
+                        closingPlayerActivityRef = null
+                    }
                     playerContainerReady.set(true)
                 }
                 if (activity.isChangingConfigurations) return
@@ -368,6 +376,9 @@ class EnchronContainerCoordinator(
             override fun onActivityStopped(activity: Activity) {
                 if (activity.isChangingConfigurations) return
                 val kind = resolveContainerKind(activity) ?: return
+                if (kind == ContainerKind.PLAYER_WINDOW && closingPlayerActivityRef?.get() === activity) {
+                    return
+                }
                 val currentRef = activityRefs[kind]?.get()
                 if (currentRef != null && currentRef !== activity) {
                     return
@@ -394,6 +405,11 @@ class EnchronContainerCoordinator(
             override fun onActivityDestroyed(activity: Activity) {
                 if (activity.isChangingConfigurations) return
                 val kind = resolveContainerKind(activity) ?: return
+                if (kind == ContainerKind.PLAYER_WINDOW && closingPlayerActivityRef?.get() === activity) {
+                    closingPlayerActivityRef = null
+                    containerObservedAlive.remove(activity)
+                    return
+                }
                 val currentRef = activityRefs[kind]?.get()
                 if (currentRef != null && currentRef !== activity) {
                     containerObservedAlive.remove(activity)
@@ -536,6 +552,9 @@ class EnchronContainerCoordinator(
             requestPausedFrameRefresh(playbackRuntime)
         }
         if (kind == ContainerKind.PLAYER_WINDOW) {
+            if (activity != null && closingPlayerActivityRef?.get() !== activity) {
+                closingPlayerActivityRef = null
+            }
             playerContainerReady.set(true)
             requestPausedFrameRefresh(playbackRuntime)
         }
@@ -543,6 +562,9 @@ class EnchronContainerCoordinator(
     }
 
     fun onContainerUnstaged(kind: ContainerKind, activity: Activity? = null) {
+        if (kind == ContainerKind.PLAYER_WINDOW && activity != null && closingPlayerActivityRef?.get() === activity) {
+            return
+        }
         if (activity != null) {
             val currentRef = activityRefs[kind]?.get()
             if (currentRef != null && currentRef !== activity) {
@@ -785,7 +807,7 @@ class EnchronContainerCoordinator(
         val hasFinishOrphan = effects.filterIsInstance<ResidencyEffect.FinishOrphanContainer>().firstOrNull()
         if (hasFinishOrphan != null) {
             when (hasFinishOrphan.kind) {
-                ContainerKind.PLAYER_WINDOW -> platformActions.closePlayerWindow()
+                ContainerKind.PLAYER_WINDOW -> condemnAndClosePlayerWindow()
                 ContainerKind.IMMERSIVE_STAGE -> {
                     stageContainerStaged.set(false)
                     platformActions.closeStage()
@@ -825,17 +847,20 @@ class EnchronContainerCoordinator(
             playbackRuntime?.commitPresentationTransition()
         }
         if (hasClosePlayer && !restoreBrowseBeforeClosePlayer) {
-            playerContainerReady.set(false)
-            platformActions.closePlayerWindow()
+            condemnAndClosePlayerWindow()
         }
 
         if (hasOpenPlayer) {
+            awaitClosingPlayerTeardown(epoch)
+            if (transitionEpoch.get() != epoch) return
             platformActions.openPlayerWindow()
             if (hasMinimizeBrowse) {
                 if (transitionStepDelayMs > 0L) delay(transitionStepDelayMs)
                 if (transitionEpoch.get() != epoch) return
                 platformActions.minimizeBrowseWindow()
             }
+            ensurePlayerContainerOpened(epoch)
+            if (transitionEpoch.get() != epoch) return
             if (targetState.internalTransition != InternalTransitionKind.NONE &&
                 targetState.internalTransition != InternalTransitionKind.CLOSING_TO_BROWSE
             ) {
@@ -1031,8 +1056,7 @@ class EnchronContainerCoordinator(
                     delay(transitionStepDelayMs)
                     if (transitionEpoch.get() != epoch) return
                 }
-                playerContainerReady.set(false)
-                platformActions.closePlayerWindow()
+                condemnAndClosePlayerWindow()
             } else if (targetState.appForeground == AppForegroundState.FOREGROUND) {
                 if (hasClosePlayer) {
                     if (transitionStepDelayMs > 0L) delay(transitionStepDelayMs)
@@ -1049,17 +1073,60 @@ class EnchronContainerCoordinator(
         }
 
         if (hasRestorePlayer) {
+            awaitClosingPlayerTeardown(epoch)
+            if (transitionEpoch.get() != epoch) return
             platformActions.restoreOrOpenPlayerWindow()
             if (hasMinimizeBrowse) {
                 if (transitionStepDelayMs > 0L) delay(transitionStepDelayMs)
                 if (transitionEpoch.get() != epoch) return
                 platformActions.minimizeBrowseWindow()
             }
+            ensurePlayerContainerOpened(epoch)
             return
         }
 
         if (hasMinimizeBrowse) {
             platformActions.minimizeBrowseWindow()
+        }
+    }
+
+    private fun condemnAndClosePlayerWindow() {
+        val condemned = activityRefs.remove(ContainerKind.PLAYER_WINDOW)?.get()
+        if (condemned != null && !condemned.isDestroyed) {
+            closingPlayerActivityRef = WeakReference(condemned)
+        }
+        playerContainerReady.set(false)
+        platformActions.closePlayerWindow()
+    }
+
+    private suspend fun awaitClosingPlayerTeardown(epoch: Long) {
+        if (transitionStepDelayMs <= 0L) return
+        var waitedMs = 0L
+        while (waitedMs < PLAYER_REOPEN_TEARDOWN_TIMEOUT_MS && transitionEpoch.get() == epoch) {
+            val closing = closingPlayerActivityRef?.get()
+            if (closing == null || closing.isDestroyed || isSpatialContainerClosed(closing)) {
+                closingPlayerActivityRef = null
+                return
+            }
+            delay(STAGE_READY_POLL_MS)
+            waitedMs += STAGE_READY_POLL_MS
+        }
+    }
+
+    private suspend fun ensurePlayerContainerOpened(epoch: Long) {
+        if (transitionStepDelayMs <= 0L || playerContainerReady.get()) return
+        var waitedMs = 0L
+        while (waitedMs < 250L && transitionEpoch.get() == epoch && !playerContainerReady.get()) {
+            delay(STAGE_READY_POLL_MS)
+            waitedMs += STAGE_READY_POLL_MS
+        }
+        if (!playerContainerReady.get() && transitionEpoch.get() == epoch) {
+            platformActions.openPlayerWindow()
+            var retryWaitedMs = 0L
+            while (retryWaitedMs < 350L && transitionEpoch.get() == epoch && !playerContainerReady.get()) {
+                delay(STAGE_READY_POLL_MS)
+                retryWaitedMs += STAGE_READY_POLL_MS
+            }
         }
     }
 
@@ -1152,6 +1219,7 @@ class EnchronContainerCoordinator(
         const val STAGE_READY_POLL_MS: Long = 25L
         const val STAGE_READY_TIMEOUT_MS: Long = 1_500L
         const val FIRST_FRAME_SETTLE_TIMEOUT_MS: Long = 1_200L
+        const val PLAYER_REOPEN_TEARDOWN_TIMEOUT_MS: Long = 750L
     }
 }
 

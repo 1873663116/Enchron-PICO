@@ -620,10 +620,25 @@ object DebugProbeServer {
             }
             "putArtwork" -> {
                 val key = params["key"] ?: "test-art"
+                val keyPrefix = params["keyPrefix"]
+                val count = params["count"]?.toIntOrNull()?.coerceIn(1, 256) ?: 1
                 val hasAlpha = params["alpha"]?.toBooleanStrictOrNull() ?: false
-                graph.artworkStore.putRaw(key, ByteArray(128) { 7 }, hasAlpha)
+                val rawBytes = ByteArray(128) { 7 }
+                var lastKey = key
+                if (keyPrefix != null && count > 1) {
+                    for (idx in 0 until count) {
+                        lastKey = "%s%02d".format(keyPrefix, idx)
+                        graph.artworkStore.putRaw(lastKey, rawBytes, hasAlpha)
+                    }
+                } else {
+                    for (idx in 0 until count) {
+                        lastKey = if (count == 1) key else "$key-$idx"
+                        graph.artworkStore.putRaw(lastKey, rawBytes, hasAlpha)
+                    }
+                }
                 out.put("ok", true)
-                out.put("format", graph.artworkStore.diskFormatForKey(key)?.name.orEmpty())
+                out.put("count", count)
+                out.put("format", graph.artworkStore.diskFormatForKey(lastKey)?.name.orEmpty())
                 out.put("diskBytes", graph.artworkStore.totalDiskBytes())
             }
             "clearArtwork" -> {
