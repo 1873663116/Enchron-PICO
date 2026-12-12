@@ -1,17 +1,30 @@
 package com.xiongzhipeng.enchron.playbackcore
 
+import android.media.MediaCodec
+import android.view.Surface
 import com.xiongzhipeng.enchron.mediasource.MediaByteSource
+import com.xiongzhipeng.enchron.nativemedia.NativeAudioFrameMeta
+import com.xiongzhipeng.enchron.nativemedia.NativeAudioOutputInfo
+import com.xiongzhipeng.enchron.nativemedia.NativeMediaProbe
+import com.xiongzhipeng.enchron.nativemedia.NativePacketStatus
+import com.xiongzhipeng.enchron.nativemedia.NativeStreamInfo
+import com.xiongzhipeng.enchron.nativemedia.NativeSubtitlePacketMeta
+import com.xiongzhipeng.enchron.nativemedia.NativeVideoPacketMeta
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -978,6 +991,557 @@ class PlaybackPipelineCoreTest {
             val endedLive = controller.liveSnapshot()
             assertEquals(PlaybackPipelineStatus.ENDED, endedLive.status)
             assertEquals(PlaybackEndReason.NATURAL_COMPLETION, endedLive.endReason)
+        } finally {
+            controller.close()
+        }
+    }
+
+    private fun allocateStubSurface(): Surface {
+        val unsafeClass = Class.forName("sun.misc.Unsafe")
+        val field = unsafeClass.getDeclaredField("theUnsafe")
+        field.isAccessible = true
+        val unsafe = field.get(null)
+        val allocate = unsafeClass.getMethod("allocateInstance", Class::class.java)
+        return allocate.invoke(unsafe, Surface::class.java) as Surface
+    }
+
+    private class FakeCodec2VideoBackend(
+        override val name: String = "c2.fake.h264.decoder",
+        hasInitialFormatCsd: Boolean = false,
+        private val wedgeOnUnflushedBFrameSeek: Boolean = true
+    ) : VideoCodecBackend {
+        private val lock = Any()
+        private val inputSlots = Array(8) { ByteBuffer.allocateDirect(8192) }
+        private val freeInputs = ArrayDeque<Int>((0 until 8).toList())
+        private val readyOutputs = ArrayDeque<DequeuedCodecOutput>()
+        private var nextOutputIndex = 100
+        private var activeParameterSetLoaded = hasInitialFormatCsd
+        private var unflushedNonKeyframeInReorder = false
+        private var wedged = false
+
+        val events = CopyOnWriteArrayList<String>()
+        val submittedCodecConfigs = CopyOnWriteArrayList<ByteArray>()
+        val renderedBufferIndices = CopyOnWriteArrayList<Int>()
+        val suppressedBufferIndices = CopyOnWriteArrayList<Int>()
+        val flushCount = AtomicInteger(0)
+        @Volatile
+        var currentSurface: Surface? = null
+
+        fun enqueueReadyOutput(ptsUs: Long, index: Int = nextOutputIndex++): Int {
+            synchronized(lock) {
+                readyOutputs.addLast(DequeuedCodecOutput(index = index, presentationTimeUs = ptsUs))
+                return index
+            }
+        }
+
+        override fun setOutputSurface(surface: Surface) {
+            currentSurface = surface
+            events.add("setSurface")
+        }
+
+        override fun flush() {
+            synchronized(lock) {
+                flushCount.incrementAndGet()
+                events.add("flush")
+                readyOutputs.clear()
+                freeInputs.clear()
+                for (i in inputSlots.indices) {
+                    freeInputs.addLast(i)
+                }
+                unflushedNonKeyframeInReorder = false
+                wedged = false
+            }
+        }
+
+        override fun dequeueInputBuffer(timeoutUs: Long): Int {
+            synchronized(lock) {
+                return if (freeInputs.isEmpty()) MediaCodec.INFO_TRY_AGAIN_LATER else freeInputs.removeFirst()
+            }
+        }
+
+        override fun getInputBuffer(index: Int): ByteBuffer? {
+            return inputSlots.getOrNull(index)
+        }
+
+        override fun queueInputBuffer(index: Int, offset: Int, size: Int, presentationTimeUs: Long, flags: Int) {
+            synchronized(lock) {
+                val buf = inputSlots[index]
+                val copy = ByteArray(size)
+                val dup = buf.duplicate()
+                dup.position(offset)
+                dup.limit(offset + size)
+                dup.get(copy)
+                freeInputs.addLast(index)
+                if ((flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                    submittedCodecConfigs.add(copy)
+                    activeParameterSetLoaded = true
+                    events.add("csd:${copy.size}")
+                    return
+                }
+                val isKey = (flags and MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0
+                if (wedgeOnUnflushedBFrameSeek && isKey && unflushedNonKeyframeInReorder) {
+                    wedged = true
+                    events.add("wedged")
+                    return
+                }
+                if (!isKey) {
+                    unflushedNonKeyframeInReorder = true
+                }
+                if (!activeParameterSetLoaded) {
+                    val hasInBand = VideoCodecMimeMapper.extractParameterSetCsd("video/avc", copy) != null
+                    if (!hasInBand) {
+                        wedged = true
+                        events.add("missing_csd")
+                        return
+                    }
+                    activeParameterSetLoaded = true
+                }
+                events.add("input:$presentationTimeUs:$flags")
+                if (!wedged && size > 0) {
+                    val outIdx = nextOutputIndex++
+                    readyOutputs.addLast(DequeuedCodecOutput(index = outIdx, presentationTimeUs = presentationTimeUs, flags = flags))
+                }
+            }
+        }
+
+        override fun dequeueOutputBuffer(timeoutUs: Long): DequeuedCodecOutput {
+            synchronized(lock) {
+                if (wedged || readyOutputs.isEmpty()) {
+                    return DequeuedCodecOutput(MediaCodec.INFO_TRY_AGAIN_LATER)
+                }
+                return readyOutputs.removeFirst()
+            }
+        }
+
+        override fun releaseOutputBuffer(index: Int, render: Boolean) {
+            if (render) {
+                renderedBufferIndices.add(index)
+                events.add("release:$index:render")
+            } else {
+                suppressedBufferIndices.add(index)
+                events.add("release:$index:drop")
+            }
+        }
+
+        override fun releaseOutputBuffer(index: Int, renderTimestampNs: Long) {
+            renderedBufferIndices.add(index)
+            events.add("release:$index:scheduled")
+        }
+
+        override fun stop() {
+            events.add("stop")
+        }
+
+        override fun release() {
+            events.add("releaseCodec")
+        }
+    }
+
+    @Test
+    fun surfaceOwnershipBeginAndCancelDynamicSwitchRemainIdempotentAndGateSubmission() {
+        val sm = SpatialSurfaceOwnershipMachine()
+        assertEquals(SurfaceOwnershipPhase.DETACHED, sm.beginDynamicSwitch(SurfaceOwnerKind.STAGE).phase)
+        assertEquals(SurfaceOwnershipPhase.DETACHED, sm.cancelDynamicSwitch().phase)
+
+        val attached = sm.attach(SurfaceOwnerKind.WINDOW)
+        assertEquals(SurfaceOwnerKind.WINDOW, attached.activeOwner)
+        assertTrue(attached.canSubmitDecodedFrame)
+
+        val noopSame = sm.beginDynamicSwitch(SurfaceOwnerKind.WINDOW)
+        assertEquals(attached, noopSame)
+        assertTrue(noopSame.canSubmitDecodedFrame)
+
+        val switching = sm.beginDynamicSwitch(SurfaceOwnerKind.STAGE)
+        assertEquals(SurfaceOwnershipPhase.SWITCHING_DYNAMIC, switching.phase)
+        assertEquals(SurfaceOwnerKind.WINDOW, switching.activeOwner)
+        assertEquals(SurfaceOwnerKind.STAGE, switching.pendingOwner)
+        assertFalse(switching.canSubmitDecodedFrame)
+
+        val idempotentBegin = sm.beginDynamicSwitch(SurfaceOwnerKind.STAGE)
+        assertEquals(switching, idempotentBegin)
+
+        val idempotentAttach = sm.attach(SurfaceOwnerKind.STAGE)
+        assertEquals(switching, idempotentAttach)
+
+        val cancelled = sm.cancelDynamicSwitch()
+        assertEquals(SurfaceOwnershipPhase.ATTACHED, cancelled.phase)
+        assertEquals(SurfaceOwnerKind.WINDOW, cancelled.activeOwner)
+        assertEquals(SurfaceOwnerKind.NONE, cancelled.pendingOwner)
+        assertTrue(cancelled.canSubmitDecodedFrame)
+
+        val switchingAgain = sm.beginDynamicSwitch(SurfaceOwnerKind.STAGE)
+        assertFalse(switchingAgain.canSubmitDecodedFrame)
+        val redirectedAttach = sm.attach(SurfaceOwnerKind.WINDOW)
+        assertEquals(SurfaceOwnershipPhase.SWITCHING_DYNAMIC, redirectedAttach.phase)
+        assertEquals(SurfaceOwnerKind.WINDOW, redirectedAttach.pendingOwner)
+        val completed = sm.completeDynamicSwitch(succeeded = true)
+        assertEquals(SurfaceOwnerKind.WINDOW, completed.activeOwner)
+        assertEquals(SurfaceOwnershipPhase.ATTACHED, completed.phase)
+        assertTrue(completed.canSubmitDecodedFrame)
+    }
+
+    @Test
+    fun flushForSeekFlushesCodecReleasesPendingOutputAndResubmitsParameterSetsWithoutWedging() {
+        val spsA = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x28, 0x01)
+        val ppsA = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x68, 0xEE.toByte(), 0x3C, 0x80.toByte())
+        val spsB = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x28, 0x02)
+        val ppsB = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x68, 0xEE.toByte(), 0x3C, 0x81.toByte())
+        val idrSlice = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x65, 0x88.toByte(), 0x84.toByte(), 0x21)
+        val bSlice = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x01, 0x9A.toByte(), 0x22, 0x11)
+
+        val surface = allocateStubSurface()
+        lateinit var inBandBackend: FakeCodec2VideoBackend
+        val inBandDecoder = MediaCodecVideoDecoder(
+            ownershipMachine = SpatialSurfaceOwnershipMachine(),
+            testBackendStarter = { _, _, _, csd, outSurface ->
+                FakeCodec2VideoBackend(hasInitialFormatCsd = csd != null).also {
+                    it.currentSurface = outSurface
+                    inBandBackend = it
+                }
+            }
+        )
+        try {
+            assertTrue(
+                inBandDecoder.configure(
+                    codecName = "h264",
+                    videoWidth = 1280,
+                    videoHeight = 720,
+                    annexBCsd = null,
+                    outputSurface = surface,
+                    owner = SurfaceOwnerKind.WINDOW,
+                    initialEpoch = 1L
+                )
+            )
+            val key0 = spsA + ppsA + idrSlice
+            assertTrue(inBandDecoder.queueInput(key0, 0, key0.size, ptsUs = 0L, isKeyframe = true, epoch = 1L))
+            assertEquals(1, inBandBackend.submittedCodecConfigs.size)
+            assertArrayEquals(spsA + ppsA, inBandBackend.submittedCodecConfigs[0])
+            val firstRender = inBandDecoder.drainOutputForSeek(audioClockUs = 0L, isPaused = false)
+            assertEquals(VideoDrainKind.RENDERED, firstRender.kind)
+            assertEquals(1L, inBandDecoder.decodedFrameCount)
+
+            assertTrue(inBandDecoder.queueInput(bSlice, 0, bSlice.size, ptsUs = 100_000L, isKeyframe = false, epoch = 1L))
+            val earlyHold = inBandDecoder.drainOutputForSeek(audioClockUs = 50_000L, isPaused = false)
+            assertEquals(VideoDrainKind.EARLY_WAIT, earlyHold.kind)
+
+            inBandDecoder.flushForSeek(newEpoch = 2L)
+            assertEquals(1, inBandBackend.flushCount.get())
+            val releaseDropIdx = inBandBackend.events.indexOfFirst { it.endsWith(":drop") }
+            val flushIdx = inBandBackend.events.indexOf("flush")
+            assertTrue(releaseDropIdx in 0 until flushIdx)
+            assertTrue(inBandDecoder.isAwaitingKeyframe())
+
+            assertTrue(inBandDecoder.queueInput(bSlice, 0, bSlice.size, ptsUs = 60_010_000L, isKeyframe = false, epoch = 2L))
+            assertTrue(inBandDecoder.isAwaitingKeyframe())
+
+            assertTrue(inBandDecoder.queueInput(idrSlice, 0, idrSlice.size, ptsUs = 60_042_708L, isKeyframe = true, epoch = 2L))
+            assertEquals(2, inBandBackend.submittedCodecConfigs.size)
+            assertArrayEquals(spsA + ppsA, inBandBackend.submittedCodecConfigs[1])
+            val postFlushRender = inBandDecoder.drainOutputForSeek(audioClockUs = 60_042_708L, isPaused = false)
+            assertEquals(VideoDrainKind.RENDERED, postFlushRender.kind)
+            assertEquals(60_042_708L, postFlushRender.ptsUs)
+            assertEquals(2L, postFlushRender.epoch)
+        } finally {
+            inBandDecoder.close()
+        }
+
+        lateinit var concatBackend: FakeCodec2VideoBackend
+        val concatDecoder = MediaCodecVideoDecoder(
+            ownershipMachine = SpatialSurfaceOwnershipMachine(),
+            testBackendStarter = { _, _, _, csd, outSurface ->
+                FakeCodec2VideoBackend(hasInitialFormatCsd = csd != null).also {
+                    it.currentSurface = outSurface
+                    concatBackend = it
+                }
+            }
+        )
+        try {
+            assertTrue(
+                concatDecoder.configure(
+                    codecName = "h264",
+                    videoWidth = 1280,
+                    videoHeight = 720,
+                    annexBCsd = spsA + ppsA,
+                    outputSurface = surface,
+                    owner = SurfaceOwnerKind.WINDOW,
+                    initialEpoch = 1L
+                )
+            )
+            val seg0Key = spsA + ppsA + idrSlice
+            val direct0 = ByteBuffer.allocateDirect(seg0Key.size).apply { put(seg0Key); flip() }
+            assertEquals(
+                VideoQueueOutcome.QUEUED,
+                concatDecoder.queueDirectBuffer(direct0, seg0Key.size, ptsUs = 20_000_000L, isKeyframe = true, epoch = 1L)
+            )
+            val directB = ByteBuffer.allocateDirect(bSlice.size).apply { put(bSlice); flip() }
+            assertEquals(
+                VideoQueueOutcome.QUEUED,
+                concatDecoder.queueDirectBuffer(directB, bSlice.size, ptsUs = 20_033_333L, isKeyframe = false, epoch = 1L)
+            )
+            assertEquals(0, concatBackend.submittedCodecConfigs.size)
+
+            concatDecoder.flushForSeek(newEpoch = 2L)
+            assertEquals(1, concatBackend.flushCount.get())
+
+            val seg2ConcatKey = spsB + ppsB + idrSlice
+            val directConcat = ByteBuffer.allocateDirect(seg2ConcatKey.size).apply { put(seg2ConcatKey); flip() }
+            assertEquals(
+                VideoQueueOutcome.QUEUED,
+                concatDecoder.queueDirectBuffer(directConcat, seg2ConcatKey.size, ptsUs = 60_042_708L, isKeyframe = true, epoch = 2L)
+            )
+            assertEquals(1, concatBackend.submittedCodecConfigs.size)
+            assertArrayEquals(spsB + ppsB, concatBackend.submittedCodecConfigs[0])
+            val concatDrain = concatDecoder.drainOutputForSeek(audioClockUs = 60_042_708L, isPaused = false)
+            assertEquals(VideoDrainKind.RENDERED, concatDrain.kind)
+            assertEquals(60_042_708L, concatDrain.ptsUs)
+            assertEquals(2L, concatDrain.epoch)
+        } finally {
+            concatDecoder.close()
+        }
+    }
+
+    @Test
+    fun surfaceHandoffSuppressesDepartingBufferQueueRenderWithoutCountingDroppedFrames() {
+        val sps = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x28)
+        val pps = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x68, 0xEE.toByte(), 0x3C)
+        val idr = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x65, 0x88.toByte(), 0x84.toByte())
+        val windowSurface = allocateStubSurface()
+        val stageSurface = allocateStubSurface()
+        val ownership = SpatialSurfaceOwnershipMachine()
+        lateinit var backend: FakeCodec2VideoBackend
+        val decoder = MediaCodecVideoDecoder(
+            ownershipMachine = ownership,
+            testBackendStarter = { _, _, _, csd, outSurface ->
+                FakeCodec2VideoBackend(hasInitialFormatCsd = csd != null).also {
+                    it.currentSurface = outSurface
+                    backend = it
+                }
+            }
+        )
+        try {
+            assertTrue(
+                decoder.configure(
+                    codecName = "h264",
+                    videoWidth = 1920,
+                    videoHeight = 1080,
+                    annexBCsd = sps + pps,
+                    outputSurface = windowSurface,
+                    owner = SurfaceOwnerKind.WINDOW,
+                    initialEpoch = 5L
+                )
+            )
+            assertTrue(decoder.queueInput(idr, 0, idr.size, ptsUs = 1_000_000L, isKeyframe = true, epoch = 5L))
+            assertEquals(VideoDrainKind.RENDERED, decoder.drainOutputForSeek(audioClockUs = 1_000_000L, isPaused = false).kind)
+            assertEquals(1L, decoder.decodedFrameCount)
+            assertEquals(0L, decoder.droppedFrameCount)
+
+            assertTrue(decoder.queueInput(idr, 0, idr.size, ptsUs = 1_060_000L, isKeyframe = true, epoch = 5L))
+            val heldEarly = decoder.drainOutputForSeek(audioClockUs = 1_010_000L, isPaused = false)
+            assertEquals(VideoDrainKind.EARLY_WAIT, heldEarly.kind)
+            val suppressedBeforeHandoff = backend.suppressedBufferIndices.size
+            val renderedBeforeHandoff = backend.renderedBufferIndices.size
+
+            val handoffState = decoder.beginSurfaceHandoff(SurfaceOwnerKind.STAGE)
+            assertEquals(SurfaceOwnershipPhase.SWITCHING_DYNAMIC, handoffState.phase)
+            assertFalse(handoffState.canSubmitDecodedFrame)
+            assertEquals(suppressedBeforeHandoff + 1, backend.suppressedBufferIndices.size)
+            assertEquals(renderedBeforeHandoff, backend.renderedBufferIndices.size)
+            assertEquals(0L, decoder.droppedFrameCount)
+
+            assertTrue(decoder.queueInput(idr, 0, idr.size, ptsUs = 1_090_000L, isKeyframe = true, epoch = 5L))
+            val drainedDuringHandoff = decoder.drainOutputForSeek(audioClockUs = 1_090_000L, isPaused = false)
+            assertEquals(VideoDrainKind.NONE, drainedDuringHandoff.kind)
+            assertEquals(suppressedBeforeHandoff + 2, backend.suppressedBufferIndices.size)
+            assertEquals(renderedBeforeHandoff, backend.renderedBufferIndices.size)
+            assertEquals(0L, decoder.droppedFrameCount)
+
+            backend.enqueueReadyOutput(ptsUs = 999_999L)
+            val staleDrain = decoder.drainOutputForSeek(audioClockUs = 1_090_000L, isPaused = false)
+            assertEquals(VideoDrainKind.NONE, staleDrain.kind)
+            assertEquals(1L, decoder.droppedFrameCount)
+
+            assertTrue(decoder.switchSurface(owner = SurfaceOwnerKind.STAGE, newSurface = stageSurface))
+            assertSame(stageSurface, backend.currentSurface)
+            assertEquals(SurfaceOwnerKind.STAGE, ownership.currentState().activeOwner)
+            assertEquals(SurfaceOwnershipPhase.ATTACHED, ownership.currentState().phase)
+            assertTrue(ownership.currentState().canSubmitDecodedFrame)
+
+            assertTrue(decoder.queueInput(idr, 0, idr.size, ptsUs = 1_120_000L, isKeyframe = true, epoch = 5L))
+            val renderedOnStage = decoder.drainOutputForSeek(audioClockUs = 1_120_000L, isPaused = false)
+            assertEquals(VideoDrainKind.RENDERED, renderedOnStage.kind)
+            assertEquals(2L, decoder.decodedFrameCount)
+            assertEquals(1L, decoder.droppedFrameCount)
+
+            val cancelledHandoff = run {
+                decoder.beginSurfaceHandoff(SurfaceOwnerKind.WINDOW)
+                decoder.cancelSurfaceHandoff()
+            }
+            assertEquals(SurfaceOwnershipPhase.ATTACHED, cancelledHandoff.phase)
+            assertEquals(SurfaceOwnerKind.STAGE, cancelledHandoff.activeOwner)
+        } finally {
+            decoder.close()
+        }
+    }
+
+    @Test
+    fun controllerCoalesces15xBurstSeeksAndSettlesSeekInProgressAndSurfaceHandoff() {
+        val sps = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x28)
+        val pps = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x68, 0xEE.toByte(), 0x3C)
+        val idr = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x65, 0x88.toByte(), 0x84.toByte())
+        val bFrame = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x01, 0x9A.toByte(), 0x22)
+
+        val windowSurface = allocateStubSurface()
+        val stageSurface = allocateStubSurface()
+        val ownership = SpatialSurfaceOwnershipMachine()
+        val codecHolder = AtomicReference<FakeCodec2VideoBackend?>(null)
+        val decoder = MediaCodecVideoDecoder(
+            ownershipMachine = ownership,
+            testBackendStarter = { _, _, _, csd, outSurface ->
+                FakeCodec2VideoBackend(hasInitialFormatCsd = csd != null).also {
+                    it.currentSurface = outSurface
+                    codecHolder.set(it)
+                }
+            }
+        )
+
+        val seekCalls = CopyOnWriteArrayList<Pair<Long, Long>>()
+        val slowFirstSeek = AtomicBoolean(true)
+        val fakeDemux = object : FfmpegDemuxBackend {
+            private val lock = Any()
+            private var currentEpoch = 1L
+            private var cursorPtsUs = 0L
+            private var packetIndexInEpoch = 0
+
+            override fun probe(): NativeMediaProbe {
+                return NativeMediaProbe(
+                    containerFormat = "mov,mp4",
+                    durationUs = 120_064_000L,
+                    defaultVideoStreamIndex = 0,
+                    streams = listOf(
+                        NativeStreamInfo(
+                            index = 0,
+                            category = "VIDEO",
+                            codecName = "h264",
+                            width = 1280,
+                            height = 720,
+                            fps = 30.0,
+                            reorderDepth = 2
+                        )
+                    )
+                )
+            }
+
+            override fun copyStreamExtradata(streamIndex: Int): ByteArray? = null
+            override fun selectVideoStream(streamIndex: Int): Boolean = true
+            override fun getVideoAnnexBCsd(): ByteArray = sps + pps
+            override fun selectAudioStream(streamIndex: Int, maxChannels: Int, minPtsUs: Long): Long = 0L
+            override fun audioOutputInfo(): NativeAudioOutputInfo = NativeAudioOutputInfo(0, 0, -1)
+            override fun takeOverSubtitleStream(streamIndex: Int, minPtsUs: Long): Long = 0L
+            override fun releaseStream(streamIndex: Int, token: Long) = Unit
+
+            override fun seek(targetUs: Long, newEpoch: Long): Boolean {
+                seekCalls.add(targetUs to newEpoch)
+                if (slowFirstSeek.compareAndSet(true, false)) {
+                    Thread.sleep(35L)
+                } else {
+                    Thread.sleep(2L)
+                }
+                synchronized(lock) {
+                    currentEpoch = newEpoch
+                    cursorPtsUs = targetUs
+                    packetIndexInEpoch = 0
+                }
+                return true
+            }
+
+            override fun readVideoPacket(directBuffer: ByteBuffer): NativeVideoPacketMeta {
+                Thread.sleep(2L)
+                synchronized(lock) {
+                    val isKey = packetIndexInEpoch == 0
+                    val payload = if (isKey) (sps + pps + idr) else bFrame
+                    val pts = cursorPtsUs + packetIndexInEpoch * 33_333L
+                    packetIndexInEpoch++
+                    directBuffer.clear()
+                    directBuffer.put(payload)
+                    directBuffer.flip()
+                    return NativeVideoPacketMeta(
+                        status = NativePacketStatus.SAMPLE,
+                        size = payload.size,
+                        ptsUs = pts,
+                        dtsUs = pts,
+                        durationUs = 33_333L,
+                        isKeyframe = isKey,
+                        epoch = currentEpoch
+                    )
+                }
+            }
+
+            override fun decodeAudioFrame(directBuffer: ByteBuffer): NativeAudioFrameMeta {
+                return NativeAudioFrameMeta(NativePacketStatus.EOF, 0, 0L, 0, 0, 0L)
+            }
+
+            override fun pollSubtitlePacket(directBuffer: ByteBuffer): NativeSubtitlePacketMeta {
+                return NativeSubtitlePacketMeta(NativePacketStatus.EOF, 0, 0L, 0L, -1, 0L)
+            }
+
+            override fun interrupt() = Unit
+            override fun close() = Unit
+        }
+
+        val controller = PlaybackSessionController(
+            containerContext = null,
+            ownershipMachine = ownership,
+            videoDecoder = decoder
+        )
+        try {
+            controller.attachOutputSurface(SurfaceOwnerKind.WINDOW, windowSurface)
+            assertTrue(controller.openDemuxBackendForTesting(fakeDemux, "test://concat-120s.mp4", autoPlay = true))
+
+            val startupDeadline = System.currentTimeMillis() + 3_000L
+            while (System.currentTimeMillis() < startupDeadline && controller.liveSnapshot().decodedVideoFrames < 2L) {
+                Thread.sleep(10L)
+            }
+            assertTrue(controller.liveSnapshot().decodedVideoFrames >= 2L)
+
+            val burstTargetsUs = longArrayOf(
+                20_000_000L, 60_000_000L, 15_000_000L, 90_060_000L, 5_000_000L,
+                45_000_000L, 30_020_000L, 75_000_000L, 10_000_000L, 105_000_000L,
+                25_000_000L, 55_000_000L, 85_000_000L, 35_000_000L, 60_042_708L
+            )
+            for (target in burstTargetsUs) {
+                assertTrue(controller.seek(target))
+                Thread.sleep(1L)
+            }
+            val finalEpoch = controller.snapshot.value.epoch
+
+            val settleDeadline = System.currentTimeMillis() + 3_000L
+            while (System.currentTimeMillis() < settleDeadline) {
+                val snap = controller.snapshot.value
+                if (!snap.isSeekInProgress && snap.epoch == finalEpoch && snap.displayedPtsUs >= 60_042_708L) {
+                    break
+                }
+                Thread.sleep(10L)
+            }
+            val settled = controller.snapshot.value
+            assertFalse("burst seek left isSeekInProgress=true", settled.isSeekInProgress)
+            assertEquals(finalEpoch, settled.epoch)
+            assertTrue("expected displayedPtsUs >= 60042708, got ${settled.displayedPtsUs}", settled.displayedPtsUs >= 60_042_708L)
+            assertTrue("expected coalescing to execute fewer than 15 demux seeks, executed ${seekCalls.size}", seekCalls.size < 15)
+            assertTrue((codecHolder.get()?.flushCount?.get() ?: 0) >= 1)
+
+            val droppedBeforeHandoff = controller.liveSnapshot().droppedVideoFrames
+            val handoff = controller.beginSurfaceHandoff(SurfaceOwnerKind.STAGE)
+            assertEquals(SurfaceOwnershipPhase.SWITCHING_DYNAMIC, handoff.phase)
+            Thread.sleep(30L)
+            assertEquals(droppedBeforeHandoff, controller.liveSnapshot().droppedVideoFrames)
+
+            controller.attachOutputSurface(SurfaceOwnerKind.STAGE, stageSurface)
+            val stageDeadline = System.currentTimeMillis() + 2_000L
+            while (System.currentTimeMillis() < stageDeadline && controller.snapshot.value.surfaceOwner != SurfaceOwnerKind.STAGE) {
+                Thread.sleep(10L)
+            }
+            assertEquals(SurfaceOwnerKind.STAGE, controller.snapshot.value.surfaceOwner)
+            assertEquals(droppedBeforeHandoff, controller.liveSnapshot().droppedVideoFrames)
         } finally {
             controller.close()
         }

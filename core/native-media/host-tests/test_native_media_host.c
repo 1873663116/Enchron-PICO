@@ -1063,6 +1063,467 @@ static void test_ffmpeg_probe_demux_audio_seek_and_custom_io(void) {
     free(pkt_buf);
 }
 
+static const char *resolve_concat_120s_mp4(void) {
+    const char *path = "/Volumes/Cortisol/DevSpace/EnchronWorkspace/TestMedia/TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-120s.mp4";
+    if (access(path, R_OK) == 0) {
+        return path;
+    }
+    return resolve_sample_mp4();
+}
+
+typedef struct Mp4Buf {
+    uint8_t *data;
+    size_t len;
+    size_t cap;
+} Mp4Buf;
+
+static void mp4_reserve(Mp4Buf *b, size_t extra) {
+    if (b->len + extra <= b->cap) return;
+    size_t ncap = b->cap ? b->cap * 2 : 1024;
+    while (ncap < b->len + extra) ncap *= 2;
+    b->data = (uint8_t *)realloc(b->data, ncap);
+    b->cap = ncap;
+}
+
+static void mp4_put_bytes(Mp4Buf *b, const void *src, size_t n) {
+    mp4_reserve(b, n);
+    memcpy(b->data + b->len, src, n);
+    b->len += n;
+}
+
+static void mp4_put_zeros(Mp4Buf *b, size_t n) {
+    mp4_reserve(b, n);
+    memset(b->data + b->len, 0, n);
+    b->len += n;
+}
+
+static void mp4_put_u16(Mp4Buf *b, uint16_t v) {
+    uint8_t tmp[2] = { (uint8_t)(v >> 8), (uint8_t)(v & 0xFF) };
+    mp4_put_bytes(b, tmp, 2);
+}
+
+static void mp4_put_u32(Mp4Buf *b, uint32_t v) {
+    uint8_t tmp[4] = {
+        (uint8_t)(v >> 24),
+        (uint8_t)((v >> 16) & 0xFF),
+        (uint8_t)((v >> 8) & 0xFF),
+        (uint8_t)(v & 0xFF)
+    };
+    mp4_put_bytes(b, tmp, 4);
+}
+
+static void mp4_put_tag(Mp4Buf *b, const char tag[4]) {
+    mp4_put_bytes(b, tag, 4);
+}
+
+static size_t mp4_begin_box(Mp4Buf *b, const char tag[4]) {
+    size_t pos = b->len;
+    mp4_put_u32(b, 0);
+    mp4_put_tag(b, tag);
+    return pos;
+}
+
+static void mp4_end_box(Mp4Buf *b, size_t pos) {
+    uint32_t sz = (uint32_t)(b->len - pos);
+    b->data[pos + 0] = (uint8_t)(sz >> 24);
+    b->data[pos + 1] = (uint8_t)((sz >> 16) & 0xFF);
+    b->data[pos + 2] = (uint8_t)((sz >> 8) & 0xFF);
+    b->data[pos + 3] = (uint8_t)(sz & 0xFF);
+}
+
+static void append_synthetic_video_trak(
+    Mp4Buf *b,
+    uint32_t track_id,
+    uint32_t tkhd_flags,
+    const uint32_t offsets[6],
+    const uint32_t *sync_samples,
+    uint32_t sync_count
+) {
+    size_t vtrak = mp4_begin_box(b, "trak");
+    size_t vtkhd = mp4_begin_box(b, "tkhd");
+    mp4_put_u32(b, tkhd_flags);
+    mp4_put_u32(b, 0);
+    mp4_put_u32(b, 0);
+    mp4_put_u32(b, track_id);
+    mp4_put_u32(b, 0);
+    mp4_put_u32(b, 6000);
+    mp4_put_zeros(b, 8);
+    mp4_put_u16(b, 0);
+    mp4_put_u16(b, 0);
+    mp4_put_u16(b, 0);
+    mp4_put_u16(b, 0);
+    mp4_put_u32(b, 0x00010000);
+    mp4_put_zeros(b, 12);
+    mp4_put_u32(b, 0x00010000);
+    mp4_put_zeros(b, 12);
+    mp4_put_u32(b, 0x40000000);
+    mp4_put_u32(b, 320U << 16);
+    mp4_put_u32(b, 180U << 16);
+    mp4_end_box(b, vtkhd);
+
+    size_t vmdia = mp4_begin_box(b, "mdia");
+    size_t vmdhd = mp4_begin_box(b, "mdhd");
+    mp4_put_u32(b, 0);
+    mp4_put_u32(b, 0);
+    mp4_put_u32(b, 0);
+    mp4_put_u32(b, 15360);
+    mp4_put_u32(b, 6 * 15360);
+    mp4_put_u16(b, 0x55C4);
+    mp4_put_u16(b, 0);
+    mp4_end_box(b, vmdhd);
+
+    size_t vhdlr = mp4_begin_box(b, "hdlr");
+    mp4_put_u32(b, 0);
+    mp4_put_u32(b, 0);
+    mp4_put_tag(b, "vide");
+    mp4_put_zeros(b, 12);
+    mp4_put_bytes(b, "Video", 6);
+    mp4_end_box(b, vhdlr);
+
+    size_t vminf = mp4_begin_box(b, "minf");
+    size_t vvmhd = mp4_begin_box(b, "vmhd");
+    mp4_put_u32(b, 1);
+    mp4_put_zeros(b, 8);
+    mp4_end_box(b, vvmhd);
+
+    size_t vdinf = mp4_begin_box(b, "dinf");
+    size_t vdref = mp4_begin_box(b, "dref");
+    mp4_put_u32(b, 0);
+    mp4_put_u32(b, 1);
+    size_t vurl = mp4_begin_box(b, "url ");
+    mp4_put_u32(b, 1);
+    mp4_end_box(b, vurl);
+    mp4_end_box(b, vdref);
+    mp4_end_box(b, vdinf);
+
+    size_t vstbl = mp4_begin_box(b, "stbl");
+    size_t vstsd = mp4_begin_box(b, "stsd");
+    mp4_put_u32(b, 0);
+    mp4_put_u32(b, 1);
+    size_t vavc1 = mp4_begin_box(b, "avc1");
+    mp4_put_zeros(b, 6);
+    mp4_put_u16(b, 1);
+    mp4_put_zeros(b, 16);
+    mp4_put_u16(b, 320);
+    mp4_put_u16(b, 180);
+    mp4_put_u32(b, 0x00480000);
+    mp4_put_u32(b, 0x00480000);
+    mp4_put_u32(b, 0);
+    mp4_put_u16(b, 1);
+    mp4_put_zeros(b, 32);
+    mp4_put_u16(b, 0x0018);
+    mp4_put_u16(b, 0xFFFF);
+    size_t avcc = mp4_begin_box(b, "avcC");
+    const uint8_t sps_nal[] = {
+        0x67, 0x42, 0xC0, 0x1E, 0xD9, 0x01, 0x41, 0xFB,
+        0x01, 0x10, 0x00, 0x00, 0x03, 0x00, 0x10, 0x00,
+        0x00, 0x03, 0x03, 0xC0, 0xF1, 0x62, 0xE4, 0x80
+    };
+    const uint8_t pps_nal[] = { 0x68, 0xCB, 0x8C, 0xB2 };
+    const uint8_t avcc_hdr[] = { 0x01, 0x42, 0xC0, 0x1E, 0xFF, 0xE1 };
+    mp4_put_bytes(b, avcc_hdr, sizeof(avcc_hdr));
+    mp4_put_u16(b, (uint16_t)sizeof(sps_nal));
+    mp4_put_bytes(b, sps_nal, sizeof(sps_nal));
+    uint8_t num_pps = 1;
+    mp4_put_bytes(b, &num_pps, 1);
+    mp4_put_u16(b, (uint16_t)sizeof(pps_nal));
+    mp4_put_bytes(b, pps_nal, sizeof(pps_nal));
+    mp4_end_box(b, avcc);
+    mp4_end_box(b, vavc1);
+    mp4_end_box(b, vstsd);
+
+    size_t vstts = mp4_begin_box(b, "stts");
+    mp4_put_u32(b, 0);
+    mp4_put_u32(b, 1);
+    mp4_put_u32(b, 6);
+    mp4_put_u32(b, 15360);
+    mp4_end_box(b, vstts);
+
+    size_t vstss = mp4_begin_box(b, "stss");
+    mp4_put_u32(b, 0);
+    mp4_put_u32(b, sync_count);
+    for (uint32_t i = 0; i < sync_count; ++i) {
+        mp4_put_u32(b, sync_samples[i]);
+    }
+    mp4_end_box(b, vstss);
+
+    size_t vstsc = mp4_begin_box(b, "stsc");
+    mp4_put_u32(b, 0);
+    mp4_put_u32(b, 1);
+    mp4_put_u32(b, 1);
+    mp4_put_u32(b, 1);
+    mp4_put_u32(b, 1);
+    mp4_end_box(b, vstsc);
+
+    size_t vstsz = mp4_begin_box(b, "stsz");
+    mp4_put_u32(b, 0);
+    mp4_put_u32(b, 10);
+    mp4_put_u32(b, 6);
+    mp4_end_box(b, vstsz);
+
+    size_t vstco = mp4_begin_box(b, "stco");
+    mp4_put_u32(b, 0);
+    mp4_put_u32(b, 6);
+    for (int i = 0; i < 6; ++i) mp4_put_u32(b, offsets[i]);
+    mp4_end_box(b, vstco);
+    mp4_end_box(b, vstbl);
+    mp4_end_box(b, vminf);
+    mp4_end_box(b, vmdia);
+    mp4_end_box(b, vtrak);
+}
+
+static uint8_t *build_synthetic_mp4_alloc(bool include_video, int64_t *out_size) {
+    Mp4Buf b = { NULL, 0, 0 };
+    size_t ftyp = mp4_begin_box(&b, "ftyp");
+    mp4_put_tag(&b, "isom");
+    mp4_put_u32(&b, 0x200);
+    mp4_put_tag(&b, "isom");
+    mp4_put_tag(&b, "avc1");
+    mp4_end_box(&b, ftyp);
+
+    uint32_t audio_offsets[6];
+    uint32_t video_offsets[6];
+    size_t mdat = mp4_begin_box(&b, "mdat");
+    for (int i = 0; i < 6; ++i) {
+        audio_offsets[i] = (uint32_t)b.len;
+        for (int k = 0; k < 16; ++k) {
+            uint8_t pcm_byte = (uint8_t)((i * 17 + k) & 0x7F);
+            mp4_put_bytes(&b, &pcm_byte, 1);
+        }
+        if (include_video) {
+            video_offsets[i] = (uint32_t)b.len;
+            const uint8_t idr_slice[] = { 0x65, 0x88, 0x84, 0x00, 0x10, 0xFF };
+            const uint8_t non_idr_slice[] = { 0x41, 0x9A, 0x24, 0x6C, 0x40, 0xFF };
+            const uint8_t *slice = (i % 2 == 0) ? idr_slice : non_idr_slice;
+            mp4_put_u32(&b, (uint32_t)sizeof(idr_slice));
+            mp4_put_bytes(&b, slice, sizeof(idr_slice));
+        }
+    }
+    mp4_end_box(&b, mdat);
+
+    size_t moov = mp4_begin_box(&b, "moov");
+    size_t mvhd = mp4_begin_box(&b, "mvhd");
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 1000);
+    mp4_put_u32(&b, 6000);
+    mp4_put_u32(&b, 0x00010000);
+    mp4_put_u16(&b, 0x0100);
+    mp4_put_zeros(&b, 10);
+    mp4_put_u32(&b, 0x00010000);
+    mp4_put_zeros(&b, 12);
+    mp4_put_u32(&b, 0x00010000);
+    mp4_put_zeros(&b, 12);
+    mp4_put_u32(&b, 0x40000000);
+    mp4_put_zeros(&b, 24);
+    mp4_put_u32(&b, include_video ? 4 : 2);
+    mp4_end_box(&b, mvhd);
+
+    size_t atrak = mp4_begin_box(&b, "trak");
+    size_t atkhd = mp4_begin_box(&b, "tkhd");
+    mp4_put_u32(&b, 0x00000003);
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 1);
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 6000);
+    mp4_put_zeros(&b, 8);
+    mp4_put_u16(&b, 0);
+    mp4_put_u16(&b, 0);
+    mp4_put_u16(&b, 0x0100);
+    mp4_put_u16(&b, 0);
+    mp4_put_u32(&b, 0x00010000);
+    mp4_put_zeros(&b, 12);
+    mp4_put_u32(&b, 0x00010000);
+    mp4_put_zeros(&b, 12);
+    mp4_put_u32(&b, 0x40000000);
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 0);
+    mp4_end_box(&b, atkhd);
+
+    size_t amdia = mp4_begin_box(&b, "mdia");
+    size_t amdhd = mp4_begin_box(&b, "mdhd");
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 48000);
+    mp4_put_u32(&b, 6 * 48000);
+    mp4_put_u16(&b, 0x55C4);
+    mp4_put_u16(&b, 0);
+    mp4_end_box(&b, amdhd);
+
+    size_t ahdlr = mp4_begin_box(&b, "hdlr");
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 0);
+    mp4_put_tag(&b, "soun");
+    mp4_put_zeros(&b, 12);
+    mp4_put_bytes(&b, "Sound", 6);
+    mp4_end_box(&b, ahdlr);
+
+    size_t aminf = mp4_begin_box(&b, "minf");
+    size_t asmhd = mp4_begin_box(&b, "smhd");
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 0);
+    mp4_end_box(&b, asmhd);
+
+    size_t adinf = mp4_begin_box(&b, "dinf");
+    size_t adref = mp4_begin_box(&b, "dref");
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 1);
+    size_t aurl = mp4_begin_box(&b, "url ");
+    mp4_put_u32(&b, 1);
+    mp4_end_box(&b, aurl);
+    mp4_end_box(&b, adref);
+    mp4_end_box(&b, adinf);
+
+    size_t astbl = mp4_begin_box(&b, "stbl");
+    size_t astsd = mp4_begin_box(&b, "stsd");
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 1);
+    size_t asowt = mp4_begin_box(&b, "sowt");
+    mp4_put_zeros(&b, 6);
+    mp4_put_u16(&b, 1);
+    mp4_put_zeros(&b, 8);
+    mp4_put_u16(&b, 2);
+    mp4_put_u16(&b, 16);
+    mp4_put_u16(&b, 0);
+    mp4_put_u16(&b, 0);
+    mp4_put_u32(&b, 48000U << 16);
+    mp4_end_box(&b, asowt);
+    mp4_end_box(&b, astsd);
+
+    size_t astts = mp4_begin_box(&b, "stts");
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 1);
+    mp4_put_u32(&b, 6);
+    mp4_put_u32(&b, 48000);
+    mp4_end_box(&b, astts);
+
+    size_t astsc = mp4_begin_box(&b, "stsc");
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 1);
+    mp4_put_u32(&b, 1);
+    mp4_put_u32(&b, 1);
+    mp4_put_u32(&b, 1);
+    mp4_end_box(&b, astsc);
+
+    size_t astsz = mp4_begin_box(&b, "stsz");
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 16);
+    mp4_put_u32(&b, 6);
+    mp4_end_box(&b, astsz);
+
+    size_t astco = mp4_begin_box(&b, "stco");
+    mp4_put_u32(&b, 0);
+    mp4_put_u32(&b, 6);
+    for (int i = 0; i < 6; ++i) mp4_put_u32(&b, audio_offsets[i]);
+    mp4_end_box(&b, astco);
+    mp4_end_box(&b, astbl);
+    mp4_end_box(&b, aminf);
+    mp4_end_box(&b, amdia);
+    mp4_end_box(&b, atrak);
+
+    if (include_video) {
+        const uint32_t secondary_sync[] = { 1 };
+        const uint32_t main_sync[] = { 1, 3, 5 };
+        append_synthetic_video_trak(&b, 2, 0x00000003, video_offsets, secondary_sync, 1);
+        append_synthetic_video_trak(&b, 3, 0x00000000, video_offsets, main_sync, 3);
+    }
+
+    mp4_end_box(&b, moov);
+    *out_size = (int64_t)b.len;
+    return b.data;
+}
+
+static void test_ffmpeg_seek_targets_video_stream_keyframe_and_audio_only_fallback(void) {
+    int64_t raw_size = 0;
+    uint8_t *raw = build_synthetic_mp4_alloc(true, &raw_size);
+    CHECK(raw != NULL && raw_size > 0, "failed to synthesize multi-track MP4");
+    MemFileCtx *mc = (MemFileCtx *)calloc(1, sizeof(MemFileCtx));
+    CHECK(mc != NULL, "alloc MemFileCtx failed");
+    mc->data = raw;
+    mc->size = raw_size;
+    EnchronByteSourceVTable vt = {
+        .ctx = mc,
+        .read_at = mem_read_at,
+        .is_cancelled = mem_is_cancelled,
+        .destroy = mem_destroy
+    };
+    EnchronDemuxSession *s = enchron_demux_open_custom(vt, raw_size);
+    CHECK(s != NULL, "open synthetic multi-track MP4 failed");
+    CHECK(enchron_demux_select_video_stream(s, 2), "select video stream 2 failed");
+
+    uint8_t *pkt_buf = (uint8_t *)malloc(2 * 1024 * 1024);
+    CHECK(pkt_buf != NULL, "alloc pkt_buf failed");
+    int64_t vmeta[7] = {0};
+
+    CHECK(enchron_demux_seek(s, 3500000LL, 2), "seek to 3.5s failed");
+    int rc_mid = enchron_demux_read_video_packet(s, pkt_buf, 2 * 1024 * 1024, vmeta);
+    CHECK(rc_mid == 0, "post-seek read at 3.5s failed");
+    CHECK(vmeta[4] == 1, "seek to 3.5s must land on preceding video keyframe");
+    CHECK(vmeta[1] == 2000000LL, "seek to 3.5s must seek selected video stream to 2.0s keyframe");
+    CHECK(vmeta[5] == 2, "post-seek packet epoch mismatch");
+
+    CHECK(enchron_demux_seek(s, 4000000LL, 3), "exact keyframe seek to 4.0s failed");
+    int rc_exact = enchron_demux_read_video_packet(s, pkt_buf, 2 * 1024 * 1024, vmeta);
+    CHECK(rc_exact == 0 && vmeta[4] == 1 && vmeta[1] == 4000000LL && vmeta[5] == 3, "exact keyframe seek to 4.0s landed on wrong GOP");
+    enchron_demux_close(s);
+
+    int64_t audio_only_size = 0;
+    uint8_t *audio_only_raw = build_synthetic_mp4_alloc(false, &audio_only_size);
+    CHECK(audio_only_raw != NULL && audio_only_size > 0, "failed to synthesize audio-only MP4");
+    MemFileCtx *amc = (MemFileCtx *)calloc(1, sizeof(MemFileCtx));
+    CHECK(amc != NULL, "alloc audio-only MemFileCtx failed");
+    amc->data = audio_only_raw;
+    amc->size = audio_only_size;
+    EnchronByteSourceVTable avt = {
+        .ctx = amc,
+        .read_at = mem_read_at,
+        .is_cancelled = mem_is_cancelled,
+        .destroy = mem_destroy
+    };
+    EnchronDemuxSession *as = enchron_demux_open_custom(avt, audio_only_size);
+    CHECK(as != NULL, "open synthetic audio-only MP4 failed");
+    uint64_t atok = enchron_demux_select_audio_stream(as, 0, 2, -1);
+    CHECK(atok > 0, "select audio-only stream 0 failed");
+    CHECK(enchron_demux_seek(as, 3500000LL, 4), "audio-only seek fallback failed");
+    int64_t ameta[6] = {0};
+    int arc = enchron_demux_decode_audio_frame(as, pkt_buf, 2 * 1024 * 1024, ameta);
+    CHECK(arc == 0 && ameta[0] > 0 && ameta[4] == 4, "audio-only post-seek decode failed");
+    enchron_demux_close(as);
+
+    const char *concat_mp4 = resolve_concat_120s_mp4();
+    if (concat_mp4) {
+        EnchronDemuxSession *cs = enchron_demux_open_path(concat_mp4);
+        CHECK(cs != NULL, "open concat mp4 failed");
+        CHECK(enchron_demux_select_video_stream(cs, 0), "select concat video stream 0 failed");
+        const int64_t burst_targets_us[15] = {
+            20000000LL, 60000000LL, 60042708LL, 15000000LL, 90060000LL,
+            5000000LL, 45000000LL, 30020000LL, 75000000LL, 10000000LL,
+            110000000LL, 25000000LL, 60000000LL, 85000000LL, 60042708LL
+        };
+        for (int i = 0; i < 15; ++i) {
+            int64_t ep = (int64_t)(i + 10);
+            int64_t target = burst_targets_us[i];
+            if (strstr(concat_mp4, "30s.mp4") != NULL && target > 28000000LL) {
+                target = target % 28000000LL;
+            }
+            CHECK(enchron_demux_seek(cs, target, ep), "concat burst seek failed");
+            int crc = enchron_demux_read_video_packet(cs, pkt_buf, 2 * 1024 * 1024, vmeta);
+            CHECK(crc == 0 && vmeta[0] > 4, "concat post-seek read failed");
+            CHECK(vmeta[4] == 1, "concat post-seek first video packet must be a keyframe");
+            CHECK(vmeta[5] == ep, "concat post-seek epoch mismatch");
+            if (target == 60042708LL && strstr(concat_mp4, "120s.mp4") != NULL) {
+                CHECK(vmeta[1] == 60042708LL, "concat exact keyframe seek to 60042708us must land on 60.042708s keyframe");
+            }
+            CHECK(vmeta[1] <= target + 250000LL, "concat post-seek keyframe landed past target");
+        }
+        enchron_demux_close(cs);
+    }
+    free(pkt_buf);
+}
+
 static void write_junit_xml(const char *path) {
     FILE *fp = fopen(path, "w");
     if (!fp) {
@@ -1116,6 +1577,7 @@ int main(int argc, char **argv) {
     run_case("test_subtitle_cjk_ideographic_all_text_formats", test_subtitle_cjk_ideographic_all_text_formats);
     run_case("test_bitmap_subtitle_pgs_decoder_lifecycle", test_bitmap_subtitle_pgs_decoder_lifecycle);
     run_case("test_ffmpeg_probe_demux_audio_seek_and_custom_io", test_ffmpeg_probe_demux_audio_seek_and_custom_io);
+    run_case("test_ffmpeg_seek_targets_video_stream_keyframe_and_audio_only_fallback", test_ffmpeg_seek_targets_video_stream_keyframe_and_audio_only_fallback);
 
     if (junit_out) {
         write_junit_xml(junit_out);
