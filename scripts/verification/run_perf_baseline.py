@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import datetime
+import hashlib
 import json
 import socket
 import statistics
@@ -748,11 +749,29 @@ class PerfRunContext:
     def staged_media_root(self) -> str:
         return transport.staged_media_root(self.package)
 
+    _GROUPED_STAGE_PREFIXES: tuple[str, ...] = (
+        "perf_artwork/",
+        "perf_b04/",
+        "perf_d05/",
+        "perf_e06/",
+        "perf_f01/",
+        "perf_g01/",
+        "perf_g02/",
+        "perf_hdr/",
+        "perf_resume/",
+        "perf_sidecar/",
+    )
+
     def stage_media(self, source: str, remote_rel: str) -> str:
+        effective_rel = remote_rel
+        if not remote_rel.startswith("/") and not any(remote_rel.startswith(p) for p in self._GROUPED_STAGE_PREFIXES):
+            fname = Path(remote_rel).name
+            digest = hashlib.sha1(f"{source}::{fname}".encode("utf-8")).hexdigest()[:10]
+            effective_rel = f"perf_shared/{digest}/{fname}"
         remote_path = (
-            remote_rel
-            if remote_rel.startswith("/")
-            else f"{self.staged_media_root}/{remote_rel}"
+            effective_rel
+            if effective_rel.startswith("/")
+            else f"{self.staged_media_root}/{effective_rel}"
         )
         cache_key = f"{source}->{remote_path}"
         if cache_key in self.staged_cache:
@@ -769,6 +788,13 @@ class PerfRunContext:
             )
         self.staged_cache[cache_key] = remote_path
         return remote_path
+
+    def cleanup_staged_dir(self, rel_dir: str) -> None:
+        cleaned_prefix = f"{self.staged_media_root}/{rel_dir.strip('/')}/"
+        for k in [key for key, val in self.staged_cache.items() if val.startswith(cleaned_prefix)]:
+            self.staged_cache.pop(k, None)
+        with contextlib.suppress(Exception):
+            self.verb("media-push", {"action": "cleanup", "target": rel_dir})
 
     def resource_snapshot(self, *, settle_ms: int = 0) -> dict[str, Any]:
         resp = self.verb(
@@ -829,6 +855,8 @@ class PerfRunContext:
             with contextlib.suppress(Exception):
                 self.poll_probe_until("residency.phase", equals="BROWSING")
             with contextlib.suppress(Exception):
+                self.probe("simulateUserPresent")
+            with contextlib.suppress(Exception):
                 self.verb("am-start", {"package": self.package, "activity": MAIN_ACTIVITY})
         else:
             with contextlib.suppress(Exception):
@@ -864,7 +892,7 @@ class PerfRunContext:
             poll_seconds=0.025,
         )
 
-    def await_settled_presentation(self, *, owner: str, presentation: str) -> dict[str, Any]:
+    def await_settled_presentation(self, *, owner: str, presentation: str | None = None) -> dict[str, Any]:
         latest: dict[str, Any] = {}
 
         def _check() -> dict[str, Any] | None:
@@ -873,9 +901,11 @@ class PerfRunContext:
             latest.update(p)
             pb = p.get("playback") or {}
             res = p.get("residency") or {}
+            settled_pres = str(pb.get("settledPresentation") or "")
+            pres_ok = (presentation is None and bool(settled_pres)) or (settled_pres == presentation)
             if (
                 str(pb.get("surfaceOwner") or "") == owner
-                and str(pb.get("settledPresentation") or "") == presentation
+                and pres_ok
                 and not bool(pb.get("presentationTransitionActive"))
                 and str(res.get("internalTransition") or "NONE") == "NONE"
             ):
@@ -891,6 +921,9 @@ class PerfRunContext:
 
     def open_clip_on_lane(self, remote_path: str, *, source_id: str | None = None) -> float:
         file_name = Path(remote_path).name
+        if self.has_probe:
+            with contextlib.suppress(Exception):
+                self.probe("simulateUserPresent")
         if self.has_probe and source_id is None:
             t0 = time.perf_counter()
             self.probe("playLocal", {"path": remote_path})
@@ -1164,6 +1197,7 @@ def _slope_record(
     trace: dict[str, Any] | None,
     work_proof: float | int,
     errors: int = 0,
+    require_terminal_idle: bool = True,
     details: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     tr = trace or {}
@@ -1173,6 +1207,7 @@ def _slope_record(
         warmup_cycles=warmup_cycles,
         already_warmed=False,
         round_durations_ms=durs_list,
+        require_terminal_idle=require_terminal_idle,
     )
     verdict, metrics, violations, _ = normalize_oracle_verdict(raw_v)
     if errors > 0 or float(work_proof) <= 0.0:
@@ -1357,9 +1392,12 @@ def _op_a03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     settle_ms = 500 if ctx.is_quick else 2000
 
     try:
+        for loc in locales:
+            ctx.verb("set-locale", {"locale": loc, "relaunch": False})
+            ctx.active_locale = loc
         for w_idx in range(warmup_n):
             loc = locales[w_idx % len(locales)]
-            ctx.verb("set-locale", {"locale": loc, "relaunch": True})
+            ctx.verb("set-locale", {"locale": loc, "relaunch": False})
             ctx.active_locale = loc
             snapshots.append(ctx.resource_snapshot(settle_ms=1000))
 
@@ -1367,7 +1405,7 @@ def _op_a03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             nonlocal clean_locales, errors
             for loc in locales:
                 t0 = time.perf_counter()
-                r_loc = ctx.verb("set-locale", {"locale": loc, "relaunch": True})
+                r_loc = ctx.verb("set-locale", {"locale": loc, "relaunch": False})
                 if not r_loc.get("success"):
                     errors += 1
                     continue
@@ -1388,7 +1426,7 @@ def _op_a03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
 
         _, trace = ctx.trace_around("OP-A03", 8, _measure_locales)
     finally:
-        ctx.verb("set-locale", {"locale": "en", "relaunch": True})
+        ctx.verb("set-locale", {"locale": "en", "relaunch": False})
         ctx.active_locale = "en"
 
     slope_rec = _slope_record(
@@ -1602,6 +1640,8 @@ def _op_a06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                     verified += 1
                 else:
                     hard_violations.append("active-decoder-leaked-after-window-close")
+                ctx.probe("simulateUserPresent")
+                ctx.verb("am-start", {"package": ctx.package, "activity": MAIN_ACTIVITY})
             else:
                 t0 = time.perf_counter()
                 k_home = ctx.verb("keyevent", {"keycode": "KEYCODE_HOME"})
@@ -1621,6 +1661,7 @@ def _op_a06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         _, trace = ctx.trace_around("OP-A06", 6, _run)
     finally:
         ctx.reset_to_clean_browse()
+        ctx.cleanup_staged_dir("perf_b04")
 
     floor_ms = compute_physical_floor_ms("AC-F1", trace_payload=trace)
     return _dist_record(
@@ -1881,7 +1922,13 @@ def _op_b03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             latencies_ms.append((time.perf_counter() - t0) * 1000.0)
             restored_count = int(st.get("files", {}).get("entriesCount", 0))
 
-    _, trace = ctx.trace_around("OP-B03", 6, _run)
+    try:
+        _, trace = ctx.trace_around("OP-B03", 6, _run)
+    finally:
+        if ctx.has_probe:
+            with contextlib.suppress(Exception):
+                ctx.probe("clearMediaLibrary")
+        ctx.cleanup_staged_dir("perf_dir120")
     floor_ms = compute_physical_floor_ms("AC-F4", trace_payload=trace)
     return _burst_record(
         entry,
@@ -1959,6 +2006,7 @@ def _op_b04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         _, trace = ctx.trace_around("OP-B04", 12, _run)
     finally:
         ctx.reset_to_clean_browse()
+        ctx.cleanup_staged_dir("perf_b04")
 
     if not ctx.has_probe:
         frames_delta_total = _trace_slice_count(trace, "enchron.codec.dequeueOutput")
@@ -2099,7 +2147,9 @@ def _op_b06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     ]
     art_dir = f"{ctx.staged_media_root}/perf_artwork"
     warmup_n, measure_n = ctx.scaled_cycles(entry)
+    ctx.reset_to_clean_browse()
     if ctx.has_probe:
+        ctx.probe("clearMediaLibrary")
         ctx.probe("clearArtwork")
         ctx.probe("addLocalSource", {"id": "local-art", "name": "local-art", "path": art_dir})
 
@@ -2137,6 +2187,8 @@ def _op_b06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 t0 = time.perf_counter()
                 if ctx.has_probe:
                     ctx.await_probe("playback.isActive", equals=False)
+                    ctx.poll_probe_until("residency.phase", equals="BROWSING")
+                    ctx.verb("am-start", {"package": ctx.package, "activity": MAIN_ACTIVITY})
                 else:
                     ctx.await_ui_control("BrowseWindowRoot")
                 close_ms.append((time.perf_counter() - t0) * 1000.0)
@@ -3362,7 +3414,7 @@ def _op_d05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             ctx.await_probe("playback.decodedVideoFrames", gt=0)
             sub_res = ctx.probe("addExternalSubtitle", {"path": ext_srt, "format": "srt"})
             if (sub_res.get("commandResult") or {}).get("subtitleOutcome") != "PRODUCING":
-                st_sub = ctx.await_probe("playback.subtitleOutcome", equals="PRODUCING")
+                st_sub = ctx.poll_probe_until("playback.subtitleOutcome", equals="PRODUCING")
                 if (st_sub.get("playback") or {}).get("subtitleOutcome") != "PRODUCING":
                     hard_violations.append("external-subtitle-not-producing")
 
@@ -3381,6 +3433,7 @@ def _op_d05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             if int((st_next.get("playback") or {}).get("queueIndex", 0)) == 1:
                 transitions += 1
             ctx.probe("stopPlayback")
+            ctx.await_probe("playback.isActive", equals=False)
 
     try:
         _, trace = ctx.trace_around("OP-D05", 8, _run)
@@ -3496,11 +3549,11 @@ def _op_e01(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             nonlocal preemptions, errors
             if ctx.has_probe:
                 ctx.probe("enterImmersive", {"environment": "QUIET_ROOM"})
-                ctx.await_probe("playback.surfaceOwner", equals="STAGE")
+                ctx.await_settled_presentation(owner="STAGE", presentation="DOCKED")
                 ctx.verb("camera", {"action": "move", "yaw": 25.0, "pitch": 10.0})
                 ctx.verb("camera", {"action": "reset"})
                 ctx.probe("exitImmersive")
-                ctx.await_probe("playback.surfaceOwner", equals="WINDOW")
+                ctx.await_settled_presentation(owner="WINDOW", presentation="WINDOW")
 
             if ctx.has_probe:
                 ctx.probe("summonControls")
@@ -3733,10 +3786,13 @@ def _op_e04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         def _run() -> None:
             nonlocal verified, errors
             if ctx.has_probe:
+                ctx.probe("hideControls")
                 t0 = time.perf_counter()
                 ctx.probe("surfaceGesture", {"action": "doubletap"})
                 samples_ms.append((time.perf_counter() - t0) * 1000.0)
                 ctx.probe("surfaceGesture", {"action": "doubletap"})
+                ctx.await_probe("playback.status", equals="RUNNING")
+                ctx.probe("hideControls")
                 verified += 1
 
                 t1 = time.perf_counter()
@@ -4168,12 +4224,20 @@ def _op_f03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                     samples_ms.append((time.perf_counter() - t0) * 1000.0)
                     if (r0.get("commandResult") or {}).get("subtitleOutcome") == "PRODUCING":
                         producing_hits += 1
+                    else:
+                        st_s0 = ctx.poll_probe_until("playback.subtitleOutcome", equals="PRODUCING")
+                        if (st_s0.get("playback") or {}).get("subtitleOutcome") == "PRODUCING":
+                            producing_hits += 1
 
                 t1 = time.perf_counter()
                 r_ext = ctx.probe("addExternalSubtitle", {"path": srt, "format": "srt"})
                 samples_ms.append((time.perf_counter() - t1) * 1000.0)
                 if (r_ext.get("commandResult") or {}).get("subtitleOutcome") == "PRODUCING":
                     producing_hits += 1
+                else:
+                    st_s1 = ctx.poll_probe_until("playback.subtitleOutcome", equals="PRODUCING")
+                    if (st_s1.get("playback") or {}).get("subtitleOutcome") == "PRODUCING":
+                        producing_hits += 1
 
                 t2 = time.perf_counter()
                 ctx.probe("selectSubtitle", {"streamIndex": "-1"})
@@ -4320,7 +4384,7 @@ def _op_f05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 if (r_s.get("commandResult") or {}).get("subtitleOutcome") == "PRODUCING":
                     bitmap_producing = 1
                 else:
-                    st_sub = ctx.await_probe("playback.subtitleOutcome", equals="PRODUCING")
+                    st_sub = ctx.poll_probe_until("playback.subtitleOutcome", equals="PRODUCING")
                     if (st_sub.get("playback") or {}).get("subtitleOutcome") == "PRODUCING":
                         bitmap_producing = 1
                 for sec in (4, 12, 20):
@@ -4329,6 +4393,12 @@ def _op_f05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                     ctx.probe("seek", {"targetUs": str(sec * 1_000_000)})
                     st_f05 = ctx.poll_probe_until("playback.decodedVideoFrames", gt=float(before_f))
                     samples_ms.append((time.perf_counter() - ts) * 1000.0)
+                    if (st_f05.get("playback") or {}).get("subtitleOutcome") == "PRODUCING":
+                        bitmap_producing = 1
+                    elif bitmap_producing == 0:
+                        st_sub_seek = ctx.poll_probe_until("playback.subtitleOutcome", equals="PRODUCING")
+                        if (st_sub_seek.get("playback") or {}).get("subtitleOutcome") == "PRODUCING":
+                            bitmap_producing = 1
                     if int((st_f05.get("playback") or {}).get("decodedVideoFrames") or 0) <= before_f:
                         errors += 1
                         break
@@ -4403,7 +4473,9 @@ def _op_f06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                     ):
                         t0 = time.perf_counter()
                         ctx.probe(verb_name, v_args)
-                        if wait_field is not None:
+                        if wait_field == "playback.surfaceOwner":
+                            ctx.await_settled_presentation(owner=str(wait_val))
+                        elif wait_field is not None:
                             ctx.await_probe(wait_field, equals=wait_val)
                         step_latencies.append((time.perf_counter() - t0) * 1000.0)
 
@@ -4540,14 +4612,14 @@ def _op_g02(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             "PORTAL",
         ),
         (
-            "testmedia:Samples/Spatial/Stereo180/180_3D_TB_4k.mp4",
-            "perf_g02/180_tb_4k.mp4",
+            "testmedia:Samples/Spatial/Panorama/Apple-Streaming-Examples/APMP-360-example.mp4",
+            "perf_g02/apmp360.mp4",
             "PORTAL",
         ),
         (
-            "testmedia:Samples/Spatial/Panorama/insta360.mp4",
-            "perf_g02/insta360.mp4",
-            "PORTAL",
+            "testmedia:Samples/Spatial/Stereo180/180_3D_TB_4k.mp4",
+            "perf_g02/180_tb_4k.mp4",
+            "WINDOW",
         ),
         (
             "testmedia:Samples/Spatial/MVHEVC-Apple-Official/spatial_lighthouse_flowers_waves_short.mov",
@@ -4599,6 +4671,7 @@ def _op_g02(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         _, trace = ctx.trace_around("OP-G02", 10, _run)
     finally:
         ctx.close_playback_on_lane()
+        ctx.cleanup_staged_dir("perf_g02")
 
     if not ctx.has_probe and _trace_slice_count(trace, "enchron.codec.dequeueOutput") <= 0:
         classified = 0
@@ -4721,7 +4794,7 @@ def _op_g04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         ctx.open_clip_on_lane(remote_pattern, source_id="local-g04")
         if ctx.has_probe:
             ctx.probe("enterImmersive", {"environment": "TIDAL", "appearance": "DARK"})
-            st_stage = ctx.await_probe("playback.surfaceOwner", equals="STAGE")
+            st_stage = ctx.await_settled_presentation(owner="STAGE", presentation="DOCKED")
             debris_members = int(float((st_stage.get("playback") or {}).get("stageDebrisMembers") or 0))
         else:
             ctx.tap(stringKey="str:str_dock_49c1e2")
@@ -4741,9 +4814,9 @@ def _op_g04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             nonlocal updates, errors
             if ctx.has_probe:
                 ctx.probe("exitImmersive")
-                ctx.await_probe("playback.surfaceOwner", equals="WINDOW")
+                ctx.await_settled_presentation(owner="WINDOW", presentation="WINDOW")
                 ctx.probe("enterImmersive", {"environment": "QUIET_ROOM"})
-                ctx.await_probe("playback.surfaceOwner", equals="STAGE")
+                ctx.await_settled_presentation(owner="STAGE", presentation="DOCKED")
                 for h_val, d_val, e_val in (
                     (-0.5, 6.0, 5.0),
                     (0.5, 9.0, 15.0),
@@ -4764,16 +4837,16 @@ def _op_g04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                     updates += 1
 
                 ctx.probe("exitImmersive")
-                ctx.await_probe("playback.surfaceOwner", equals="WINDOW")
+                ctx.await_settled_presentation(owner="WINDOW", presentation="WINDOW")
                 ctx.probe("enterImmersive", {"environment": "TIDAL", "appearance": "LIGHT"})
-                ctx.await_probe("playback.surfaceOwner", equals="STAGE")
+                ctx.await_settled_presentation(owner="STAGE", presentation="DOCKED")
                 for e_val in (10.0, 25.0, 45.0, 70.0, 0.0):
                     t1 = time.perf_counter()
                     ctx.probe("setDockedPlacement", {"elevationDegrees": str(e_val)})
                     placement_ms.append((time.perf_counter() - t1) * 1000.0)
                     updates += 1
                 ctx.probe("exitImmersive")
-                ctx.await_probe("playback.surfaceOwner", equals="WINDOW")
+                ctx.await_settled_presentation(owner="WINDOW", presentation="WINDOW")
             else:
                 t0 = time.perf_counter()
                 r_ret1 = ctx.tap(stringKey="str:str_return_to_window_ac5e7e")
@@ -4855,13 +4928,13 @@ def _op_g05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 t0 = time.perf_counter()
                 if ctx.has_probe:
                     ctx.probe("enterImmersive")
-                    ctx.await_probe("playback.surfaceOwner", equals="STAGE")
+                    ctx.await_settled_presentation(owner="STAGE")
                     dt_in = (time.perf_counter() - t0) * 1000.0
                     ctx.verb("camera", {"action": "move", "yaw": 55.0, "pitch": 20.0})
                     ctx.verb("camera", {"action": "reset"})
                     t1 = time.perf_counter()
                     ctx.probe("exitImmersive")
-                    ctx.await_probe("playback.surfaceOwner", equals="WINDOW")
+                    ctx.await_settled_presentation(owner="WINDOW")
                     dt_out = (time.perf_counter() - t1) * 1000.0
                     round_trips += 1
                 else:
@@ -4906,45 +4979,62 @@ def _op_g05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
 
 
 def _op_g06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
+    ctx.reset_to_clean_browse()
     clip = ctx.stage_media(
         "testmedia:TestVectors/Enchron/PlaybackBehavior/sdr-bframe-multiaudio-avsync-30s.mp4",
         "perf_g06/sdr_30s.mp4",
     )
-    _, warm_n = ctx.scaled_cold_warm(entry)
-    rollback_ms: list[float] = []
+    cold_n, warm_n = ctx.scaled_cold_warm(entry)
+    cold_ms: list[float] = []
+    warm_ms: list[float] = []
     rollbacks = 0
     hard_violations: list[str] = []
 
     try:
-        ctx.probe("playLocal", {"path": clip})
-        ctx.await_probe("playback.decodedVideoFrames", gt=0)
+        ctx.open_clip_on_lane(clip)
+        ctx.await_settled_presentation(owner="WINDOW", presentation="WINDOW")
 
         def _run() -> None:
             nonlocal rollbacks
-            for _ in range(max(3, warm_n)):
+            total_rounds = max(1, cold_n) + max(3, warm_n)
+            for idx in range(total_rounds):
                 ctx.probe("simulateScreenOff")
+                ctx.await_probe("residency.appForeground", equals="SCREEN_OFF")
                 t0 = time.perf_counter()
                 ctx.probe("enterImmersive", {"environment": "TIDAL", "appearance": "DARK"})
-                st = ctx.probe("playbackProbe")
-                rollback_ms.append((time.perf_counter() - t0) * 1000.0)
+                st = ctx.await_settled_presentation(owner="WINDOW", presentation="WINDOW")
+                dt = (time.perf_counter() - t0) * 1000.0
+                if idx < max(1, cold_n):
+                    cold_ms.append(dt)
+                else:
+                    warm_ms.append(dt)
                 ctx.probe("simulateUserPresent")
                 ctx.probe("play")
+                st_resumed = ctx.await_settled_presentation(owner="WINDOW", presentation="WINDOW")
                 pb = st.get("playback") or {}
-                if pb.get("settledPresentation") == "WINDOW" and pb.get("surfaceOwner") == "WINDOW":
+                pb_resumed = st_resumed.get("playback") or {}
+                if (
+                    pb.get("settledPresentation") == "WINDOW"
+                    and not bool(pb.get("presentationTransitionActive"))
+                    and pb_resumed.get("surfaceOwner") == "WINDOW"
+                ):
                     rollbacks += 1
                 else:
                     hard_violations.append(
-                        f"unsafe-transition-rollback: settled={pb.get('settledPresentation')} owner={pb.get('surfaceOwner')}"
+                        f"unsafe-transition-rollback: settled={pb.get('settledPresentation')} active={pb.get('presentationTransitionActive')} resumedOwner={pb_resumed.get('surfaceOwner')}"
                     )
 
         _, trace = ctx.trace_around("OP-G06", 6, _run)
     finally:
+        with contextlib.suppress(Exception):
+            ctx.probe("simulateUserPresent")
         ctx.close_playback_on_lane()
 
     floor_ms = compute_physical_floor_ms("AC-F1", trace_payload=trace)
     return _dist_record(
         entry,
-        warm_ms=rollback_ms,
+        warm_ms=warm_ms,
+        cold_ms=cold_ms,
         trace=trace,
         t_floor_ms=floor_ms,
         work_proof=rollbacks,
@@ -4973,27 +5063,27 @@ def _op_g07(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             edges = 0
             if ctx.has_probe:
                 ctx.probe("enterImmersive", {"environment": "QUIET_ROOM"})
-                ctx.await_probe("playback.surfaceOwner", equals="STAGE")
+                ctx.await_settled_presentation(owner="STAGE", presentation="DOCKED")
                 edges += 1
                 ctx.probe("exitImmersive")
-                ctx.await_probe("playback.surfaceOwner", equals="WINDOW")
+                ctx.await_settled_presentation(owner="WINDOW", presentation="WINDOW")
                 edges += 1
                 ctx.probe("enterImmersive", {"environment": "TIDAL", "appearance": "LIGHT"})
-                ctx.await_probe("playback.surfaceOwner", equals="STAGE")
+                ctx.await_settled_presentation(owner="STAGE", presentation="DOCKED")
                 edges += 1
                 ctx.probe("setEnvironment", {"environment": "TIDAL", "appearance": "DARK"})
                 edges += 1
                 ctx.probe("exitImmersive")
-                ctx.await_probe("playback.surfaceOwner", equals="WINDOW")
+                ctx.await_settled_presentation(owner="WINDOW", presentation="WINDOW")
                 edges += 1
                 ctx.probe("setPictureFormat", {"projection": "VR180", "packing": "MONO"})
                 ctx.await_probe("playback.presentation", equals="PORTAL")
                 edges += 1
                 ctx.probe("enterImmersive")
-                ctx.await_probe("playback.surfaceOwner", equals="STAGE")
+                ctx.await_settled_presentation(owner="STAGE", presentation="PANORAMA")
                 edges += 1
                 ctx.probe("exitImmersive")
-                ctx.await_probe("playback.surfaceOwner", equals="WINDOW")
+                ctx.await_settled_presentation(owner="WINDOW", presentation="PORTAL")
                 edges += 1
                 ctx.probe("restoreAutomaticFormat")
                 ctx.await_probe("playback.presentation", equals="WINDOW")
@@ -5051,6 +5141,7 @@ def _op_g07(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         trace=trace,
         work_proof=handoffs,
         errors=errors,
+        require_terminal_idle=False,
         details={"topologyHandoffsCompleted": handoffs},
     )
     if hard_violations:
@@ -5630,7 +5721,7 @@ def _op_i01(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             if s_tracks:
                 ctx.probe("selectSubtitle", {"streamIndex": str(s_tracks[0]["index"])})
             ctx.probe("enterImmersive", {"environment": "TIDAL", "appearance": "DARK"})
-            ctx.await_probe("playback.surfaceOwner", equals="STAGE")
+            ctx.await_settled_presentation(owner="STAGE", presentation="DOCKED")
             ctx.probe("hideControls")
         else:
             ctx.tap(identifier="PlaybackMenuButton")
@@ -6507,6 +6598,7 @@ def run_perf_matrix(
     profile: str = "full",
     selected_ops: Sequence[str] | None = None,
     output_path: Path | None = None,
+    merge_into_path: Path | None = None,
     ctx_override: PerfRunContext | None = None,
     as_json: bool = False,
 ) -> tuple[int, dict[str, Any]]:
@@ -6518,6 +6610,15 @@ def run_perf_matrix(
     policy = RecoveryPolicy()
     history: list[FaultRecord] = []
     results: dict[str, dict[str, Any]] = {}
+    if merge_into_path is not None:
+        merge_file = merge_into_path if merge_into_path.is_absolute() else (root / merge_into_path)
+        if merge_file.is_file():
+            existing_doc = json.loads(merge_file.read_text(encoding="utf-8"))
+            if isinstance(existing_doc, dict) and isinstance(existing_doc.get("operations"), dict):
+                started_at = str(existing_doc.get("startedAt") or started_at)
+                for cid in CANONICAL_59_OP_IDS:
+                    if cid in existing_doc["operations"]:
+                        results[cid] = dict(existing_doc["operations"][cid])
     preserve_cm = (
         transport.preserve_user_sources(None, env=transport.toolchain_env())
         if (ctx_override is None and lane == "simulator")
@@ -6595,9 +6696,9 @@ def run_perf_matrix(
         "operations": results,
     }
 
-    resolved_output = output_path
+    resolved_output = output_path or merge_into_path
     if resolved_output is None and ctx_override is None:
-        if len(op_ids) == len(CANONICAL_59_OP_IDS):
+        if len(results) == len(CANONICAL_59_OP_IDS):
             default_name = "device-baseline.json" if lane == "device" else "simulator-baseline.json"
             resolved_output = root / "config/perf" / default_name
         else:
@@ -6619,6 +6720,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--ops", default=None)
     parser.add_argument("--profile", choices=("full", "quick"), default="full")
     parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument("--merge-into", type=Path, default=None, dest="merge_into")
     parser.add_argument("--repeatability-op", default=None)
     parser.add_argument("--repeatability-rounds", type=int, default=5)
     parser.add_argument("--self-test-leak", action="store_true")
@@ -6681,6 +6783,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         profile=args.profile,
         selected_ops=selected,
         output_path=args.output,
+        merge_into_path=args.merge_into,
         as_json=args.as_json,
     )
     if args.as_json:

@@ -1302,6 +1302,10 @@ def handle_verb(
                         return attach_failure("app-not-running", f"app relaunch for locale {locale_tag} failed")
                     _wait_ready(serial, env, deadline_seconds=30.0, package=target_pkg)
                     _wait_interact_ready(serial, env, deadline_seconds=8.0, package=target_pkg)
+                else:
+                    time.sleep(0.35)
+                    _wait_ready(serial, env, deadline_seconds=10.0, package=target_pkg)
+                    _wait_interact_ready(serial, env, deadline_seconds=8.0, package=target_pkg)
                 return ok_response({"locale": locale_tag, "package": target_pkg, "applied": True})
 
             if verb == "mock-service":
@@ -1633,6 +1637,14 @@ def handle_verb(
                 return ok_response({"recording": str(out_file), "seconds": seconds, "bytes": out_file.stat().st_size})
 
             if verb in ("stage-media", "media-push"):
+                if str(arguments.get("action") or "") == "cleanup":
+                    pkg_stage_root = staged_media_root(target_pkg)
+                    rel = str(arguments.get("target") or "").strip().strip("/")
+                    if not rel or ".." in rel:
+                        return attach_failure("contract-mismatch", f"invalid cleanup target: {rel!r}")
+                    remote_clean = f"{pkg_stage_root}/{rel}"
+                    _run(["adb", "-s", serial, "shell", f"rm -rf {shlex.quote(remote_clean)}"], timeout_seconds=30.0, env=env)
+                    return ok_response({"cleaned": remote_clean})
                 src = resolve_media_source(str(arguments.get("source", "")), env)
                 if not src.exists():
                     return attach_failure("contract-mismatch", f"stage-media source does not exist: {src}")
@@ -1664,7 +1676,7 @@ def handle_verb(
                     f"if [ \"$cnt\" -lt {file_count} ]; then "
                     f"i=1; while [ $i -le {file_count} ]; do "
                     f"num=$(printf '%03d' $i); "
-                    f"cp -n {q_seed} {q_dir}/clip_$num.mp4 2>/dev/null || head -c 4096 {q_seed} > {q_dir}/clip_$num.mp4; "
+                    f"[ -f {q_dir}/clip_$num.mp4 ] || head -c 4096 {q_seed} > {q_dir}/clip_$num.mp4; "
                     f"i=$((i+1)); done; "
                     f"fi; "
                     f"[ -f {q_dir}/level1/l1.mp4 ] || head -c 4096 {q_seed} > {q_dir}/level1/l1.mp4; "
