@@ -5964,7 +5964,8 @@ def _op_h06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             ctx.poll_probe_until("residency.phase", equals="BROWSING")
             return (time.perf_counter() - t0) * 1000.0
 
-        for _ in range(warmup_n):
+        effective_warmup = warmup_n if ctx.is_quick else max(5, warmup_n)
+        for _ in range(effective_warmup):
             _one_cycle()
             snapshots.append(ctx.resource_snapshot(settle_ms=1200))
 
@@ -5991,7 +5992,7 @@ def _op_h06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         entry,
         lane=ctx.lane,
         snapshots=snapshots,
-        warmup_cycles=warmup_n,
+        warmup_cycles=effective_warmup,
         round_durations_ms=round_ms,
         trace=trace,
         work_proof=completed,
