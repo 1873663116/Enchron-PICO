@@ -21,16 +21,20 @@ import com.pico.spatial.ui.platform.containers.restoreWindowContainer
 import com.xiongzhipeng.enchron.designsystem.ArtworkStore
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
+import com.xiongzhipeng.enchron.gamestreaming.MoonlightSessionState
 import com.xiongzhipeng.enchron.gamestreaming.MoonlightStreamCoordinator
 import com.xiongzhipeng.enchron.medialibrary.FilesBrowsingController
 import com.xiongzhipeng.enchron.medialibrary.LibraryController
 import com.xiongzhipeng.enchron.mediaserver.MediaServerController
 import com.xiongzhipeng.enchron.mediasource.CertificatePinStore
 import com.xiongzhipeng.enchron.mediasource.CleartextExposurePolicy
+import com.xiongzhipeng.enchron.mediasource.ContainerIndexCache
+import com.xiongzhipeng.enchron.mediasource.CredentialStore
 import com.xiongzhipeng.enchron.mediasource.EncryptedCredentialStore
 import com.xiongzhipeng.enchron.mediasource.MediaSourceTrace
 import com.xiongzhipeng.enchron.mediasource.MediaTraceBridge
 import com.xiongzhipeng.enchron.mediasource.ServerTrustPolicy
+import com.xiongzhipeng.enchron.mediasource.StoredCredential
 import com.xiongzhipeng.enchron.playback.EnvironmentContext
 import com.xiongzhipeng.enchron.playback.EnvironmentSceneRepository
 import com.xiongzhipeng.enchron.playback.ImmersiveSurroundingsEffect
@@ -39,6 +43,7 @@ import com.xiongzhipeng.enchron.playback.PlaybackPresentation
 import com.xiongzhipeng.enchron.playback.PlaybackPresentationTransitionAppearance
 import com.xiongzhipeng.enchron.playback.PlaybackRuntime
 import com.xiongzhipeng.enchron.playback.PlaybackUserVisibleIssue
+import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineSnapshot
 import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineStatus
 import com.xiongzhipeng.enchron.playbackcore.SurfaceOwnerKind
 import kotlinx.coroutines.CoroutineDispatcher
@@ -270,7 +275,9 @@ class EnchronContainerCoordinator(
     private val playbackDimmingProvider: () -> Boolean = { true },
     private val exitScreenFadeDelayMs: Long = 280L,
     private val enterCutoverDurationMs: Long = (PlaybackPresentationTransitionAppearance.TARGET_FADE_DURATION_SECONDS * 1000.0).toLong(),
-    private val exitCutoverDurationMs: Long = 280L
+    private val exitCutoverDurationMs: Long = 280L,
+    internal val pipelineSnapshotOverride: (() -> PlaybackPipelineSnapshot)? = null,
+    internal val onPausedRefreshRequested: (() -> Unit)? = null
 ) {
     private val mainScope = CoroutineScope(SupervisorJob() + scopeDispatcher)
     private val stateLock = Any()
@@ -351,8 +358,8 @@ class EnchronContainerCoordinator(
 
             override fun onActivityResumed(activity: Activity) {
                 val kind = resolveContainerKind(activity) ?: return
-                if (kind == ContainerKind.PLAYER_WINDOW) {
-                    playbackRuntime?.refreshPausedFrameIfNeeded()
+                if (kind == ContainerKind.PLAYER_WINDOW || kind == ContainerKind.IMMERSIVE_STAGE) {
+                    requestPausedFrameRefresh(playbackRuntime)
                 }
             }
 
@@ -512,10 +519,11 @@ class EnchronContainerCoordinator(
     fun onContainerStaged(kind: ContainerKind) {
         if (kind == ContainerKind.IMMERSIVE_STAGE) {
             stageContainerStaged.set(true)
+            requestPausedFrameRefresh(playbackRuntime)
         }
         if (kind == ContainerKind.PLAYER_WINDOW) {
             playerContainerReady.set(true)
-            playbackRuntime?.refreshPausedFrameIfNeeded()
+            requestPausedFrameRefresh(playbackRuntime)
         }
         dispatch(ResidencyAction.ContainerStaged(kind))
     }
@@ -822,9 +830,22 @@ class EnchronContainerCoordinator(
             val rt = playbackRuntime
             val activeTransition = rt?.uiState?.value?.presentationTransition
                 ?.takeIf { it.targetPresentation.usesImmersiveStage }
-            val baselineFrames = rt?.currentPipelineSnapshot()?.decodedVideoFrames ?: 0L
+            val baselineSnap = rt?.let { readPipelineSnapshot(it) }
+            var baselineFrames = baselineSnap?.decodedVideoFrames ?: 0L
+            val baselineEpoch = baselineSnap?.epoch ?: 0L
+            if (baselineSnap != null &&
+                (baselineSnap.surfaceOwner == SurfaceOwnerKind.NONE || baselineSnap.decodedVideoFrames == 0L)
+            ) {
+                baselineFrames = 0L
+            }
             stageContainerStaged.set(false)
             platformActions.openStage(style, surroundings)
+            if (rt != null && baselineFrames > 0L) {
+                val postOpenSnap = readPipelineSnapshot(rt)
+                if (postOpenSnap.surfaceOwner == SurfaceOwnerKind.NONE || postOpenSnap.decodedVideoFrames < baselineFrames) {
+                    baselineFrames = 0L
+                }
+            }
             if (stageTransitionDelayMs > 0L) {
                 delay(stageTransitionDelayMs)
                 var waitedMs = 0L
@@ -832,14 +853,27 @@ class EnchronContainerCoordinator(
                     transitionEpoch.get() == epoch &&
                     (!stageContainerStaged.get() || !_residencyState.value.stageAlive)
                 ) {
+                    if (rt != null && baselineFrames > 0L) {
+                        val pollSnap = readPipelineSnapshot(rt)
+                        if (pollSnap.surfaceOwner == SurfaceOwnerKind.NONE || pollSnap.decodedVideoFrames < baselineFrames) {
+                            baselineFrames = 0L
+                        }
+                    }
                     delay(STAGE_READY_POLL_MS)
                     waitedMs += STAGE_READY_POLL_MS
                 }
             }
             if (transitionEpoch.get() != epoch) return
+            if (rt != null && baselineFrames > 0L) {
+                val preBindSnap = readPipelineSnapshot(rt)
+                if (preBindSnap.surfaceOwner == SurfaceOwnerKind.NONE || preBindSnap.decodedVideoFrames < baselineFrames) {
+                    baselineFrames = 0L
+                }
+            }
             if (activeTransition != null) {
                 rt.allowPresentationTargetRendererBinding()
             }
+            requestPausedFrameRefresh(rt)
             val canMinimize = stageTransitionDelayMs == 0L || stageContainerStaged.get()
             if (canMinimize && hasMinimizePlayer) {
                 platformActions.minimizePlayerWindow()
@@ -853,6 +887,7 @@ class EnchronContainerCoordinator(
                         rt = rt,
                         targetOwner = SurfaceOwnerKind.STAGE,
                         baselineDecodedFrames = baselineFrames,
+                        baselineEpoch = baselineEpoch,
                         epoch = epoch
                     )
                     if (transitionEpoch.get() != epoch) return
@@ -878,6 +913,9 @@ class EnchronContainerCoordinator(
             val rt = playbackRuntime
             val activeTransition = rt?.uiState?.value?.presentationTransition
                 ?.takeIf { it.previousPresentation.usesImmersiveStage && it.targetPresentation.usesPlayerWindow }
+            val baselineSnap = rt?.let { readPipelineSnapshot(it) }
+            var baselineFrames = baselineSnap?.decodedVideoFrames ?: 0L
+            val baselineEpoch = baselineSnap?.epoch ?: 0L
             if (activeTransition != null && transitionStepDelayMs > 0L && exitScreenFadeDelayMs > 0L) {
                 delay(exitScreenFadeDelayMs)
                 if (transitionEpoch.get() != epoch) return
@@ -885,9 +923,20 @@ class EnchronContainerCoordinator(
             if (activeTransition != null) {
                 rt.allowPresentationSourceRendererRelease()
             }
-            val baselineFrames = rt?.currentPipelineSnapshot()?.decodedVideoFrames ?: 0L
+            if (rt != null && baselineFrames > 0L) {
+                val postReleaseSnap = readPipelineSnapshot(rt)
+                if (postReleaseSnap.surfaceOwner == SurfaceOwnerKind.NONE || postReleaseSnap.decodedVideoFrames < baselineFrames) {
+                    baselineFrames = 0L
+                }
+            }
             val hadLivePlayer = playerContainerReady.get()
             platformActions.restoreOrOpenPlayerWindow()
+            if (rt != null && baselineFrames > 0L) {
+                val postRestoreSnap = readPipelineSnapshot(rt)
+                if (postRestoreSnap.surfaceOwner == SurfaceOwnerKind.NONE || postRestoreSnap.decodedVideoFrames < baselineFrames) {
+                    baselineFrames = 0L
+                }
+            }
             if (activeTransition != null) {
                 rt.allowPresentationTargetRendererBinding()
             }
@@ -899,6 +948,12 @@ class EnchronContainerCoordinator(
                         transitionEpoch.get() == epoch &&
                         !playerContainerReady.get()
                     ) {
+                        if (rt != null && baselineFrames > 0L) {
+                            val pollSnap = readPipelineSnapshot(rt)
+                            if (pollSnap.surfaceOwner == SurfaceOwnerKind.NONE || pollSnap.decodedVideoFrames < baselineFrames) {
+                                baselineFrames = 0L
+                            }
+                        }
                         delay(STAGE_READY_POLL_MS)
                         waitedMs += STAGE_READY_POLL_MS
                     }
@@ -911,13 +966,14 @@ class EnchronContainerCoordinator(
                 delay(exitStageDelayMs)
                 if (transitionEpoch.get() != epoch) return
             }
-            rt?.refreshPausedFrameIfNeeded()
+            requestPausedFrameRefresh(rt)
             if (activeTransition != null) {
                 if (transitionStepDelayMs > 0L) {
                     waitForTargetSurfaceSettlement(
                         rt = rt,
                         targetOwner = SurfaceOwnerKind.WINDOW,
                         baselineDecodedFrames = baselineFrames,
+                        baselineEpoch = baselineEpoch,
                         epoch = epoch
                     )
                     if (transitionEpoch.get() != epoch) return
@@ -1013,22 +1069,54 @@ class EnchronContainerCoordinator(
         )
     }
 
+    private fun readPipelineSnapshot(rt: PlaybackRuntime): PlaybackPipelineSnapshot =
+        pipelineSnapshotOverride?.invoke() ?: rt.currentPipelineSnapshot()
+
+    private fun requestPausedFrameRefresh(rt: PlaybackRuntime?) {
+        rt?.refreshPausedFrameIfNeeded()
+        onPausedRefreshRequested?.invoke()
+    }
+
     private suspend fun waitForTargetSurfaceSettlement(
         rt: PlaybackRuntime,
         targetOwner: SurfaceOwnerKind,
         baselineDecodedFrames: Long,
+        baselineEpoch: Long,
         epoch: Long
     ) {
         val ui = rt.uiState.value
-        if (!ui.isActive || ui.externalSession != null) return
-        val initialSnap = rt.currentPipelineSnapshot()
+        if (pipelineSnapshotOverride == null && (!ui.isActive || ui.externalSession != null)) return
+        val initialSnap = readPipelineSnapshot(rt)
         if (initialSnap.metadata.width <= 0) return
+        var effectiveBaseline = baselineDecodedFrames
+        var requestedPausedRefreshAfterAttach = false
         var waitedMs = 0L
         while (waitedMs < FIRST_FRAME_SETTLE_TIMEOUT_MS && transitionEpoch.get() == epoch) {
-            val snap = rt.currentPipelineSnapshot()
+            val snap = readPipelineSnapshot(rt)
+            if (snap.surfaceOwner == SurfaceOwnerKind.NONE || snap.decodedVideoFrames < effectiveBaseline) {
+                effectiveBaseline = 0L
+            }
             val ownerReady = snap.surfaceOwner == targetOwner
-            val frameReady = snap.decodedVideoFrames > baselineDecodedFrames
-            if (ownerReady && frameReady) {
+            if (ownerReady &&
+                !requestedPausedRefreshAfterAttach &&
+                (snap.status == PlaybackPipelineStatus.PAUSED || snap.status == PlaybackPipelineStatus.ENDED)
+            ) {
+                requestedPausedRefreshAfterAttach = true
+                requestPausedFrameRefresh(rt)
+            }
+            val decodedAfterSwitch = snap.decodedVideoFrames > effectiveBaseline ||
+                (ownerReady && snap.decodedVideoFrames in 1L until effectiveBaseline && !snap.isSeekInProgress) ||
+                (ownerReady &&
+                    snap.status == PlaybackPipelineStatus.PAUSED &&
+                    !snap.isSeekInProgress &&
+                    snap.queuedVideoPackets == 0L &&
+                    snap.decodedVideoFrames >= 1L &&
+                    (snap.epoch > baselineEpoch || requestedPausedRefreshAfterAttach) &&
+                    waitedMs >= STAGE_READY_POLL_MS * 2)
+            val endedSettledAtEof = ownerReady &&
+                snap.status == PlaybackPipelineStatus.ENDED &&
+                !snap.isSeekInProgress
+            if (ownerReady && (decodedAfterSwitch || endedSettledAtEof)) {
                 return
             }
             if (snap.status == PlaybackPipelineStatus.FAILED || snap.status == PlaybackPipelineStatus.STOPPED) {
@@ -1047,19 +1135,41 @@ class EnchronContainerCoordinator(
 }
 
 class EnchronAppGraph(
-    val appContext: Context
+    val appContext: Context,
+    deferStartupIo: Boolean = true,
+    autoPrewarmInBackground: Boolean = deferStartupIo,
+    mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate
 ) {
-    val storageDir: File = File(appContext.filesDir, "enchron_state").apply { mkdirs() }
-    val artworkStore: ArtworkStore = ArtworkStore(File(appContext.cacheDir, "enchron_artwork"))
-    val containerIndexDir: File = File(appContext.cacheDir, "enchron_container_index").apply { mkdirs() }
+    val storageDir: File = File(appContext.filesDir, "enchron_state")
+    private val artworkStoreLazy = lazy { ArtworkStore(File(appContext.cacheDir, "enchron_artwork")) }
+    val artworkStore: ArtworkStore by artworkStoreLazy
+    val containerIndexDir: File = File(appContext.cacheDir, "enchron_container_index")
+    private val containerIndexCacheLazy = lazy { ContainerIndexCache(containerIndexDir) }
+    val containerIndexCache: ContainerIndexCache by containerIndexCacheLazy
+    private val preferencesKv: JsonFileKeyValueStore = JsonFileKeyValueStore(
+        backingFile = File(storageDir, "preferences.json"),
+        deferInitialLoad = deferStartupIo
+    )
     val preferencesStore: EnchronPreferencesStore = EnchronPreferencesStore(
-        kv = JsonFileKeyValueStore(File(storageDir, "preferences.json")),
+        kv = preferencesKv,
         isDebugBuild = BuildConfig.DEBUG
     )
     val modalPresentationCoordinator: AppModalPresentationCoordinator = AppModalPresentationCoordinator()
     val connectionSecurityPrompt: ConnectionSecurityPrompt = ConnectionSecurityPrompt(modalPresentationCoordinator)
-    val credentialStore: EncryptedCredentialStore = EncryptedCredentialStore(File(storageDir, "credentials.enc"))
-    val pinStore: CertificatePinStore = CertificatePinStore(File(storageDir, "certificate_pins.json"))
+    private val credentialStoreLazy = lazy {
+        storageDir.mkdirs()
+        EncryptedCredentialStore(File(storageDir, "credentials.enc"))
+    }
+    val credentialStore: EncryptedCredentialStore by credentialStoreLazy
+    private val deferredCredentialStore: CredentialStore = object : CredentialStore {
+        override fun put(credential: StoredCredential) = credentialStore.put(credential)
+        override fun get(sourceId: String): StoredCredential? = credentialStore.get(sourceId)
+        override fun remove(sourceId: String) = credentialStore.remove(sourceId)
+        override fun clearAll() = credentialStore.clearAll()
+        override fun allSourceIds(): Set<String> = credentialStore.allSourceIds()
+    }
+    private val pinStoreLazy = lazy { CertificatePinStore(File(storageDir, "certificate_pins.json")) }
+    val pinStore: CertificatePinStore by pinStoreLazy
     val cleartextPolicy: CleartextExposurePolicy = CleartextExposurePolicy(
         approvalHandler = { host ->
             connectionSecurityPrompt.requestApproval(ConnectionSecurityQuestion.CleartextCredentials(host))
@@ -1068,15 +1178,20 @@ class EnchronAppGraph(
     val playbackRuntime: PlaybackRuntime = PlaybackRuntime(
         context = appContext,
         storageDir = storageDir,
+        deferStoreLoad = deferStartupIo,
         onSaveArtworkBitmap = { key, bitmap ->
             artworkStore.putBitmap(key, bitmap)
         }
     )
-    val storageManager: AppStorageManager = AppStorageManager(
-        artworkStore = artworkStore,
-        containerIndexDirectory = containerIndexDir,
-        viewingStateStore = playbackRuntime.viewingStateStore
-    )
+    private val storageManagerLazy = lazy {
+        AppStorageManager(
+            artworkStore = artworkStore,
+            containerIndexDirectory = containerIndexDir,
+            viewingStateStore = playbackRuntime.viewingStateStore,
+            containerIndexCache = containerIndexCache
+        )
+    }
+    val storageManager: AppStorageManager by storageManagerLazy
     val certificateChangePlaybackBoundary: ServerCertificateChangePlaybackBoundary =
         ServerCertificateChangePlaybackBoundary(
             hasActivePlayback = { playbackRuntime.uiState.value.isActive },
@@ -1092,36 +1207,39 @@ class EnchronAppGraph(
             },
             recordDiagnostic = {}
         )
-    val trustPolicy: ServerTrustPolicy = ServerTrustPolicy(
-        pinStore = pinStore,
-        onApprovalRequested = { host, fp ->
-            runBlocking {
-                connectionSecurityPrompt.requestApproval(
-                    ConnectionSecurityQuestion.UnverifiedCertificate(
-                        ServerCertificateApproval.FirstContact(
-                            ServerCertificateInfo(
-                                address = host,
-                                certificateName = host,
-                                sha256Fingerprint = fp
+    private val trustPolicyLazy = lazy {
+        ServerTrustPolicy(
+            pinStore = pinStore,
+            onApprovalRequested = { host, fp ->
+                runBlocking {
+                    connectionSecurityPrompt.requestApproval(
+                        ConnectionSecurityQuestion.UnverifiedCertificate(
+                            ServerCertificateApproval.FirstContact(
+                                ServerCertificateInfo(
+                                    address = host,
+                                    certificateName = host,
+                                    sha256Fingerprint = fp
+                                )
                             )
                         )
                     )
+                }
+            },
+            onCertificateChanged = { host, prev, obs ->
+                certificateChangePlaybackBoundary.receive(
+                    ServerCertificateChange(
+                        address = host,
+                        previousFingerprint = prev,
+                        currentFingerprint = obs
+                    )
                 )
             }
-        },
-        onCertificateChanged = { host, prev, obs ->
-            certificateChangePlaybackBoundary.receive(
-                ServerCertificateChange(
-                    address = host,
-                    previousFingerprint = prev,
-                    currentFingerprint = obs
-                )
-            )
-        }
-    )
+        )
+    }
+    val trustPolicy: ServerTrustPolicy by trustPolicyLazy
     val filesController: FilesBrowsingController = FilesBrowsingController(
-        credentialStore = credentialStore,
-        trustPolicy = trustPolicy,
+        credentialStore = deferredCredentialStore,
+        trustPolicyProvider = { trustPolicy },
         cleartextPolicy = cleartextPolicy,
         sourcesFile = File(storageDir, "file_sources.json"),
         contentResolver = appContext.contentResolver,
@@ -1132,42 +1250,64 @@ class EnchronAppGraph(
                     detail = err.message ?: err.javaClass.simpleName
                 )
             )
-        }
+        },
+        deferInitialLoad = deferStartupIo,
+        containerIndexCacheProvider = { containerIndexCache }
     )
     val libraryController: LibraryController = LibraryController(
-        libraryFile = File(storageDir, "library.json")
+        libraryFile = File(storageDir, "library.json"),
+        deferInitialLoad = deferStartupIo
     )
     val mediaServerController: MediaServerController = MediaServerController(
-        credentialStore = credentialStore,
-        trustPolicy = trustPolicy,
+        credentialStore = deferredCredentialStore,
+        trustPolicyProvider = { trustPolicy },
         cleartextPolicy = cleartextPolicy,
-        serversFile = File(storageDir, "media_servers.json")
+        serversFile = File(storageDir, "media_servers.json"),
+        deferInitialLoad = deferStartupIo
     )
-    val moonlightCoordinator: MoonlightStreamCoordinator = MoonlightStreamCoordinator(
-        playbackRuntime = playbackRuntime,
-        context = appContext,
-        storageDir = storageDir
+    private val moonlightCoordinatorLazy = lazy {
+        MoonlightStreamCoordinator(
+            playbackRuntime = playbackRuntime,
+            context = appContext,
+            storageDir = storageDir,
+            deferInitialLoad = deferStartupIo
+        )
+    }
+    val moonlightCoordinator: MoonlightStreamCoordinator by moonlightCoordinatorLazy
+    val isMoonlightStreamingActive: Boolean
+        get() = moonlightCoordinatorLazy.isInitialized() &&
+            moonlightCoordinator.state.value.session.state == MoonlightSessionState.STREAMING
+
+    private val preferencesSyncLock = Any()
+    @Volatile
+    private var preferencesHydrated: Boolean = !deferStartupIo
+    private val _preferences = MutableStateFlow(
+        if (deferStartupIo) EnchronAppPreferences() else preferencesStore.loadPreferences()
     )
-    private val _preferences = MutableStateFlow(preferencesStore.loadPreferences())
     val preferences: StateFlow<EnchronAppPreferences> = _preferences.asStateFlow()
 
     val containerCoordinator: EnchronContainerCoordinator = EnchronContainerCoordinator(
         appContext = appContext,
         playbackRuntime = playbackRuntime,
+        scopeDispatcher = mainDispatcher,
         playbackDimmingProvider = { _preferences.value.lowerAmbientBrightness }
     )
-    private val graphScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val graphScope = CoroutineScope(SupervisorJob() + mainDispatcher)
+    private val ioPrewarmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val prewarmStarted = AtomicBoolean(false)
 
     private val _selectedTab = MutableStateFlow(EnchronPrimaryTab.FILES)
     val selectedTab: StateFlow<EnchronPrimaryTab> = _selectedTab.asStateFlow()
 
     init {
         MediaSourceTrace.bridge = AndroidAppMediaTraceBridge
-        val loaded = _preferences.value
-        playbackRuntime.setAutoHideSeconds(loaded.autoHideSeconds)
-        playbackRuntime.setPlaybackShortcutsEnabled(loaded.playbackShortcutsEnabled)
-        playbackRuntime.setHoldPlaybackSpeed(loaded.holdPlaybackSpeed)
-        playbackRuntime.setEndBehavior(loaded.endBehavior.toPlaybackDomainBehavior())
+        if (!deferStartupIo) {
+            storageDir.mkdirs()
+            containerIndexDir.mkdirs()
+            applyPreferencesToRuntimeAndTabs(_preferences.value)
+        } else if (autoPrewarmInBackground) {
+            startBackgroundPrewarm()
+        }
         graphScope.launch {
             playbackRuntime.uiState
                 .map { st ->
@@ -1184,6 +1324,69 @@ class EnchronAppGraph(
         }
     }
 
+    fun startBackgroundPrewarm() {
+        if (!prewarmStarted.compareAndSet(false, true)) return
+        ioPrewarmScope.launch {
+            runCatching { storageDir.mkdirs() }
+            runCatching { hydratePreferencesIfNeeded() }
+        }
+        ioPrewarmScope.launch {
+            runCatching { playbackRuntime.prewarmStores() }
+            runCatching { artworkStore }
+        }
+        ioPrewarmScope.launch {
+            runCatching { filesController.prewarm() }
+            runCatching { libraryController.prewarm() }
+            runCatching { mediaServerController.prewarm() }
+        }
+        ioPrewarmScope.launch {
+            runCatching { moonlightCoordinator.prewarm() }
+        }
+        ioPrewarmScope.launch {
+            runCatching { pinStore }
+            runCatching { trustPolicy }
+            runCatching { credentialStore }
+        }
+    }
+
+    fun ensurePrewarmed() {
+        storageDir.mkdirs()
+        hydratePreferencesIfNeeded()
+        playbackRuntime.prewarmStores()
+        filesController.prewarm()
+        libraryController.prewarm()
+        mediaServerController.prewarm()
+        moonlightCoordinator.prewarm()
+        artworkStore
+        pinStore
+    }
+
+    private fun hydratePreferencesIfNeeded() {
+        if (preferencesHydrated) return
+        val loaded: EnchronAppPreferences
+        synchronized(preferencesSyncLock) {
+            if (preferencesHydrated) return
+            preferencesKv.prewarm()
+            loaded = preferencesStore.loadPreferences()
+            _preferences.value = loaded
+            preferencesHydrated = true
+        }
+        applyPreferencesToRuntimeAndTabs(loaded)
+    }
+
+    private fun applyPreferencesToRuntimeAndTabs(prefs: EnchronAppPreferences) {
+        playbackRuntime.setAutoHideSeconds(prefs.autoHideSeconds)
+        playbackRuntime.setPlaybackShortcutsEnabled(prefs.playbackShortcutsEnabled)
+        playbackRuntime.setHoldPlaybackSpeed(prefs.holdPlaybackSpeed)
+        playbackRuntime.setEndBehavior(prefs.endBehavior.toPlaybackDomainBehavior())
+        val visibility = MediaLibraryTabVisibility(
+            emby = prefs.showEmbyTab,
+            plex = prefs.showPlexTab,
+            jellyfin = prefs.showJellyfinTab
+        )
+        _selectedTab.value = _selectedTab.value.contentDestination(visibility, prefs.moonlightEnabled)
+    }
+
     fun selectTab(tab: EnchronPrimaryTab) {
         val prefs = _preferences.value
         val visibility = MediaLibraryTabVisibility(
@@ -1195,24 +1398,23 @@ class EnchronAppGraph(
     }
 
     fun updatePreferences(transform: (EnchronAppPreferences) -> EnchronAppPreferences) {
-        _preferences.update { prev ->
-            val updated = transform(prev)
-            updated.copy(
-                holdPlaybackSpeed = HoldPlaybackSpeedPolicy.normalizeFloat(updated.holdPlaybackSpeed)
-            )
+        val current: EnchronAppPreferences
+        synchronized(preferencesSyncLock) {
+            if (!preferencesHydrated) {
+                preferencesKv.prewarm()
+                _preferences.value = preferencesStore.loadPreferences()
+                preferencesHydrated = true
+            }
+            _preferences.update { prev ->
+                val updated = transform(prev)
+                updated.copy(
+                    holdPlaybackSpeed = HoldPlaybackSpeedPolicy.normalizeFloat(updated.holdPlaybackSpeed)
+                )
+            }
+            current = _preferences.value
+            preferencesStore.savePreferences(current)
         }
-        val current = _preferences.value
-        preferencesStore.savePreferences(current)
-        playbackRuntime.setAutoHideSeconds(current.autoHideSeconds)
-        playbackRuntime.setPlaybackShortcutsEnabled(current.playbackShortcutsEnabled)
-        playbackRuntime.setHoldPlaybackSpeed(current.holdPlaybackSpeed)
-        playbackRuntime.setEndBehavior(current.endBehavior.toPlaybackDomainBehavior())
-        val visibility = MediaLibraryTabVisibility(
-            emby = current.showEmbyTab,
-            plex = current.showPlexTab,
-            jellyfin = current.showJellyfinTab
-        )
-        _selectedTab.value = _selectedTab.value.contentDestination(visibility, current.moonlightEnabled)
+        applyPreferencesToRuntimeAndTabs(current)
     }
 
     fun coldRestartPlayback() {
@@ -1246,10 +1448,13 @@ class EnchronAppGraph(
         }
         storageManager.clearArtworkCache()
         storageManager.clearContainerIndexCache()
-        preferencesStore.clear()
         val defaults = EnchronAppPreferences()
-        _preferences.value = defaults
-        playbackRuntime.setEndBehavior(defaults.endBehavior.toPlaybackDomainBehavior())
+        synchronized(preferencesSyncLock) {
+            preferencesHydrated = true
+            preferencesStore.clear()
+            _preferences.value = defaults
+        }
+        applyPreferencesToRuntimeAndTabs(defaults)
         _selectedTab.value = EnchronPrimaryTab.FILES
         containerCoordinator.closePlayerWindowToBrowse()
     }

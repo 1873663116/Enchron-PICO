@@ -3,6 +3,7 @@ package com.xiongzhipeng.enchron
 import com.xiongzhipeng.enchron.designsystem.ArtworkStore
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
+import com.xiongzhipeng.enchron.mediasource.ContainerIndexCache
 import com.xiongzhipeng.enchron.playback.ViewingStateStore
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -111,20 +112,39 @@ class InMemoryKeyValueStore : PreferencesKeyValueStore {
 }
 
 class JsonFileKeyValueStore(
-    private val backingFile: File
+    private val backingFile: File,
+    deferInitialLoad: Boolean = false
 ) : PreferencesKeyValueStore {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val map = LinkedHashMap<String, Any?>()
+    private var loaded: Boolean = false
 
     init {
+        if (!deferInitialLoad) {
+            ensureLoadedLocked()
+        }
+    }
+
+    @Synchronized
+    fun prewarm() {
+        ensureLoadedLocked()
+    }
+
+    private fun ensureLoadedLocked() {
+        if (loaded) return
+        loaded = true
         load()
     }
 
     @Synchronized
-    override fun get(key: String): Any? = map[key]
+    override fun get(key: String): Any? {
+        ensureLoadedLocked()
+        return map[key]
+    }
 
     @Synchronized
     override fun set(key: String, value: Any?) {
+        ensureLoadedLocked()
         if (value == null) {
             map.remove(key)
         } else {
@@ -135,15 +155,20 @@ class JsonFileKeyValueStore(
 
     @Synchronized
     override fun remove(key: String) {
+        ensureLoadedLocked()
         map.remove(key)
         save()
     }
 
     @Synchronized
-    override fun allKeys(): Set<String> = map.keys.toSet()
+    override fun allKeys(): Set<String> {
+        ensureLoadedLocked()
+        return map.keys.toSet()
+    }
 
     @Synchronized
     override fun clear() {
+        loaded = true
         map.clear()
         backingFile.delete()
     }
@@ -369,7 +394,8 @@ data class AppStorageReport(
 class AppStorageManager(
     private val artworkStore: ArtworkStore,
     private val containerIndexDirectory: File,
-    private val viewingStateStore: ViewingStateStore
+    private val viewingStateStore: ViewingStateStore,
+    private val containerIndexCache: ContainerIndexCache? = null
 ) {
     init {
         if (!containerIndexDirectory.exists()) {
@@ -378,9 +404,10 @@ class AppStorageManager(
     }
 
     fun report(): AppStorageReport {
+        val indexBytes = containerIndexCache?.diskUsageInBytes() ?: directoryBytes(containerIndexDirectory)
         return AppStorageReport(
             artworkCacheBytes = artworkStore.totalDiskBytes(),
-            containerIndexBytes = directoryBytes(containerIndexDirectory),
+            containerIndexBytes = indexBytes,
             viewingProgressCount = viewingStateStore.allRecords().size
         )
     }
@@ -391,8 +418,12 @@ class AppStorageManager(
     }
 
     fun clearContainerIndexCache(): AppStorageReport {
-        containerIndexDirectory.listFiles()?.forEach { child ->
-            child.deleteRecursively()
+        if (containerIndexCache != null) {
+            containerIndexCache.clear()
+        } else {
+            containerIndexDirectory.listFiles()?.forEach { child ->
+                child.deleteRecursively()
+            }
         }
         return report()
     }

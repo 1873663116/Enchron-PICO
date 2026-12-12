@@ -225,24 +225,25 @@ data class WindowPlaybackGeometryPolicy(
         }
 
         fun resolveForUiState(state: PlaybackUiState): WindowPlaybackGeometryPolicy {
-            val external = state.externalSession
-            val videoLayout = if (external != null) {
+            return resolveForContainerSlice(state.toPlayerWindowContainerSlice())
+        }
+
+        fun resolveForContainerSlice(slice: PlayerWindowContainerSlice): WindowPlaybackGeometryPolicy {
+            val videoLayout = if (slice.hasExternalSession) {
                 WindowPlaybackLayout.forVideo(
-                    width = external.width,
-                    height = external.height,
+                    width = slice.externalWidth ?: 0,
+                    height = slice.externalHeight ?: 0,
                     viewPackingKind = VideoViewPackingKind.MONO
                 )
             } else {
-                val meta = state.pipeline.metadata
-                val format = state.pipeline.pictureFormat
                 WindowPlaybackLayout.forVideo(
-                    width = meta.width,
-                    height = meta.height,
-                    viewPackingKind = format.viewPackingKind,
-                    aspectRatioOverride = format.aspectRatioOverride
+                    width = slice.videoWidth,
+                    height = slice.videoHeight,
+                    viewPackingKind = slice.pictureFormat.viewPackingKind,
+                    aspectRatioOverride = slice.pictureFormat.aspectRatioOverride
                 )
             }
-            return resolve(state.presentation, videoLayout)
+            return resolve(slice.presentation, videoLayout)
         }
     }
 }

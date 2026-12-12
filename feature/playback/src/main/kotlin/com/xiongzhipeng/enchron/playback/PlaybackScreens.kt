@@ -81,8 +81,12 @@ fun PlayerWindowScreen(
     developerStatsEnabled: Boolean = false,
     suppressLoadingOverlay: Boolean = false
 ) {
-    val state by runtime.uiState.collectAsState()
-    val subtitleFrame by runtime.subtitleFrame.collectAsState()
+    val state by remember(runtime) {
+        runtime.structuralChromeStateFlow
+    }.collectAsState(initial = runtime.uiState.value.structuralChromeSlice())
+    val surfaceState by remember(runtime) {
+        runtime.windowVideoSurfaceStateFlow
+    }.collectAsState(initial = runtime.uiState.value.toWindowVideoSurfaceState())
     val localContext = LocalContext.current
     val geometryPolicy = remember(
         state.presentation,
@@ -153,9 +157,8 @@ fun PlayerWindowScreen(
         } else {
             SpatialWindowVideoSurface(
                 runtime = runtime,
-                state = state,
+                surfaceState = surfaceState,
                 aspectRatio = safeAspect,
-                subtitleFrame = subtitleFrame,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -225,7 +228,7 @@ fun PlayerWindowScreen(
                 verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)
             ) {
                 if (developerStatsEnabled) {
-                    PlayerDeveloperStatsHud(state = state)
+                    LivePlayerDeveloperStatsHud(runtime = runtime)
                 }
                 if (state.controlsVisible && state.showsWindowBottomChrome) {
                     PlayerTopChromeBar(
@@ -283,7 +286,8 @@ fun PlayerWindowScreen(
                         onClosePlayerWindow()
                     },
                     onDismissIssue = { runtime.dismissIssue() },
-                    onPrecisionSeekTo = { runtime.seekPrecisionTo(it) }
+                    onPrecisionSeekTo = { runtime.seekPrecisionTo(it) },
+                    runtime = runtime
                 )
             }
         }
@@ -293,9 +297,8 @@ fun PlayerWindowScreen(
 @Composable
 private fun SpatialWindowVideoSurface(
     runtime: PlaybackRuntime,
-    state: PlaybackUiState,
+    surfaceState: WindowVideoSurfaceState,
     aspectRatio: Float,
-    subtitleFrame: SubtitleOverlayFrame?,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -306,8 +309,7 @@ private fun SpatialWindowVideoSurface(
     var measuredCornerRadiusMeters by remember { mutableStateOf(DesignTokens.Window.windowCornerRadiusMeters) }
     var dragYawRadians by remember { mutableFloatStateOf(0f) }
     var dragPitchRadians by remember { mutableFloatStateOf(0f) }
-    val dragRotationEnabled = state.pipeline.pictureFormat.projectionKind.isPanoramic &&
-        (!state.playbackShortcutsEnabled || state.controlsVisible)
+    val dragRotationEnabled = surfaceState.dragRotationEnabled
 
     fun syncPhysicalMetrics(content: SpatialViewContent, sizePx: IntSize) {
         if (sizePx.width <= 0 || sizePx.height <= 0) return
@@ -366,12 +368,11 @@ private fun SpatialWindowVideoSurface(
         syncPhysicalMetrics(content, containerSizePx)
     }
 
-    key(state.windowRigGeneration) {
+    key(surfaceState.windowRigGeneration) {
         WindowVideoRigBinding(
             runtime = runtime,
-            state = state,
+            surfaceState = surfaceState,
             aspectRatio = aspectRatio,
-            subtitleFrame = subtitleFrame,
             spatialContent = spatialContent,
             measuredMeters = measuredMeters,
             measuredCenterOffset = measuredCenterOffset,
@@ -413,9 +414,8 @@ private fun SpatialWindowVideoSurface(
 @Composable
 private fun WindowVideoRigBinding(
     runtime: PlaybackRuntime,
-    state: PlaybackUiState,
+    surfaceState: WindowVideoSurfaceState,
     aspectRatio: Float,
-    subtitleFrame: SubtitleOverlayFrame?,
     spatialContent: SpatialViewContent?,
     measuredMeters: Pair<Float, Float>?,
     measuredCenterOffset: Vector3,
@@ -469,45 +469,50 @@ private fun WindowVideoRigBinding(
     }
 
     LaunchedEffect(
-        state.presentation,
-        state.targetRendererMayBind,
-        state.pipeline.surfaceOwner,
+        surfaceState.presentation,
+        surfaceState.targetRendererMayBind,
+        surfaceState.surfaceOwner,
         acquiredSurface,
         localContext
     ) {
         val surface = acquiredSurface ?: return@LaunchedEffect
-        if (!state.presentation.usesImmersiveStage &&
-            state.targetRendererMayBind &&
-            state.pipeline.surfaceOwner != SurfaceOwnerKind.WINDOW
+        if (!surfaceState.presentation.usesImmersiveStage &&
+            surfaceState.targetRendererMayBind &&
+            surfaceState.surfaceOwner != SurfaceOwnerKind.WINDOW
         ) {
             runtime.attachSurface(SurfaceOwnerKind.WINDOW, surface)
             runtime.attachSpatialAudioEntity(rig.screenEntity, localContext)
         }
     }
 
-    LaunchedEffect(rig, state.isRevealingPlayerWindow, state.visualCutoverMayBegin, state.presentationTransition) {
-        if (state.isRevealingPlayerWindow) {
-            if (!state.visualCutoverMayBegin) {
+    LaunchedEffect(
+        rig,
+        surfaceState.isRevealingPlayerWindow,
+        surfaceState.visualCutoverMayBegin,
+        surfaceState.presentationTransition
+    ) {
+        if (surfaceState.isRevealingPlayerWindow) {
+            if (!surfaceState.visualCutoverMayBegin) {
                 rig.setScreenOpacity(PlaybackPresentationTransitionAppearance.TARGET_PREPARATION_OPACITY.toFloat())
             } else {
                 rig.animateScreenOpacity(1f, 280L)
             }
-        } else if (state.presentationTransition == null) {
+        } else if (surfaceState.presentationTransition == null) {
             rig.setScreenOpacity(1f)
         }
     }
 
     LaunchedEffect(
         rig,
-        state.presentation,
-        state.pipeline.pictureFormat,
+        surfaceState.presentation,
+        surfaceState.pictureFormat,
         aspectRatio,
         measuredMeters,
         measuredCenterOffset,
         measuredCornerRadiusMeters,
         containerSizePx
     ) {
-        if (state.presentation.usesImmersiveStage) return@LaunchedEffect
+        if (surfaceState.presentation.usesImmersiveStage) return@LaunchedEffect
         val bounds = measuredMeters ?: return@LaunchedEffect
         val fit = WindowSurfaceFit.fit(
             availableWidthMeters = bounds.first,
@@ -518,9 +523,9 @@ private fun WindowVideoRigBinding(
         RenderDiagnostics.lastContainerHeightPx = containerSizePx.height
         RenderDiagnostics.lastAvailableWidthMeters = bounds.first
         RenderDiagnostics.lastAvailableHeightMeters = bounds.second
-        if (state.presentation == PlaybackPresentation.PORTAL || state.pipeline.pictureFormat.projectionKind.isPanoramic) {
+        if (surfaceState.presentation == PlaybackPresentation.PORTAL || surfaceState.pictureFormat.projectionKind.isPanoramic) {
             rig.configureForPortalWindow(
-                pictureFormat = state.pipeline.pictureFormat,
+                pictureFormat = surfaceState.pictureFormat,
                 widthMeters = fit.widthMeters,
                 heightMeters = fit.heightMeters,
                 cornerRadiusMeters = measuredCornerRadiusMeters,
@@ -530,16 +535,14 @@ private fun WindowVideoRigBinding(
             rig.configureForFlatWindow(
                 widthMeters = fit.widthMeters,
                 heightMeters = fit.heightMeters,
-                pictureFormat = state.pipeline.pictureFormat,
+                pictureFormat = surfaceState.pictureFormat,
                 cornerRadiusMeters = measuredCornerRadiusMeters,
                 centerOffset = measuredCenterOffset
             )
         }
     }
 
-    LaunchedEffect(rig, subtitleFrame) {
-        rig.updateSubtitleOverlayAsync(subtitleFrame)
-    }
+    SubtitleOverlayRigSync(runtime = runtime, rig = rig)
 
     LaunchedEffect(rig, dragYawRadians, dragPitchRadians, dragRotationEnabled) {
         if (dragRotationEnabled) {
@@ -563,6 +566,17 @@ private fun WindowVideoRigBinding(
     }
 }
 
+@Composable
+private fun SubtitleOverlayRigSync(
+    runtime: PlaybackRuntime,
+    rig: SpatialVideoRig
+) {
+    val subtitleFrame by runtime.subtitleFrame.collectAsState()
+    LaunchedEffect(rig, subtitleFrame) {
+        rig.updateSubtitleOverlayAsync(subtitleFrame)
+    }
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ImmersiveCinemaStage(
@@ -572,11 +586,13 @@ fun ImmersiveCinemaStage(
     modifier: Modifier = Modifier,
     developerStatsEnabled: Boolean = false
 ) {
-    val state by runtime.uiState.collectAsState()
-    val subtitleFrame by runtime.subtitleFrame.collectAsState()
+    val state by remember(runtime) {
+        runtime.structuralChromeStateFlow
+    }.collectAsState(initial = runtime.uiState.value.structuralChromeSlice())
     val rig = remember { SpatialVideoRig() }
     val localContext = LocalContext.current
     var acquiredSurface by remember(rig) { mutableStateOf<android.view.Surface?>(null) }
+    var stageSpatialContent by remember(rig) { mutableStateOf<SpatialViewContent?>(null) }
     var isStageSceneLoading by remember { mutableStateOf(false) }
     var loadedStageEnvironment by remember { mutableStateOf<CinemaEnvironmentId?>(null) }
     var stageSceneLoadToken by remember { mutableStateOf(0) }
@@ -607,6 +623,10 @@ fun ImmersiveCinemaStage(
         }
         onDispose {
             acquiredSurface = null
+            stageSpatialContent?.let { content ->
+                runCatching { content.removeEntity(rig.rootEntity) }
+            }
+            stageSpatialContent = null
             runtime.detachSpatialAudioEntity(rig.screenEntity)
             runtime.detachSurface(SurfaceOwnerKind.STAGE, acquired)
             rig.close()
@@ -735,10 +755,9 @@ fun ImmersiveCinemaStage(
         transitionIsActive = state.isPresentationTransitionActive
     )
     var lastAppliedLoadingPose by remember(rig) { mutableStateOf<SpatialOverlayPose?>(null) }
+    var lastControlsA11yVisible by remember(rig) { mutableStateOf<Boolean?>(null) }
 
-    LaunchedEffect(rig, subtitleFrame) {
-        rig.updateSubtitleOverlayAsync(subtitleFrame)
-    }
+    SubtitleOverlayRigSync(runtime = runtime, rig = rig)
 
     val density = LocalDensity.current
     val immersivePanelSizePx = remember(density) {
@@ -839,7 +858,7 @@ fun ImmersiveCinemaStage(
                             verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)
                         ) {
                             if (developerStatsEnabled) {
-                                PlayerDeveloperStatsHud(state = state)
+                                LivePlayerDeveloperStatsHud(runtime = runtime)
                             }
                             AnimatedVisibility(
                                 visible = state.controlsVisible,
@@ -870,7 +889,8 @@ fun ImmersiveCinemaStage(
                                         onClosePlayback()
                                     },
                                     onDismissIssue = { runtime.dismissIssue() },
-                                    onPrecisionSeekTo = { runtime.seekPrecisionTo(it) }
+                                    onPrecisionSeekTo = { runtime.seekPrecisionTo(it) },
+                                    runtime = runtime
                                 )
                             }
                         }
@@ -878,6 +898,7 @@ fun ImmersiveCinemaStage(
                 }
             },
             initial = { content, attachments ->
+                stageSpatialContent = content
                 content.addEntity(rig.rootEntity)
                 attachments.entity(IMMERSIVE_LOADING_INDICATOR_PANEL_ID)?.let { loadingEntity ->
                     lastAppliedLoadingPose = applyImmersiveLoadingPoseIfChanged(
@@ -902,12 +923,14 @@ fun ImmersiveCinemaStage(
                             setPosition(Vector3(0f, 1.14f, -1.10f))
                         }
                     )
+                    val initialVisible = hasPlaybackSurface && (state.controlsVisible || developerStatsEnabled)
                     panelEntity.components.set(
                         AccessibilityComponent(
                             label = IMMERSIVE_CONTROLS_A11Y_LABEL,
-                            value = if (state.controlsVisible || developerStatsEnabled) "Visible" else "Hidden"
+                            value = if (initialVisible) "Visible" else "Hidden"
                         )
                     )
+                    lastControlsA11yVisible = initialVisible
                     content.setAccessibilityActions(panelEntity, semanticId = IMMERSIVE_CONTROLS_SEMANTIC_ID) {
                         onClick(label = IMMERSIVE_CONTROLS_TOGGLE_ACTION_LABEL) {
                             runtime.toggleControls()
@@ -931,6 +954,7 @@ fun ImmersiveCinemaStage(
                 }
             },
             update = { content, attachments ->
+                stageSpatialContent = content
                 attachments.entity(IMMERSIVE_LOADING_INDICATOR_PANEL_ID)?.let { loadingEntity ->
                     if (showImmersiveLoading) {
                         lastAppliedLoadingPose = applyImmersiveLoadingPoseIfChanged(
@@ -960,12 +984,15 @@ fun ImmersiveCinemaStage(
                 }
                 attachments.entity(IMMERSIVE_CONTROLS_PANEL_ID)?.let { panelEntity ->
                     val shouldShow = hasPlaybackSurface && (state.controlsVisible || developerStatsEnabled)
-                    panelEntity.components.set(
-                        AccessibilityComponent(
-                            label = IMMERSIVE_CONTROLS_A11Y_LABEL,
-                            value = if (shouldShow) "Visible" else "Hidden"
+                    if (lastControlsA11yVisible != shouldShow) {
+                        panelEntity.components.set(
+                            AccessibilityComponent(
+                                label = IMMERSIVE_CONTROLS_A11Y_LABEL,
+                                value = if (shouldShow) "Visible" else "Hidden"
+                            )
                         )
-                    )
+                        lastControlsA11yVisible = shouldShow
+                    }
                     if (shouldShow && !panelEntity.hasParent()) {
                         content.addEntity(panelEntity)
                     } else if (!shouldShow && panelEntity.hasParent()) {

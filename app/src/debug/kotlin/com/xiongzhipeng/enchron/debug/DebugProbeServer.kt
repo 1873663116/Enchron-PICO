@@ -55,6 +55,9 @@ import java.net.Socket
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
@@ -75,6 +78,18 @@ object DebugProbeServer {
     private val resetCounter = AtomicInteger(0)
     private val lastCommand = AtomicReference("none")
     private val lastVerbResult = AtomicReference<JSONObject>(JSONObject())
+    private val workerIndex = AtomicInteger(0)
+    private val clientExecutor = ThreadPoolExecutor(
+        2,
+        2,
+        0L,
+        TimeUnit.MILLISECONDS,
+        LinkedBlockingQueue()
+    ) { runnable ->
+        Thread(runnable, "EnchronDebugProbeWorker-${workerIndex.incrementAndGet()}").apply {
+            isDaemon = true
+        }
+    }
 
     fun startIfNeeded(context: Context) {
         appContextRef = context.applicationContext
@@ -82,6 +97,7 @@ object DebugProbeServer {
         synchronized(this) {
             if (started) return
             started = true
+            clientExecutor.prestartAllCoreThreads()
             AudioTrackClockOutput.pcmObserver = DebugAudioPcmMeter
             PlaybackRuntime.transitionObserver = DebugTransitionTraceRing
             val appContext = context.applicationContext
@@ -99,7 +115,7 @@ object DebugProbeServer {
     fun handleCommandParams(verb: String, params: Map<String, String>): JSONObject {
         lastCommand.set(verb)
         val ctx = appContextRef
-        val graph = ctx?.let { EnchronAppGraph.get(it) }
+        val graph = ctx?.let { EnchronAppGraph.get(it).also { g -> g.ensurePrewarmed() } }
         val resultObj = JSONObject()
         if (graph != null) {
             runCatching {
@@ -530,7 +546,12 @@ object DebugProbeServer {
                         override fun readAt(offset: Long, buffer: ByteArray, length: Int): Int = bs.readAt(offset, buffer, 0, length)
                         override fun isCancelled(): Boolean = false
                     }
-                    val ff = NativeFfmpegSession.openByteSource(cb, bs.declaredLength ?: -1L) ?: error("ffmpeg openByteSource failed")
+                    val ff = NativeFfmpegSession.openByteSource(cb, bs.declaredLength ?: -1L)
+                    if (ff == null) {
+                        bs.discardContainerIndexOpen()
+                        error("ffmpeg openByteSource failed")
+                    }
+                    bs.finishContainerIndexOpen()
                     ff.use { session ->
                         val p = session.probe()
                         out.put("ok", true)
@@ -1078,7 +1099,7 @@ object DebugProbeServer {
         root.put("lastCommand", lastCommand.get())
 
         val ctx = appContextRef
-        val graph = ctx?.let { EnchronAppGraph.get(it) }
+        val graph = ctx?.let { EnchronAppGraph.get(it).also { g -> g.ensurePrewarmed() } }
         root.put("containerState", graph?.containerCoordinator?.activeContainer?.value ?: "browse_window")
         root.put("selectedTab", graph?.selectedTab?.value?.name ?: "FILES")
 
@@ -1346,8 +1367,16 @@ object DebugProbeServer {
             Log.i(TAG, "DebugProbeServer listening on 127.0.0.1:$PORT for ${context.packageName}")
             while (true) {
                 val client = server.accept()
-                thread(isDaemon = true) {
-                    serveClient(client)
+                try {
+                    clientExecutor.execute {
+                        try {
+                            serveClient(client)
+                        } catch (t: Throwable) {
+                            Log.w(TAG, "DebugProbeServer client error: ${t.message}", t)
+                        }
+                    }
+                } catch (rejected: Throwable) {
+                    runCatching { client.close() }
                 }
             }
         } catch (t: Throwable) {

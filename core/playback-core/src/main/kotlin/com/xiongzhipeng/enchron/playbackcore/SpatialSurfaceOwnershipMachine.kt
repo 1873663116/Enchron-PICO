@@ -25,9 +25,54 @@ class SpatialSurfaceOwnershipMachine {
     fun currentState(): SurfaceOwnershipState = state
 
     @Synchronized
+    fun beginDynamicSwitch(targetOwner: SurfaceOwnerKind): SurfaceOwnershipState {
+        if (targetOwner == SurfaceOwnerKind.NONE ||
+            state.activeOwner == SurfaceOwnerKind.NONE ||
+            state.activeOwner == targetOwner
+        ) {
+            return state
+        }
+        if (state.phase == SurfaceOwnershipPhase.SWITCHING_DYNAMIC &&
+            state.pendingOwner == targetOwner
+        ) {
+            return state
+        }
+        state = state.copy(
+            phase = SurfaceOwnershipPhase.SWITCHING_DYNAMIC,
+            pendingOwner = targetOwner,
+            generation = state.generation + 1
+        )
+        return state
+    }
+
+    @Synchronized
+    fun cancelDynamicSwitch(): SurfaceOwnershipState {
+        if (state.phase == SurfaceOwnershipPhase.SWITCHING_DYNAMIC &&
+            state.activeOwner != SurfaceOwnerKind.NONE
+        ) {
+            state = state.copy(
+                phase = SurfaceOwnershipPhase.ATTACHED,
+                pendingOwner = SurfaceOwnerKind.NONE,
+                generation = state.generation + 1
+            )
+        }
+        return state
+    }
+
+    @Synchronized
     fun attach(owner: SurfaceOwnerKind): SurfaceOwnershipState {
         require(owner != SurfaceOwnerKind.NONE)
         if (state.activeOwner == owner && state.phase == SurfaceOwnershipPhase.ATTACHED) {
+            return state
+        }
+        if (state.phase == SurfaceOwnershipPhase.SWITCHING_DYNAMIC) {
+            if (state.pendingOwner == owner) {
+                return state
+            }
+            state = state.copy(
+                pendingOwner = owner,
+                generation = state.generation + 1
+            )
             return state
         }
         state = if (state.activeOwner == SurfaceOwnerKind.NONE) {

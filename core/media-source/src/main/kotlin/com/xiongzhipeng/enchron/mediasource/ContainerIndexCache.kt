@@ -3,6 +3,7 @@ package com.xiongzhipeng.enchron.mediasource
 import kotlinx.serialization.Serializable
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Serializable
 data class ContainerIndexDebugRange(
@@ -242,7 +243,19 @@ internal class ContainerIndexSession(
     private val directory: File,
     private val ioLock: Any
 ) {
-    private data class StoredRange(val start: Long, val endExclusive: Long, val file: File)
+    private class StoredRange(
+        val start: Long,
+        val endExclusive: Long,
+        val file: File,
+        @Volatile var cachedBytes: ByteArray? = null
+    )
+
+    private class RangeCandidate(
+        val start: Long,
+        val endExclusive: Long,
+        val inMemoryBytes: ByteArray?,
+        val storedRange: StoredRange?
+    )
 
     private val lock = Any()
     private val storedRanges = ArrayList<StoredRange>()
@@ -265,31 +278,113 @@ internal class ContainerIndexSession(
         }
     }
 
-    fun data(range: LongRange): Pair<ByteArray, Long?>? {
-        if (range.isEmpty()) return null
-        val endExclusive = range.last + 1L
-        val cached = synchronized(lock) {
-            val hit = storedRanges.firstOrNull { it.start <= range.first && it.endExclusive >= endExclusive }
-            Pair(hit, authoritativeContentLength)
+    fun contentLength(): Long? = synchronized(lock) { authoritativeContentLength }
+
+    fun recordContentLength(length: Long) {
+        if (length < 0L) return
+        synchronized(lock) {
+            authoritativeContentLength = length
         }
-        val stored = cached.first ?: return null
-        val bytes = runCatching { stored.file.readBytes() }.getOrNull() ?: return null
-        val lower = (range.first - stored.start).toInt()
-        val upper = lower + (endExclusive - range.first).toInt()
-        if (lower < 0 || upper > bytes.size) return null
-        return Pair(bytes.copyOfRange(lower, upper), cached.second)
+    }
+
+    fun isRecording(): Boolean = synchronized(lock) { recordsReads }
+
+    fun data(range: LongRange): Pair<ByteArray, Long?>? {
+        if (range.isEmpty() || range.first < 0L) return null
+        val reqStart = range.first
+        val reqEnd = range.last + 1L
+        if (reqEnd <= reqStart || reqEnd - reqStart > Int.MAX_VALUE.toLong()) return null
+
+        val (candidates, knownLength) = synchronized(lock) {
+            val found = ArrayList<RangeCandidate>()
+            for ((offset, bytes) in pending) {
+                val end = offset + bytes.size.toLong()
+                if (end > reqStart && offset < reqEnd) {
+                    found.add(RangeCandidate(offset, end, bytes, null))
+                }
+            }
+            for (stored in storedRanges) {
+                if (stored.endExclusive > reqStart && stored.start < reqEnd) {
+                    found.add(RangeCandidate(stored.start, stored.endExclusive, null, stored))
+                }
+            }
+            if (found.isEmpty()) {
+                return null
+            }
+            found.sortWith(compareBy<RangeCandidate> { it.start }.thenByDescending { it.endExclusive })
+            var checkCursor = reqStart
+            for (cand in found) {
+                if (cand.start > checkCursor) break
+                if (cand.endExclusive > checkCursor) {
+                    checkCursor = minOf(reqEnd, cand.endExclusive)
+                    if (checkCursor >= reqEnd) break
+                }
+            }
+            if (checkCursor < reqEnd) {
+                return null
+            }
+            Pair(found, authoritativeContentLength)
+        }
+
+        val single = candidates.firstOrNull { it.start <= reqStart && it.endExclusive >= reqEnd }
+        if (single != null) {
+            val bytes = resolveCandidateBytes(single) ?: return null
+            val lower = (reqStart - single.start).toInt()
+            val upper = lower + (reqEnd - reqStart).toInt()
+            if (lower < 0 || upper > bytes.size) return null
+            return Pair(bytes.copyOfRange(lower, upper), knownLength)
+        }
+
+        val out = ByteArray((reqEnd - reqStart).toInt())
+        var cursor = reqStart
+        for (cand in candidates) {
+            if (cand.start > cursor) return null
+            if (cand.endExclusive <= cursor) continue
+            val bytes = resolveCandidateBytes(cand) ?: return null
+            val copyEnd = minOf(reqEnd, cand.endExclusive)
+            val count = (copyEnd - cursor).toInt()
+            val srcOffset = (cursor - cand.start).toInt()
+            val dstOffset = (cursor - reqStart).toInt()
+            if (srcOffset < 0 || srcOffset + count > bytes.size) return null
+            System.arraycopy(bytes, srcOffset, out, dstOffset, count)
+            cursor = copyEnd
+            if (cursor >= reqEnd) break
+        }
+        if (cursor < reqEnd) return null
+        return Pair(out, knownLength)
+    }
+
+    private fun resolveCandidateBytes(candidate: RangeCandidate): ByteArray? {
+        candidate.inMemoryBytes?.let { return it }
+        val stored = candidate.storedRange ?: return null
+        stored.cachedBytes?.let { return it }
+        val loaded = synchronized(ioLock) {
+            runCatching { stored.file.readBytes() }.getOrNull()
+        } ?: return null
+        if (loaded.size.toLong() != stored.endExclusive - stored.start) {
+            return null
+        }
+        stored.cachedBytes = loaded
+        return loaded
     }
 
     fun record(data: ByteArray, offset: Long, contentLength: Long?): Boolean = synchronized(lock) {
-        if (!recordsReads || data.isEmpty()) return@synchronized false
+        if (!recordsReads || data.isEmpty() || offset < 0L) return@synchronized false
         val effectiveLength = contentLength ?: authoritativeContentLength
-        if (contentLength != null) {
+        if (contentLength != null && contentLength >= 0L) {
             authoritativeContentLength = contentLength
         }
         if (!isContainerIndexRange(offset, data.size.toLong(), effectiveLength)) {
             return@synchronized false
         }
-        pending[offset] = data
+        val existing = pending[offset]
+        if (existing != null && existing.size > data.size) {
+            val merged = existing.copyOf()
+            System.arraycopy(data, 0, merged, 0, data.size)
+            pending[offset] = merged
+        } else {
+            pending[offset] = data.copyOf()
+        }
         true
     }
 
@@ -299,7 +394,7 @@ internal class ContainerIndexSession(
             recordsReads = false
             val copy = pending.entries.map { Pair(it.key, it.value) }
             pending.clear()
-            copy
+            coalesceRanges(copy)
         }
         if (writes.isEmpty()) return
         synchronized(ioLock) {
@@ -314,6 +409,15 @@ internal class ContainerIndexSession(
                         tmp.delete()
                     }
                 }
+                val newEnd = offset + data.size.toLong()
+                directory.listFiles()?.forEach { existingFile ->
+                    if (existingFile.isFile && existingFile.extension == "bin" && existingFile.name != target.name) {
+                        val parsed = ContainerIndexCache.parseRangeFilename(existingFile.nameWithoutExtension)
+                        if (parsed != null && parsed.first >= offset && parsed.first + parsed.second <= newEnd) {
+                            runCatching { existingFile.delete() }
+                        }
+                    }
+                }
             }
             val len = synchronized(lock) { authoritativeContentLength }
             if (len != null) {
@@ -322,9 +426,12 @@ internal class ContainerIndexSession(
             }
         }
         val added = writes.map { (offset, data) ->
-            StoredRange(offset, offset + data.size.toLong(), File(directory, "$offset-${data.size}.bin"))
+            StoredRange(offset, offset + data.size.toLong(), File(directory, "$offset-${data.size}.bin"), data)
         }
         synchronized(lock) {
+            storedRanges.removeAll { old ->
+                added.any { fresh -> old.start >= fresh.start && old.endExclusive <= fresh.endExclusive }
+            }
             storedRanges.addAll(added)
         }
     }
@@ -344,6 +451,134 @@ internal class ContainerIndexSession(
             if (contentLength == null || contentLength <= BOUNDED_FILE_THRESHOLD_BYTES) return true
             val end = offset + byteCount
             return offset < BOUNDED_WINDOW_BYTES || end > contentLength - BOUNDED_WINDOW_BYTES
+        }
+
+        internal fun coalesceRanges(entries: List<Pair<Long, ByteArray>>): List<Pair<Long, ByteArray>> {
+            val nonEmpty = entries.filter { it.first >= 0L && it.second.isNotEmpty() }
+            if (nonEmpty.size <= 1) return nonEmpty
+            val sorted = nonEmpty.sortedWith(compareBy<Pair<Long, ByteArray>> { it.first }.thenByDescending { it.second.size })
+            val merged = ArrayList<Pair<Long, ByteArray>>(sorted.size)
+            var curStart = sorted[0].first
+            var curBytes = sorted[0].second
+            for (i in 1 until sorted.size) {
+                val (nextStart, nextBytes) = sorted[i]
+                val curEnd = curStart + curBytes.size.toLong()
+                val nextEnd = nextStart + nextBytes.size.toLong()
+                if (nextStart <= curEnd) {
+                    if (nextEnd > curEnd) {
+                        val combinedLen = nextEnd - curStart
+                        if (combinedLen <= Int.MAX_VALUE.toLong()) {
+                            val newSize = combinedLen.toInt()
+                            val combined = curBytes.copyOf(newSize)
+                            val copyFromNext = (curEnd - nextStart).toInt()
+                            System.arraycopy(nextBytes, copyFromNext, combined, curBytes.size, newSize - curBytes.size)
+                            curBytes = combined
+                        } else {
+                            merged.add(curStart to curBytes)
+                            curStart = nextStart
+                            curBytes = nextBytes
+                        }
+                    }
+                } else {
+                    merged.add(curStart to curBytes)
+                    curStart = nextStart
+                    curBytes = nextBytes
+                }
+            }
+            merged.add(curStart to curBytes)
+            return merged
+        }
+    }
+}
+
+class ContainerIndexMediaByteSource(
+    private val delegate: MediaByteSource,
+    cache: ContainerIndexCache,
+    val contentRevision: ContentRevision,
+    knownLengthHint: Long? = null
+) : MediaByteSource {
+    private val session: ContainerIndexSession = cache.session(contentRevision)
+    private val cancelled = AtomicBoolean(false)
+    private val closed = AtomicBoolean(false)
+
+    init {
+        if (knownLengthHint != null && knownLengthHint >= 0L && session.contentLength() == null) {
+            session.recordContentLength(knownLengthHint)
+        }
+    }
+
+    override val identifier: String
+        get() = delegate.identifier
+
+    override val declaredLength: Long?
+        get() = session.contentLength() ?: delegate.declaredLength?.also { len ->
+            if (len >= 0L) {
+                session.recordContentLength(len)
+            }
+        }
+
+    override fun readAt(offset: Long, buffer: ByteArray, bufferOffset: Int, length: Int): Int {
+        if (cancelled.get() || offset < 0L || length <= 0 || bufferOffset < 0 || length > buffer.size - bufferOffset) {
+            return -1
+        }
+        val knownLength = session.contentLength()
+        if (knownLength != null && offset >= knownLength) {
+            return 0
+        }
+        val rawEndExclusive = if (offset > Long.MAX_VALUE - length.toLong()) {
+            Long.MAX_VALUE
+        } else {
+            offset + length.toLong()
+        }
+        val endExclusive = if (knownLength != null) {
+            minOf(rawEndExclusive, knownLength)
+        } else {
+            rawEndExclusive
+        }
+        if (endExclusive <= offset) {
+            return 0
+        }
+        val cached = session.data(offset until endExclusive)
+        if (cached != null) {
+            val copied = minOf(cached.first.size, length)
+            if (copied > 0) {
+                System.arraycopy(cached.first, 0, buffer, bufferOffset, copied)
+            }
+            return copied
+        }
+        val got = delegate.readAt(offset, buffer, bufferOffset, length)
+        if (got > 0 && !cancelled.get() && session.isRecording()) {
+            val resolvedLen = session.contentLength() ?: delegate.declaredLength
+            session.record(
+                data = buffer.copyOfRange(bufferOffset, bufferOffset + got),
+                offset = offset,
+                contentLength = resolvedLen
+            )
+        }
+        return got
+    }
+
+    override fun finishContainerIndexOpen() {
+        session.finish()
+    }
+
+    override fun discardContainerIndexOpen() {
+        session.discard()
+    }
+
+    override fun cancel() {
+        cancelled.set(true)
+        delegate.cancel()
+    }
+
+    override fun close() {
+        if (!cancelled.getAndSet(true)) {
+            finishContainerIndexOpen()
+        } else {
+            discardContainerIndexOpen()
+        }
+        if (closed.compareAndSet(false, true)) {
+            delegate.close()
         }
     }
 }

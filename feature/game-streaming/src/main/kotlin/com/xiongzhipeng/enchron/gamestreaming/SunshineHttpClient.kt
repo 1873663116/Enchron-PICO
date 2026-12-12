@@ -19,6 +19,7 @@ import java.security.cert.X509Certificate
 import java.security.spec.PKCS8EncodedKeySpec
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
@@ -101,10 +102,17 @@ class SunshineHttpClient(
     private val clientUniqueId: String = "0123456789ABCDEF",
     private val customHttpClient: OkHttpClient? = null
 ) {
-    private val plainClient: OkHttpClient = customHttpClient ?: OkHttpClient.Builder()
+    private data class MtlsClientKey(
+        val certPem: String,
+        val keyPem: String
+    )
+
+    internal val plainClient: OkHttpClient = customHttpClient ?: OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
+
+    private val mtlsClientCache = ConcurrentHashMap<MtlsClientKey, OkHttpClient>()
 
     fun fetchServerInfo(address: String, httpPort: Int = 47989, httpsPort: Int? = null, identity: NativeClientIdentity? = null): SunshineServerInfo {
         val (scheme, port, client) = if (httpsPort != null && identity != null && identity.ok) {
@@ -242,37 +250,42 @@ class SunshineHttpClient(
         }
     }
 
-    private fun buildMtlsClient(identity: NativeClientIdentity): OkHttpClient {
-        val certFactory = CertificateFactory.getInstance("X.509")
-        val cert = certFactory.generateCertificate(ByteArrayInputStream(identity.certPem.toByteArray(Charsets.UTF_8))) as X509Certificate
-        val keyBase64 = identity.keyPem
-            .replace("-----BEGIN PRIVATE KEY-----", "")
-            .replace("-----END PRIVATE KEY-----", "")
-            .replace("-----BEGIN RSA PRIVATE KEY-----", "")
-            .replace("-----END RSA PRIVATE KEY-----", "")
-            .replace(Regex("\\s+"), "")
-        val keyBytes = Base64.getDecoder().decode(keyBase64)
-        val privateKey = KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(keyBytes))
+    internal fun buildMtlsClient(identity: NativeClientIdentity): OkHttpClient {
+        val key = MtlsClientKey(certPem = identity.certPem, keyPem = identity.keyPem)
+        return mtlsClientCache.computeIfAbsent(key) { cacheKey ->
+            val certFactory = CertificateFactory.getInstance("X.509")
+            val cert = certFactory.generateCertificate(
+                ByteArrayInputStream(cacheKey.certPem.toByteArray(Charsets.UTF_8))
+            ) as X509Certificate
+            val keyBase64 = cacheKey.keyPem
+                .replace("-----BEGIN PRIVATE KEY-----", "")
+                .replace("-----END PRIVATE KEY-----", "")
+                .replace("-----BEGIN RSA PRIVATE KEY-----", "")
+                .replace("-----END RSA PRIVATE KEY-----", "")
+                .replace(Regex("\\s+"), "")
+            val keyBytes = Base64.getDecoder().decode(keyBase64)
+            val privateKey = KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(keyBytes))
 
-        val ks = KeyStore.getInstance(KeyStore.getDefaultType())
-        ks.load(null, null)
-        ks.setKeyEntry("client", privateKey, charArrayOf(), arrayOf(cert))
-        val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
-        kmf.init(ks, charArrayOf())
+            val ks = KeyStore.getInstance(KeyStore.getDefaultType())
+            ks.load(null, null)
+            ks.setKeyEntry("client", privateKey, charArrayOf(), arrayOf(cert))
+            val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
+            kmf.init(ks, charArrayOf())
 
-        val trustAll = object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+            val trustAll = object : X509TrustManager {
+                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+                override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+            }
+            val ssl = SSLContext.getInstance("TLS")
+            ssl.init(kmf.keyManagers, arrayOf(trustAll), SecureRandom())
+            plainClient.newBuilder()
+                .connectTimeout(8, TimeUnit.SECONDS)
+                .readTimeout(20, TimeUnit.SECONDS)
+                .sslSocketFactory(ssl.socketFactory, trustAll)
+                .hostnameVerifier { _, _ -> true }
+                .build()
         }
-        val ssl = SSLContext.getInstance("TLS")
-        ssl.init(kmf.keyManagers, arrayOf(trustAll), SecureRandom())
-        return OkHttpClient.Builder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .sslSocketFactory(ssl.socketFactory, trustAll)
-            .hostnameVerifier { _, _ -> true }
-            .build()
     }
 
     companion object {

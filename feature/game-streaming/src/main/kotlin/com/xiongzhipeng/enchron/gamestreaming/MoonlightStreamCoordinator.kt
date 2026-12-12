@@ -3,6 +3,7 @@ package com.xiongzhipeng.enchron.gamestreaming
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.Looper
 import android.os.Trace
 import android.view.Surface
 import com.xiongzhipeng.enchron.nativemedia.NativeClientIdentity
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.security.SecureRandom
@@ -50,25 +52,60 @@ data class GameStreamingUiState(
 class MoonlightStreamCoordinator(
     private val playbackRuntime: PlaybackRuntime,
     private val context: Context? = null,
-    private val storageDir: File? = null
+    private val storageDir: File? = null,
+    deferInitialLoad: Boolean = false
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
-    val hostStore = HostStore(storageDir?.let { File(it, "moonlight_hosts.json") })
-    val settingsStore = StreamSettingsStore(storageDir?.let { File(it, "moonlight_settings.json") })
-    private val httpClient = SunshineHttpClient()
-    private val random = SecureRandom()
+    val hostStore = HostStore(
+        backingFile = storageDir?.let { File(it, "moonlight_hosts.json") },
+        deferInitialLoad = deferInitialLoad
+    )
+    val settingsStore = StreamSettingsStore(
+        backingFile = storageDir?.let { File(it, "moonlight_settings.json") },
+        deferInitialLoad = deferInitialLoad
+    )
+    private val httpClient by lazy { SunshineHttpClient() }
+    private val random by lazy { SecureRandom() }
+    private val prewarmLock = Any()
+    @Volatile
+    private var initialStateSynced: Boolean = !deferInitialLoad
     @Volatile
     private var launchJob: Job? = null
+    @Volatile
+    private var quitJob: Job? = null
 
     private val _state = MutableStateFlow(
-        GameStreamingUiState(
-            hosts = hostStore.list(),
-            selectedHostId = hostStore.list().firstOrNull()?.id,
-            settings = settingsStore.current()
-        )
+        if (deferInitialLoad) {
+            GameStreamingUiState()
+        } else {
+            val loadedHosts = hostStore.list()
+            GameStreamingUiState(
+                hosts = loadedHosts,
+                selectedHostId = loadedHosts.firstOrNull()?.id,
+                settings = settingsStore.current()
+            )
+        }
     )
     val state: StateFlow<GameStreamingUiState> = _state.asStateFlow()
+
+    fun prewarm() {
+        if (initialStateSynced) return
+        synchronized(prewarmLock) {
+            if (initialStateSynced) return
+            hostStore.prewarm()
+            settingsStore.prewarm()
+            val restoredHosts = hostStore.list()
+            val restoredSettings = settingsStore.current()
+            val cur = _state.value
+            _state.value = cur.copy(
+                hosts = restoredHosts,
+                selectedHostId = cur.selectedHostId ?: restoredHosts.firstOrNull()?.id,
+                settings = restoredSettings
+            )
+            initialStateSynced = true
+        }
+    }
 
     val inputController = StreamInputController(
         context = context,
@@ -130,6 +167,7 @@ class MoonlightStreamCoordinator(
     }
 
     fun addOrProbeHost(address: String, httpPort: Int = 47989): MoonlightHostRecord? {
+        prewarm()
         return runCatching {
             val info = httpClient.fetchServerInfo(address, httpPort)
             val id = info.uniqueId.ifBlank { address }
@@ -206,8 +244,16 @@ class MoonlightStreamCoordinator(
     }
 
     fun updateSettings(next: MoonlightStreamSettings) {
-        settingsStore.update(next)
-        _state.value = _state.value.copy(settings = next)
+        synchronized(prewarmLock) {
+            initialStateSynced = true
+            settingsStore.update(next)
+            val hosts = hostStore.list()
+            _state.value = _state.value.copy(
+                hosts = hosts,
+                selectedHostId = _state.value.selectedHostId ?: hosts.firstOrNull()?.id,
+                settings = next
+            )
+        }
     }
 
     fun startStream(
@@ -262,8 +308,18 @@ class MoonlightStreamCoordinator(
             presentation = presentation
         )
 
-        launchJob?.cancel()
+        val priorLaunch = launchJob
+        val priorQuit = quitJob
+        if (priorLaunch != null) {
+            runCatching { NativeMoonlightClient.interruptConnection() }
+            priorLaunch.cancel()
+        }
         launchJob = scope.launch {
+            priorLaunch?.join()
+            priorQuit?.join()
+            if (!isActive || _state.value.session.state != MoonlightSessionState.CONNECTING) {
+                return@launch
+            }
             runCatching {
                 val id = ensureClientIdentity()
                 val riAesKey = ByteArray(16).also { random.nextBytes(it) }
@@ -320,7 +376,12 @@ class MoonlightStreamCoordinator(
                     throw IllegalStateException("LiStartConnection returned $rc")
                 }
             }.onFailure { err ->
-                if (err is kotlinx.coroutines.CancellationException) return@onFailure
+                if (!isActive ||
+                    err is kotlinx.coroutines.CancellationException ||
+                    _state.value.session.state == MoonlightSessionState.DISCONNECTED
+                ) {
+                    return@onFailure
+                }
                 val msg = err.message ?: err.javaClass.simpleName
                 _state.value = _state.value.copy(
                     statusMessage = msg,
@@ -334,28 +395,62 @@ class MoonlightStreamCoordinator(
     }
 
     fun disconnectStream(quitHostApp: Boolean) {
-        launchJob?.cancel()
+        val prevLaunch = launchJob
         launchJob = null
+        val prevQuit = quitJob
+        quitJob = null
         val hostId = _state.value.session.activeHostId
-        runCatching { NativeMoonlightClient.stopConnection() }
-        activeDecoder?.close()
-        activeDecoder = null
-        activeAudioOut?.close()
-        activeAudioOut = null
-        if (quitHostApp && hostId != null) {
-            scope.launch {
-                val host = hostStore.get(hostId) ?: return@launch
-                val id = ensureClientIdentity()
-                httpClient.cancelActiveApp(host, id)
-            }
-        }
         _state.value = _state.value.copy(
             session = _state.value.session.copy(
                 state = MoonlightSessionState.DISCONNECTED,
                 pointerCaptured = false
             )
         )
+        runCatching { NativeMoonlightClient.interruptConnection() }
+        prevLaunch?.cancel()
+        if (!isMainLooperThread()) {
+            if (prevLaunch != null || prevQuit != null) {
+                runBlocking {
+                    prevLaunch?.join()
+                    prevQuit?.join()
+                }
+            }
+            runCatching { NativeMoonlightClient.stopConnection() }
+            activeDecoder?.close()
+            activeDecoder = null
+            activeAudioOut?.close()
+            activeAudioOut = null
+            if (quitHostApp && hostId != null) {
+                val host = hostStore.get(hostId)
+                if (host != null) {
+                    runCatching {
+                        val id = ensureClientIdentity()
+                        httpClient.cancelActiveApp(host, id)
+                    }
+                }
+            }
+        } else {
+            activeDecoder?.close()
+            activeDecoder = null
+            activeAudioOut?.close()
+            activeAudioOut = null
+            quitJob = scope.launch {
+                prevLaunch?.join()
+                prevQuit?.join()
+                runCatching { NativeMoonlightClient.stopConnection() }
+                if (quitHostApp && hostId != null) {
+                    val host = hostStore.get(hostId) ?: return@launch
+                    runCatching {
+                        val id = ensureClientIdentity()
+                        httpClient.cancelActiveApp(host, id)
+                    }
+                }
+            }
+        }
     }
+
+    private fun isMainLooperThread(): Boolean =
+        runCatching { Looper.getMainLooper()?.thread === Thread.currentThread() }.getOrDefault(false)
 
     fun startDiscovery() {
         val ctx = context ?: return
@@ -401,6 +496,9 @@ class MoonlightStreamCoordinator(
     }
 
     fun resetCleanState() {
+        synchronized(prewarmLock) {
+            initialStateSynced = true
+        }
         disconnectStream(quitHostApp = false)
         stopDiscovery()
         hostStore.clear()
@@ -409,13 +507,17 @@ class MoonlightStreamCoordinator(
     }
 
     fun reloadPersistedHosts() {
-        cachedIdentity = null
-        hostStore.reload()
-        val restored = hostStore.list()
-        _state.value = _state.value.copy(
-            hosts = restored,
-            selectedHostId = restored.firstOrNull()?.id
-        )
+        synchronized(prewarmLock) {
+            initialStateSynced = true
+            cachedIdentity = null
+            hostStore.reload()
+            val restored = hostStore.list()
+            _state.value = _state.value.copy(
+                hosts = restored,
+                selectedHostId = restored.firstOrNull()?.id,
+                settings = settingsStore.current()
+            )
+        }
     }
 
     private fun resolveVideoFormats(settings: MoonlightStreamSettings): Int {
@@ -443,6 +545,7 @@ class MoonlightStreamCoordinator(
                     (videoFormat and 0x0F00) != 0 -> "hevc"
                     else -> "h264"
                 }
+                activeDecoder?.close()
                 val dec = MediaCodecVideoDecoder()
                 dec.configure(
                     codecName = codecName,
@@ -502,6 +605,7 @@ class MoonlightStreamCoordinator(
             }
 
             override fun onAudioInit(sampleRate: Int, channels: Int, samplesPerFrame: Int) {
+                activeAudioOut?.close()
                 val out = AudioTrackClockOutput()
                 out.configure(sampleRate, channels, containerContext = context, lowLatency = true)
                 out.play(0L)

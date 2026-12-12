@@ -43,6 +43,14 @@ class MeteredMediaByteSource(
         delegate.cancel()
     }
 
+    override fun finishContainerIndexOpen() {
+        delegate.finishContainerIndexOpen()
+    }
+
+    override fun discardContainerIndexOpen() {
+        delegate.discardContainerIndexOpen()
+    }
+
     override fun close() {
         inFlightStartNanos.set(0L)
         delegate.close()

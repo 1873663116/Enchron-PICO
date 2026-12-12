@@ -1,5 +1,6 @@
 package com.xiongzhipeng.enchron.mediasource
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -10,6 +11,7 @@ import java.io.File
 import java.net.URI
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 class MediaSourceDomainContractTests {
@@ -144,6 +146,113 @@ class MediaSourceDomainContractTests {
             assertTrue(MediaArtworkStore.carriesAlpha(restored!!))
             assertEquals(255, restored.rgba[3].toInt() and 0xFF)
             assertEquals(0, restored.rgba[3 * 4 + 3].toInt() and 0xFF)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun containerIndexMediaByteSourceCoalescesAndServesMultiChunkAndTailReadsWithoutNetwork() {
+        val root = Files.createTempDirectory("enchron_cidx_byte_source").toFile()
+        try {
+            val cache = ContainerIndexCache(root)
+            val totalSize = 4 * 1_024 * 1_024
+            val payload = ByteArray(totalSize) { idx -> ((idx * 31 + 17) and 0xFF).toByte() }
+            val tailOffset = (totalSize - 65_536).toLong()
+
+            fun makeCountingSource(readsOut: MutableList<LongRange>): MediaByteSource {
+                return object : MediaByteSource {
+                    override val identifier: String = "webdav:test/movie.mp4"
+                    override val declaredLength: Long = totalSize.toLong()
+                    override fun readAt(offset: Long, buffer: ByteArray, bufferOffset: Int, length: Int): Int {
+                        if (offset < 0L || length <= 0) return -1
+                        if (offset >= totalSize.toLong()) return 0
+                        val count = minOf(length.toLong(), totalSize.toLong() - offset).toInt()
+                        readsOut.add(offset until (offset + count.toLong()))
+                        System.arraycopy(payload, offset.toInt(), buffer, bufferOffset, count)
+                        return count
+                    }
+                    override fun cancel() = Unit
+                    override fun close() = Unit
+                }
+            }
+
+            val revision = ContentRevision.remote("etag-v1", totalSize.toLong())
+            val coldReads = CopyOnWriteArrayList<LongRange>()
+            ContainerIndexMediaByteSource(makeCountingSource(coldReads), cache, revision).use { cold ->
+                val chunkA = ByteArray(16_384)
+                assertEquals(16_384, cold.readAt(0L, chunkA, 0, chunkA.size))
+                assertArrayEquals(payload.copyOfRange(0, 16_384), chunkA)
+
+                val chunkB = ByteArray(16_384)
+                assertEquals(16_384, cold.readAt(16_384L, chunkB, 0, chunkB.size))
+                assertArrayEquals(payload.copyOfRange(16_384, 32_768), chunkB)
+
+                val chunkOverlap = ByteArray(32_768)
+                assertEquals(32_768, cold.readAt(8_192L, chunkOverlap, 0, chunkOverlap.size))
+                assertArrayEquals(payload.copyOfRange(8_192, 40_960), chunkOverlap)
+
+                val tailBuf = ByteArray(262_144)
+                val tailRead = cold.readAt(tailOffset, tailBuf, 0, tailBuf.size)
+                assertEquals(65_536, tailRead)
+                assertArrayEquals(payload.copyOfRange(tailOffset.toInt(), totalSize), tailBuf.copyOfRange(0, tailRead))
+
+                cold.finishContainerIndexOpen()
+
+                val midBuf = ByteArray(32_768)
+                assertEquals(32_768, cold.readAt(1_048_576L, midBuf, 0, midBuf.size))
+                assertArrayEquals(payload.copyOfRange(1_048_576, 1_048_576 + 32_768), midBuf)
+            }
+
+            val snap = cache.debugSnapshot()
+            assertEquals(ContainerIndexDebugSnapshot.SCHEMA_VALUE, snap.schema)
+            assertEquals(1, snap.entryCount)
+            val entry = snap.entries[0]
+            assertEquals(0, entry.invalidFileCount)
+            assertEquals(totalSize.toLong(), entry.contentLength)
+            assertEquals(
+                listOf(
+                    ContainerIndexDebugRange(0L, 40_960L, 40_960L),
+                    ContainerIndexDebugRange(tailOffset, totalSize.toLong(), 65_536L)
+                ),
+                entry.ranges
+            )
+
+            val warmReads = CopyOnWriteArrayList<LongRange>()
+            ContainerIndexMediaByteSource(makeCountingSource(warmReads), cache, revision).use { warm ->
+                val stitchedHeader = ByteArray(40_960)
+                assertEquals(40_960, warm.readAt(0L, stitchedHeader, 0, stitchedHeader.size))
+                assertArrayEquals(payload.copyOfRange(0, 40_960), stitchedHeader)
+
+                val warmTail = ByteArray(262_144)
+                val warmTailRead = warm.readAt(tailOffset, warmTail, 0, warmTail.size)
+                assertEquals(65_536, warmTailRead)
+                assertArrayEquals(payload.copyOfRange(tailOffset.toInt(), totalSize), warmTail.copyOfRange(0, warmTailRead))
+
+                warm.finishContainerIndexOpen()
+                assertTrue(warmReads.isEmpty())
+
+                val midBuf = ByteArray(16_384)
+                assertEquals(16_384, warm.readAt(1_048_576L, midBuf, 0, midBuf.size))
+                assertEquals(listOf(1_048_576L until (1_048_576L + 16_384L)), warmReads.toList())
+            }
+
+            val discardedRev = ContentRevision.remote("etag-discard", totalSize.toLong())
+            val discardedReads = CopyOnWriteArrayList<LongRange>()
+            ContainerIndexMediaByteSource(makeCountingSource(discardedReads), cache, discardedRev).use { failedOpen ->
+                val hdr = ByteArray(8_192)
+                assertEquals(8_192, failedOpen.readAt(0L, hdr, 0, hdr.size))
+                failedOpen.discardContainerIndexOpen()
+            }
+            assertEquals(1, cache.debugSnapshot().entryCount)
+
+            val standaloneRev = ContentRevision.remote("etag-standalone-probe", totalSize.toLong())
+            val standaloneReads = CopyOnWriteArrayList<LongRange>()
+            ContainerIndexMediaByteSource(makeCountingSource(standaloneReads), cache, standaloneRev).use { probeOnly ->
+                val hdr = ByteArray(8_192)
+                assertEquals(8_192, probeOnly.readAt(0L, hdr, 0, hdr.size))
+            }
+            assertEquals(2, cache.debugSnapshot().entryCount)
         } finally {
             root.deleteRecursively()
         }

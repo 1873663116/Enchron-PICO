@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.view.Surface
+import androidx.compose.runtime.Stable
 import com.pico.spatial.core.ecs.Entity
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
@@ -24,9 +25,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -46,19 +50,64 @@ private enum class ProgressReportingPhase {
     FINISHED
 }
 
-class PlaybackRuntime(
+@Stable
+class PlaybackRuntime internal constructor(
     context: Context? = null,
     storageDir: File? = null,
-    private val onSaveArtworkBitmap: ((String, Bitmap) -> Unit)? = null
+    deferStoreLoad: Boolean = false,
+    private val onSaveArtworkBitmap: ((String, Bitmap) -> Unit)? = null,
+    private val controller: PlaybackSessionController
 ) {
+    constructor(
+        context: Context? = null,
+        storageDir: File? = null,
+        deferStoreLoad: Boolean = false,
+        onSaveArtworkBitmap: ((String, Bitmap) -> Unit)? = null
+    ) : this(
+        context = context,
+        storageDir = storageDir,
+        deferStoreLoad = deferStoreLoad,
+        onSaveArtworkBitmap = onSaveArtworkBitmap,
+        controller = PlaybackSessionController(containerContext = context)
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val controller = PlaybackSessionController(containerContext = context)
-    val viewingStateStore = ViewingStateStore(storageDir?.let { File(it, "viewing_state.json") })
-    val trackPreferenceStore = TrackPreferenceStore(storageDir?.let { File(it, "track_preferences.json") })
-    val formatPreferenceStore = FormatPreferenceStore(storageDir?.let { File(it, "format_preferences.json") })
+    val viewingStateStore = ViewingStateStore(
+        backingFile = storageDir?.let { File(it, "viewing_state.json") },
+        deferInitialLoad = deferStoreLoad
+    )
+    val trackPreferenceStore = TrackPreferenceStore(
+        backingFile = storageDir?.let { File(it, "track_preferences.json") },
+        deferInitialLoad = deferStoreLoad
+    )
+    val formatPreferenceStore = FormatPreferenceStore(
+        backingFile = storageDir?.let { File(it, "format_preferences.json") },
+        deferInitialLoad = deferStoreLoad
+    )
 
     private val _uiState = MutableStateFlow(PlaybackUiState())
     val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
+
+    val playerWindowContainerSliceFlow: Flow<PlayerWindowContainerSlice> =
+        _uiState.map { it.toPlayerWindowContainerSlice() }.distinctUntilChanged()
+
+    val stageContainerSliceFlow: Flow<StageContainerSlice> =
+        _uiState.map { it.toStageContainerSlice() }.distinctUntilChanged()
+
+    val windowVideoSurfaceStateFlow: Flow<WindowVideoSurfaceState> =
+        _uiState.map { it.toWindowVideoSurfaceState() }.distinctUntilChanged()
+
+    val structuralChromeStateFlow: Flow<PlaybackUiState> =
+        _uiState.map { it.structuralChromeSlice() }.distinctUntilChanged()
+
+    val timelineTickFlow: Flow<PlaybackTimelineTick> =
+        _uiState.map { it.toTimelineTick() }.distinctUntilChanged()
+
+    fun prewarmStores() {
+        viewingStateStore.prewarm()
+        trackPreferenceStore.prewarm()
+        formatPreferenceStore.prewarm()
+    }
 
     val subtitleFrame: StateFlow<SubtitleOverlayFrame?> = controller.subtitleFrame
 
@@ -921,6 +970,7 @@ class PlaybackRuntime(
         autoHideJob?.cancel()
         var created: PlaybackPresentationTransition? = null
         _uiState.update { cur ->
+            created = null
             if (cur.presentationTransition != null) {
                 return@update cur
             }
@@ -962,6 +1012,7 @@ class PlaybackRuntime(
             )
         }
         created?.let { t ->
+            controller.beginSurfaceHandoff(SurfaceOwnerKind.STAGE)
             transitionObserver?.onTransition(
                 t.previousPresentation.name,
                 t.targetPresentation.name,
@@ -977,6 +1028,7 @@ class PlaybackRuntime(
         autoHideJob?.cancel()
         var created: PlaybackPresentationTransition? = null
         _uiState.update { cur ->
+            created = null
             if (cur.presentationTransition != null) {
                 return@update cur
             }
@@ -999,6 +1051,7 @@ class PlaybackRuntime(
             )
         }
         created?.let { t ->
+            controller.beginSurfaceHandoff(SurfaceOwnerKind.WINDOW)
             transitionObserver?.onTransition(
                 t.previousPresentation.name,
                 t.targetPresentation.name,
@@ -1063,8 +1116,11 @@ class PlaybackRuntime(
     }
 
     fun rollbackPresentationTransition() {
+        var rolledBack = false
         _uiState.update { cur ->
+            rolledBack = false
             val transition = cur.presentationTransition ?: return@update cur
+            rolledBack = true
             cur.copy(
                 presentation = transition.previousPresentation,
                 settledPresentation = transition.previousPresentation,
@@ -1074,6 +1130,9 @@ class PlaybackRuntime(
                 sourceRendererMayRelease = false,
                 targetRendererMayBind = true
             )
+        }
+        if (rolledBack) {
+            controller.cancelSurfaceHandoff()
         }
     }
 

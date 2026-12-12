@@ -2,11 +2,15 @@ package com.xiongzhipeng.enchron.medialibrary
 
 import android.content.ContentResolver
 import com.xiongzhipeng.enchron.mediasource.CleartextExposurePolicy
+import com.xiongzhipeng.enchron.mediasource.ContainerIndexCache
+import com.xiongzhipeng.enchron.mediasource.ContainerIndexMediaByteSource
+import com.xiongzhipeng.enchron.mediasource.ContentRevision
 import com.xiongzhipeng.enchron.mediasource.CredentialStore
 import com.xiongzhipeng.enchron.mediasource.InMemoryCredentialStore
 import com.xiongzhipeng.enchron.mediasource.MediaByteSource
 import com.xiongzhipeng.enchron.mediasource.ServerTrustPolicy
 import com.xiongzhipeng.enchron.mediasource.StoredCredential
+import com.xiongzhipeng.enchron.mediasource.VersionedMediaIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -80,7 +84,7 @@ private data class BluRayBrowseSessionState(
 
 class FilesBrowsingController(
     private val credentialStore: CredentialStore = InMemoryCredentialStore(),
-    private val trustPolicy: ServerTrustPolicy = ServerTrustPolicy(),
+    private val trustPolicyProvider: () -> ServerTrustPolicy,
     private val cleartextPolicy: CleartextExposurePolicy = CleartextExposurePolicy(),
     private val sourcesFile: File? = null,
     private val contentResolver: ContentResolver? = null,
@@ -90,8 +94,47 @@ class FilesBrowsingController(
     private val localDataSourceId: String = UUID.randomUUID().toString(),
     private val makeRemoteAdapter: ((PersistedDataSource, CredentialStore) -> MediaLibraryFileSource?)? = null,
     private val bluRayCatalogLoader: (suspend (String) -> BluRayDiscCatalog)? = null,
-    private val onPlayItem: ((LibraryPlaybackItem) -> Unit)? = null
+    private val onPlayItem: ((LibraryPlaybackItem) -> Unit)? = null,
+    deferInitialLoad: Boolean = false,
+    private val containerIndexCacheProvider: (() -> ContainerIndexCache)? = null
 ) {
+    constructor(
+        credentialStore: CredentialStore = InMemoryCredentialStore(),
+        trustPolicy: ServerTrustPolicy = ServerTrustPolicy(),
+        cleartextPolicy: CleartextExposurePolicy = CleartextExposurePolicy(),
+        sourcesFile: File? = null,
+        contentResolver: ContentResolver? = null,
+        onSourceError: ((sourceTitle: String, error: Throwable) -> Unit)? = null,
+        uiState: MediaLibraryUiState? = null,
+        localFileSource: MediaLibraryFileSource? = null,
+        localDataSourceId: String = UUID.randomUUID().toString(),
+        makeRemoteAdapter: ((PersistedDataSource, CredentialStore) -> MediaLibraryFileSource?)? = null,
+        bluRayCatalogLoader: (suspend (String) -> BluRayDiscCatalog)? = null,
+        onPlayItem: ((LibraryPlaybackItem) -> Unit)? = null,
+        containerIndexCache: ContainerIndexCache? = null
+    ) : this(
+        credentialStore = credentialStore,
+        trustPolicyProvider = { trustPolicy },
+        cleartextPolicy = cleartextPolicy,
+        sourcesFile = sourcesFile,
+        contentResolver = contentResolver,
+        onSourceError = onSourceError,
+        uiState = uiState,
+        localFileSource = localFileSource,
+        localDataSourceId = localDataSourceId,
+        makeRemoteAdapter = makeRemoteAdapter,
+        bluRayCatalogLoader = bluRayCatalogLoader,
+        onPlayItem = onPlayItem,
+        deferInitialLoad = false,
+        containerIndexCacheProvider = containerIndexCache?.let { cache -> { cache } }
+    )
+
+    private val trustPolicy: ServerTrustPolicy by lazy { trustPolicyProvider() }
+    private val containerIndexCache: ContainerIndexCache?
+        get() = containerIndexCacheProvider?.invoke()
+    private val initialLoadLock = Any()
+    @Volatile
+    private var initialSourcesLoaded: Boolean = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val locationCache = LinkedHashMap<String, List<MediaFileEntry>>()
@@ -116,9 +159,24 @@ class FilesBrowsingController(
     val state: StateFlow<FilesBrowserUiState> = _state.asStateFlow()
 
     init {
-        loadSavedSources()
+        if (!deferInitialLoad) {
+            ensureInitialSourcesLoaded()
+        }
         uiState?.observeSortCriteriaChanges { criteria ->
             applySharedSort(criteria)
+        }
+    }
+
+    fun prewarm() {
+        ensureInitialSourcesLoaded()
+    }
+
+    private fun ensureInitialSourcesLoaded() {
+        if (initialSourcesLoaded) return
+        synchronized(initialLoadLock) {
+            if (initialSourcesLoaded) return
+            initialSourcesLoaded = true
+            loadSavedSources()
         }
     }
 
@@ -476,18 +534,31 @@ class FilesBrowsingController(
         }
     }
 
-    fun addSource(config: FileSourceConfig, password: String? = null) {
+    fun addSource(
+        config: FileSourceConfig,
+        password: String? = null,
+        userInitiatedApproval: Boolean = false,
+        select: Boolean = _state.value.selectedSourceId == null
+    ) {
+        ensureInitialSourcesLoaded()
+        if (userInitiatedApproval) {
+            synchronized(locationCache) {
+                locationCache.keys.removeAll { it.startsWith("${config.id}::") }
+            }
+        }
         saveSourceConfig(config, password)
-        if (_state.value.selectedSourceId == null) {
-            selectSource(config.id)
+        if (select) {
+            selectSource(config.id, userInitiatedApproval = userInitiatedApproval)
         }
     }
 
     fun addAndLoadSourceSync(
         config: FileSourceConfig,
         password: String? = null,
-        pathOverride: String? = null
+        pathOverride: String? = null,
+        userInitiatedApproval: Boolean = false
     ): List<MediaFileEntry> {
+        ensureInitialSourcesLoaded()
         loadJob?.cancel()
         val previouslyExisted = _state.value.sources.any { it.id == config.id }
         val previousCredential = if (previouslyExisted) credentialStore.get(config.id) else null
@@ -504,7 +575,13 @@ class FilesBrowsingController(
         val displayPath = if (config.kind == FileSourceKind.WEBDAV && targetPath.isEmpty()) config.rootPath else targetPath
         val root = BrowseLocation(sourceId = config.id, path = displayPath, title = config.displayName)
         return runCatching {
-            fetchEntriesSync(config, targetPath)
+            if (userInitiatedApproval) {
+                trustPolicy.withApprovalWindow {
+                    fetchEntriesSync(config, targetPath)
+                }
+            } else {
+                fetchEntriesSync(config, targetPath)
+            }
         }.onSuccess { raw ->
             saveSourceConfig(config, password)
             val cacheKey = "${config.id}::$displayPath"
@@ -554,6 +631,7 @@ class FilesBrowsingController(
     }
 
     fun removeSource(sourceId: String) {
+        ensureInitialSourcesLoaded()
         credentialStore.remove(sourceId)
         val updated = _state.value.sources.filterNot { it.id == sourceId }
         val nextSelected = if (_state.value.selectedSourceId == sourceId) updated.firstOrNull()?.id else _state.value.selectedSourceId
@@ -570,6 +648,7 @@ class FilesBrowsingController(
     }
 
     fun reorderSource(fromIndex: Int, toIndex: Int) {
+        ensureInitialSourcesLoaded()
         val current = _state.value.sources.toMutableList()
         if (fromIndex !in current.indices || toIndex !in current.indices) return
         val moved = current.removeAt(fromIndex)
@@ -579,6 +658,7 @@ class FilesBrowsingController(
     }
 
     fun removeSources(sourceIds: Set<String>) {
+        ensureInitialSourcesLoaded()
         if (sourceIds.isEmpty()) return
         sourceIds.forEach { credentialStore.remove(it) }
         val updated = _state.value.sources.filterNot { it.id in sourceIds }
@@ -597,7 +677,7 @@ class FilesBrowsingController(
         }
     }
 
-    fun selectSource(sourceId: String) {
+    fun selectSource(sourceId: String, userInitiatedApproval: Boolean = false) {
         val src = _state.value.sources.firstOrNull { it.id == sourceId } ?: return
         val root = BrowseLocation(sourceId = src.id, path = rootLocationPath(src), title = src.displayName)
         _state.value = _state.value.copy(
@@ -607,7 +687,7 @@ class FilesBrowsingController(
             errorMessage = null,
             currentLevelHasSettled = false
         )
-        loadLocation(src, root, isRefresh = false)
+        loadLocation(src, root, isRefresh = false, userInitiatedApproval = userInitiatedApproval)
     }
 
     fun openDirectory(entry: MediaFileEntry) {
@@ -670,6 +750,7 @@ class FilesBrowsingController(
     }
 
     fun openByteSourceFor(entry: MediaFileEntry): MediaByteSource? {
+        ensureInitialSourcesLoaded()
         val document = entry.contentUri?.trim().orEmpty()
         if (document.isNotEmpty()) {
             val resolver = contentResolver
@@ -681,23 +762,94 @@ class FilesBrowsingController(
         val cred = credentialStore.get(src.id)
         return when (src.kind) {
             FileSourceKind.LOCAL_FOLDER -> LocalFileDataSourceAdapter(src.id).openByteSource(entry.path)
-            FileSourceKind.SMB -> SmbDataSourceAdapter(
-                sourceId = src.id,
-                host = src.host,
-                share = src.shareName,
-                username = cred?.username ?: src.username,
-                password = cred?.password,
-                port = src.port
-            ).openByteSource(entry.path)
-            FileSourceKind.WEBDAV -> WebDavDataSourceAdapter(
-                sourceId = src.id,
-                baseUrl = "${src.scheme}://${src.host}:${src.port}${src.rootPath}",
-                username = cred?.username ?: src.username,
-                password = cred?.password,
-                trustPolicy = trustPolicy,
-                cleartextPolicy = cleartextPolicy
-            ).openByteSource(entry.path, knownLength = entry.sizeBytes.takeIf { it > 0L })
+            FileSourceKind.SMB -> {
+                val effectiveEntry = resolveCachedRemoteEntryMetadata(src.id, entry)
+                val raw = SmbDataSourceAdapter(
+                    sourceId = src.id,
+                    host = src.host,
+                    share = src.shareName,
+                    username = cred?.username ?: src.username,
+                    password = cred?.password,
+                    port = src.port
+                ).openByteSource(entry.path)
+                wrapWithContainerIndexIfAvailable(src, effectiveEntry, raw)
+            }
+            FileSourceKind.WEBDAV -> {
+                val effectiveEntry = resolveCachedRemoteEntryMetadata(src.id, entry)
+                val knownLength = effectiveEntry.sizeBytes.takeIf { it > 0L }
+                val raw = WebDavDataSourceAdapter(
+                    sourceId = src.id,
+                    baseUrl = "${src.scheme}://${src.host}:${src.port}${src.rootPath}",
+                    username = cred?.username ?: src.username,
+                    password = cred?.password,
+                    trustPolicy = trustPolicy,
+                    cleartextPolicy = cleartextPolicy
+                ).openByteSource(entry.path, knownLength = knownLength)
+                wrapWithContainerIndexIfAvailable(src, effectiveEntry, raw)
+            }
         }
+    }
+
+    private fun resolveCachedRemoteEntryMetadata(sourceId: String, entry: MediaFileEntry): MediaFileEntry {
+        if (entry.sizeBytes > 0L || !entry.remoteEntityTag.isNullOrBlank() || entry.modifiedEpochSecNullable != null) {
+            return entry
+        }
+        val normalizedTarget = entry.path.replace('\\', '/').trim('/')
+        val fromCurrent = _state.value.entries.firstOrNull {
+            !it.isDirectory && it.sourceId == sourceId && it.path.replace('\\', '/').trim('/') == normalizedTarget
+        }
+        if (fromCurrent != null) {
+            return entry.copy(
+                sizeBytes = fromCurrent.sizeBytes,
+                modifiedEpochSec = fromCurrent.modifiedEpochSec,
+                remoteEntityTag = fromCurrent.remoteEntityTag,
+                modifiedEpochSecNullable = fromCurrent.modifiedEpochSecNullable
+            )
+        }
+        val fromLocationCache = synchronized(locationCache) {
+            locationCache.entries.asSequence()
+                .filter { it.key.startsWith("$sourceId::") }
+                .flatMap { it.value.asSequence() }
+                .firstOrNull {
+                    !it.isDirectory && it.sourceId == sourceId && it.path.replace('\\', '/').trim('/') == normalizedTarget
+                }
+        }
+        return if (fromLocationCache != null) {
+            entry.copy(
+                sizeBytes = fromLocationCache.sizeBytes,
+                modifiedEpochSec = fromLocationCache.modifiedEpochSec,
+                remoteEntityTag = fromLocationCache.remoteEntityTag,
+                modifiedEpochSecNullable = fromLocationCache.modifiedEpochSecNullable
+            )
+        } else {
+            entry
+        }
+    }
+
+    private fun wrapWithContainerIndexIfAvailable(
+        src: FileSourceConfig,
+        entry: MediaFileEntry,
+        delegate: MediaByteSource
+    ): MediaByteSource {
+        val cache = containerIndexCache ?: return delegate
+        val trimmedPath = entry.path.replace('\\', '/').trim('/')
+        val canonicalPath = if (trimmedPath.isEmpty()) "/" else "/$trimmedPath"
+        val revision = VersionedMediaIdentity.remote(
+            sourceKey = src.id,
+            canonicalPath = canonicalPath,
+            entityTag = entry.remoteEntityTag,
+            sizeInBytes = entry.sizeBytes,
+            modifiedAtEpochSeconds = entry.modifiedEpochSecNullable?.toDouble()
+        )?.contentRevision ?: ContentRevision.remote(
+            entityTag = "${src.id}:$canonicalPath",
+            sizeInBytes = entry.sizeBytes
+        )
+        return ContainerIndexMediaByteSource(
+            delegate = delegate,
+            cache = cache,
+            contentRevision = revision,
+            knownLengthHint = entry.sizeBytes.takeIf { it > 0L }
+        )
     }
 
     fun reportError(message: String) {
@@ -705,6 +857,9 @@ class FilesBrowsingController(
     }
 
     fun resetCleanState() {
+        synchronized(initialLoadLock) {
+            initialSourcesLoaded = true
+        }
         loadJob?.cancel()
         _state.value.sources.forEach { credentialStore.remove(it.id) }
         synchronized(locationCache) { locationCache.clear() }
@@ -713,6 +868,7 @@ class FilesBrowsingController(
     }
 
     fun resetTransientSources() {
+        ensureInitialSourcesLoaded()
         val current = _state.value
         val persisted = current.sources.filter { it.kind.isPersistedSource }
         if (persisted.size == current.sources.size) return
@@ -729,16 +885,24 @@ class FilesBrowsingController(
     }
 
     fun reloadPersistedSources() {
-        loadJob?.cancel()
-        synchronized(locationCache) { locationCache.clear() }
-        _state.value = FilesBrowserUiState(
-            sortKey = _state.value.sortKey,
-            sortAscending = _state.value.sortAscending
-        )
-        loadSavedSources()
+        synchronized(initialLoadLock) {
+            initialSourcesLoaded = true
+            loadJob?.cancel()
+            synchronized(locationCache) { locationCache.clear() }
+            _state.value = FilesBrowserUiState(
+                sortKey = _state.value.sortKey,
+                sortAscending = _state.value.sortAscending
+            )
+            loadSavedSources()
+        }
     }
 
-    private fun loadLocation(src: FileSourceConfig, loc: BrowseLocation, isRefresh: Boolean) {
+    private fun loadLocation(
+        src: FileSourceConfig,
+        loc: BrowseLocation,
+        isRefresh: Boolean,
+        userInitiatedApproval: Boolean = false
+    ) {
         loadJob?.cancel()
         val cacheKey = "${src.id}::${loc.path}"
         val cached = synchronized(locationCache) { locationCache[cacheKey] }
@@ -760,7 +924,13 @@ class FilesBrowsingController(
         }
         loadJob = scope.launch {
             runCatching {
-                fetchEntriesSync(src, loc.path)
+                if (userInitiatedApproval) {
+                    trustPolicy.withApprovalWindow {
+                        fetchEntriesSync(src, loc.path)
+                    }
+                } else {
+                    fetchEntriesSync(src, loc.path)
+                }
             }.onSuccess { raw ->
                 synchronized(locationCache) { locationCache[cacheKey] = raw }
                 val latest = _state.value.currentLocation

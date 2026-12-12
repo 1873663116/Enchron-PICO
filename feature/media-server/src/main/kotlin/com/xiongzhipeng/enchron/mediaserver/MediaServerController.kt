@@ -59,10 +59,28 @@ data class MediaServerSyncResult(
 
 class MediaServerController(
     private val credentialStore: CredentialStore = InMemoryCredentialStore(),
-    private val trustPolicy: ServerTrustPolicy = ServerTrustPolicy(),
+    private val trustPolicyProvider: () -> ServerTrustPolicy,
     private val cleartextPolicy: CleartextExposurePolicy = CleartextExposurePolicy(),
-    private val serversFile: File? = null
+    private val serversFile: File? = null,
+    deferInitialLoad: Boolean = false
 ) {
+    constructor(
+        credentialStore: CredentialStore = InMemoryCredentialStore(),
+        trustPolicy: ServerTrustPolicy = ServerTrustPolicy(),
+        cleartextPolicy: CleartextExposurePolicy = CleartextExposurePolicy(),
+        serversFile: File? = null
+    ) : this(
+        credentialStore = credentialStore,
+        trustPolicyProvider = { trustPolicy },
+        cleartextPolicy = cleartextPolicy,
+        serversFile = serversFile,
+        deferInitialLoad = false
+    )
+
+    private val trustPolicy: ServerTrustPolicy by lazy { trustPolicyProvider() }
+    private val initialLoadLock = Any()
+    @Volatile
+    private var initialServersLoaded: Boolean = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val libraryCache = LinkedHashMap<String, List<MediaServerItem>>()
@@ -75,10 +93,26 @@ class MediaServerController(
     val state: StateFlow<MediaServerUiState> = _state.asStateFlow()
 
     init {
-        loadSavedServers()
+        if (!deferInitialLoad) {
+            ensureInitialServersLoaded()
+        }
+    }
+
+    fun prewarm() {
+        ensureInitialServersLoaded()
+    }
+
+    private fun ensureInitialServersLoaded() {
+        if (initialServersLoaded) return
+        synchronized(initialLoadLock) {
+            if (initialServersLoaded) return
+            initialServersLoaded = true
+            loadSavedServers()
+        }
     }
 
     fun addOrUpdateServer(config: MediaServerConfig, accessToken: String, username: String = "", userId: String = config.userId) {
+        ensureInitialServersLoaded()
         val resolved = saveServerConfig(config, accessToken, username, userId)
         if (_state.value.selectedServerId == null) {
             selectServer(resolved.id)
@@ -91,6 +125,7 @@ class MediaServerController(
         username: String = "",
         userId: String = config.userId
     ): MediaServerSyncResult {
+        ensureInitialServersLoaded()
         loadJob?.cancel()
         val resolved = saveServerConfig(config, accessToken, username, userId)
         return runCatching {
@@ -202,6 +237,7 @@ class MediaServerController(
     }
 
     fun removeServer(serverId: String) {
+        ensureInitialServersLoaded()
         credentialStore.remove(serverId)
         val updated = _state.value.servers.filterNot { it.id == serverId }
         _state.value = _state.value.copy(
@@ -745,6 +781,9 @@ class MediaServerController(
     }
 
     fun resetCleanState() {
+        synchronized(initialLoadLock) {
+            initialServersLoaded = true
+        }
         loadJob?.cancel()
         _state.value.servers.forEach { credentialStore.remove(it.id) }
         synchronized(libraryCache) { libraryCache.clear() }
@@ -753,12 +792,15 @@ class MediaServerController(
     }
 
     fun reloadPersistedServers() {
-        loadJob?.cancel()
-        synchronized(libraryCache) { libraryCache.clear() }
-        _state.value = MediaServerUiState(
-            sortAlphabetical = _state.value.sortAlphabetical
-        )
-        loadSavedServers()
+        synchronized(initialLoadLock) {
+            initialServersLoaded = true
+            loadJob?.cancel()
+            synchronized(libraryCache) { libraryCache.clear() }
+            _state.value = MediaServerUiState(
+                sortAlphabetical = _state.value.sortAlphabetical
+            )
+            loadSavedServers()
+        }
     }
 
     private fun loadSavedServers() {

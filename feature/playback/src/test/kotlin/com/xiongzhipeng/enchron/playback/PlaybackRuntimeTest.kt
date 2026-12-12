@@ -5,6 +5,10 @@ import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
 import com.xiongzhipeng.enchron.playbackcore.PlaybackEndReason
 import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineSnapshot
 import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineStatus
+import com.xiongzhipeng.enchron.playbackcore.PlaybackSessionController
+import com.xiongzhipeng.enchron.playbackcore.SpatialSurfaceOwnershipMachine
+import com.xiongzhipeng.enchron.playbackcore.SurfaceOwnerKind
+import com.xiongzhipeng.enchron.playbackcore.SurfaceOwnershipPhase
 import com.xiongzhipeng.enchron.playbackcore.VideoPictureFormat
 import com.xiongzhipeng.enchron.playbackcore.VideoProjectionKind
 import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
@@ -487,5 +491,70 @@ class PlaybackRuntimeTest {
         assertEquals("ASS Fansub", pref?.preferredSubtitleTitle)
         assertEquals(true, pref?.preferredSubtitleIsExternal)
         tempDir.deleteRecursively()
+    }
+
+    @Test
+    fun immersivePresentationTransitionsGateAndCancelControllerSurfaceHandoff() {
+        val ownership = SpatialSurfaceOwnershipMachine()
+        ownership.attach(SurfaceOwnerKind.WINDOW)
+        assertEquals(SurfaceOwnershipPhase.ATTACHED, ownership.currentState().phase)
+        assertTrue(ownership.currentState().canSubmitDecodedFrame)
+
+        val controller = PlaybackSessionController(null, ownership)
+        val runtime = PlaybackRuntime(controller = controller)
+        try {
+            val noOpRollbackGen = ownership.currentState().generation
+            runtime.rollbackPresentationTransition()
+            assertEquals(noOpRollbackGen, ownership.currentState().generation)
+            assertEquals(SurfaceOwnershipPhase.ATTACHED, ownership.currentState().phase)
+
+            val enterTransition = runtime.beginEnterImmersiveTransition(CinemaEnvironmentId.QUIET_ROOM)
+            assertNotNull(enterTransition)
+            val duringEnter = ownership.currentState()
+            assertEquals(SurfaceOwnershipPhase.SWITCHING_DYNAMIC, duringEnter.phase)
+            assertEquals(SurfaceOwnerKind.WINDOW, duringEnter.activeOwner)
+            assertEquals(SurfaceOwnerKind.STAGE, duringEnter.pendingOwner)
+            assertFalse(duringEnter.canSubmitDecodedFrame)
+
+            assertNull(runtime.beginEnterImmersiveTransition(CinemaEnvironmentId.TIDAL))
+            assertEquals(duringEnter.generation, ownership.currentState().generation)
+
+            runtime.rollbackPresentationTransition()
+            val afterEnterRollback = ownership.currentState()
+            assertEquals(SurfaceOwnershipPhase.ATTACHED, afterEnterRollback.phase)
+            assertEquals(SurfaceOwnerKind.WINDOW, afterEnterRollback.activeOwner)
+            assertEquals(SurfaceOwnerKind.NONE, afterEnterRollback.pendingOwner)
+            assertTrue(afterEnterRollback.canSubmitDecodedFrame)
+            assertEquals(PlaybackPresentation.WINDOW, runtime.uiState.value.settledPresentation)
+
+            assertNotNull(runtime.beginEnterImmersiveTransition(CinemaEnvironmentId.QUIET_ROOM))
+            ownership.attach(SurfaceOwnerKind.STAGE)
+            ownership.completeDynamicSwitch(succeeded = true)
+            runtime.commitPresentationTransition()
+            assertEquals(PlaybackPresentation.DOCKED, runtime.uiState.value.settledPresentation)
+            assertEquals(SurfaceOwnerKind.STAGE, ownership.currentState().activeOwner)
+            assertEquals(SurfaceOwnershipPhase.ATTACHED, ownership.currentState().phase)
+
+            val exitTransition = runtime.beginExitImmersiveTransition()
+            assertNotNull(exitTransition)
+            val duringExit = ownership.currentState()
+            assertEquals(SurfaceOwnershipPhase.SWITCHING_DYNAMIC, duringExit.phase)
+            assertEquals(SurfaceOwnerKind.STAGE, duringExit.activeOwner)
+            assertEquals(SurfaceOwnerKind.WINDOW, duringExit.pendingOwner)
+            assertFalse(duringExit.canSubmitDecodedFrame)
+
+            assertNull(runtime.beginExitImmersiveTransition())
+            assertEquals(duringExit.generation, ownership.currentState().generation)
+
+            runtime.rollbackPresentationTransition()
+            val afterExitRollback = ownership.currentState()
+            assertEquals(SurfaceOwnershipPhase.ATTACHED, afterExitRollback.phase)
+            assertEquals(SurfaceOwnerKind.STAGE, afterExitRollback.activeOwner)
+            assertEquals(SurfaceOwnerKind.NONE, afterExitRollback.pendingOwner)
+            assertTrue(afterExitRollback.canSubmitDecodedFrame)
+            assertEquals(PlaybackPresentation.DOCKED, runtime.uiState.value.settledPresentation)
+        } finally {
+            controller.close()
+        }
     }
 }
