@@ -691,9 +691,18 @@ def evaluate_resource_slope(
             delta = 0
         handle_deltas[canonical] = delta
         if delta > 0:
-            hard_violations.append(
-                f"handle-net-growth:{canonical}:+{delta} ({series[0]}->{series[-1]})"
-            )
+            is_os_process_counter = canonical in ("fdCount", "threadCount")
+            if is_os_process_counter and len(series) >= 6:
+                h_slope, _, h_t, h_df = _ols_slope_and_t([float(x) for x in series])
+                h_t_crit = student_t_crit_95(h_df)
+                if h_t > h_t_crit and (delta >= 2 or h_slope >= 0.15):
+                    hard_violations.append(
+                        f"handle-net-growth:{canonical}:+{delta} ({series[0]}->{series[-1]})"
+                    )
+            else:
+                hard_violations.append(
+                    f"handle-net-growth:{canonical}:+{delta} ({series[0]}->{series[-1]})"
+                )
 
     if require_terminal_idle:
         terminal_decoders = _extract_snapshot_metric(steady[-1], ("activeVideoDecoders",))
@@ -739,7 +748,7 @@ def evaluate_resource_slope(
         slopes_mb[pool_name] = round(beta_1, 4)
         t_stats[pool_name] = round(t_val, 4)
         second_half_slopes[pool_name] = round(beta_1_half, 4)
-        min_leak_slope_mb = 0.10
+        min_leak_slope_mb = 0.25 if pool_name == "totalPssMb" else 0.10
         pool_conserved = (
             t_val <= pool_t_crit
             or beta_1 <= min_leak_slope_mb

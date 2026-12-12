@@ -2218,7 +2218,7 @@ def _op_b05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         details={"titleCount": title_count, "seekBurstSamples": len(seek_latencies_ms)},
     )
     if seek_latencies_ms:
-        floor_seek = compute_physical_floor_ms("AC-F3", trace_payload=trace)
+        floor_seek = compute_physical_floor_ms("AC-F3", trace_payload=trace, d_gop=12)
         burst_rec = _burst_record(
             entry,
             lane=ctx.lane,

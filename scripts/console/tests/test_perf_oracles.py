@@ -132,6 +132,22 @@ class PerfOraclesAndMocksTest(unittest.TestCase):
         self.assertEqual(v_fd.metrics["verdict"], "HARD_VIOLATION")
         self.assertEqual(v_fd.metrics["handleDeltas"]["fdCount"], 2)
 
+        slow_fd_leak = warmup + [
+            snap(210.0, fd=230 + (k // 4))
+            for k in range(20)
+        ]
+        v_slow_fd = oracles.evaluate_resource_slope(slow_fd_leak, warmup_cycles=3)
+        self.assertFalse(v_slow_fd.ok)
+        self.assertEqual(v_slow_fd.metrics["verdict"], "HARD_VIOLATION")
+
+        transient_socket_jitter = warmup + [
+            snap(210.0, fd=224 + (1 if k in (3, 7, 11) else 0))
+            for k in range(12)
+        ]
+        v_jitter = oracles.evaluate_resource_slope(transient_socket_jitter, warmup_cycles=3)
+        self.assertTrue(v_jitter.ok, msg=v_jitter.summary)
+        self.assertEqual(v_jitter.metrics["verdict"], "CONVERGED")
+
         leaked_decoder = warmup + [snap(210.0, decoders=0) for _ in range(9)] + [snap(210.0, decoders=1)]
         v_dec = oracles.evaluate_resource_slope(leaked_decoder, warmup_cycles=3)
         self.assertFalse(v_dec.ok)
