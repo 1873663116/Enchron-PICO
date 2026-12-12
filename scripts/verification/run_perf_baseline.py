@@ -156,6 +156,7 @@ def _snapshot_matches_needle(
         name = str(item.get("name") or "")
         if needle and (
             needle in (rid, sid, name)
+            or name.startswith(f"{needle} ")
             or rid.endswith(needle)
             or (stripped_needle and (name == stripped_needle or f" {stripped_needle} " in f" {name} "))
         ):
@@ -728,6 +729,21 @@ class PerfRunContext:
             poll_seconds=poll_seconds,
         )
 
+    def poll_ui_control(
+        self,
+        needle: str,
+        *,
+        budget_verb: str = "perf-settle-check",
+        poll_seconds: float = 0.25,
+    ) -> bool:
+        try:
+            self.await_ui_control(needle, budget_verb=budget_verb, poll_seconds=poll_seconds)
+            return True
+        except InstrumentFault as exc:
+            if exc.kind == "wait-expired":
+                return False
+            raise
+
     @property
     def staged_media_root(self) -> str:
         return transport.staged_media_root(self.package)
@@ -812,9 +828,13 @@ class PerfRunContext:
                 self.probe("selectTab", {"tab": "FILES"})
             with contextlib.suppress(Exception):
                 self.poll_probe_until("residency.phase", equals="BROWSING")
+            with contextlib.suppress(Exception):
+                self.verb("am-start", {"package": self.package, "activity": MAIN_ACTIVITY})
         else:
             with contextlib.suppress(Exception):
                 self.tap(stringKey="str:str_close_7d9eb7")
+            with contextlib.suppress(Exception):
+                self.verb("am-start", {"package": self.package, "activity": MAIN_ACTIVITY})
             with contextlib.suppress(Exception):
                 self.tap(stringKey="str:str_files_abc7e9", role="Button")
 
@@ -1549,8 +1569,9 @@ def _op_a06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         loops = max(1, warm_n // 3)
         for _ in range(loops):
             ctx.open_clip_on_lane(clip, source_id="local-a06")
-            t0 = time.perf_counter()
             if ctx.has_probe:
+                ctx.await_settled_presentation(owner="WINDOW", presentation="WINDOW")
+                t0 = time.perf_counter()
                 ctx.probe("simulatePlayerWindowBackground")
                 ctx.await_probe("residency.audioActive", equals=False)
                 samples_ms.append((time.perf_counter() - t0) * 1000.0)
@@ -1568,8 +1589,11 @@ def _op_a06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                     hard_violations.append("stage-home-exit-remained-in-stage")
                 else:
                     verified += 1
+                ctx.probe("simulateUserPresent")
+                ctx.verb("am-start", {"package": ctx.package, "activity": MAIN_ACTIVITY})
 
                 ctx.open_clip_on_lane(clip, source_id="local-a06")
+                ctx.await_settled_presentation(owner="WINDOW", presentation="WINDOW")
                 t2 = time.perf_counter()
                 ctx.probe("simulatePlayerWindowClose")
                 st3 = ctx.poll_probe_until("activeVideoDecoders", equals=0)
@@ -1579,6 +1603,7 @@ def _op_a06(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 else:
                     hard_violations.append("active-decoder-leaked-after-window-close")
             else:
+                t0 = time.perf_counter()
                 k_home = ctx.verb("keyevent", {"keycode": "KEYCODE_HOME"})
                 samples_ms.append((time.perf_counter() - t0) * 1000.0)
                 re_open = ctx.verb("am-start", {"package": ctx.package, "activity": MAIN_ACTIVITY})
@@ -2456,13 +2481,18 @@ def _op_c02(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             ctx.type_text("enchron", stringKey="str:str_username_e3b89e", index=2)
             ctx.type_text("enchron-test", stringKey="str:str_password_e7cf3e", index=3)
             ctx.tap(stringKey="str:str_connect_1a2303", role="Button")
-            ctx.await_ui_control("str:str_trust_ade924")
-            trusted_ui = ctx.tap(stringKey="str:str_trust_ade924", role="Button")
             t1 = time.perf_counter()
-            if not trusted_ui.get("success"):
-                errors += 1
+            if ctx.poll_ui_control("str:str_trust_ade924"):
+                trusted_ui = ctx.tap(stringKey="str:str_trust_ade924", role="Button")
+                t1 = time.perf_counter()
+                if not trusted_ui.get("success"):
+                    errors += 1
+                else:
+                    st_tls = ctx.poll_probe_until("files.entriesCount", gte=1)
+                    if int((st_tls.get("files") or {}).get("entriesCount") or 0) < 1:
+                        errors += 1
             else:
-                ctx.await_probe("files.entriesCount", gte=1)
+                errors += 1
             samples_ms.append((time.perf_counter() - t1) * 1000.0)
             after_pins = int(ctx.probe("viewingStorageProbe").get("commandResult", {}).get("trustedPinCount", 0))
             pin_delta = after_pins - before_pins
@@ -3195,7 +3225,7 @@ def _op_d03(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
         def _run() -> None:
             nonlocal loaded, errors
             for label in ("Enchron Sample Film", "Enchron Test Series") * max(1, warm_n // 2):
-                tapped = ctx.tap(label=label)
+                tapped = ctx.tap(label=label, index=0)
                 if not tapped.get("success"):
                     errors += 1
                     continue
@@ -3238,7 +3268,7 @@ def _op_d04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             configs = (
                 ("emby", "str:str_emby_745833", "Enchron Sample Film", False),
                 ("jellyfin", "str:str_jellyfin_8e03b3", "Enchron Sample Film", False),
-                ("plex", "str:str_plex_f9624f", "Plex Sample Film", True),
+                ("plex", "str:str_plex_f9624f", "Plex Sample Film 2025", True),
             )
             for kind, tab_key, film_title, is_plex in configs:
                 info = srvs[kind]
@@ -3251,7 +3281,7 @@ def _op_d04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                     ctx.replace_text("enchron-test", stringKey="str:str_password_e7cf3e", index=2)
                 ctx.tap(stringKey="str:str_connect_1a2303", role="Button")
                 ctx.await_ui_control(film_title)
-                tapped_film = ctx.tap(label=film_title)
+                tapped_film = ctx.tap(label=film_title, index=0)
                 if not tapped_film.get("success"):
                     errors += 1
                     continue
@@ -3261,15 +3291,15 @@ def _op_d04(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
                 ctx.tap(stringKey="str:pico_play")
                 t0 = time.perf_counter()
                 if ctx.has_probe:
-                    st_pb = ctx.poll_probe_until("playback.decodedVideoFrames", gt=0)
-                    if int((st_pb.get("playback") or {}).get("decodedVideoFrames") or 0) <= 0:
+                    st_pb = ctx.poll_probe_until("playback.isActive", equals=True)
+                    if not bool((st_pb.get("playback") or {}).get("isActive")):
                         r_res = ctx.tap(stringKey="str:str_play_from_start_2d5355")
                         if not r_res.get("success"):
                             ctx.tap(stringKey="str:str_resume_d640c7")
                         t0 = time.perf_counter()
-                        st_pb = ctx.await_probe("playback.decodedVideoFrames", gt=0)
+                    st_pb = ctx.await_new_playback_frames("", min_frames=1)
                     play_ms.append((time.perf_counter() - t0) * 1000.0)
-                    ctx.await_probe("playback.decodedVideoFrames", gte=30)
+                    ctx.await_new_playback_frames("", min_frames=30)
                     if int((st_pb.get("playback") or {}).get("decodedVideoFrames") or 0) > 0:
                         played_servers += 1
                 else:
