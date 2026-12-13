@@ -7,22 +7,38 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.IOException
 import java.nio.file.Files
+import java.security.KeyFactory
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.SecureRandom
+import java.security.Signature
+import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
+import java.security.spec.PKCS8EncodedKeySpec
 import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import javax.crypto.Cipher
+import javax.crypto.spec.SecretKeySpec
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.X509TrustManager
 
 class GameStreamingTest {
@@ -214,6 +230,416 @@ class GameStreamingTest {
         }
     }
 
+    @Test
+    fun pairPhase1UsesExtraLongTimeoutAndSharesPool() {
+        val client = SunshineHttpClient()
+        assertEquals(180_000, client.pairPhase1Client.readTimeoutMillis)
+        assertEquals(15_000, client.plainClient.readTimeoutMillis)
+        assertSame(client.plainClient.connectionPool, client.pairPhase1Client.connectionPool)
+        assertSame(client.plainClient.dispatcher, client.pairPhase1Client.dispatcher)
+    }
+
+    @Test
+    fun completesFivePhasePairingWithDeviceNameAndCryptoVerification() {
+        val dir = Files.createTempDirectory("enchron_ml_pair_ok").toFile()
+        val serverP12 = generatePkcs12KeyPair(File(dir, "server.p12"), "server", "CN=localhost,O=SunshineMock", "changeit")
+        val clientP12 = generatePkcs12KeyPair(File(dir, "client.p12"), "client", "CN=NVIDIA GameStream Client", "changeit")
+        val serverIdentity = loadPemIdentity(serverP12, "server", "changeit")
+        val clientIdentity = loadPemIdentity(clientP12, "client", "changeit")
+        val serverCert = parseCert(serverIdentity.certPem)
+        val crypto = JcaPairingCrypto()
+        val expectedPin = "4821"
+        val paths = CopyOnWriteArrayList<String>()
+
+        var aesKey = ByteArray(16)
+        var clientCertPem = ""
+        var serverChallenge = ByteArray(16)
+        var serverSecret = ByteArray(16)
+
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val url = request.requestUrl ?: return MockResponse().setResponseCode(404)
+                paths.add(request.path.orEmpty())
+                if (url.encodedPath == "/pair") {
+                    val phrase = url.queryParameter("phrase")
+                    val clientChallengeHex = url.queryParameter("clientchallenge")
+                    val serverChallengeRespHex = url.queryParameter("serverchallengeresp")
+                    val clientPairingSecretHex = url.queryParameter("clientpairingsecret")
+                    return when {
+                        phrase == "getservercert" -> {
+                            val salt = SunshineHttpClient.hexToBytes(url.queryParameter("salt")!!)
+                            clientCertPem = String(SunshineHttpClient.hexToBytes(url.queryParameter("clientcert")!!), Charsets.UTF_8)
+                            aesKey = MessageDigest.getInstance("SHA-256")
+                                .digest(salt + expectedPin.toByteArray(Charsets.US_ASCII))
+                                .copyOf(16)
+                            val serverCertHex = SunshineHttpClient.bytesToHex(serverIdentity.certPem.toByteArray(Charsets.UTF_8))
+                            MockResponse().setBody("""<root status_code="200"><paired>1</paired><plaincert>$serverCertHex</plaincert></root>""")
+                        }
+                        clientChallengeHex != null -> {
+                            val clientChallenge = crypto.aes128EcbDecrypt(aesKey, SunshineHttpClient.hexToBytes(clientChallengeHex))!!
+                            serverSecret = ByteArray(16) { (it + 11).toByte() }
+                            serverChallenge = ByteArray(16) { (it + 31).toByte() }
+                            val serverHash = MessageDigest.getInstance("SHA-256")
+                                .digest(clientChallenge + serverCert.signature + serverSecret)
+                            val enc = crypto.aes128EcbEncrypt(aesKey, serverHash + serverChallenge)!!
+                            MockResponse().setBody("""<root status_code="200"><paired>1</paired><challengeresponse>${SunshineHttpClient.bytesToHex(enc)}</challengeresponse></root>""")
+                        }
+                        serverChallengeRespHex != null -> {
+                            val clientCert = parseCert(clientCertPem)
+                            val decrypted = crypto.aes128EcbDecrypt(aesKey, SunshineHttpClient.hexToBytes(serverChallengeRespHex))!!
+                            assertEquals(32, decrypted.size)
+                            val serverSig = crypto.signSha256Rsa(serverIdentity.keyPem, serverSecret)!!
+                            val pairingSecretHex = SunshineHttpClient.bytesToHex(serverSecret + serverSig)
+                            assertTrue(clientCert.signature.isNotEmpty())
+                            MockResponse().setBody("""<root status_code="200"><paired>1</paired><pairingsecret>$pairingSecretHex</pairingsecret></root>""")
+                        }
+                        clientPairingSecretHex != null -> {
+                            val secretBytes = SunshineHttpClient.hexToBytes(clientPairingSecretHex)
+                            val cSecret = secretBytes.copyOfRange(0, 16)
+                            val cSig = secretBytes.copyOfRange(16, secretBytes.size)
+                            assertTrue(crypto.verifySha256Rsa(clientCertPem, cSecret, cSig))
+                            MockResponse().setBody("""<root status_code="200"><paired>1</paired></root>""")
+                        }
+                        phrase == "pairchallenge" -> {
+                            MockResponse().setBody("""<root status_code="200"><paired>1</paired></root>""")
+                        }
+                        else -> MockResponse().setResponseCode(400)
+                    }
+                }
+                return MockResponse().setResponseCode(404)
+            }
+        }
+        server.start()
+        try {
+            val client = SunshineHttpClient(
+                clientUniqueId = "0123456789ABCDEF",
+                customHttpClient = OkHttpClient(),
+                deviceName = "Enchron PICO",
+                pairingCrypto = crypto
+            )
+            val returnedCertPem = client.pairWithPin(
+                address = server.hostName,
+                httpPort = server.port,
+                httpsPort = server.port,
+                pin = expectedPin,
+                identity = clientIdentity
+            )
+            assertEquals(serverIdentity.certPem, returnedCertPem)
+            assertEquals(5, paths.size)
+            assertTrue(paths.all { it.contains("devicename=Enchron%20PICO") })
+            assertTrue(paths.none { it.startsWith("/unpair") })
+        } finally {
+            server.shutdown()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pairingFailureOnWrongPinOrTimeoutSendsUnpairCleanup() {
+        val dir = Files.createTempDirectory("enchron_ml_pair_fail").toFile()
+        val serverP12 = generatePkcs12KeyPair(File(dir, "server.p12"), "server", "CN=localhost,O=SunshineMock", "changeit")
+        val clientP12 = generatePkcs12KeyPair(File(dir, "client.p12"), "client", "CN=NVIDIA GameStream Client", "changeit")
+        val serverIdentity = loadPemIdentity(serverP12, "server", "changeit")
+        val clientIdentity = loadPemIdentity(clientP12, "client", "changeit")
+        val serverCert = parseCert(serverIdentity.certPem)
+        val crypto = JcaPairingCrypto()
+
+        val wrongPinPaths = CopyOnWriteArrayList<String>()
+        var wrongServerAesKey = ByteArray(16)
+        val wrongPinServer = MockWebServer()
+        wrongPinServer.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val url = request.requestUrl ?: return MockResponse().setResponseCode(404)
+                wrongPinPaths.add(url.encodedPath)
+                if (url.encodedPath == "/unpair") {
+                    return MockResponse().setBody("""<root status_code="200"/>""")
+                }
+                if (url.encodedPath == "/pair") {
+                    val phrase = url.queryParameter("phrase")
+                    val clientChallengeHex = url.queryParameter("clientchallenge")
+                    val serverChallengeRespHex = url.queryParameter("serverchallengeresp")
+                    return when {
+                        phrase == "getservercert" -> {
+                            val salt = SunshineHttpClient.hexToBytes(url.queryParameter("salt")!!)
+                            wrongServerAesKey = MessageDigest.getInstance("SHA-256")
+                                .digest(salt + "9999".toByteArray(Charsets.US_ASCII))
+                                .copyOf(16)
+                            val serverCertHex = SunshineHttpClient.bytesToHex(serverIdentity.certPem.toByteArray(Charsets.UTF_8))
+                            MockResponse().setBody("""<root status_code="200"><paired>1</paired><plaincert>$serverCertHex</plaincert></root>""")
+                        }
+                        clientChallengeHex != null -> {
+                            val clientChallenge = crypto.aes128EcbDecrypt(wrongServerAesKey, SunshineHttpClient.hexToBytes(clientChallengeHex))!!
+                            val serverSecret = ByteArray(16) { 7 }
+                            val serverChallenge = ByteArray(16) { 9 }
+                            val serverHash = MessageDigest.getInstance("SHA-256")
+                                .digest(clientChallenge + serverCert.signature + serverSecret)
+                            val enc = crypto.aes128EcbEncrypt(wrongServerAesKey, serverHash + serverChallenge)!!
+                            MockResponse().setBody("""<root status_code="200"><paired>1</paired><challengeresponse>${SunshineHttpClient.bytesToHex(enc)}</challengeresponse></root>""")
+                        }
+                        serverChallengeRespHex != null -> {
+                            val serverSecret = ByteArray(16) { 7 }
+                            val serverSig = crypto.signSha256Rsa(serverIdentity.keyPem, serverSecret)!!
+                            val pairingSecretHex = SunshineHttpClient.bytesToHex(serverSecret + serverSig)
+                            MockResponse().setBody("""<root status_code="200"><paired>1</paired><pairingsecret>$pairingSecretHex</pairingsecret></root>""")
+                        }
+                        else -> MockResponse().setResponseCode(400)
+                    }
+                }
+                return MockResponse().setResponseCode(404)
+            }
+        }
+        wrongPinServer.start()
+
+        val timeoutPaths = CopyOnWriteArrayList<String>()
+        val timeoutServer = MockWebServer()
+        timeoutServer.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val url = request.requestUrl ?: return MockResponse().setResponseCode(404)
+                timeoutPaths.add(url.encodedPath)
+                return when (url.encodedPath) {
+                    "/pair" -> MockResponse()
+                        .setBodyDelay(2, TimeUnit.SECONDS)
+                        .setBody("""<root status_code="200"><paired>1</paired></root>""")
+                    "/unpair" -> MockResponse().setBody("""<root status_code="200"/>""")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        timeoutServer.start()
+
+        val cancelStarted = CountDownLatch(1)
+        val cancelPaths = CopyOnWriteArrayList<String>()
+        val cancelServer = MockWebServer()
+        cancelServer.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val url = request.requestUrl ?: return MockResponse().setResponseCode(404)
+                cancelPaths.add(url.encodedPath)
+                return when (url.encodedPath) {
+                    "/pair" -> {
+                        cancelStarted.countDown()
+                        MockResponse()
+                            .setBodyDelay(5, TimeUnit.SECONDS)
+                            .setBody("""<root status_code="200"><paired>1</paired></root>""")
+                    }
+                    "/unpair" -> MockResponse().setBody("""<root status_code="200"/>""")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        cancelServer.start()
+
+        try {
+            val wrongClient = SunshineHttpClient(
+                clientUniqueId = "0123456789ABCDEF",
+                customHttpClient = OkHttpClient(),
+                deviceName = "Enchron PICO",
+                pairingCrypto = crypto
+            )
+            try {
+                wrongClient.pairWithPin(wrongPinServer.hostName, wrongPinServer.port, wrongPinServer.port, "1234", clientIdentity)
+                fail("Expected Incorrect PIN failure")
+            } catch (e: IOException) {
+                assertTrue(e.message.orEmpty().contains("Incorrect PIN"))
+            }
+            assertTrue(wrongPinPaths.contains("/unpair"))
+
+            val shortTimeoutHttp = OkHttpClient.Builder().readTimeout(200, TimeUnit.MILLISECONDS).build()
+            val timeoutClient = SunshineHttpClient(
+                clientUniqueId = "0123456789ABCDEF",
+                customHttpClient = shortTimeoutHttp,
+                deviceName = "Enchron PICO",
+                pairingCrypto = crypto
+            )
+            try {
+                timeoutClient.pairWithPin(timeoutServer.hostName, timeoutServer.port, timeoutServer.port, "1234", clientIdentity)
+                fail("Expected timeout failure")
+            } catch (_: IOException) {
+            }
+            assertTrue(timeoutPaths.contains("/unpair"))
+
+            val cancelClient = SunshineHttpClient(
+                clientUniqueId = "0123456789ABCDEF",
+                customHttpClient = OkHttpClient.Builder().readTimeout(10, TimeUnit.SECONDS).build(),
+                deviceName = "Enchron PICO",
+                pairingCrypto = crypto
+            )
+            val errRef = AtomicReference<Throwable?>(null)
+            val worker = Thread {
+                try {
+                    cancelClient.pairWithPin(cancelServer.hostName, cancelServer.port, cancelServer.port, "1234", clientIdentity)
+                } catch (t: Throwable) {
+                    errRef.set(t)
+                }
+            }
+            worker.start()
+            assertTrue(cancelStarted.await(3, TimeUnit.SECONDS))
+            cancelClient.cancelInFlightPair()
+            worker.join(3_000)
+            assertTrue(errRef.get() is IOException)
+            assertTrue(cancelPaths.contains("/unpair"))
+        } finally {
+            wrongPinServer.shutdown()
+            timeoutServer.shutdown()
+            cancelServer.shutdown()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pinnedMtlsClientAcceptsMatchingServerCertAndRejectsMismatch() {
+        val dir = Files.createTempDirectory("enchron_ml_pin_tls").toFile()
+        val password = "changeit"
+        val serverP12 = generatePkcs12KeyPair(File(dir, "server.p12"), "server", "CN=localhost,O=SunshineA", password)
+        val otherServerP12 = generatePkcs12KeyPair(File(dir, "other.p12"), "server", "CN=localhost,O=SunshineB", password)
+        val clientP12 = generatePkcs12KeyPair(File(dir, "client.p12"), "client", "CN=MoonlightClient", password)
+        val serverIdentity = loadPemIdentity(serverP12, "server", password)
+        val otherServerIdentity = loadPemIdentity(otherServerP12, "server", password)
+        val clientIdentity = loadPemIdentity(clientP12, "client", password)
+
+        val serverKs = KeyStore.getInstance("PKCS12")
+        FileInputStream(serverP12).use { serverKs.load(it, password.toCharArray()) }
+        val serverKmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
+        serverKmf.init(serverKs, password.toCharArray())
+        val trustAny = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        }
+        val serverSsl = SSLContext.getInstance("TLS")
+        serverSsl.init(serverKmf.keyManagers, arrayOf(trustAny), SecureRandom())
+
+        val server = MockWebServer()
+        server.useHttps(serverSsl.socketFactory, false)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                return MockResponse().setBody("""<root status_code="200"><App><ID>1</ID><AppTitle>Desktop</AppTitle></App></root>""")
+            }
+        }
+        server.start()
+        try {
+            val client = SunshineHttpClient()
+            val goodHost = MoonlightHostRecord(
+                id = "HOST-PIN",
+                displayName = "PINNED",
+                address = server.hostName,
+                httpPort = server.port,
+                httpsPort = server.port,
+                paired = true,
+                serverCertPem = serverIdentity.certPem
+            )
+            assertEquals(1, client.fetchAppList(goodHost, clientIdentity).size)
+
+            val badHost = goodHost.copy(serverCertPem = otherServerIdentity.certPem)
+            try {
+                client.fetchAppList(badHost, clientIdentity)
+                fail("Expected TLS pinning mismatch")
+            } catch (_: SSLHandshakeException) {
+            }
+        } finally {
+            server.shutdown()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun mtlsPerformsFreshHandshakeWithoutSessionResumptionAcrossClosedConnections() {
+        val dir = Files.createTempDirectory("enchron_ml_no_resume").toFile()
+        val password = "changeit"
+        val serverP12 = generatePkcs12KeyPair(File(dir, "server.p12"), "server", "CN=localhost,O=SunshineNoResume", password)
+        val clientP12 = generatePkcs12KeyPair(File(dir, "client.p12"), "client", "CN=MoonlightClient", password)
+        val serverIdentity = loadPemIdentity(serverP12, "server", password)
+        val clientIdentity = loadPemIdentity(clientP12, "client", password)
+
+        val serverKs = KeyStore.getInstance("PKCS12")
+        FileInputStream(serverP12).use { serverKs.load(it, password.toCharArray()) }
+        val serverKmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
+        serverKmf.init(serverKs, password.toCharArray())
+        val trustAny = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        }
+        val serverSsl = SSLContext.getInstance("TLS")
+        serverSsl.init(serverKmf.keyManagers, arrayOf(trustAny), SecureRandom())
+
+        val server = MockWebServer()
+        server.useHttps(serverSsl.socketFactory, false)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                return MockResponse()
+                    .setSocketPolicy(SocketPolicy.DISCONNECT_AT_END)
+                    .setHeader("Connection", "close")
+                    .setBody("""<root status_code="200"><App><ID>1</ID><AppTitle>Desktop</AppTitle></App></root>""")
+            }
+        }
+        server.start()
+        try {
+            val client = SunshineHttpClient()
+            val host = MoonlightHostRecord(
+                id = "HOST-NORESUME",
+                displayName = "SUNSHINE",
+                address = server.hostName,
+                httpPort = server.port,
+                httpsPort = server.port,
+                paired = true,
+                serverCertPem = serverIdentity.certPem
+            )
+            assertEquals(1, client.fetchAppList(host, clientIdentity).size)
+            assertEquals(1, client.fetchAppList(host, clientIdentity).size)
+
+            val r1 = server.takeRequest()
+            val r2 = server.takeRequest()
+            assertEquals(0, r1.sequenceNumber)
+            assertEquals(0, r2.sequenceNumber)
+            assertTrue(r1.handshake != null && r2.handshake != null)
+        } finally {
+            server.shutdown()
+            dir.deleteRecursively()
+        }
+    }
+
+    private fun parseCert(certPem: String): X509Certificate {
+        val factory = CertificateFactory.getInstance("X.509")
+        return factory.generateCertificate(ByteArrayInputStream(certPem.toByteArray(Charsets.UTF_8))) as X509Certificate
+    }
+
+    private class JcaPairingCrypto : PairingCrypto {
+        override fun aes128EcbEncrypt(key: ByteArray, input: ByteArray): ByteArray {
+            val cipher = Cipher.getInstance("AES/ECB/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"))
+            return cipher.doFinal(input)
+        }
+
+        override fun aes128EcbDecrypt(key: ByteArray, input: ByteArray): ByteArray {
+            val cipher = Cipher.getInstance("AES/ECB/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"))
+            return cipher.doFinal(input)
+        }
+
+        override fun signSha256Rsa(keyPem: String, data: ByteArray): ByteArray {
+            val keyBase64 = keyPem
+                .replace("-----BEGIN PRIVATE KEY-----", "")
+                .replace("-----END PRIVATE KEY-----", "")
+                .replace(Regex("\\s+"), "")
+            val keyBytes = Base64.getDecoder().decode(keyBase64)
+            val privateKey = KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(keyBytes))
+            val sig = Signature.getInstance("SHA256withRSA")
+            sig.initSign(privateKey)
+            sig.update(data)
+            return sig.sign()
+        }
+
+        override fun verifySha256Rsa(certPem: String, data: ByteArray, signature: ByteArray): Boolean {
+            val factory = CertificateFactory.getInstance("X.509")
+            val cert = factory.generateCertificate(ByteArrayInputStream(certPem.toByteArray(Charsets.UTF_8))) as X509Certificate
+            val sig = Signature.getInstance("SHA256withRSA")
+            sig.initVerify(cert.publicKey)
+            sig.update(data)
+            return sig.verify(signature)
+        }
+    }
+
     private fun generatePkcs12KeyPair(file: File, alias: String, dname: String, password: String): File {
         val rc = ProcessBuilder(
             "keytool", "-genkeypair", "-alias", alias,
@@ -239,6 +665,11 @@ class GameStreamingTest {
         val keyPem = "-----BEGIN PRIVATE KEY-----\n" +
             encoder.encodeToString(key.encoded) +
             "\n-----END PRIVATE KEY-----\n"
-        return NativeClientIdentity(ok = true, certPem = certPem, keyPem = keyPem, signatureHex = "00")
+        return NativeClientIdentity(
+            ok = true,
+            certPem = certPem,
+            keyPem = keyPem,
+            signatureHex = SunshineHttpClient.bytesToHex(cert.signature)
+        )
     }
 }

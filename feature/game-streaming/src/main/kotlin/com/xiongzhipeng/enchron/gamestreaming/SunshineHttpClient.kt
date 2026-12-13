@@ -10,11 +10,13 @@ import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.Socket
 import java.net.URLEncoder
 import java.security.KeyFactory
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.security.cert.CertificateException
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.security.spec.PKCS8EncodedKeySpec
@@ -23,8 +25,10 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import javax.net.ssl.KeyManager
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.X509TrustManager
 
 data class SunshineServerInfo(
@@ -100,13 +104,54 @@ object WakeOnLanPacket {
     }
 }
 
-class SunshineHttpClient(
-    private val clientUniqueId: String = "0123456789ABCDEF",
-    private val customHttpClient: OkHttpClient? = null
+internal interface PairingCrypto {
+    fun aes128EcbEncrypt(key: ByteArray, input: ByteArray): ByteArray?
+    fun aes128EcbDecrypt(key: ByteArray, input: ByteArray): ByteArray?
+    fun signSha256Rsa(keyPem: String, data: ByteArray): ByteArray?
+    fun verifySha256Rsa(certPem: String, data: ByteArray, signature: ByteArray): Boolean
+}
+
+internal object NativePairingCrypto : PairingCrypto {
+    override fun aes128EcbEncrypt(key: ByteArray, input: ByteArray): ByteArray? =
+        NativeMoonlightClient.aes128EcbEncrypt(key, input)
+
+    override fun aes128EcbDecrypt(key: ByteArray, input: ByteArray): ByteArray? =
+        NativeMoonlightClient.aes128EcbDecrypt(key, input)
+
+    override fun signSha256Rsa(keyPem: String, data: ByteArray): ByteArray? =
+        NativeMoonlightClient.signSha256Rsa(keyPem, data)
+
+    override fun verifySha256Rsa(certPem: String, data: ByteArray, signature: ByteArray): Boolean =
+        NativeMoonlightClient.verifySha256Rsa(certPem, data, signature)
+}
+
+class SunshineHttpClient internal constructor(
+    private val clientUniqueId: String,
+    private val customHttpClient: OkHttpClient?,
+    private val deviceName: String,
+    private val pairingCrypto: PairingCrypto
 ) {
+    constructor(
+        clientUniqueId: String = "0123456789ABCDEF",
+        customHttpClient: OkHttpClient? = null,
+        deviceName: String = DEFAULT_DEVICE_NAME
+    ) : this(
+        clientUniqueId = clientUniqueId,
+        customHttpClient = customHttpClient,
+        deviceName = deviceName,
+        pairingCrypto = NativePairingCrypto
+    )
+
+    private enum class InFlightKind {
+        NONE,
+        LAUNCH,
+        PAIR
+    }
+
     private data class MtlsClientKey(
         val certPem: String,
-        val keyPem: String
+        val keyPem: String,
+        val pinnedServerCertPem: String = ""
     )
 
     internal val plainClient: OkHttpClient = customHttpClient ?: OkHttpClient.Builder()
@@ -114,30 +159,53 @@ class SunshineHttpClient(
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
+    internal val pairPhase1Client: OkHttpClient = customHttpClient ?: plainClient.newBuilder()
+        .readTimeout(PAIR_PHASE1_READ_TIMEOUT_SEC, TimeUnit.SECONDS)
+        .build()
+
+    private val unpairClient: OkHttpClient = customHttpClient ?: plainClient.newBuilder()
+        .connectTimeout(UNPAIR_CONNECT_TIMEOUT_SEC, TimeUnit.SECONDS)
+        .readTimeout(UNPAIR_READ_TIMEOUT_SEC, TimeUnit.SECONDS)
+        .build()
+
+    private val encodedDeviceName: String =
+        URLEncoder.encode(deviceName.ifBlank { DEFAULT_DEVICE_NAME }, Charsets.UTF_8.name()).replace("+", "%20")
+
     private val mtlsClientCache = ConcurrentHashMap<MtlsClientKey, OkHttpClient>()
     private val inFlightLaunchCall = AtomicReference<Call?>(null)
+    private val inFlightPairCall = AtomicReference<Call?>(null)
 
     fun cancelInFlightLaunch() {
         inFlightLaunchCall.getAndSet(null)?.cancel()
     }
 
-    fun fetchServerInfo(address: String, httpPort: Int = 47989, httpsPort: Int? = null, identity: NativeClientIdentity? = null): SunshineServerInfo {
+    fun cancelInFlightPair() {
+        inFlightPairCall.getAndSet(null)?.cancel()
+    }
+
+    fun fetchServerInfo(
+        address: String,
+        httpPort: Int = 47989,
+        httpsPort: Int? = null,
+        identity: NativeClientIdentity? = null,
+        serverCertPem: String = ""
+    ): SunshineServerInfo {
         val (scheme, port, client) = if (httpsPort != null && identity != null && identity.ok) {
-            Triple("https", httpsPort, buildMtlsClient(identity))
+            Triple("https", httpsPort, buildMtlsClient(identity, serverCertPem))
         } else {
             Triple("http", httpPort, plainClient)
         }
         val url = "$scheme://$address:$port/serverinfo?uniqueid=$clientUniqueId&uuid=${UUID.randomUUID()}"
-        val xml = executeGet(client, url, trackLaunch = true)
+        val xml = executeGet(client, url, trackKind = InFlightKind.LAUNCH)
         return parseServerInfoXml(xml)
     }
 
     fun fetchAppList(host: MoonlightHostRecord, identity: NativeClientIdentity): List<MoonlightAppEntry> {
-        val client = customHttpClient ?: buildMtlsClient(identity)
+        val client = customHttpClient ?: buildMtlsClient(identity, host.serverCertPem)
         val scheme = if (customHttpClient != null) "http" else "https"
         val port = if (customHttpClient != null) host.httpPort else host.httpsPort
         val url = "$scheme://${host.address}:$port/applist?uniqueid=$clientUniqueId&uuid=${UUID.randomUUID()}"
-        val xml = executeGet(client, url, trackLaunch = true)
+        val xml = executeGet(client, url, trackKind = InFlightKind.LAUNCH)
         return parseAppListXml(xml)
     }
 
@@ -150,7 +218,7 @@ class SunshineHttpClient(
         riAesKeyId: Int,
         resume: Boolean
     ): SunshineLaunchResult {
-        val client = customHttpClient ?: buildMtlsClient(identity)
+        val client = customHttpClient ?: buildMtlsClient(identity, host.serverCertPem)
         val scheme = if (customHttpClient != null) "http" else "https"
         val port = if (customHttpClient != null) host.httpPort else host.httpsPort
         val verb = if (resume) "resume" else "launch"
@@ -162,7 +230,7 @@ class SunshineHttpClient(
             "&appid=$appId&mode=$mode&additionalStates=1&sops=$sops" +
             "&rikey=$riKeyHex&rikeyid=$riAesKeyId&localAudioPlayMode=${if (settings.playAudioOnHost) 1 else 0}" +
             "&surroundAudioInfo=$surroundInfo&remoteControllersBitmap=1&gcmap=1&gcpersist=1"
-        val xml = executeGet(client, url, trackLaunch = true)
+        val xml = executeGet(client, url, trackKind = InFlightKind.LAUNCH)
         val sessionUrl = extractXmlTag(xml, "sessionUrl0").orEmpty()
         val statusCode = extractXmlAttr(xml, "status_code")?.toIntOrNull() ?: 200
         val statusMsg = extractXmlAttr(xml, "status_message").orEmpty()
@@ -171,14 +239,21 @@ class SunshineHttpClient(
     }
 
     fun cancelActiveApp(host: MoonlightHostRecord, identity: NativeClientIdentity): Boolean {
-        val client = customHttpClient ?: buildMtlsClient(identity)
+        val client = customHttpClient ?: buildMtlsClient(identity, host.serverCertPem)
         val scheme = if (customHttpClient != null) "http" else "https"
         val port = if (customHttpClient != null) host.httpPort else host.httpsPort
         val url = "$scheme://${host.address}:$port/cancel?uniqueid=$clientUniqueId&uuid=${UUID.randomUUID()}"
         return runCatching {
-            val xml = executeGet(client, url, trackLaunch = true)
+            val xml = executeGet(client, url, trackKind = InFlightKind.LAUNCH)
             extractXmlTag(xml, "cancel") == "1" || extractXmlAttr(xml, "status_code") == "200"
         }.getOrDefault(false)
+    }
+
+    fun unpair(address: String, httpPort: Int) {
+        val url = "http://$address:$httpPort/unpair?uniqueid=$clientUniqueId"
+        runCatching {
+            executeGet(unpairClient, url, trackKind = InFlightKind.NONE)
+        }
     }
 
     fun pairWithPin(
@@ -186,94 +261,133 @@ class SunshineHttpClient(
         httpPort: Int,
         httpsPort: Int,
         pin: String,
-        identity: NativeClientIdentity
+        identity: NativeClientIdentity,
+        appVersion: String = "7.1.431.-1"
     ): String {
+        val useSha256 = (appVersion.substringBefore('.').toIntOrNull() ?: 7) >= 7
+        val hashAlgorithm = if (useSha256) "SHA-256" else "SHA-1"
+        val hashLength = if (useSha256) 32 else 20
         val random = SecureRandom()
         val salt = ByteArray(16).also { random.nextBytes(it) }
         val saltedPin = salt + pin.toByteArray(Charsets.US_ASCII)
-        val aesKey = MessageDigest.getInstance("SHA-256").digest(saltedPin).copyOf(16)
+        val aesKey = MessageDigest.getInstance(hashAlgorithm).digest(saltedPin).copyOf(16)
         val certHex = bytesToHex(identity.certPem.toByteArray(Charsets.UTF_8))
 
-        val step1Url = "http://$address:$httpPort/pair?uniqueid=$clientUniqueId&devicename=roth&updateState=1&phrase=getservercert&salt=${bytesToHex(salt)}&clientcert=$certHex"
-        val step1Xml = executeGet(plainClient, step1Url)
-        if (extractXmlTag(step1Xml, "paired") != "1") {
-            throw IOException("Pairing phase 1 rejected")
-        }
-        val serverCertHex = extractXmlTag(step1Xml, "plaincert")
-            ?: throw IOException("Missing server certificate in pairing phase 1")
-        val serverCertPem = String(hexToBytes(serverCertHex), Charsets.UTF_8)
+        try {
+            val step1Url = "http://$address:$httpPort/pair?uniqueid=$clientUniqueId&devicename=$encodedDeviceName&updateState=1&phrase=getservercert&salt=${bytesToHex(salt)}&clientcert=$certHex"
+            val step1Xml = executeGet(pairPhase1Client, step1Url, trackKind = InFlightKind.PAIR)
+            if (extractXmlTag(step1Xml, "paired") != "1") {
+                throw IOException("Pairing phase 1 rejected")
+            }
+            val serverCertHex = extractXmlTag(step1Xml, "plaincert")
+                ?.takeIf { it.isNotBlank() }
+                ?: throw IOException("Another pairing attempt is already in progress.")
+            val serverCertPem = String(hexToBytes(serverCertHex), Charsets.UTF_8)
+            val serverCert = parseX509Certificate(serverCertPem)
 
-        val clientChallenge = ByteArray(16).also { random.nextBytes(it) }
-        val encChallenge = NativeMoonlightClient.aes128EcbEncrypt(aesKey, clientChallenge)
-            ?: throw IOException("AES encrypt failed")
-        val step2Url = "http://$address:$httpPort/pair?uniqueid=$clientUniqueId&devicename=roth&updateState=1&clientchallenge=${bytesToHex(encChallenge)}"
-        val step2Xml = executeGet(plainClient, step2Url)
-        if (extractXmlTag(step2Xml, "paired") != "1") {
-            throw IOException("Pairing phase 2 rejected")
-        }
-        val encServerResp = hexToBytes(extractXmlTag(step2Xml, "challengeresponse") ?: throw IOException("Missing challengeresponse"))
-        val decServerResp = NativeMoonlightClient.aes128EcbDecrypt(aesKey, encServerResp)
-            ?: throw IOException("AES decrypt failed")
-        if (decServerResp.size < 48) {
-            throw IOException("Server challenge response too short")
-        }
-        val serverChallenge = decServerResp.copyOfRange(32, 48)
+            val clientChallenge = ByteArray(16).also { random.nextBytes(it) }
+            val encChallenge = pairingCrypto.aes128EcbEncrypt(aesKey, clientChallenge)
+                ?: throw IOException("AES encrypt failed")
+            val step2Url = "http://$address:$httpPort/pair?uniqueid=$clientUniqueId&devicename=$encodedDeviceName&updateState=1&clientchallenge=${bytesToHex(encChallenge)}"
+            val step2Xml = executeGet(plainClient, step2Url, trackKind = InFlightKind.PAIR)
+            if (extractXmlTag(step2Xml, "paired") != "1") {
+                throw IOException("Pairing phase 2 rejected")
+            }
+            val encServerResp = hexToBytes(extractXmlTag(step2Xml, "challengeresponse") ?: throw IOException("Missing challengeresponse"))
+            val decServerResp = pairingCrypto.aes128EcbDecrypt(aesKey, encServerResp)
+                ?: throw IOException("AES decrypt failed")
+            if (decServerResp.size < hashLength + 16) {
+                throw IOException("Server challenge response too short")
+            }
+            val serverResponse = decServerResp.copyOfRange(0, hashLength)
+            val serverChallenge = decServerResp.copyOfRange(hashLength, hashLength + 16)
 
-        val clientSecret = ByteArray(16).also { random.nextBytes(it) }
-        val clientSigBytes = hexToBytes(identity.signatureHex)
-        val challengeHashInput = serverChallenge + clientSigBytes + clientSecret
-        val challengeHash = MessageDigest.getInstance("SHA-256").digest(challengeHashInput)
-        val encResp = NativeMoonlightClient.aes128EcbEncrypt(aesKey, challengeHash)
-            ?: throw IOException("AES encrypt failed in phase 3")
-        val step3Url = "http://$address:$httpPort/pair?uniqueid=$clientUniqueId&devicename=roth&updateState=1&serverchallengeresp=${bytesToHex(encResp)}"
-        val step3Xml = executeGet(plainClient, step3Url)
-        if (extractXmlTag(step3Xml, "paired") != "1") {
-            throw IOException("Pairing phase 3 rejected")
-        }
+            val clientSecret = ByteArray(16).also { random.nextBytes(it) }
+            val clientSigBytes = hexToBytes(identity.signatureHex)
+            val challengeHashInput = serverChallenge + clientSigBytes + clientSecret
+            val challengeHash = MessageDigest.getInstance(hashAlgorithm).digest(challengeHashInput)
+            val paddedChallengeHash = ByteArray(32).also {
+                System.arraycopy(challengeHash, 0, it, 0, challengeHash.size)
+            }
+            val encResp = pairingCrypto.aes128EcbEncrypt(aesKey, paddedChallengeHash)
+                ?: throw IOException("AES encrypt failed in phase 3")
+            val step3Url = "http://$address:$httpPort/pair?uniqueid=$clientUniqueId&devicename=$encodedDeviceName&updateState=1&serverchallengeresp=${bytesToHex(encResp)}"
+            val step3Xml = executeGet(plainClient, step3Url, trackKind = InFlightKind.PAIR)
+            if (extractXmlTag(step3Xml, "paired") != "1") {
+                throw IOException("Pairing phase 3 rejected")
+            }
+            val serverSecretResp = hexToBytes(
+                extractXmlTag(step3Xml, "pairingsecret")
+                    ?: throw IOException("Missing pairingsecret in phase 3")
+            )
+            if (serverSecretResp.size <= 16) {
+                throw IOException("Server pairing secret too short")
+            }
+            val serverSecret = serverSecretResp.copyOfRange(0, 16)
+            val serverSignature = serverSecretResp.copyOfRange(16, serverSecretResp.size)
+            if (!pairingCrypto.verifySha256Rsa(serverCertPem, serverSecret, serverSignature)) {
+                throw IOException("Server certificate invalid")
+            }
+            val expectedServerHash = MessageDigest.getInstance(hashAlgorithm)
+                .digest(clientChallenge + serverCert.signature + serverSecret)
+            if (!expectedServerHash.contentEquals(serverResponse)) {
+                throw IOException("Incorrect PIN")
+            }
 
-        val signedSecret = NativeMoonlightClient.signSha256Rsa(identity.keyPem, clientSecret)
-            ?: throw IOException("RSA sign failed in phase 4")
-        val clientSecretResp = clientSecret + signedSecret
-        val step4Url = "http://$address:$httpPort/pair?uniqueid=$clientUniqueId&devicename=roth&updateState=1&clientpairingsecret=${bytesToHex(clientSecretResp)}"
-        val step4Xml = executeGet(plainClient, step4Url)
-        if (extractXmlTag(step4Xml, "paired") != "1") {
-            throw IOException("Pairing phase 4 rejected")
-        }
+            val signedSecret = pairingCrypto.signSha256Rsa(identity.keyPem, clientSecret)
+                ?: throw IOException("RSA sign failed in phase 4")
+            val clientSecretResp = clientSecret + signedSecret
+            val step4Url = "http://$address:$httpPort/pair?uniqueid=$clientUniqueId&devicename=$encodedDeviceName&updateState=1&clientpairingsecret=${bytesToHex(clientSecretResp)}"
+            val step4Xml = executeGet(plainClient, step4Url, trackKind = InFlightKind.PAIR)
+            if (extractXmlTag(step4Xml, "paired") != "1") {
+                throw IOException("Pairing phase 4 rejected")
+            }
 
-        val mtls = buildMtlsClient(identity)
-        val step5Url = "https://$address:$httpsPort/pair?uniqueid=$clientUniqueId&devicename=roth&updateState=1&phrase=pairchallenge"
-        val step5Xml = executeGet(mtls, step5Url)
-        if (extractXmlTag(step5Xml, "paired") != "1") {
-            throw IOException("Pairing phase 5 HTTPS challenge rejected")
+            val mtls = customHttpClient ?: buildMtlsClient(identity, serverCertPem)
+            val step5Scheme = if (customHttpClient != null) "http" else "https"
+            val step5Port = if (customHttpClient != null) httpPort else httpsPort
+            val step5Url = "$step5Scheme://$address:$step5Port/pair?uniqueid=$clientUniqueId&devicename=$encodedDeviceName&updateState=1&phrase=pairchallenge"
+            val step5Xml = executeGet(mtls, step5Url, trackKind = InFlightKind.PAIR)
+            if (extractXmlTag(step5Xml, "paired") != "1") {
+                throw IOException("Pairing phase 5 HTTPS challenge rejected")
+            }
+            return serverCertPem
+        } catch (t: Throwable) {
+            unpair(address, httpPort)
+            throw t
         }
-        return serverCertPem
     }
 
-    private fun executeGet(client: OkHttpClient, url: String, trackLaunch: Boolean = false): String {
+    private fun executeGet(client: OkHttpClient, url: String, trackKind: InFlightKind = InFlightKind.NONE): String {
         val req = Request.Builder().url(url).get().build()
         val call = client.newCall(req)
-        if (trackLaunch) {
-            inFlightLaunchCall.getAndSet(call)?.cancel()
+        val tracker = when (trackKind) {
+            InFlightKind.NONE -> null
+            InFlightKind.LAUNCH -> inFlightLaunchCall
+            InFlightKind.PAIR -> inFlightPairCall
         }
+        tracker?.getAndSet(call)?.cancel()
         return try {
             call.execute().use { resp ->
                 if (!resp.isSuccessful) throw IOException("Sunshine HTTP ${resp.code} for $url")
                 resp.body?.string().orEmpty()
             }
         } finally {
-            if (trackLaunch) {
-                inFlightLaunchCall.compareAndSet(call, null)
-            }
+            tracker?.compareAndSet(call, null)
         }
     }
 
-    internal fun buildMtlsClient(identity: NativeClientIdentity): OkHttpClient {
-        val key = MtlsClientKey(certPem = identity.certPem, keyPem = identity.keyPem)
+    internal fun buildMtlsClient(
+        identity: NativeClientIdentity,
+        pinnedServerCertPem: String = ""
+    ): OkHttpClient {
+        val key = MtlsClientKey(
+            certPem = identity.certPem,
+            keyPem = identity.keyPem,
+            pinnedServerCertPem = pinnedServerCertPem
+        )
         return mtlsClientCache.computeIfAbsent(key) { cacheKey ->
-            val certFactory = CertificateFactory.getInstance("X.509")
-            val cert = certFactory.generateCertificate(
-                ByteArrayInputStream(cacheKey.certPem.toByteArray(Charsets.UTF_8))
-            ) as X509Certificate
+            val cert = parseX509Certificate(cacheKey.certPem)
             val keyBase64 = cacheKey.keyPem
                 .replace("-----BEGIN PRIVATE KEY-----", "")
                 .replace("-----END PRIVATE KEY-----", "")
@@ -289,23 +403,76 @@ class SunshineHttpClient(
             val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
             kmf.init(ks, charArrayOf())
 
-            val trustAll = object : X509TrustManager {
+            val pinnedServerDer = cacheKey.pinnedServerCertPem
+                .takeIf { it.isNotBlank() }
+                ?.let { parseX509Certificate(it).encoded }
+
+            val trustManager = object : X509TrustManager {
                 override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                    if (pinnedServerDer == null) return
+                    if (chain == null || chain.size != 1 || !chain[0].encoded.contentEquals(pinnedServerDer)) {
+                        throw CertificateException("Server certificate mismatch")
+                    }
+                }
                 override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
             }
-            val ssl = SSLContext.getInstance("TLS")
-            ssl.init(kmf.keyManagers, arrayOf(trustAll), SecureRandom())
+            val socketFactory = NoResumptionSslSocketFactory(kmf.keyManagers, trustManager)
             plainClient.newBuilder()
                 .connectTimeout(8, TimeUnit.SECONDS)
                 .readTimeout(20, TimeUnit.SECONDS)
-                .sslSocketFactory(ssl.socketFactory, trustAll)
+                .sslSocketFactory(socketFactory, trustManager)
                 .hostnameVerifier { _, _ -> true }
                 .build()
         }
     }
 
+    private class NoResumptionSslSocketFactory(
+        private val keyManagers: Array<KeyManager>,
+        private val trustManager: X509TrustManager
+    ) : SSLSocketFactory() {
+        private val prototype: SSLSocketFactory = createFreshFactory()
+
+        private fun createFreshFactory(): SSLSocketFactory {
+            val ssl = SSLContext.getInstance("TLS")
+            ssl.init(keyManagers, arrayOf(trustManager), SecureRandom())
+            return ssl.socketFactory
+        }
+
+        override fun getDefaultCipherSuites(): Array<String> = prototype.defaultCipherSuites
+
+        override fun getSupportedCipherSuites(): Array<String> = prototype.supportedCipherSuites
+
+        override fun createSocket(): Socket = createFreshFactory().createSocket()
+
+        override fun createSocket(s: Socket?, host: String?, port: Int, autoClose: Boolean): Socket =
+            createFreshFactory().createSocket(s, host, port, autoClose)
+
+        override fun createSocket(host: String?, port: Int): Socket =
+            createFreshFactory().createSocket(host, port)
+
+        override fun createSocket(host: String?, port: Int, localHost: InetAddress?, localPort: Int): Socket =
+            createFreshFactory().createSocket(host, port, localHost, localPort)
+
+        override fun createSocket(host: InetAddress?, port: Int): Socket =
+            createFreshFactory().createSocket(host, port)
+
+        override fun createSocket(address: InetAddress?, port: Int, localAddress: InetAddress?, localPort: Int): Socket =
+            createFreshFactory().createSocket(address, port, localAddress, localPort)
+    }
+
+    private fun parseX509Certificate(certPem: String): X509Certificate {
+        val certFactory = CertificateFactory.getInstance("X.509")
+        return certFactory.generateCertificate(
+            ByteArrayInputStream(certPem.toByteArray(Charsets.UTF_8))
+        ) as X509Certificate
+    }
+
     companion object {
+        const val DEFAULT_DEVICE_NAME: String = "Enchron PICO"
+        const val PAIR_PHASE1_READ_TIMEOUT_SEC: Long = 180L
+        private const val UNPAIR_CONNECT_TIMEOUT_SEC: Long = 3L
+        private const val UNPAIR_READ_TIMEOUT_SEC: Long = 5L
         fun parseServerInfoXml(xml: String): SunshineServerInfo {
             return SunshineServerInfo(
                 hostname = extractXmlTag(xml, "hostname") ?: "Sunshine Host",

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +56,7 @@ import com.xiongzhipeng.enchron.designsystem.enchronGazeHighlight
 import com.xiongzhipeng.enchron.designsystem.EnchronButtonStyles
 import com.xiongzhipeng.enchron.designsystem.EnchronCircleIconButton
 import com.xiongzhipeng.enchron.designsystem.EnchronEmptyState
+import com.xiongzhipeng.enchron.designsystem.EnchronIcon
 import com.xiongzhipeng.enchron.designsystem.EnchronIconView
 import com.xiongzhipeng.enchron.designsystem.EnchronIcons
 import com.xiongzhipeng.enchron.designsystem.EnchronMediaCard
@@ -86,6 +88,15 @@ fun GameStreamingScreen(
     var contextMenuAppId by remember { mutableStateOf<Int?>(null) }
 
     val selectedHost = state.hosts.firstOrNull { it.id == state.selectedHostId }
+
+    LaunchedEffect(selectedHost?.id, selectedHost?.paired) {
+        val target = selectedHost
+        if (target != null && target.paired && state.apps.isEmpty() && !state.isLoadingApps) {
+            withContext(Dispatchers.IO) {
+                coordinator.refreshAppList(target.id)
+            }
+        }
+    }
 
     if (state.hosts.isEmpty()) {
         Box(
@@ -335,7 +346,7 @@ fun GameStreamingScreen(
                     ) {
                         FlowGridLayout(
                             modifier = Modifier.fillMaxWidth(),
-                            minItemWidth = DesignTokens.Card.gridMin
+                            minItemWidth = DesignTokens.Card.posterWidth
                         ) {
                             if (state.isLoadingApps && state.apps.isEmpty()) {
                                 repeat(3) {
@@ -347,6 +358,7 @@ fun GameStreamingScreen(
                             } else {
                                 PriorityAppSlot(
                                     label = stringResource(R.string.pico_steam_big_picture),
+                                    icon = EnchronIcons.BrandMoonlight,
                                     app = steamApp,
                                     onLaunch = { app ->
                                         coordinator.startStream(selectedHost.id, app)
@@ -355,6 +367,7 @@ fun GameStreamingScreen(
                                 )
                                 PriorityAppSlot(
                                     label = stringResource(R.string.str_entry_f48d33),
+                                    icon = EnchronIcons.DesktopHost,
                                     app = desktopApp,
                                     onLaunch = { app ->
                                         coordinator.startStream(selectedHost.id, app)
@@ -368,8 +381,8 @@ fun GameStreamingScreen(
                                             subtitle = null,
                                             hoverMetaLeading = if (app.isHdrSupported) stringResource(R.string.pico_hdr) else null,
                                             fallbackIcon = EnchronIcons.DesktopHost,
-                                            cardWidth = DesignTokens.Card.gridMin,
-                                            cardHeight = DesignTokens.Card.thumbnailHeight,
+                                            cardWidth = DesignTokens.Card.posterWidth,
+                                            cardHeight = DesignTokens.Card.posterHeight,
                                             tag = "MoonlightApp_${app.id}",
                                             onClick = {
                                                 coordinator.startStream(selectedHost.id, app)
@@ -418,7 +431,7 @@ fun GameStreamingScreen(
     val pin = state.pendingPin
     if (!pin.isNullOrBlank()) {
         AlertDialog(
-            onDismissRequest = {},
+            onDismissRequest = { coordinator.cancelPairing() },
             title = {
                 Text(
                     text = stringResource(R.string.pico_enter_pin_on_host),
@@ -447,9 +460,17 @@ fun GameStreamingScreen(
             buttons = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     CircularProgressIndicator()
+                    Button(
+                        onClick = { coordinator.cancelPairing() },
+                        colors = EnchronButtonStyles.neutral(),
+                        modifier = Modifier.semantics { testTag = "MoonlightPairingCancelButton" }
+                    ) {
+                        Text(text = stringResource(R.string.str_entry_2cd0f3))
+                    }
                 }
             }
         )
@@ -459,6 +480,7 @@ fun GameStreamingScreen(
 @Composable
 private fun PriorityAppSlot(
     label: String,
+    icon: EnchronIcon,
     app: MoonlightAppEntry?,
     onLaunch: (MoonlightAppEntry) -> Unit
 ) {
@@ -466,52 +488,46 @@ private fun PriorityAppSlot(
         EnchronMediaCard(
             title = label,
             subtitle = null,
-            fallbackIcon = EnchronIcons.DesktopHost,
-            cardWidth = DesignTokens.Card.gridMin,
-            cardHeight = DesignTokens.Card.thumbnailHeight,
+            fallbackIcon = icon,
+            cardWidth = DesignTokens.Card.posterWidth,
+            cardHeight = DesignTokens.Card.posterHeight,
             tag = "MoonlightApp_${app.id}",
             onClick = { onLaunch(app) }
         )
     } else {
-        Column(
+        Box(
             modifier = Modifier
-                .width(DesignTokens.Card.gridMin)
-                .alpha(0.55f),
-            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)
+                .width(DesignTokens.Card.posterWidth)
+                .height(DesignTokens.Card.posterHeight)
+                .alpha(0.55f)
+                .clip(DesignTokens.ShapeToken.card)
+                .background(DesignTokens.Surface.detailLightCardFill)
+                .border(DesignTokens.Stroke.subtle, DesignTokens.Surface.detailLightDivider, DesignTokens.ShapeToken.card)
+                .padding(DesignTokens.Spacing.md),
+            contentAlignment = Alignment.TopStart
         ) {
-            Box(
-                modifier = Modifier
-                    .width(DesignTokens.Card.gridMin)
-                    .height(DesignTokens.Card.thumbnailHeight)
-                    .clip(DesignTokens.ShapeToken.card)
-                    .background(DesignTokens.Surface.detailLightCardFill)
-                    .border(DesignTokens.Stroke.subtle, DesignTokens.Surface.detailLightDivider, DesignTokens.ShapeToken.card),
-                contentAlignment = Alignment.Center
+            Column(
+                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)
-                ) {
-                    EnchronIconView(
-                        icon = EnchronIcons.DesktopHost,
-                        contentDescription = null,
-                        tint = EnchronVibrant.tertiaryText,
-                        modifier = Modifier.size(DesignTokens.Interactive.regular)
-                    )
-                    Text(
-                        text = stringResource(R.string.pico_host_app_unavailable),
-                        style = PicoTheme.typography.bodySmall,
-                        color = EnchronVibrant.tertiaryText
-                    )
-                }
+                EnchronIconView(
+                    icon = icon,
+                    contentDescription = null,
+                    tint = EnchronVibrant.tertiaryText,
+                    modifier = Modifier.size(DesignTokens.Interactive.regular)
+                )
+                Text(
+                    text = label,
+                    style = PicoTheme.typography.titleSmall,
+                    color = EnchronVibrant.secondaryText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = stringResource(R.string.pico_host_app_unavailable),
+                    style = PicoTheme.typography.bodySmall,
+                    color = EnchronVibrant.tertiaryText
+                )
             }
-            Text(
-                text = label,
-                style = PicoTheme.typography.titleSmall,
-                color = EnchronVibrant.secondaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

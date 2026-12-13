@@ -28,6 +28,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 private val MOONLIGHT_TRACE_AVAILABLE: Boolean = try {
@@ -142,6 +143,7 @@ class MoonlightStreamCoordinator(
 
     private val videoFrameCounter = AtomicLong(0L)
     private val audioFrameCounter = AtomicLong(0L)
+    private val pairCancelled = AtomicBoolean(false)
 
     fun ensureClientIdentity(): NativeClientIdentity {
         cachedIdentity?.let { if (it.ok) return it }
@@ -199,13 +201,31 @@ class MoonlightStreamCoordinator(
         }.getOrNull()
     }
 
+    fun cancelPairing() {
+        pairCancelled.set(true)
+        httpClient.cancelInFlightPair()
+        _state.value = _state.value.copy(
+            pendingPin = null,
+            statusMessage = null
+        )
+    }
+
     fun pairHost(hostId: String, explicitPin: String? = null): Boolean {
         val host = hostStore.get(hostId) ?: return false
+        httpClient.cancelInFlightPair()
+        pairCancelled.set(false)
         val pin = explicitPin ?: "%04d".format(random.nextInt(10000))
         _state.value = _state.value.copy(pendingPin = pin, statusMessage = "Pairing PIN: $pin")
         return runCatching {
             val id = ensureClientIdentity()
-            val serverCertPem = httpClient.pairWithPin(host.address, host.httpPort, host.httpsPort, pin, id)
+            val serverCertPem = httpClient.pairWithPin(
+                address = host.address,
+                httpPort = host.httpPort,
+                httpsPort = host.httpsPort,
+                pin = pin,
+                identity = id,
+                appVersion = host.appVersion
+            )
             val updated = host.copy(paired = true, serverCertPem = serverCertPem)
             hostStore.upsert(updated)
             _state.value = _state.value.copy(
@@ -215,10 +235,17 @@ class MoonlightStreamCoordinator(
             )
             true
         }.onFailure { err ->
-            _state.value = _state.value.copy(
-                pendingPin = null,
-                statusMessage = "Pairing failed: ${err.message}"
-            )
+            if (pairCancelled.getAndSet(false)) {
+                _state.value = _state.value.copy(
+                    pendingPin = null,
+                    statusMessage = null
+                )
+            } else {
+                _state.value = _state.value.copy(
+                    pendingPin = null,
+                    statusMessage = "Pairing failed: ${err.message}"
+                )
+            }
         }.getOrDefault(false)
     }
 
@@ -501,6 +528,7 @@ class MoonlightStreamCoordinator(
         synchronized(prewarmLock) {
             initialStateSynced = true
         }
+        cancelPairing()
         disconnectStream(quitHostApp = false)
         stopDiscovery()
         hostStore.clear()
