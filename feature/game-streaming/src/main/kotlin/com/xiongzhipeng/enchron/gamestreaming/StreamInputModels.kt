@@ -10,6 +10,11 @@ class StreamMouseMotion {
     private var pendingX: Float = 0f
     private var pendingY: Float = 0f
 
+    fun reset() {
+        pendingX = 0f
+        pendingY = 0f
+    }
+
     fun screenDelta(rawX: Float, rawY: Float): StreamIntDelta {
         pendingX += rawX / SPEED_DIVISOR
         pendingY += -rawY / SPEED_DIVISOR
@@ -29,6 +34,10 @@ class StreamMouseMotion {
 class StreamHighResScrollAccumulator {
     private var pending: Float = 0f
 
+    fun reset() {
+        pending = 0f
+    }
+
     fun units(axisValue: Float): Int {
         pending += axisValue
         val whole = truncate(pending)
@@ -40,6 +49,10 @@ class StreamHighResScrollAccumulator {
 
 class StreamScrollAccumulator {
     private var pending: Float = 0f
+
+    fun reset() {
+        pending = 0f
+    }
 
     fun clicks(axisValue: Float): Int {
         pending += axisValue
@@ -74,6 +87,15 @@ class StreamAbsoluteCursor {
         pendingY -= wholeY
         x = (x + wholeX / width.toFloat()).coerceIn(0f, 1f)
         y = (y + wholeY / height.toFloat()).coerceIn(0f, 1f)
+        return StreamFloatPosition(x, y)
+    }
+
+    fun positionFromView(viewX: Float, viewY: Float, viewWidth: Int, viewHeight: Int): StreamFloatPosition? {
+        if (viewWidth <= 0 || viewHeight <= 0) return null
+        pendingX = 0f
+        pendingY = 0f
+        x = (viewX / viewWidth.toFloat()).coerceIn(0f, 1f)
+        y = (viewY / viewHeight.toFloat()).coerceIn(0f, 1f)
         return StreamFloatPosition(x, y)
     }
 

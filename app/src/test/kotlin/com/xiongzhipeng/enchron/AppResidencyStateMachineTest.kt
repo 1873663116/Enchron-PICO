@@ -550,6 +550,51 @@ class AppResidencyStateMachineTest {
     }
 
     @Test
+    fun playerWindowDestroyedInvokesStreamingStopEvenWithoutExternalSession() {
+        val fakeActions = object : SpatialContainerPlatformActions {
+            override fun openPlayerWindow() = Unit
+            override fun minimizeBrowseWindow() = Unit
+            override fun restoreBrowseWindow(): Boolean = false
+            override fun restoreOrOpenPlayerWindow() = Unit
+            override fun minimizePlayerWindow() = Unit
+            override fun closePlayerWindow() = Unit
+            override suspend fun openStage(style: StageStyle, surroundings: ImmersiveSurroundingsEffect) = Unit
+            override suspend fun closeStage() = Unit
+            override fun launchMainBrowseActivity() = Unit
+            override fun finishActivity(activity: Activity) = Unit
+        }
+        var streamingStopCalls = 0
+        val dummyContext: Context = ContextWrapper(null)
+        val coordinator = EnchronContainerCoordinator(
+            appContext = dummyContext,
+            playbackRuntime = null,
+            scopeDispatcher = Dispatchers.Unconfined,
+            platformActions = fakeActions,
+            transitionStepDelayMs = 0L,
+            stageTransitionDelayMs = 0L,
+            exitStageDelayMs = 0L,
+            onStreamingStopRequested = { streamingStopCalls += 1 }
+        )
+        coordinator.openPlayerWindow()
+        coordinator.dispatch(
+            ResidencyAction.ContainerUnstagedOrStopped(
+                kind = ContainerKind.PLAYER_WINDOW,
+                isInteractive = true
+            )
+        )
+        assertEquals(0, streamingStopCalls)
+
+        coordinator.dispatch(
+            ResidencyAction.ContainerDestroyed(
+                kind = ContainerKind.PLAYER_WINDOW,
+                isFinishing = true
+            )
+        )
+        assertEquals(1, streamingStopCalls)
+        assertEquals(AppResidencyPhase.BROWSING, coordinator.residencyState.value.phase)
+    }
+
+    @Test
     fun fiveHundredStepStatefulFuzzPreservesAllSixTlaInvariants() {
         val rng = Random(20261209L)
         var state = AppResidencyState()

@@ -21,8 +21,8 @@ import com.pico.spatial.ui.platform.containers.restoreWindowContainer
 import com.xiongzhipeng.enchron.designsystem.ArtworkStore
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
-import com.xiongzhipeng.enchron.gamestreaming.MoonlightSessionState
 import com.xiongzhipeng.enchron.gamestreaming.MoonlightStreamCoordinator
+import com.xiongzhipeng.enchron.gamestreaming.StreamSessionActivity
 import com.xiongzhipeng.enchron.medialibrary.FilesBrowsingController
 import com.xiongzhipeng.enchron.medialibrary.LibraryController
 import com.xiongzhipeng.enchron.mediaserver.MediaServerController
@@ -277,7 +277,11 @@ class EnchronContainerCoordinator(
     private val enterCutoverDurationMs: Long = (PlaybackPresentationTransitionAppearance.TARGET_FADE_DURATION_SECONDS * 1000.0).toLong(),
     private val exitCutoverDurationMs: Long = 280L,
     internal val pipelineSnapshotOverride: (() -> PlaybackPipelineSnapshot)? = null,
-    internal val onPausedRefreshRequested: (() -> Unit)? = null
+    internal val onPausedRefreshRequested: (() -> Unit)? = null,
+    private val onStreamingStopRequested: (() -> Unit)? = null,
+    private val onStreamingSuspendRequested: (() -> Unit)? = null,
+    private val onStreamingResumeRequested: (() -> Unit)? = null,
+    private val onAwaitStreamingStopCompletion: ((Long) -> Unit)? = null
 ) {
     private val mainScope = CoroutineScope(SupervisorJob() + scopeDispatcher)
     private val stateLock = Any()
@@ -296,6 +300,7 @@ class EnchronContainerCoordinator(
     private var closingPlayerActivityRef: WeakReference<Activity>? = null
     private val activityRefs = ConcurrentHashMap<ContainerKind, WeakReference<Activity>>()
     private val activityKinds = Collections.synchronizedMap(WeakHashMap<Activity, ContainerKind>())
+    private val boundContainers = Collections.synchronizedMap(WeakHashMap<Activity, SpatialContainer>())
     private val containerObservedAlive = Collections.synchronizedSet(
         Collections.newSetFromMap(WeakHashMap<Activity, Boolean>())
     )
@@ -408,11 +413,13 @@ class EnchronContainerCoordinator(
                 if (kind == ContainerKind.PLAYER_WINDOW && closingPlayerActivityRef?.get() === activity) {
                     closingPlayerActivityRef = null
                     containerObservedAlive.remove(activity)
+                    boundContainers.remove(activity)
                     return
                 }
                 val currentRef = activityRefs[kind]?.get()
                 if (currentRef != null && currentRef !== activity) {
                     containerObservedAlive.remove(activity)
+                    boundContainers.remove(activity)
                     return
                 }
                 if (currentRef === activity) {
@@ -426,12 +433,20 @@ class EnchronContainerCoordinator(
                 }
                 val containerClosed = isSpatialContainerClosed(activity)
                 containerObservedAlive.remove(activity)
+                boundContainers.remove(activity)
+                val isClosing = activity.isFinishing || containerClosed
                 dispatch(
                     ResidencyAction.ContainerDestroyed(
                         kind = kind,
-                        isFinishing = activity.isFinishing || containerClosed
+                        isFinishing = isClosing
                     )
                 )
+                if (kind == ContainerKind.PLAYER_WINDOW || kind == ContainerKind.IMMERSIVE_STAGE) {
+                    if (isClosing && _residencyState.value.internalTransition == InternalTransitionKind.OPENING_PLAYER) {
+                        onStreamingStopRequested?.invoke()
+                    }
+                    onAwaitStreamingStopCompletion?.invoke(HOST_QUIT_DESTROY_WAIT_MS)
+                }
             }
         })
 
@@ -464,9 +479,16 @@ class EnchronContainerCoordinator(
         )
     }
 
-    fun bindContainerActivity(kind: ContainerKind, activity: Activity) {
+    fun bindContainerActivity(
+        kind: ContainerKind,
+        activity: Activity,
+        container: SpatialContainer? = null
+    ) {
         activityRefs[kind] = WeakReference(activity)
         activityKinds[activity] = kind
+        if (container != null) {
+            boundContainers[activity] = container
+        }
         markContainerAliveIfPresent(activity)
         if (kind == ContainerKind.IMMERSIVE_STAGE) {
             stageContainerStaged.set(true)
@@ -495,6 +517,25 @@ class EnchronContainerCoordinator(
     }
 
     private fun isSpatialContainerClosed(activity: Activity): Boolean {
+        val bound = boundContainers[activity]
+        if (bound != null) {
+            val alive = runCatching {
+                bound.javaClass.getMethod("getAlive\$spatialsdk_core_core").invoke(bound) as? Boolean
+            }.getOrNull()
+            if (alive == false) return true
+            val containerId = runCatching {
+                bound.javaClass.getMethod("getContainerId\$spatialsdk_core_core").invoke(bound) as? Int
+            }.getOrNull()
+            if (containerId != null) {
+                val inRegistry = runCatching {
+                    val mgrClass = Class.forName("com.pico.spatial.core.container.SpatialContainerManager")
+                    val instance = mgrClass.getField("INSTANCE").get(null)
+                    val map = mgrClass.getMethod("getContainers\$spatialsdk_core_core").invoke(instance) as? Map<*, *>
+                    map?.containsKey(containerId)
+                }.getOrNull()
+                if (inRegistry == false) return true
+            }
+        }
         if (!containerObservedAlive.contains(activity)) return false
         return retrieveSpatialContainer(activity) == null
     }
@@ -645,7 +686,12 @@ class EnchronContainerCoordinator(
             }
             rt.allowPresentationSourceRendererRelease()
             syncFromPlaybackRuntimeIfAvailable()
-            val emitted = dispatch(ResidencyAction.EnterImmersiveStage, targetPresentation)
+            val enterAction = if (rt.uiState.value.externalSession != null) {
+                ResidencyAction.EnterImmersiveStageRetainingPlayer
+            } else {
+                ResidencyAction.EnterImmersiveStage
+            }
+            val emitted = dispatch(enterAction, targetPresentation)
             if (emitted.none { it is ResidencyEffect.OpenStage }) {
                 rt.rollbackPresentationTransition()
             } else {
@@ -724,9 +770,11 @@ class EnchronContainerCoordinator(
         action: ResidencyAction,
         presentation: PlaybackPresentation? = null
     ): List<ResidencyEffect> {
+        val previousForeground: AppForegroundState
         val effects: List<ResidencyEffect>
         val nextState: AppResidencyState
         synchronized(stateLock) {
+            previousForeground = _residencyState.value.appForeground
             val (reduced, emitted) = AppResidencyReducer.reduce(_residencyState.value, action)
             nextState = reduced
             effects = emitted
@@ -736,6 +784,14 @@ class EnchronContainerCoordinator(
         if (effects.isNotEmpty()) {
             executeEffects(effects, nextState, presentation ?: lastStagePresentation)
         }
+        if (previousForeground != AppForegroundState.FOREGROUND &&
+            nextState.appForeground == AppForegroundState.FOREGROUND &&
+            nextState.phase != AppResidencyPhase.BROWSING &&
+            nextState.phase != AppResidencyPhase.CLOSING &&
+            playbackRuntime?.uiState?.value?.externalSession != null
+        ) {
+            onStreamingResumeRequested?.invoke()
+        }
         return effects
     }
 
@@ -743,10 +799,15 @@ class EnchronContainerCoordinator(
         for (effect in effects) {
             when (effect) {
                 ResidencyEffect.PausePlaybackAndFlushProgress -> {
-                    playbackRuntime?.pause()
-                    playbackRuntime?.flushViewingProgress()
+                    if (playbackRuntime?.uiState?.value?.externalSession != null) {
+                        onStreamingSuspendRequested?.invoke()
+                    } else {
+                        playbackRuntime?.pause()
+                        playbackRuntime?.flushViewingProgress()
+                    }
                 }
                 ResidencyEffect.StopPlaybackAndFlushProgress -> {
+                    onStreamingStopRequested?.invoke()
                     if (playbackRuntime?.uiState?.value?.isActive == true) {
                         playbackRuntime.flushViewingProgress()
                         playbackRuntime.stopPlayback()
@@ -1231,6 +1292,7 @@ class EnchronContainerCoordinator(
         const val STAGE_READY_TIMEOUT_MS: Long = 1_500L
         const val FIRST_FRAME_SETTLE_TIMEOUT_MS: Long = 1_200L
         const val PLAYER_REOPEN_TEARDOWN_TIMEOUT_MS: Long = 750L
+        const val HOST_QUIT_DESTROY_WAIT_MS: Long = 3_000L
     }
 }
 
@@ -1377,7 +1439,7 @@ class EnchronAppGraph(
     val moonlightCoordinator: MoonlightStreamCoordinator by moonlightCoordinatorLazy
     val isMoonlightStreamingActive: Boolean
         get() = moonlightCoordinatorLazy.isInitialized() &&
-            moonlightCoordinator.state.value.session.state == MoonlightSessionState.STREAMING
+            moonlightCoordinator.isStreamingSessionActive()
 
     private val preferencesSyncLock = Any()
     @Volatile
@@ -1391,7 +1453,29 @@ class EnchronAppGraph(
         appContext = appContext,
         playbackRuntime = playbackRuntime,
         scopeDispatcher = mainDispatcher,
-        playbackDimmingProvider = { _preferences.value.lowerAmbientBrightness }
+        playbackDimmingProvider = { _preferences.value.lowerAmbientBrightness },
+        onStreamingStopRequested = {
+            if (moonlightCoordinatorLazy.isInitialized() && moonlightCoordinator.hasActiveOrPendingStream()) {
+                moonlightCoordinator.endStream()
+            }
+        },
+        onStreamingSuspendRequested = {
+            if (moonlightCoordinatorLazy.isInitialized()) {
+                moonlightCoordinator.suspendActiveStream()
+            }
+        },
+        onStreamingResumeRequested = {
+            if (moonlightCoordinatorLazy.isInitialized() &&
+                moonlightCoordinator.state.value.sessionSnapshot.activity == StreamSessionActivity.SUSPENDED
+            ) {
+                moonlightCoordinator.resumeSuspendedStream()
+            }
+        },
+        onAwaitStreamingStopCompletion = { timeoutMs ->
+            if (moonlightCoordinatorLazy.isInitialized()) {
+                moonlightCoordinator.awaitPendingHostQuit(timeoutMs)
+            }
+        }
     )
     private val graphScope = CoroutineScope(SupervisorJob() + mainDispatcher)
     private val ioPrewarmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

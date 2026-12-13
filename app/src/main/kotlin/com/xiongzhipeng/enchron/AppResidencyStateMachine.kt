@@ -34,6 +34,7 @@ enum class InternalTransitionKind {
 sealed interface ResidencyAction {
     data object OpenPlaybackWindow : ResidencyAction
     data object EnterImmersiveStage : ResidencyAction
+    data object EnterImmersiveStageRetainingPlayer : ResidencyAction
     data object ExitImmersiveStageToPlayer : ResidencyAction
     data object ClosePlaybackToBrowse : ResidencyAction
     data object CloseEnvironmentPreview : ResidencyAction
@@ -137,7 +138,8 @@ object AppResidencyReducer {
         }
         return when (action) {
             ResidencyAction.OpenPlaybackWindow -> reduceOpenPlaybackWindow(state)
-            ResidencyAction.EnterImmersiveStage -> reduceEnterImmersiveStage(state)
+            ResidencyAction.EnterImmersiveStage -> reduceEnterImmersiveStage(state, retainPlayerWindow = false)
+            ResidencyAction.EnterImmersiveStageRetainingPlayer -> reduceEnterImmersiveStage(state, retainPlayerWindow = true)
             ResidencyAction.ExitImmersiveStageToPlayer -> reduceExitImmersiveStageToPlayer(state)
             ResidencyAction.ClosePlaybackToBrowse -> reduceClosePlaybackToBrowse(state)
             ResidencyAction.CloseEnvironmentPreview -> reduceCloseEnvironmentPreview(state)
@@ -194,7 +196,8 @@ object AppResidencyReducer {
     }
 
     private fun reduceEnterImmersiveStage(
-        state: AppResidencyState
+        state: AppResidencyState,
+        retainPlayerWindow: Boolean = false
     ): Pair<AppResidencyState, List<ResidencyEffect>> {
         if (state.appForeground != AppForegroundState.FOREGROUND) {
             return state to emptyList()
@@ -214,7 +217,7 @@ object AppResidencyReducer {
                     val next = state.copy(
                         phase = AppResidencyPhase.PLAYING_STAGE,
                         browseVisible = false,
-                        playerWindowAlive = false,
+                        playerWindowAlive = if (retainPlayerWindow) state.playerWindowAlive else false,
                         stageAlive = true,
                         environmentPreviewOpen = false,
                         audioActive = true,
@@ -236,20 +239,27 @@ object AppResidencyReducer {
                 val next = state.copy(
                     phase = targetPhase,
                     browseVisible = false,
-                    playerWindowAlive = false,
+                    playerWindowAlive = retainPlayerWindow,
                     stageAlive = true,
                     environmentPreviewOpen = false,
                     internalTransition = InternalTransitionKind.ENTERING_STAGE
                 )
-                next to listOf(
-                    ResidencyEffect.OpenStage,
-                    ResidencyEffect.MinimizePlayerWindow,
-                    ResidencyEffect.MinimizeBrowseWindow
-                )
+                val effects = buildList {
+                    add(ResidencyEffect.OpenStage)
+                    if (!retainPlayerWindow) {
+                        add(ResidencyEffect.MinimizePlayerWindow)
+                    }
+                    add(ResidencyEffect.MinimizeBrowseWindow)
+                }
+                next to effects
             }
             AppResidencyPhase.PLAYING_STAGE,
             AppResidencyPhase.PAUSED_STAGE -> {
-                state.copy(browseVisible = false, stageAlive = true, playerWindowAlive = false) to listOf(
+                state.copy(
+                    browseVisible = false,
+                    stageAlive = true,
+                    playerWindowAlive = if (retainPlayerWindow) state.playerWindowAlive else false
+                ) to listOf(
                     ResidencyEffect.OpenStage,
                     ResidencyEffect.MinimizeBrowseWindow
                 )
@@ -642,11 +652,15 @@ object AppResidencyReducer {
                             hasActiveSession = false,
                             internalTransition = InternalTransitionKind.CLOSING_TO_BROWSE
                         )
-                        next to listOf(
-                            ResidencyEffect.StopPlaybackAndFlushProgress,
-                            ResidencyEffect.CloseStage,
-                            ResidencyEffect.RestoreBrowseWindow
-                        )
+                        val effects = buildList {
+                            add(ResidencyEffect.StopPlaybackAndFlushProgress)
+                            add(ResidencyEffect.CloseStage)
+                            if (state.playerWindowAlive) {
+                                add(ResidencyEffect.ClosePlayerWindow)
+                            }
+                            add(ResidencyEffect.RestoreBrowseWindow)
+                        }
+                        next to effects
                     }
                     AppResidencyPhase.BROWSING -> {
                         if (state.environmentPreviewOpen || state.stageAlive) {
@@ -724,6 +738,25 @@ object AppResidencyReducer {
                         )
                         next to listOf(ResidencyEffect.PausePlaybackAndFlushProgress)
                     }
+                } else if ((state.phase == AppResidencyPhase.PLAYING_STAGE ||
+                        state.phase == AppResidencyPhase.PAUSED_STAGE) &&
+                    state.playerWindowAlive &&
+                    action.isFinishing
+                ) {
+                    val next = state.copy(
+                        phase = AppResidencyPhase.CLOSING,
+                        stageAlive = false,
+                        environmentPreviewOpen = false,
+                        playerWindowAlive = false,
+                        audioActive = false,
+                        hasActiveSession = false,
+                        internalTransition = InternalTransitionKind.CLOSING_TO_BROWSE
+                    )
+                    next to listOf(
+                        ResidencyEffect.StopPlaybackAndFlushProgress,
+                        ResidencyEffect.CloseStage,
+                        ResidencyEffect.RestoreBrowseWindow
+                    )
                 } else {
                     state to emptyList()
                 }
@@ -753,10 +786,14 @@ object AppResidencyReducer {
                             hasActiveSession = false,
                             internalTransition = InternalTransitionKind.CLOSING_TO_BROWSE
                         )
-                        next to listOf(
-                            ResidencyEffect.StopPlaybackAndFlushProgress,
-                            ResidencyEffect.RestoreBrowseWindow
-                        )
+                        val effects = buildList {
+                            add(ResidencyEffect.StopPlaybackAndFlushProgress)
+                            if (state.playerWindowAlive) {
+                                add(ResidencyEffect.ClosePlayerWindow)
+                            }
+                            add(ResidencyEffect.RestoreBrowseWindow)
+                        }
+                        next to effects
                     }
                     state.phase == AppResidencyPhase.BROWSING && (state.environmentPreviewOpen || state.stageAlive) -> {
                         state.copy(

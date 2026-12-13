@@ -1,6 +1,9 @@
 #include "enchron_jni_common.h"
 
+#include <android/log.h>
+#include <arpa/inet.h>
 #include <pthread.h>
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -19,7 +22,9 @@
 
 typedef struct MoonlightGlobalState {
     pthread_mutex_t conn_lock;
-    pthread_mutex_t lock;
+    pthread_mutex_t cb_lock;
+    pthread_mutex_t video_lock;
+    pthread_mutex_t audio_lock;
     jobject callback_ref;
     jmethodID on_video_setup_mid;
     jmethodID on_video_frame_mid;
@@ -31,6 +36,10 @@ typedef struct MoonlightGlobalState {
     jmethodID on_connection_started_mid;
     jmethodID on_connection_terminated_mid;
     jmethodID on_rumble_mid;
+    jmethodID on_rumble_triggers_mid;
+    jmethodID on_set_motion_event_state_mid;
+    jmethodID on_set_controller_led_mid;
+    jmethodID on_connection_status_update_mid;
     jmethodID on_hdr_mode_mid;
     OpusMSDecoder *opus_decoder;
     int audio_sample_rate;
@@ -44,25 +53,78 @@ typedef struct MoonlightGlobalState {
 
 static MoonlightGlobalState g_ml = {
     .conn_lock = PTHREAD_MUTEX_INITIALIZER,
-    .lock = PTHREAD_MUTEX_INITIALIZER
+    .cb_lock = PTHREAD_MUTEX_INITIALIZER,
+    .video_lock = PTHREAD_MUTEX_INITIALIZER,
+    .audio_lock = PTHREAD_MUTEX_INITIALIZER
 };
+
+static bool acquire_callback_local_ref(
+    JNIEnv *env,
+    jobject *out_ref,
+    const jmethodID *mid_slot,
+    jmethodID *out_mid
+) {
+    *out_ref = NULL;
+    *out_mid = NULL;
+    if (!env || !mid_slot) {
+        return false;
+    }
+    pthread_mutex_lock(&g_ml.cb_lock);
+    jobject local_ref = g_ml.callback_ref ? (*env)->NewLocalRef(env, g_ml.callback_ref) : NULL;
+    jmethodID mid = local_ref ? *mid_slot : NULL;
+    pthread_mutex_unlock(&g_ml.cb_lock);
+    if (!local_ref || !mid) {
+        if (local_ref) {
+            (*env)->DeleteLocalRef(env, local_ref);
+        }
+        return false;
+    }
+    *out_ref = local_ref;
+    *out_mid = mid;
+    return true;
+}
+
+static void clear_callbacks_locked(JNIEnv *env) {
+    if (g_ml.callback_ref) {
+        (*env)->DeleteGlobalRef(env, g_ml.callback_ref);
+        g_ml.callback_ref = NULL;
+    }
+    g_ml.on_video_setup_mid = NULL;
+    g_ml.on_video_frame_mid = NULL;
+    g_ml.on_audio_init_mid = NULL;
+    g_ml.on_audio_samples_mid = NULL;
+    g_ml.on_stage_starting_mid = NULL;
+    g_ml.on_stage_complete_mid = NULL;
+    g_ml.on_stage_failed_mid = NULL;
+    g_ml.on_connection_started_mid = NULL;
+    g_ml.on_connection_terminated_mid = NULL;
+    g_ml.on_rumble_mid = NULL;
+    g_ml.on_rumble_triggers_mid = NULL;
+    g_ml.on_set_motion_event_state_mid = NULL;
+    g_ml.on_set_controller_led_mid = NULL;
+    g_ml.on_connection_status_update_mid = NULL;
+    g_ml.on_hdr_mode_mid = NULL;
+}
 
 static int ml_video_setup(int videoFormat, int width, int height, int redrawRate, void *context, int drFlags) {
     (void)context;
     (void)drFlags;
     int did_attach = 0;
     JNIEnv *env = enchron_attach_env(&did_attach);
-    if (env && g_ml.callback_ref && g_ml.on_video_setup_mid) {
+    jobject cb = NULL;
+    jmethodID mid = NULL;
+    if (acquire_callback_local_ref(env, &cb, &g_ml.on_video_setup_mid, &mid)) {
         (*env)->CallVoidMethod(
             env,
-            g_ml.callback_ref,
-            g_ml.on_video_setup_mid,
+            cb,
+            mid,
             (jint)videoFormat,
             (jint)width,
             (jint)height,
             (jint)redrawRate
         );
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        (*env)->DeleteLocalRef(env, cb);
     }
     enchron_detach_env(did_attach);
     return 0;
@@ -72,22 +134,34 @@ static void ml_video_start(void) {}
 static void ml_video_stop(void) {}
 
 static void ml_video_cleanup(void) {
-    pthread_mutex_lock(&g_ml.lock);
+    pthread_mutex_lock(&g_ml.video_lock);
     free(g_ml.video_buf);
     g_ml.video_buf = NULL;
     g_ml.video_buf_cap = 0;
-    pthread_mutex_unlock(&g_ml.lock);
+    pthread_mutex_unlock(&g_ml.video_lock);
 }
 
 static int ml_video_submit_du(PDECODE_UNIT decodeUnit) {
     if (!decodeUnit || decodeUnit->fullLength <= 0) {
         return DR_OK;
     }
-    pthread_mutex_lock(&g_ml.lock);
+    int did_attach = 0;
+    JNIEnv *env = enchron_attach_env(&did_attach);
+    jobject cb = NULL;
+    jmethodID mid = NULL;
+    if (!acquire_callback_local_ref(env, &cb, &g_ml.on_video_frame_mid, &mid)) {
+        enchron_detach_env(did_attach);
+        return DR_OK;
+    }
+
+    jbyteArray arr = NULL;
+    pthread_mutex_lock(&g_ml.video_lock);
     if (g_ml.video_buf_cap < decodeUnit->fullLength) {
         uint8_t *grown = (uint8_t *)realloc(g_ml.video_buf, (size_t)decodeUnit->fullLength);
         if (!grown) {
-            pthread_mutex_unlock(&g_ml.lock);
+            pthread_mutex_unlock(&g_ml.video_lock);
+            (*env)->DeleteLocalRef(env, cb);
+            enchron_detach_env(did_attach);
             return DR_NEED_IDR;
         }
         g_ml.video_buf = grown;
@@ -100,35 +174,35 @@ static int ml_video_submit_du(PDECODE_UNIT decodeUnit) {
             offset += entry->length;
         }
     }
-    jobject cb = g_ml.callback_ref;
-    jmethodID mid = g_ml.on_video_frame_mid;
-    int did_attach = 0;
-    JNIEnv *env = (cb && mid) ? enchron_attach_env(&did_attach) : NULL;
-    int result = DR_OK;
-    if (env) {
-        jbyteArray arr = (*env)->NewByteArray(env, offset);
-        if (arr) {
-            (*env)->SetByteArrayRegion(env, arr, 0, offset, (const jbyte *)g_ml.video_buf);
-            jint rc = (*env)->CallIntMethod(
-                env,
-                cb,
-                mid,
-                arr,
-                (jint)decodeUnit->frameType,
-                (jlong)decodeUnit->presentationTimeUs,
-                (jlong)decodeUnit->rtpTimestamp
-            );
-            (*env)->DeleteLocalRef(env, arr);
-            if ((*env)->ExceptionCheck(env)) {
-                (*env)->ExceptionClear(env);
-                result = DR_NEED_IDR;
-            } else {
-                result = (int)rc;
-            }
-        }
-        enchron_detach_env(did_attach);
+    arr = (*env)->NewByteArray(env, offset);
+    if (arr) {
+        (*env)->SetByteArrayRegion(env, arr, 0, offset, (const jbyte *)g_ml.video_buf);
+    } else if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
     }
-    pthread_mutex_unlock(&g_ml.lock);
+    pthread_mutex_unlock(&g_ml.video_lock);
+
+    int result = DR_NEED_IDR;
+    if (arr) {
+        jint rc = (*env)->CallIntMethod(
+            env,
+            cb,
+            mid,
+            arr,
+            (jint)decodeUnit->frameType,
+            (jlong)decodeUnit->presentationTimeUs,
+            (jlong)decodeUnit->rtpTimestamp
+        );
+        (*env)->DeleteLocalRef(env, arr);
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+            result = DR_NEED_IDR;
+        } else {
+            result = (int)rc;
+        }
+    }
+    (*env)->DeleteLocalRef(env, cb);
+    enchron_detach_env(did_attach);
     return result;
 }
 
@@ -139,7 +213,7 @@ static int ml_audio_init(int audioConfiguration, const POPUS_MULTISTREAM_CONFIGU
     if (!opusConfig) {
         return -1;
     }
-    pthread_mutex_lock(&g_ml.lock);
+    pthread_mutex_lock(&g_ml.audio_lock);
     if (g_ml.opus_decoder) {
         opus_multistream_decoder_destroy(g_ml.opus_decoder);
         g_ml.opus_decoder = NULL;
@@ -154,7 +228,7 @@ static int ml_audio_init(int audioConfiguration, const POPUS_MULTISTREAM_CONFIGU
         &err
     );
     if (err != OPUS_OK || !g_ml.opus_decoder) {
-        pthread_mutex_unlock(&g_ml.lock);
+        pthread_mutex_unlock(&g_ml.audio_lock);
         return -1;
     }
     g_ml.audio_sample_rate = opusConfig->sampleRate;
@@ -163,15 +237,21 @@ static int ml_audio_init(int audioConfiguration, const POPUS_MULTISTREAM_CONFIGU
     int total_samples = opusConfig->samplesPerFrame * opusConfig->channelCount;
     free(g_ml.pcm_buf);
     g_ml.pcm_buf = (int16_t *)calloc((size_t)total_samples, sizeof(int16_t));
+    if (!g_ml.pcm_buf) {
+        opus_multistream_decoder_destroy(g_ml.opus_decoder);
+        g_ml.opus_decoder = NULL;
+        g_ml.pcm_buf_samples = 0;
+        pthread_mutex_unlock(&g_ml.audio_lock);
+        return -1;
+    }
     g_ml.pcm_buf_samples = total_samples;
-
-    jobject cb = g_ml.callback_ref;
-    jmethodID mid = g_ml.on_audio_init_mid;
-    pthread_mutex_unlock(&g_ml.lock);
+    pthread_mutex_unlock(&g_ml.audio_lock);
 
     int did_attach = 0;
-    JNIEnv *env = (cb && mid) ? enchron_attach_env(&did_attach) : NULL;
-    if (env) {
+    JNIEnv *env = enchron_attach_env(&did_attach);
+    jobject cb = NULL;
+    jmethodID mid = NULL;
+    if (acquire_callback_local_ref(env, &cb, &g_ml.on_audio_init_mid, &mid)) {
         (*env)->CallVoidMethod(
             env,
             cb,
@@ -181,8 +261,9 @@ static int ml_audio_init(int audioConfiguration, const POPUS_MULTISTREAM_CONFIGU
             (jint)opusConfig->samplesPerFrame
         );
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-        enchron_detach_env(did_attach);
+        (*env)->DeleteLocalRef(env, cb);
     }
+    enchron_detach_env(did_attach);
     return 0;
 }
 
@@ -190,7 +271,7 @@ static void ml_audio_start(void) {}
 static void ml_audio_stop(void) {}
 
 static void ml_audio_cleanup(void) {
-    pthread_mutex_lock(&g_ml.lock);
+    pthread_mutex_lock(&g_ml.audio_lock);
     if (g_ml.opus_decoder) {
         opus_multistream_decoder_destroy(g_ml.opus_decoder);
         g_ml.opus_decoder = NULL;
@@ -198,50 +279,69 @@ static void ml_audio_cleanup(void) {
     free(g_ml.pcm_buf);
     g_ml.pcm_buf = NULL;
     g_ml.pcm_buf_samples = 0;
-    pthread_mutex_unlock(&g_ml.lock);
+    pthread_mutex_unlock(&g_ml.audio_lock);
 }
 
 static void ml_audio_decode_and_play(char *sampleData, int sampleLength) {
-    pthread_mutex_lock(&g_ml.lock);
-    if (!g_ml.opus_decoder || !g_ml.pcm_buf) {
-        pthread_mutex_unlock(&g_ml.lock);
+    int did_attach = 0;
+    JNIEnv *env = enchron_attach_env(&did_attach);
+    jobject cb = NULL;
+    jmethodID mid = NULL;
+    if (!acquire_callback_local_ref(env, &cb, &g_ml.on_audio_samples_mid, &mid)) {
+        enchron_detach_env(did_attach);
         return;
     }
-    int decoded = opus_multistream_decode(
-        g_ml.opus_decoder,
-        (const unsigned char *)sampleData,
-        sampleLength,
-        g_ml.pcm_buf,
-        g_ml.audio_samples_per_frame,
-        0
-    );
-    if (decoded > 0 && g_ml.callback_ref && g_ml.on_audio_samples_mid) {
-        int count = decoded * g_ml.audio_channels;
-        int did_attach = 0;
-        JNIEnv *env = enchron_attach_env(&did_attach);
-        if (env) {
-            jshortArray arr = (*env)->NewShortArray(env, count);
-            if (arr) {
-                (*env)->SetShortArrayRegion(env, arr, 0, count, (const jshort *)g_ml.pcm_buf);
-                (*env)->CallVoidMethod(env, g_ml.callback_ref, g_ml.on_audio_samples_mid, arr);
-                (*env)->DeleteLocalRef(env, arr);
-                if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+
+    jshortArray arr = NULL;
+    pthread_mutex_lock(&g_ml.audio_lock);
+    if (g_ml.opus_decoder && g_ml.pcm_buf) {
+        int decoded = opus_multistream_decode(
+            g_ml.opus_decoder,
+            (const unsigned char *)sampleData,
+            sampleLength,
+            g_ml.pcm_buf,
+            g_ml.audio_samples_per_frame,
+            0
+        );
+        if (decoded > 0) {
+            int count = decoded * g_ml.audio_channels;
+            if (count <= g_ml.pcm_buf_samples) {
+                arr = (*env)->NewShortArray(env, count);
+                if (arr) {
+                    (*env)->SetShortArrayRegion(env, arr, 0, count, (const jshort *)g_ml.pcm_buf);
+                } else if ((*env)->ExceptionCheck(env)) {
+                    (*env)->ExceptionClear(env);
+                }
             }
-            enchron_detach_env(did_attach);
         }
     }
-    pthread_mutex_unlock(&g_ml.lock);
+    pthread_mutex_unlock(&g_ml.audio_lock);
+
+    if (arr) {
+        (*env)->CallVoidMethod(env, cb, mid, arr);
+        (*env)->DeleteLocalRef(env, arr);
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    }
+    (*env)->DeleteLocalRef(env, cb);
+    enchron_detach_env(did_attach);
 }
 
 static void ml_stage_starting(int stage) {
     int did_attach = 0;
     JNIEnv *env = enchron_attach_env(&did_attach);
-    if (env && g_ml.callback_ref && g_ml.on_stage_starting_mid) {
+    jobject cb = NULL;
+    jmethodID mid = NULL;
+    if (acquire_callback_local_ref(env, &cb, &g_ml.on_stage_starting_mid, &mid)) {
         const char *name = LiGetStageName(stage);
         jstring jname = (*env)->NewStringUTF(env, name ? name : "unknown");
-        (*env)->CallVoidMethod(env, g_ml.callback_ref, g_ml.on_stage_starting_mid, (jint)stage, jname);
-        (*env)->DeleteLocalRef(env, jname);
-        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        if (jname) {
+            (*env)->CallVoidMethod(env, cb, mid, (jint)stage, jname);
+            (*env)->DeleteLocalRef(env, jname);
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        } else if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+        }
+        (*env)->DeleteLocalRef(env, cb);
     }
     enchron_detach_env(did_attach);
 }
@@ -249,12 +349,19 @@ static void ml_stage_starting(int stage) {
 static void ml_stage_complete(int stage) {
     int did_attach = 0;
     JNIEnv *env = enchron_attach_env(&did_attach);
-    if (env && g_ml.callback_ref && g_ml.on_stage_complete_mid) {
+    jobject cb = NULL;
+    jmethodID mid = NULL;
+    if (acquire_callback_local_ref(env, &cb, &g_ml.on_stage_complete_mid, &mid)) {
         const char *name = LiGetStageName(stage);
         jstring jname = (*env)->NewStringUTF(env, name ? name : "unknown");
-        (*env)->CallVoidMethod(env, g_ml.callback_ref, g_ml.on_stage_complete_mid, (jint)stage, jname);
-        (*env)->DeleteLocalRef(env, jname);
-        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        if (jname) {
+            (*env)->CallVoidMethod(env, cb, mid, (jint)stage, jname);
+            (*env)->DeleteLocalRef(env, jname);
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        } else if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+        }
+        (*env)->DeleteLocalRef(env, cb);
     }
     enchron_detach_env(did_attach);
 }
@@ -262,12 +369,19 @@ static void ml_stage_complete(int stage) {
 static void ml_stage_failed(int stage, int errorCode) {
     int did_attach = 0;
     JNIEnv *env = enchron_attach_env(&did_attach);
-    if (env && g_ml.callback_ref && g_ml.on_stage_failed_mid) {
+    jobject cb = NULL;
+    jmethodID mid = NULL;
+    if (acquire_callback_local_ref(env, &cb, &g_ml.on_stage_failed_mid, &mid)) {
         const char *name = LiGetStageName(stage);
         jstring jname = (*env)->NewStringUTF(env, name ? name : "unknown");
-        (*env)->CallVoidMethod(env, g_ml.callback_ref, g_ml.on_stage_failed_mid, (jint)stage, jname, (jint)errorCode);
-        (*env)->DeleteLocalRef(env, jname);
-        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        if (jname) {
+            (*env)->CallVoidMethod(env, cb, mid, (jint)stage, jname, (jint)errorCode);
+            (*env)->DeleteLocalRef(env, jname);
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        } else if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+        }
+        (*env)->DeleteLocalRef(env, cb);
     }
     enchron_detach_env(did_attach);
 }
@@ -275,9 +389,12 @@ static void ml_stage_failed(int stage, int errorCode) {
 static void ml_connection_started(void) {
     int did_attach = 0;
     JNIEnv *env = enchron_attach_env(&did_attach);
-    if (env && g_ml.callback_ref && g_ml.on_connection_started_mid) {
-        (*env)->CallVoidMethod(env, g_ml.callback_ref, g_ml.on_connection_started_mid);
+    jobject cb = NULL;
+    jmethodID mid = NULL;
+    if (acquire_callback_local_ref(env, &cb, &g_ml.on_connection_started_mid, &mid)) {
+        (*env)->CallVoidMethod(env, cb, mid);
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        (*env)->DeleteLocalRef(env, cb);
     }
     enchron_detach_env(did_attach);
 }
@@ -285,18 +402,12 @@ static void ml_connection_started(void) {
 static void ml_connection_terminated(int errorCode) {
     int did_attach = 0;
     JNIEnv *env = enchron_attach_env(&did_attach);
-    if (env) {
-        pthread_mutex_lock(&g_ml.lock);
-        jobject local_cb = g_ml.callback_ref ? (*env)->NewLocalRef(env, g_ml.callback_ref) : NULL;
-        jmethodID mid = g_ml.on_connection_terminated_mid;
-        pthread_mutex_unlock(&g_ml.lock);
-        if (local_cb && mid) {
-            (*env)->CallVoidMethod(env, local_cb, mid, (jint)errorCode);
-            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-        }
-        if (local_cb) {
-            (*env)->DeleteLocalRef(env, local_cb);
-        }
+    jobject cb = NULL;
+    jmethodID mid = NULL;
+    if (acquire_callback_local_ref(env, &cb, &g_ml.on_connection_terminated_mid, &mid)) {
+        (*env)->CallVoidMethod(env, cb, mid, (jint)errorCode);
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        (*env)->DeleteLocalRef(env, cb);
     }
     enchron_detach_env(did_attach);
 }
@@ -304,16 +415,93 @@ static void ml_connection_terminated(int errorCode) {
 static void ml_rumble(unsigned short controllerNumber, unsigned short lowFreqMotor, unsigned short highFreqMotor) {
     int did_attach = 0;
     JNIEnv *env = enchron_attach_env(&did_attach);
-    if (env && g_ml.callback_ref && g_ml.on_rumble_mid) {
+    jobject cb = NULL;
+    jmethodID mid = NULL;
+    if (acquire_callback_local_ref(env, &cb, &g_ml.on_rumble_mid, &mid)) {
         (*env)->CallVoidMethod(
             env,
-            g_ml.callback_ref,
-            g_ml.on_rumble_mid,
+            cb,
+            mid,
             (jint)controllerNumber,
             (jint)lowFreqMotor,
             (jint)highFreqMotor
         );
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        (*env)->DeleteLocalRef(env, cb);
+    }
+    enchron_detach_env(did_attach);
+}
+
+static void ml_rumble_triggers(uint16_t controllerNumber, uint16_t leftTriggerMotor, uint16_t rightTriggerMotor) {
+    int did_attach = 0;
+    JNIEnv *env = enchron_attach_env(&did_attach);
+    jobject cb = NULL;
+    jmethodID mid = NULL;
+    if (acquire_callback_local_ref(env, &cb, &g_ml.on_rumble_triggers_mid, &mid)) {
+        (*env)->CallVoidMethod(
+            env,
+            cb,
+            mid,
+            (jint)controllerNumber,
+            (jint)leftTriggerMotor,
+            (jint)rightTriggerMotor
+        );
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        (*env)->DeleteLocalRef(env, cb);
+    }
+    enchron_detach_env(did_attach);
+}
+
+static void ml_set_motion_event_state(uint16_t controllerNumber, uint8_t motionType, uint16_t reportRateHz) {
+    int did_attach = 0;
+    JNIEnv *env = enchron_attach_env(&did_attach);
+    jobject cb = NULL;
+    jmethodID mid = NULL;
+    if (acquire_callback_local_ref(env, &cb, &g_ml.on_set_motion_event_state_mid, &mid)) {
+        (*env)->CallVoidMethod(
+            env,
+            cb,
+            mid,
+            (jint)controllerNumber,
+            (jint)motionType,
+            (jint)reportRateHz
+        );
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        (*env)->DeleteLocalRef(env, cb);
+    }
+    enchron_detach_env(did_attach);
+}
+
+static void ml_set_controller_led(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t b) {
+    int did_attach = 0;
+    JNIEnv *env = enchron_attach_env(&did_attach);
+    jobject cb = NULL;
+    jmethodID mid = NULL;
+    if (acquire_callback_local_ref(env, &cb, &g_ml.on_set_controller_led_mid, &mid)) {
+        (*env)->CallVoidMethod(
+            env,
+            cb,
+            mid,
+            (jint)controllerNumber,
+            (jint)r,
+            (jint)g,
+            (jint)b
+        );
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        (*env)->DeleteLocalRef(env, cb);
+    }
+    enchron_detach_env(did_attach);
+}
+
+static void ml_connection_status_update(int connectionStatus) {
+    int did_attach = 0;
+    JNIEnv *env = enchron_attach_env(&did_attach);
+    jobject cb = NULL;
+    jmethodID mid = NULL;
+    if (acquire_callback_local_ref(env, &cb, &g_ml.on_connection_status_update_mid, &mid)) {
+        (*env)->CallVoidMethod(env, cb, mid, (jint)connectionStatus);
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        (*env)->DeleteLocalRef(env, cb);
     }
     enchron_detach_env(did_attach);
 }
@@ -321,15 +509,21 @@ static void ml_rumble(unsigned short controllerNumber, unsigned short lowFreqMot
 static void ml_set_hdr_mode(bool enabled) {
     int did_attach = 0;
     JNIEnv *env = enchron_attach_env(&did_attach);
-    if (env && g_ml.callback_ref && g_ml.on_hdr_mode_mid) {
-        (*env)->CallVoidMethod(env, g_ml.callback_ref, g_ml.on_hdr_mode_mid, enabled ? JNI_TRUE : JNI_FALSE);
+    jobject cb = NULL;
+    jmethodID mid = NULL;
+    if (acquire_callback_local_ref(env, &cb, &g_ml.on_hdr_mode_mid, &mid)) {
+        (*env)->CallVoidMethod(env, cb, mid, enabled ? JNI_TRUE : JNI_FALSE);
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        (*env)->DeleteLocalRef(env, cb);
     }
     enchron_detach_env(did_attach);
 }
 
 static void ml_log_message(const char *format, ...) {
-    (void)format;
+    va_list ap;
+    va_start(ap, format);
+    __android_log_vprint(ANDROID_LOG_INFO, "EnchronMoonlight", format, ap);
+    va_end(ap);
 }
 
 JNIEXPORT jint JNICALL
@@ -360,11 +554,8 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeStartConne
         return -1;
     }
     pthread_mutex_lock(&g_ml.conn_lock);
-    pthread_mutex_lock(&g_ml.lock);
-    if (g_ml.callback_ref) {
-        (*env)->DeleteGlobalRef(env, g_ml.callback_ref);
-        g_ml.callback_ref = NULL;
-    }
+    pthread_mutex_lock(&g_ml.cb_lock);
+    clear_callbacks_locked(env);
     jclass cls = (*env)->GetObjectClass(env, callbackObj);
     g_ml.callback_ref = (*env)->NewGlobalRef(env, callbackObj);
     g_ml.on_video_setup_mid = (*env)->GetMethodID(env, cls, "onVideoSetup", "(IIII)V");
@@ -377,9 +568,13 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeStartConne
     g_ml.on_connection_started_mid = (*env)->GetMethodID(env, cls, "onConnectionStarted", "()V");
     g_ml.on_connection_terminated_mid = (*env)->GetMethodID(env, cls, "onConnectionTerminated", "(I)V");
     g_ml.on_rumble_mid = (*env)->GetMethodID(env, cls, "onRumble", "(III)V");
+    g_ml.on_rumble_triggers_mid = (*env)->GetMethodID(env, cls, "onRumbleTriggers", "(III)V");
+    g_ml.on_set_motion_event_state_mid = (*env)->GetMethodID(env, cls, "onSetMotionEventState", "(III)V");
+    g_ml.on_set_controller_led_mid = (*env)->GetMethodID(env, cls, "onSetControllerLed", "(IIII)V");
+    g_ml.on_connection_status_update_mid = (*env)->GetMethodID(env, cls, "onConnectionStatusUpdate", "(I)V");
     g_ml.on_hdr_mode_mid = (*env)->GetMethodID(env, cls, "onSetHdrMode", "(Z)V");
     (*env)->DeleteLocalRef(env, cls);
-    pthread_mutex_unlock(&g_ml.lock);
+    pthread_mutex_unlock(&g_ml.cb_lock);
 
     const char *address = (*env)->GetStringUTFChars(env, jaddress, NULL);
     const char *appVer = (*env)->GetStringUTFChars(env, jappVersion, NULL);
@@ -407,7 +602,7 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeStartConne
     streamConfig.clientRefreshRateX100 = fps * 100;
     streamConfig.colorSpace = colorSpace;
     streamConfig.colorRange = colorRange;
-    streamConfig.encryptionFlags = ENCFLG_AUDIO;
+    streamConfig.encryptionFlags = ENCFLG_ALL;
     if (riAesKey && (*env)->GetArrayLength(env, riAesKey) >= 16) {
         (*env)->GetByteArrayRegion(env, riAesKey, 0, 16, (jbyte *)streamConfig.remoteInputAesKey);
     }
@@ -424,7 +619,11 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeStartConne
     cl.connectionTerminated = ml_connection_terminated;
     cl.logMessage = ml_log_message;
     cl.rumble = ml_rumble;
+    cl.connectionStatusUpdate = ml_connection_status_update;
     cl.setHdrMode = ml_set_hdr_mode;
+    cl.rumbleTriggers = ml_rumble_triggers;
+    cl.setMotionEventState = ml_set_motion_event_state;
+    cl.setControllerLED = ml_set_controller_led;
 
     DECODER_RENDERER_CALLBACKS dr;
     LiInitializeVideoCallbacks(&dr);
@@ -433,7 +632,8 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeStartConne
     dr.stop = ml_video_stop;
     dr.cleanup = ml_video_cleanup;
     dr.submitDecodeUnit = ml_video_submit_du;
-    dr.capabilities = CAPABILITY_DIRECT_SUBMIT;
+    dr.capabilities = CAPABILITY_REFERENCE_FRAME_INVALIDATION_HEVC |
+                      CAPABILITY_REFERENCE_FRAME_INVALIDATION_AV1;
 
     AUDIO_RENDERER_CALLBACKS ar;
     LiInitializeAudioCallbacks(&ar);
@@ -442,7 +642,7 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeStartConne
     ar.stop = ml_audio_stop;
     ar.cleanup = ml_audio_cleanup;
     ar.decodeAndPlaySample = ml_audio_decode_and_play;
-    ar.capabilities = CAPABILITY_DIRECT_SUBMIT;
+    ar.capabilities = CAPABILITY_SUPPORTS_ARBITRARY_AUDIO_DURATION;
 
     int rc = LiStartConnection(&serverInfo, &streamConfig, &cl, &dr, &ar, NULL, 0, NULL, 0);
 
@@ -452,12 +652,9 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeStartConne
     if (rtspUrl) (*env)->ReleaseStringUTFChars(env, jrtspUrl, rtspUrl);
     if (rc != 0) {
         LiStopConnection();
-        pthread_mutex_lock(&g_ml.lock);
-        if (g_ml.callback_ref) {
-            (*env)->DeleteGlobalRef(env, g_ml.callback_ref);
-            g_ml.callback_ref = NULL;
-        }
-        pthread_mutex_unlock(&g_ml.lock);
+        pthread_mutex_lock(&g_ml.cb_lock);
+        clear_callbacks_locked(env);
+        pthread_mutex_unlock(&g_ml.cb_lock);
     }
     pthread_mutex_unlock(&g_ml.conn_lock);
     return (jint)rc;
@@ -472,12 +669,9 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeStopConnec
     LiInterruptConnection();
     pthread_mutex_lock(&g_ml.conn_lock);
     LiStopConnection();
-    pthread_mutex_lock(&g_ml.lock);
-    if (g_ml.callback_ref) {
-        (*env)->DeleteGlobalRef(env, g_ml.callback_ref);
-        g_ml.callback_ref = NULL;
-    }
-    pthread_mutex_unlock(&g_ml.lock);
+    pthread_mutex_lock(&g_ml.cb_lock);
+    clear_callbacks_locked(env);
+    pthread_mutex_unlock(&g_ml.cb_lock);
     pthread_mutex_unlock(&g_ml.conn_lock);
 }
 
@@ -630,6 +824,196 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeGetEstimat
     jintArray arr = (*env)->NewIntArray(env, 3);
     if (arr) (*env)->SetIntArrayRegion(env, arr, 0, 3, out);
     return arr;
+}
+
+JNIEXPORT void JNICALL
+Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeRequestIdrFrame(
+    JNIEnv *env,
+    jobject thiz
+) {
+    (void)env;
+    (void)thiz;
+    LiRequestIdrFrame();
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeGetLaunchUrlQueryParameters(
+    JNIEnv *env,
+    jobject thiz
+) {
+    (void)thiz;
+    const char *params = LiGetLaunchUrlQueryParameters();
+    return (*env)->NewStringUTF(env, params ? params : "");
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeFindExternalAddressIp4(
+    JNIEnv *env,
+    jobject thiz,
+    jstring jstunServer,
+    jint stunPort
+) {
+    (void)thiz;
+    if (!jstunServer || stunPort <= 0 || stunPort > 65535) {
+        return NULL;
+    }
+    const char *stun_server = (*env)->GetStringUTFChars(env, jstunServer, NULL);
+    if (!stun_server) {
+        return NULL;
+    }
+    unsigned int wan_addr = 0;
+    int rc = LiFindExternalAddressIP4(stun_server, (unsigned short)stunPort, &wan_addr);
+    (*env)->ReleaseStringUTFChars(env, jstunServer, stun_server);
+    if (rc != 0) {
+        return NULL;
+    }
+    struct in_addr addr;
+    addr.s_addr = (in_addr_t)wan_addr;
+    char buf[INET_ADDRSTRLEN];
+    if (!inet_ntop(AF_INET, &addr, buf, sizeof(buf))) {
+        return NULL;
+    }
+    return (*env)->NewStringUTF(env, buf);
+}
+
+JNIEXPORT jintArray JNICALL
+Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeGetHdrMetadata(
+    JNIEnv *env,
+    jobject thiz
+) {
+    (void)thiz;
+    SS_HDR_METADATA meta;
+    memset(&meta, 0, sizeof(meta));
+    if (!LiGetHdrMetadata(&meta)) {
+        return NULL;
+    }
+    jint out[12] = {
+        (jint)meta.displayPrimaries[0].x,
+        (jint)meta.displayPrimaries[0].y,
+        (jint)meta.displayPrimaries[1].x,
+        (jint)meta.displayPrimaries[1].y,
+        (jint)meta.displayPrimaries[2].x,
+        (jint)meta.displayPrimaries[2].y,
+        (jint)meta.whitePoint.x,
+        (jint)meta.whitePoint.y,
+        (jint)meta.maxDisplayLuminance,
+        (jint)meta.minDisplayLuminance,
+        (jint)meta.maxContentLightLevel,
+        (jint)meta.maxFrameAverageLightLevel
+    };
+    jintArray arr = (*env)->NewIntArray(env, 12);
+    if (arr) {
+        (*env)->SetIntArrayRegion(env, arr, 0, 12, out);
+    }
+    return arr;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeSendHighResScroll(
+    JNIEnv *env,
+    jobject thiz,
+    jshort scrollAmount
+) {
+    (void)env;
+    (void)thiz;
+    return (jint)LiSendHighResScrollEvent(scrollAmount);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeSendHighResHScroll(
+    JNIEnv *env,
+    jobject thiz,
+    jshort scrollAmount
+) {
+    (void)env;
+    (void)thiz;
+    return (jint)LiSendHighResHScrollEvent(scrollAmount);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeSendKeyboardEvent2(
+    JNIEnv *env,
+    jobject thiz,
+    jshort keyCode,
+    jbyte keyAction,
+    jbyte modifiers,
+    jbyte flags
+) {
+    (void)env;
+    (void)thiz;
+    return (jint)LiSendKeyboardEvent2(keyCode, (char)keyAction, (char)modifiers, (char)flags);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeSendControllerTouch(
+    JNIEnv *env,
+    jobject thiz,
+    jbyte controllerNumber,
+    jbyte eventType,
+    jint pointerId,
+    jfloat x,
+    jfloat y,
+    jfloat pressure
+) {
+    (void)env;
+    (void)thiz;
+    return (jint)LiSendControllerTouchEvent(
+        (uint8_t)controllerNumber,
+        (uint8_t)eventType,
+        (uint32_t)pointerId,
+        x,
+        y,
+        pressure
+    );
+}
+
+JNIEXPORT jint JNICALL
+Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeSendControllerMotion(
+    JNIEnv *env,
+    jobject thiz,
+    jbyte controllerNumber,
+    jbyte motionType,
+    jfloat x,
+    jfloat y,
+    jfloat z
+) {
+    (void)env;
+    (void)thiz;
+    return (jint)LiSendControllerMotionEvent(
+        (uint8_t)controllerNumber,
+        (uint8_t)motionType,
+        x,
+        y,
+        z
+    );
+}
+
+JNIEXPORT jint JNICALL
+Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeSendControllerBattery(
+    JNIEnv *env,
+    jobject thiz,
+    jbyte controllerNumber,
+    jbyte batteryState,
+    jbyte batteryPercentage
+) {
+    (void)env;
+    (void)thiz;
+    return (jint)LiSendControllerBatteryEvent(
+        (uint8_t)controllerNumber,
+        (uint8_t)batteryState,
+        (uint8_t)batteryPercentage
+    );
+}
+
+JNIEXPORT jint JNICALL
+Java_com_xiongzhipeng_enchron_nativemedia_NativeMoonlightBridge_nativeGetPortFlagsFromStage(
+    JNIEnv *env,
+    jobject thiz,
+    jint stage
+) {
+    (void)env;
+    (void)thiz;
+    return (jint)LiGetPortFlagsFromStage((int)stage);
 }
 
 JNIEXPORT jstring JNICALL

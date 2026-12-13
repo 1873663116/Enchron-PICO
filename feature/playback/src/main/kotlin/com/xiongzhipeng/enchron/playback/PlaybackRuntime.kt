@@ -648,7 +648,38 @@ class PlaybackRuntime internal constructor(
             isWaitingForData = false,
             endedRecoveryInFlight = false
         )
-        activeSurface?.let { descriptor.onSurfaceReady(it) }
+        val surface = activeSurface
+        val owner = activeOwner
+        if (surface != null) {
+            _uiState.update { cur ->
+                if (cur.pipeline.surfaceOwner == owner) {
+                    cur
+                } else {
+                    cur.copy(pipeline = cur.pipeline.copy(surfaceOwner = owner))
+                }
+            }
+            descriptor.onSurfaceReadyWithOwner?.invoke(owner, surface) ?: descriptor.onSurfaceReady(surface)
+        }
+    }
+
+    fun updateExternalSessionDimensions(width: Int, height: Int, fps: Int) {
+        _uiState.update { cur ->
+            val ext = cur.externalSession ?: return@update cur
+            val nextWidth = if (width > 0) width else ext.width
+            val nextHeight = if (height > 0) height else ext.height
+            val nextFps = if (fps > 0) fps else ext.fps
+            if (ext.width == nextWidth && ext.height == nextHeight && ext.fps == nextFps) {
+                cur
+            } else {
+                cur.copy(
+                    externalSession = ext.copy(
+                        width = nextWidth,
+                        height = nextHeight,
+                        fps = nextFps
+                    )
+                )
+            }
+        }
     }
 
     fun endExternalVideoSession() {
@@ -665,7 +696,8 @@ class PlaybackRuntime internal constructor(
 
     private fun endExternalVideoSessionInternal() {
         val ext = _uiState.value.externalSession ?: return
-        runCatching { ext.onSurfaceDetached() }
+        val owner = activeOwner
+        runCatching { ext.onSurfaceDetachedWithOwner?.invoke(owner) ?: ext.onSurfaceDetached() }
         runCatching { ext.onStopRequested() }
     }
 
@@ -1451,7 +1483,14 @@ class PlaybackRuntime internal constructor(
         }
         val ext = _uiState.value.externalSession
         if (ext != null) {
-            ext.onSurfaceReady(surface)
+            _uiState.update { cur ->
+                if (cur.pipeline.surfaceOwner == owner) {
+                    cur
+                } else {
+                    cur.copy(pipeline = cur.pipeline.copy(surfaceOwner = owner))
+                }
+            }
+            ext.onSurfaceReadyWithOwner?.invoke(owner, surface) ?: ext.onSurfaceReady(surface)
         } else {
             controller.attachOutputSurface(owner, surface)
         }
@@ -1474,7 +1513,14 @@ class PlaybackRuntime internal constructor(
         activeOwner = SurfaceOwnerKind.NONE
         val ext = _uiState.value.externalSession
         if (ext != null) {
-            ext.onSurfaceDetached()
+            _uiState.update { cur ->
+                if (cur.pipeline.surfaceOwner == SurfaceOwnerKind.NONE) {
+                    cur
+                } else {
+                    cur.copy(pipeline = cur.pipeline.copy(surfaceOwner = SurfaceOwnerKind.NONE))
+                }
+            }
+            ext.onSurfaceDetachedWithOwner?.invoke(owner) ?: ext.onSurfaceDetached()
         } else {
             controller.detachOutputSurface(owner, surface)
         }

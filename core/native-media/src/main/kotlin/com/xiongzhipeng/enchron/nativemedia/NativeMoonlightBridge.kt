@@ -17,6 +17,42 @@ data class NativeRttInfo(
     val varianceMs: Int
 )
 
+data class NativeHdrMetadata(
+    val displayPrimariesX: IntArray,
+    val displayPrimariesY: IntArray,
+    val whitePointX: Int,
+    val whitePointY: Int,
+    val maxDisplayLuminance: Int,
+    val minDisplayLuminance: Int,
+    val maxContentLightLevel: Int,
+    val maxFrameAverageLightLevel: Int
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is NativeHdrMetadata) return false
+        return displayPrimariesX.contentEquals(other.displayPrimariesX) &&
+            displayPrimariesY.contentEquals(other.displayPrimariesY) &&
+            whitePointX == other.whitePointX &&
+            whitePointY == other.whitePointY &&
+            maxDisplayLuminance == other.maxDisplayLuminance &&
+            minDisplayLuminance == other.minDisplayLuminance &&
+            maxContentLightLevel == other.maxContentLightLevel &&
+            maxFrameAverageLightLevel == other.maxFrameAverageLightLevel
+    }
+
+    override fun hashCode(): Int {
+        var result = displayPrimariesX.contentHashCode()
+        result = 31 * result + displayPrimariesY.contentHashCode()
+        result = 31 * result + whitePointX
+        result = 31 * result + whitePointY
+        result = 31 * result + maxDisplayLuminance
+        result = 31 * result + minDisplayLuminance
+        result = 31 * result + maxContentLightLevel
+        result = 31 * result + maxFrameAverageLightLevel
+        return result
+    }
+}
+
 interface NativeMoonlightCallbacks {
     fun onVideoSetup(videoFormat: Int, width: Int, height: Int, redrawRate: Int)
     fun onVideoFrame(data: ByteArray, frameType: Int, ptsUs: Long, rtpTimestamp: Long): Int
@@ -29,6 +65,10 @@ interface NativeMoonlightCallbacks {
     fun onConnectionTerminated(errorCode: Int)
     fun onRumble(controllerNumber: Int, lowFreqMotor: Int, highFreqMotor: Int)
     fun onSetHdrMode(enabled: Boolean)
+    fun onConnectionStatusUpdate(connectionStatus: Int) {}
+    fun onRumbleTriggers(controllerNumber: Int, leftTriggerMotor: Int, rightTriggerMotor: Int) {}
+    fun onSetMotionEventState(controllerNumber: Int, motionType: Int, reportRateHz: Int) {}
+    fun onSetControllerLed(controllerNumber: Int, r: Int, g: Int, b: Int) {}
 }
 
 object NativeMoonlightClient {
@@ -57,14 +97,28 @@ object NativeMoonlightClient {
     const val COLOR_RANGE_LIMITED: Int = 0
     const val COLOR_RANGE_FULL: Int = 1
 
+    const val CONN_STATUS_OKAY: Int = 0
+    const val CONN_STATUS_POOR: Int = 1
+
+    const val STREAMING_REMOTELY_NO: Int = 0
+    const val STREAMING_REMOTELY_YES: Int = 1
+    const val STREAMING_REMOTELY_AUTO: Int = 2
+
     const val BUTTON_ACTION_PRESS: Byte = 0x07
     const val BUTTON_ACTION_RELEASE: Byte = 0x08
     const val BUTTON_LEFT: Int = 0x01
     const val BUTTON_MIDDLE: Int = 0x02
     const val BUTTON_RIGHT: Int = 0x03
+    const val BUTTON_X1: Int = 0x04
+    const val BUTTON_X2: Int = 0x05
 
     const val KEY_ACTION_DOWN: Byte = 0x03
     const val KEY_ACTION_UP: Byte = 0x04
+    const val MODIFIER_SHIFT: Byte = 0x01
+    const val MODIFIER_CTRL: Byte = 0x02
+    const val MODIFIER_ALT: Byte = 0x04
+    const val MODIFIER_META: Byte = 0x08
+    const val MODIFIER_EXTENDED: Byte = 0x10
 
     fun generateClientIdentity(): NativeClientIdentity {
         NativeMediaRuntime.ensureLoaded()
@@ -199,6 +253,96 @@ object NativeMoonlightClient {
             varianceMs = arr.getOrElse(2) { 0 }
         )
     }
+
+    fun requestIdrFrame() {
+        NativeMediaRuntime.ensureLoaded()
+        NativeMoonlightBridge.nativeRequestIdrFrame()
+    }
+
+    fun launchUrlQueryParameters(): String {
+        return runCatching {
+            NativeMediaRuntime.ensureLoaded()
+            NativeMoonlightBridge.nativeGetLaunchUrlQueryParameters()
+        }.getOrDefault("&corever=1")
+    }
+
+    fun findExternalAddressIp4(
+        stunServer: String = "stun.moonlight-stream.org",
+        stunPort: Int = 3478
+    ): String? {
+        NativeMediaRuntime.ensureLoaded()
+        return NativeMoonlightBridge.nativeFindExternalAddressIp4(stunServer, stunPort)
+    }
+
+    fun hdrMetadata(): NativeHdrMetadata? {
+        NativeMediaRuntime.ensureLoaded()
+        val arr = NativeMoonlightBridge.nativeGetHdrMetadata() ?: return null
+        if (arr.size < 12) return null
+        return NativeHdrMetadata(
+            displayPrimariesX = intArrayOf(arr[0], arr[2], arr[4]),
+            displayPrimariesY = intArrayOf(arr[1], arr[3], arr[5]),
+            whitePointX = arr[6],
+            whitePointY = arr[7],
+            maxDisplayLuminance = arr[8],
+            minDisplayLuminance = arr[9],
+            maxContentLightLevel = arr[10],
+            maxFrameAverageLightLevel = arr[11]
+        )
+    }
+
+    fun sendHighResScroll(scrollAmount: Short): Int =
+        NativeMoonlightBridge.nativeSendHighResScroll(scrollAmount)
+
+    fun sendHighResHScroll(scrollAmount: Short): Int =
+        NativeMoonlightBridge.nativeSendHighResHScroll(scrollAmount)
+
+    fun sendKeyboardEvent2(keyCode: Short, action: Byte, modifiers: Byte, flags: Byte): Int =
+        NativeMoonlightBridge.nativeSendKeyboardEvent2(keyCode, action, modifiers, flags)
+
+    fun sendControllerTouch(
+        controllerNumber: Byte,
+        eventType: Byte,
+        pointerId: Int,
+        x: Float,
+        y: Float,
+        pressure: Float
+    ): Int = NativeMoonlightBridge.nativeSendControllerTouch(
+        controllerNumber,
+        eventType,
+        pointerId,
+        x,
+        y,
+        pressure
+    )
+
+    fun sendControllerMotion(
+        controllerNumber: Byte,
+        motionType: Byte,
+        x: Float,
+        y: Float,
+        z: Float
+    ): Int = NativeMoonlightBridge.nativeSendControllerMotion(
+        controllerNumber,
+        motionType,
+        x,
+        y,
+        z
+    )
+
+    fun sendControllerBattery(
+        controllerNumber: Byte,
+        batteryState: Byte,
+        batteryPercentage: Byte
+    ): Int = NativeMoonlightBridge.nativeSendControllerBattery(
+        controllerNumber,
+        batteryState,
+        batteryPercentage
+    )
+
+    fun portFlagsFromStage(stage: Int): Int {
+        NativeMediaRuntime.ensureLoaded()
+        return NativeMoonlightBridge.nativeGetPortFlagsFromStage(stage)
+    }
 }
 
 internal object NativeMoonlightBridge {
@@ -252,6 +396,37 @@ internal object NativeMoonlightBridge {
     ): Int
 
     external fun nativeGetEstimatedRttInfo(): IntArray
+    external fun nativeRequestIdrFrame()
+    external fun nativeGetLaunchUrlQueryParameters(): String
+    external fun nativeFindExternalAddressIp4(stunServer: String, stunPort: Int): String?
+    external fun nativeGetHdrMetadata(): IntArray?
+    external fun nativeSendHighResScroll(scrollAmount: Short): Int
+    external fun nativeSendHighResHScroll(scrollAmount: Short): Int
+    external fun nativeSendKeyboardEvent2(keyCode: Short, keyAction: Byte, modifiers: Byte, flags: Byte): Int
+    external fun nativeSendControllerTouch(
+        controllerNumber: Byte,
+        eventType: Byte,
+        pointerId: Int,
+        x: Float,
+        y: Float,
+        pressure: Float
+    ): Int
+
+    external fun nativeSendControllerMotion(
+        controllerNumber: Byte,
+        motionType: Byte,
+        x: Float,
+        y: Float,
+        z: Float
+    ): Int
+
+    external fun nativeSendControllerBattery(
+        controllerNumber: Byte,
+        batteryState: Byte,
+        batteryPercentage: Byte
+    ): Int
+
+    external fun nativeGetPortFlagsFromStage(stage: Int): Int
     external fun nativeGenerateClientIdentityJson(): String
     external fun nativeAes128Ecb(key: ByteArray, input: ByteArray, encrypt: Boolean): ByteArray?
     external fun nativeSignSha256Rsa(keyPem: String, data: ByteArray): ByteArray?

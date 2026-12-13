@@ -1,12 +1,16 @@
 package com.xiongzhipeng.enchron
 
+import android.media.MediaCodecList
+import android.media.MediaFormat
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -26,32 +31,40 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.ButtonDefaults
 import com.pico.spatial.ui.design.ListItem
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.SideNavigation
 import com.pico.spatial.ui.design.SideNavigationItem
+import com.pico.spatial.ui.design.Switch
 import com.pico.spatial.ui.design.Text
+import com.pico.spatial.ui.design.TextField
 import com.pico.spatial.ui.design.TitleAlignment
 import com.pico.spatial.ui.design.TitleBar
+import com.pico.spatial.ui.design.windows.AlertDialog
 import com.pico.spatial.ui.design.windows.Sheet
 import com.xiongzhipeng.enchron.designsystem.DesignTokens
 import com.xiongzhipeng.enchron.designsystem.enchronGazeHighlight
 import com.xiongzhipeng.enchron.designsystem.EnchronButtonStyles
 import com.xiongzhipeng.enchron.designsystem.EnchronCircleIconButton
+import com.xiongzhipeng.enchron.designsystem.EnchronDetentedRangeSlider
 import com.xiongzhipeng.enchron.designsystem.EnchronIcon
 import com.xiongzhipeng.enchron.designsystem.EnchronIconView
 import com.xiongzhipeng.enchron.designsystem.EnchronIcons
 import com.xiongzhipeng.enchron.designsystem.EnchronSettingGroup
 import com.xiongzhipeng.enchron.designsystem.EnchronSettingMenuRow
 import com.xiongzhipeng.enchron.designsystem.EnchronSettingRow
-import com.xiongzhipeng.enchron.designsystem.EnchronSettingSliderRow
 import com.xiongzhipeng.enchron.designsystem.EnchronSettingSwitchRow
 import com.xiongzhipeng.enchron.designsystem.EnchronVibrant
 import com.xiongzhipeng.enchron.designsystem.LevelContent
@@ -59,20 +72,54 @@ import com.xiongzhipeng.enchron.designsystem.R
 import com.xiongzhipeng.enchron.designsystem.enchronContentPane
 import com.xiongzhipeng.enchron.designsystem.enchronVerticalScroll
 import com.xiongzhipeng.enchron.gamestreaming.MoonlightCodecPreference
+import com.xiongzhipeng.enchron.gamestreaming.MoonlightSessionState
+import com.xiongzhipeng.enchron.gamestreaming.MoonlightStreamSettings
+import com.xiongzhipeng.enchron.gamestreaming.StreamAudioChannels
+import com.xiongzhipeng.enchron.gamestreaming.StreamFramePacing
+import com.xiongzhipeng.enchron.gamestreaming.StreamOptions
+import com.xiongzhipeng.enchron.gamestreaming.StreamResolution
+import com.xiongzhipeng.enchron.gamestreaming.StreamResolutionPreset
+import com.xiongzhipeng.enchron.gamestreaming.StreamVideoDecoder
 import com.xiongzhipeng.enchron.nativemedia.NativeMediaRuntime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private enum class SettingsCategory(
     @StringRes val titleRes: Int,
+    @StringRes val summaryRes: Int?,
     val icon: EnchronIcon
 ) {
-    GENERAL(R.string.str_general_c910d4, EnchronIcons.SettingsFilled),
-    PLAYBACK(R.string.str_playback_behavior_908dcc, EnchronIcons.PlayCircleFilled),
-    MOONLIGHT(R.string.str_moonlight_791916, EnchronIcons.BrandMoonlight),
-    STORAGE(R.string.str_storage_privacy_547547, EnchronIcons.StorageDriveFilled),
-    DEVELOPER(R.string.str_developer_3fb7b3, EnchronIcons.DeveloperToolsFilled),
-    ABOUT(R.string.str_about_4efca0, EnchronIcons.InfoFilled)
+    GENERAL(
+        R.string.str_general_c910d4,
+        R.string.str_language_and_app_wide_preferences_fe330d,
+        EnchronIcons.SettingsFilled
+    ),
+    PLAYBACK(
+        R.string.str_playback_behavior_908dcc,
+        null,
+        EnchronIcons.PlayCircleFilled
+    ),
+    MOONLIGHT(
+        R.string.str_moonlight_791916,
+        R.string.str_entry_990cbf,
+        EnchronIcons.BrandMoonlight
+    ),
+    STORAGE(
+        R.string.str_storage_privacy_547547,
+        R.string.str_rebuildable_cache_playback_history_and_data_78dbf6,
+        EnchronIcons.StorageDriveFilled
+    ),
+    DEVELOPER(
+        R.string.str_developer_3fb7b3,
+        R.string.str_performance_readout_in_every_window_and_spac_3c2e72,
+        EnchronIcons.DeveloperToolsFilled
+    ),
+    ABOUT(
+        R.string.str_about_4efca0,
+        R.string.str_version_support_and_feedback_6ee536,
+        EnchronIcons.InfoFilled
+    )
 }
 
 private enum class LicenseGroup(@StringRes val titleRes: Int) {
@@ -300,6 +347,16 @@ fun EnchronSettingsScreen(
                         ),
                     verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xl)
                 ) {
+                    category.summaryRes?.let { summaryRes ->
+                        Text(
+                            text = stringResource(summaryRes),
+                            style = PicoTheme.typography.bodyMedium,
+                            color = EnchronVibrant.secondaryText,
+                            modifier = Modifier
+                                .padding(horizontal = DesignTokens.Spacing.md)
+                                .semantics { testTag = "SettingsCategorySummary_${category.name}" }
+                        )
+                    }
                     when (category) {
                         SettingsCategory.GENERAL -> GeneralSettingsPane(graph = graph)
                         SettingsCategory.PLAYBACK -> PlaybackSettingsPane(graph = graph)
@@ -504,82 +561,775 @@ private fun ShortcutLegendRow(gesture: String, action: String) {
     }
 }
 
+private data class StreamCodecHardwareSupport(
+    val hevcDecodeSupported: Boolean,
+    val av1DecodeSupported: Boolean
+) {
+    val hdrOutputSupported: Boolean
+        get() = hevcDecodeSupported
+
+    val maximumStreamPixelCount: Int
+        get() = if (hevcDecodeSupported || av1DecodeSupported) {
+            StreamResolution.MAXIMUM_PIXEL_COUNT
+        } else {
+            1920 * 1080
+        }
+}
+
+private fun probeStreamCodecHardwareSupport(): StreamCodecHardwareSupport {
+    return runCatching {
+        val infos = MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos
+        fun hasHardwareDecoder(mime: String): Boolean = infos.any { info ->
+            !info.isEncoder &&
+                info.isHardwareAccelerated &&
+                info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
+        }
+        StreamCodecHardwareSupport(
+            hevcDecodeSupported = hasHardwareDecoder(MediaFormat.MIMETYPE_VIDEO_HEVC),
+            av1DecodeSupported = hasHardwareDecoder(MediaFormat.MIMETYPE_VIDEO_AV1)
+        )
+    }.getOrDefault(
+        StreamCodecHardwareSupport(
+            hevcDecodeSupported = true,
+            av1DecodeSupported = false
+        )
+    )
+}
+
+@Composable
+private fun codecDisplayLabel(codec: MoonlightCodecPreference): String = when (codec) {
+    MoonlightCodecPreference.AUTO -> stringResource(R.string.str_automatic_d461a4)
+    MoonlightCodecPreference.HEVC -> "HEVC"
+    MoonlightCodecPreference.H264 -> "H.264"
+    MoonlightCodecPreference.AV1 -> "AV1"
+}
+
+@Composable
+private fun audioChannelsDisplayLabel(channels: StreamAudioChannels): String = when (channels) {
+    StreamAudioChannels.STEREO -> stringResource(R.string.str_entry_3acc93)
+    StreamAudioChannels.SURROUND_5_1 -> stringResource(R.string.str_k_5_1_c61913)
+    StreamAudioChannels.SURROUND_7_1 -> stringResource(R.string.str_k_7_1_fbbbd4)
+}
+
+@Composable
+private fun framePacingDisplayLabel(pacing: StreamFramePacing): String = when (pacing) {
+    StreamFramePacing.SMOOTHNESS -> stringResource(R.string.str_entry_ef1651)
+    StreamFramePacing.LOW_LATENCY -> stringResource(R.string.str_entry_338e09)
+}
+
 @Composable
 private fun MoonlightSettingsPane(graph: EnchronAppGraph) {
     val state by graph.moonlightCoordinator.state.collectAsState()
     val settings = state.settings
-    val resolutionOptions = listOf(
-        (1920 to 1080) to "1080p (1920 × 1080)",
-        (2560 to 1440) to "1440p (2560 × 1440)",
-        (3840 to 2160) to "4K (3840 × 2160)"
-    )
-    val currentRes = settings.width to settings.height
-    val currentResLabel = resolutionOptions.firstOrNull { it.first == currentRes }?.second
-        ?: "${settings.width} × ${settings.height}"
+    val normalizedSettings = remember(settings) { settings.normalize() }
+    val hardwareSupport = remember { probeStreamCodecHardwareSupport() }
+    val selectedHost = remember(state.hosts, state.selectedHostId) {
+        state.selectedHostId?.let { id -> state.hosts.firstOrNull { it.id == id } }
+    }
+    val hostCapabilities = selectedHost?.capabilities
 
-    EnchronSettingGroup(title = stringResource(R.string.pico_video_stream)) {
+    var customResolutionActive by rememberSaveable {
+        mutableStateOf(settings.resolutionPreset == StreamResolutionPreset.CUSTOM)
+    }
+    val isCustomResolution = customResolutionActive || settings.resolutionPreset == StreamResolutionPreset.CUSTOM
+    var customWidthText by rememberSaveable { mutableStateOf(settings.width.toString()) }
+    var customHeightText by rememberSaveable { mutableStateOf(settings.height.toString()) }
+    var customBitrateText by rememberSaveable { mutableStateOf((settings.effectiveBitrateKbps / 1000).toString()) }
+    var isConfirmingCustomBitrate by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(settings.width, settings.height, settings.resolutionPreset, isCustomResolution) {
+        if (settings.resolutionPreset == StreamResolutionPreset.CUSTOM) {
+            customResolutionActive = true
+        }
+        if (!isCustomResolution) {
+            customWidthText = settings.width.toString()
+            customHeightText = settings.height.toString()
+        }
+    }
+
+    LaunchedEffect(settings.useCustomBitrate, settings.effectiveBitrateKbps) {
+        if (!settings.useCustomBitrate) {
+            customBitrateText = (settings.effectiveBitrateKbps / 1000).toString()
+        }
+    }
+
+    fun updateWithBitrateFollowing(
+        nextCustomResolution: Boolean = isCustomResolution,
+        mutate: (MoonlightStreamSettings) -> MoonlightStreamSettings
+    ) {
+        val updated = mutate(settings)
+        val withBitrate = if (!updated.useCustomBitrate && !nextCustomResolution && updated.resolutionPreset != StreamResolutionPreset.CUSTOM) {
+            val suggested = updated.toStreamOptions().suggestedBitrateKbps()
+            val snapped = StreamOptions.nearestLadderMbps(suggested) * 1000
+            updated.copy(bitrateKbps = snapped)
+        } else {
+            updated
+        }
+        graph.moonlightCoordinator.updateSettings(withBitrate)
+    }
+
+    val customLabel = stringResource(R.string.str_entry_4eafa9)
+    val selectedPreset = if (isCustomResolution) StreamResolutionPreset.CUSTOM else settings.resolutionPreset
+    val resolutionOptions = StreamResolutionPreset.entries
+        .filter { preset ->
+            preset.resolution.fits(hardwareSupport.maximumStreamPixelCount) || preset == selectedPreset
+        }
+        .map { preset ->
+            val label = if (preset == StreamResolutionPreset.CUSTOM) {
+                customLabel
+            } else {
+                "${preset.width} × ${preset.height}"
+            }
+            preset to label
+        }
+    val resolutionCurrentLabel = if (isCustomResolution) {
+        "$customLabel ${settings.width} × ${settings.height}"
+    } else {
+        "${selectedPreset.width} × ${selectedPreset.height}"
+    }
+    val resolutionSupportingText = if (hardwareSupport.maximumStreamPixelCount < StreamResolution.MAXIMUM_PIXEL_COUNT) {
+        stringResource(R.string.str_k_1080p_084f7c)
+    } else {
+        null
+    }
+
+    val parsedCustomWidth = customWidthText.trim().toIntOrNull()
+    val parsedCustomHeight = customHeightText.trim().toIntOrNull()
+    val customWidthError = when {
+        parsedCustomWidth == null || parsedCustomWidth <= 0 -> stringResource(R.string.str_entry_845eae)
+        parsedCustomWidth !in StreamResolution.CUSTOM_WIDTH_RANGE ->
+            "${StreamResolution.CUSTOM_WIDTH_RANGE.first}–${StreamResolution.CUSTOM_WIDTH_RANGE.last}"
+        !StreamResolution.isCustomDimensionsValid(parsedCustomWidth, parsedCustomHeight ?: settings.height) ->
+            stringResource(R.string.str_k_7680_4320_48c85b)
+        else -> null
+    }
+    val customHeightError = when {
+        parsedCustomHeight == null || parsedCustomHeight <= 0 -> stringResource(R.string.str_entry_845eae)
+        parsedCustomHeight !in StreamResolution.CUSTOM_HEIGHT_RANGE ->
+            "${StreamResolution.CUSTOM_HEIGHT_RANGE.first}–${StreamResolution.CUSTOM_HEIGHT_RANGE.last}"
+        !StreamResolution.isCustomDimensionsValid(parsedCustomWidth ?: settings.width, parsedCustomHeight) ->
+            stringResource(R.string.str_k_7680_4320_48c85b)
+        else -> null
+    }
+
+    val minCustomMbps = StreamOptions.CUSTOM_BITRATE_KBPS_RANGE.first / 1000
+    val maxCustomMbps = StreamOptions.CUSTOM_BITRATE_KBPS_RANGE.last / 1000
+    val parsedCustomBitrateMbps = customBitrateText.trim().toIntOrNull()
+    val customBitrateError = when {
+        customBitrateText.trim().isEmpty() -> stringResource(R.string.str_entry_275555)
+        parsedCustomBitrateMbps == null || parsedCustomBitrateMbps !in minCustomMbps..maxCustomMbps ->
+            "$minCustomMbps–$maxCustomMbps Mbps"
+        else -> null
+    }
+
+    val ladder = StreamOptions.BITRATE_LADDER_MBPS
+    val ladderDetents = remember(ladder) {
+        List(ladder.size) { index -> index.toFloat() / (ladder.size - 1).toFloat() }
+    }
+    val nearestLadderMbps = StreamOptions.nearestLadderMbps(settings.effectiveBitrateKbps)
+    val ladderIndex = ladder.indexOf(nearestLadderMbps).coerceAtLeast(0)
+    val ladderFraction = ladderIndex.toFloat() / (ladder.size - 1).toFloat()
+
+    val frameRateOptions = StreamOptions.DEFAULT_FRAME_RATES.map { fps -> fps to "$fps fps" }
+    val framePacingOptions = listOf(
+        StreamFramePacing.SMOOTHNESS to framePacingDisplayLabel(StreamFramePacing.SMOOTHNESS),
+        StreamFramePacing.LOW_LATENCY to framePacingDisplayLabel(StreamFramePacing.LOW_LATENCY)
+    )
+
+    val codecCandidates = listOf(
+        MoonlightCodecPreference.AUTO,
+        MoonlightCodecPreference.HEVC,
+        MoonlightCodecPreference.H264,
+        MoonlightCodecPreference.AV1
+    ).filter { codec ->
+        codec == settings.codecPreference ||
+            ((codec != MoonlightCodecPreference.AV1 || hardwareSupport.av1DecodeSupported) &&
+                (codec != MoonlightCodecPreference.HEVC || hardwareSupport.hevcDecodeSupported))
+    }
+    val codecOptions = codecCandidates.map { codec -> codec to codecDisplayLabel(codec) }
+
+    val hdrToggleEnabled = settings.codecPreference != MoonlightCodecPreference.H264 &&
+        hardwareSupport.hdrOutputSupported
+    val hdrSubtitle = when {
+        !hardwareSupport.hdrOutputSupported -> stringResource(R.string.str_hdr_hdr_428817)
+        hostCapabilities != null && hostCapabilities.hasAnyDeclaration && !hostCapabilities.declaresHdr ->
+            stringResource(R.string.str_hdr_sdr_5fee3c)
+        else -> stringResource(R.string.str_hdr_hdr_hdr_hdr_h_264_52a844)
+    }
+
+    val relativeMouseLabel = stringResource(R.string.str_entry_d33878)
+    val absoluteMouseLabel = stringResource(R.string.str_entry_8ff925)
+    val mouseTrackingOptions = listOf(
+        false to relativeMouseLabel,
+        true to absoluteMouseLabel
+    )
+
+    val audioChannelOptions = StreamAudioChannels.entries.map { channels ->
+        channels to audioChannelsDisplayLabel(channels)
+    }
+
+    val activeSession = state.session
+    val negotiatedCodec = state.sessionSnapshot.stats.negotiatedCodec.ifBlank {
+        if (activeSession.negotiatedVideoFormat != 0) {
+            StreamVideoDecoder.codecDisplayName(activeSession.negotiatedVideoFormat)
+        } else {
+            ""
+        }
+    }
+    val hasNegotiatedSession = activeSession.width > 0 && activeSession.height > 0 &&
+        (activeSession.state == MoonlightSessionState.STREAMING ||
+            activeSession.state == MoonlightSessionState.CONNECTING ||
+            activeSession.state == MoonlightSessionState.RECONNECTING)
+    val negotiatedSummary = if (hasNegotiatedSession) {
+        buildList {
+            add("${activeSession.width} × ${activeSession.height} @ ${activeSession.fps} fps")
+            if (activeSession.bitrateKbps > 0) {
+                add("${activeSession.bitrateKbps / 1000} Mbps")
+            }
+            if (negotiatedCodec.isNotBlank()) {
+                add(negotiatedCodec)
+            }
+            add(if (activeSession.hdrActive) "HDR" else "SDR")
+            add(
+                when (activeSession.audioChannels) {
+                    8 -> "7.1"
+                    6 -> "5.1"
+                    else -> "2.0"
+                }
+            )
+        }.joinToString(" · ")
+    } else {
+        stringResource(R.string.str_inactive_ac7c94)
+    }
+
+    val requestedSummary = listOf(
+        "${normalizedSettings.width} × ${normalizedSettings.height} @ ${normalizedSettings.fps} fps",
+        "${normalizedSettings.effectiveBitrateKbps / 1000} Mbps",
+        codecDisplayLabel(normalizedSettings.codecPreference),
+        if (normalizedSettings.enableHdr) "HDR" else "SDR",
+        audioChannelsDisplayLabel(normalizedSettings.audioChannels)
+    ).joinToString(" · ")
+
+    EnchronSettingGroup(
+        title = stringResource(R.string.pico_video_stream),
+        modifier = Modifier.semantics { testTag = "Settings-Streaming-resolutionGroup" }
+    ) {
         EnchronSettingMenuRow(
             icon = EnchronIcons.Resolution,
             title = stringResource(R.string.pico_resolution),
-            currentLabel = currentResLabel,
+            subtitle = resolutionSupportingText,
+            currentLabel = resolutionCurrentLabel,
             options = resolutionOptions,
-            selectedOption = currentRes,
-            onSelect = { (w, h) ->
-                graph.moonlightCoordinator.updateSettings(settings.copy(width = w, height = h))
-            }
+            selectedOption = selectedPreset,
+            onSelect = { preset ->
+                if (preset == StreamResolutionPreset.CUSTOM) {
+                    customResolutionActive = true
+                    customWidthText = settings.width.toString()
+                    customHeightText = settings.height.toString()
+                    graph.moonlightCoordinator.updateSettings(
+                        settings.copy(resolutionPreset = StreamResolutionPreset.CUSTOM)
+                    )
+                } else {
+                    customResolutionActive = false
+                    customWidthText = preset.width.toString()
+                    customHeightText = preset.height.toString()
+                    updateWithBitrateFollowing(nextCustomResolution = false) {
+                        it.copy(
+                            resolutionPreset = preset,
+                            width = preset.width,
+                            height = preset.height
+                        )
+                    }
+                }
+            },
+            modifier = Modifier.semantics { testTag = "Streaming-resolution" }
         )
+        if (isCustomResolution) {
+            MoonlightNumberInputRow(
+                title = stringResource(R.string.str_entry_3b730d),
+                value = customWidthText,
+                suffix = null,
+                errorMessage = customWidthError,
+                fieldTag = "Streaming-customWidth",
+                onValueChange = { text ->
+                    customWidthText = text
+                    val parsed = text.trim().toIntOrNull()
+                    if (parsed != null &&
+                        parsed in StreamResolution.CUSTOM_WIDTH_RANGE &&
+                        StreamResolution.isCustomDimensionsValid(parsed, settings.height)
+                    ) {
+                        val evenWidth = (parsed / 2) * 2
+                        graph.moonlightCoordinator.updateSettings(
+                            settings.copy(
+                                resolutionPreset = StreamResolutionPreset.CUSTOM,
+                                width = evenWidth
+                            )
+                        )
+                    }
+                }
+            )
+            MoonlightNumberInputRow(
+                title = stringResource(R.string.str_entry_968dd0),
+                value = customHeightText,
+                suffix = null,
+                errorMessage = customHeightError,
+                fieldTag = "Streaming-customHeight",
+                onValueChange = { text ->
+                    customHeightText = text
+                    val parsed = text.trim().toIntOrNull()
+                    if (parsed != null &&
+                        parsed in StreamResolution.CUSTOM_HEIGHT_RANGE &&
+                        StreamResolution.isCustomDimensionsValid(settings.width, parsed)
+                    ) {
+                        val evenHeight = (parsed / 2) * 2
+                        graph.moonlightCoordinator.updateSettings(
+                            settings.copy(
+                                resolutionPreset = StreamResolutionPreset.CUSTOM,
+                                height = evenHeight
+                            )
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    EnchronSettingGroup(
+        modifier = Modifier.semantics { testTag = "Settings-Streaming-bitrateGroup" }
+    ) {
+        MoonlightBitrateLadderRow(
+            icon = EnchronIcons.Sliders,
+            title = stringResource(R.string.str_entry_339543),
+            valueLabel = "${settings.effectiveBitrateKbps / 1000} Mbps",
+            fraction = ladderFraction,
+            detents = ladderDetents,
+            enabled = !settings.useCustomBitrate,
+            onFractionChange = { fraction ->
+                val index = (fraction * (ladder.size - 1)).roundToInt().coerceIn(0, ladder.lastIndex)
+                val targetKbps = ladder[index] * 1000
+                if (targetKbps != settings.bitrateKbps) {
+                    graph.moonlightCoordinator.updateSettings(settings.copy(bitrateKbps = targetKbps))
+                }
+            },
+            modifier = Modifier.semantics { testTag = "Streaming-bitrate" }
+        )
+        EnchronSettingSwitchRow(
+            icon = EnchronIcons.Sliders,
+            title = stringResource(R.string.str_entry_b27283),
+            subtitle = stringResource(R.string.str_entry_dfc8ce),
+            checked = settings.useCustomBitrate,
+            onCheckedChange = { enabled ->
+                if (enabled) {
+                    customBitrateText = (settings.effectiveBitrateKbps / 1000).toString()
+                    isConfirmingCustomBitrate = true
+                } else {
+                    val snappedKbps = StreamOptions.nearestLadderMbps(settings.effectiveBitrateKbps) * 1000
+                    graph.moonlightCoordinator.updateSettings(
+                        settings.copy(
+                            useCustomBitrate = false,
+                            bitrateKbps = snappedKbps
+                        )
+                    )
+                }
+            },
+            modifier = Modifier.semantics { testTag = "Streaming-customBitrate" }
+        )
+        if (settings.useCustomBitrate) {
+            MoonlightNumberInputRow(
+                title = stringResource(R.string.str_entry_8e7ddb),
+                value = customBitrateText,
+                suffix = "Mbps",
+                errorMessage = customBitrateError,
+                fieldTag = "Streaming-customBitrateInput",
+                onValueChange = { text ->
+                    customBitrateText = text
+                    val mbps = text.trim().toIntOrNull()
+                    if (mbps != null && mbps in minCustomMbps..maxCustomMbps) {
+                        val kbps = mbps * 1000
+                        graph.moonlightCoordinator.updateSettings(
+                            settings.copy(
+                                useCustomBitrate = true,
+                                customBitrateKbps = kbps,
+                                bitrateKbps = kbps
+                            )
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    EnchronSettingGroup(
+        modifier = Modifier.semantics { testTag = "Settings-Streaming-timingGroup" }
+    ) {
         EnchronSettingMenuRow(
             icon = EnchronIcons.Speed,
             title = stringResource(R.string.str_entry_f9404b),
             currentLabel = "${settings.fps} fps",
-            options = listOf(60 to "60 fps", 90 to "90 fps", 120 to "120 fps"),
+            options = frameRateOptions,
             selectedOption = settings.fps,
             onSelect = { fps ->
-                graph.moonlightCoordinator.updateSettings(settings.copy(fps = fps))
-            }
-        )
-        EnchronSettingSliderRow(
-            icon = EnchronIcons.Sliders,
-            title = stringResource(R.string.str_entry_339543),
-            valueLabel = "${settings.bitrateKbps / 1000} Mbps",
-            value = (settings.bitrateKbps / 1000f).coerceIn(5f, 150f),
-            valueRange = 5f..150f,
-            stepSize = 5f,
-            labelFormatter = { "${it.toInt()} Mbps" },
-            onValueChange = { mbps ->
-                graph.moonlightCoordinator.updateSettings(settings.copy(bitrateKbps = mbps.toInt() * 1000))
-            }
+                updateWithBitrateFollowing { it.copy(fps = fps) }
+            },
+            modifier = Modifier.semantics { testTag = "Streaming-frameRate" }
         )
         EnchronSettingMenuRow(
-            icon = EnchronIcons.VideoFile,
-            title = stringResource(R.string.str_entry_1111e6),
-            currentLabel = settings.codecPreference.name,
-            options = MoonlightCodecPreference.entries.map { it to it.name },
-            selectedOption = settings.codecPreference,
-            onSelect = { codec ->
-                graph.moonlightCoordinator.updateSettings(settings.copy(codecPreference = codec))
-            }
-        )
-        EnchronSettingSwitchRow(
-            icon = EnchronIcons.LightMode,
-            title = stringResource(R.string.pico_hdr),
-            subtitle = stringResource(R.string.str_hdr_hdr_hdr_hdr_h_264_52a844),
-            checked = settings.enableHdr,
-            onCheckedChange = { hdr ->
-                graph.moonlightCoordinator.updateSettings(settings.copy(enableHdr = hdr))
-            }
+            icon = EnchronIcons.Timer,
+            title = stringResource(R.string.str_entry_8d42c7),
+            subtitle = stringResource(R.string.str_entry_4977af),
+            currentLabel = framePacingDisplayLabel(settings.framePacing),
+            options = framePacingOptions,
+            selectedOption = settings.framePacing,
+            onSelect = { pacing ->
+                graph.moonlightCoordinator.updateSettings(settings.copy(framePacing = pacing))
+            },
+            modifier = Modifier.semantics { testTag = "Streaming-frameBuffer" }
         )
     }
 
-    EnchronSettingGroup(title = stringResource(R.string.pico_audio_and_host)) {
+    EnchronSettingGroup(
+        modifier = Modifier.semantics { testTag = "Settings-Streaming-qualityGroup" }
+    ) {
+        EnchronSettingMenuRow(
+            icon = EnchronIcons.VideoFile,
+            title = stringResource(R.string.str_entry_1111e6),
+            currentLabel = codecDisplayLabel(settings.codecPreference),
+            options = codecOptions,
+            selectedOption = settings.codecPreference,
+            onSelect = { codec ->
+                graph.moonlightCoordinator.updateSettings(
+                    settings.copy(codecPreference = codec).normalize()
+                )
+            },
+            modifier = Modifier.semantics { testTag = "Streaming-codec" }
+        )
+        MoonlightToggleSettingRow(
+            icon = EnchronIcons.LightMode,
+            title = "${stringResource(R.string.pico_hdr)} (Beta)",
+            subtitle = hdrSubtitle,
+            checked = settings.enableHdr && hdrToggleEnabled,
+            enabled = hdrToggleEnabled,
+            onCheckedChange = { hdr ->
+                graph.moonlightCoordinator.updateSettings(
+                    settings.copy(enableHdr = hdr).normalize()
+                )
+            },
+            modifier = Modifier.semantics { testTag = "Streaming-hdr" }
+        )
+    }
+
+    EnchronSettingGroup(
+        modifier = Modifier.semantics { testTag = "Settings-Streaming-inputGroup" }
+    ) {
+        EnchronSettingSwitchRow(
+            icon = EnchronIcons.HandPinch,
+            title = stringResource(R.string.str_abxy_c4de08),
+            subtitle = stringResource(R.string.str_a_b_x_y_aad25a),
+            checked = settings.swapFaceButtons,
+            onCheckedChange = { swapped ->
+                graph.moonlightCoordinator.updateSettings(settings.copy(swapFaceButtons = swapped))
+            },
+            modifier = Modifier.semantics { testTag = "Streaming-swapABXY" }
+        )
+        EnchronSettingMenuRow(
+            icon = EnchronIcons.DesktopHost,
+            title = stringResource(R.string.str_entry_9cceb2),
+            subtitle = stringResource(R.string.str_entry_74bf87),
+            currentLabel = if (settings.absoluteMouseMode) absoluteMouseLabel else relativeMouseLabel,
+            options = mouseTrackingOptions,
+            selectedOption = settings.absoluteMouseMode,
+            onSelect = { absolute ->
+                graph.moonlightCoordinator.updateSettings(settings.copy(absoluteMouseMode = absolute))
+            },
+            modifier = Modifier.semantics { testTag = "Streaming-mouseTracking" }
+        )
+    }
+
+    EnchronSettingGroup(
+        title = stringResource(R.string.pico_audio_and_host),
+        modifier = Modifier.semantics { testTag = "Settings-Streaming-hostGroup" }
+    ) {
         EnchronSettingSwitchRow(
             icon = EnchronIcons.SurroundAudio,
-            title = stringResource(R.string.str_k_5_1_c61913),
+            title = stringResource(R.string.str_pc_e0b68f),
+            subtitle = stringResource(R.string.str_entry_b68532),
+            checked = settings.playAudioOnHost,
+            onCheckedChange = { onHost ->
+                graph.moonlightCoordinator.updateSettings(settings.copy(playAudioOnHost = onHost))
+            },
+            modifier = Modifier.semantics { testTag = "Streaming-audioOnPC" }
+        )
+        EnchronSettingMenuRow(
+            icon = EnchronIcons.SurroundAudio,
+            title = stringResource(R.string.str_entry_3a79be),
             subtitle = stringResource(R.string.str_entry_b709ab),
-            checked = settings.enableSurroundAudio,
-            onCheckedChange = { surround ->
-                graph.moonlightCoordinator.updateSettings(settings.copy(enableSurroundAudio = surround))
+            currentLabel = audioChannelsDisplayLabel(settings.audioChannels),
+            options = audioChannelOptions,
+            selectedOption = settings.audioChannels,
+            onSelect = { channels ->
+                graph.moonlightCoordinator.updateSettings(
+                    settings.copy(
+                        audioChannels = channels,
+                        enableSurroundAudio = channels != StreamAudioChannels.STEREO
+                    )
+                )
+            },
+            modifier = Modifier.semantics { testTag = "Streaming-audioLayout" }
+        )
+        EnchronSettingSwitchRow(
+            icon = EnchronIcons.Speed,
+            title = stringResource(R.string.str_entry_ace95a),
+            subtitle = stringResource(R.string.str_entry_f2633f),
+            checked = settings.showPerformanceStats,
+            onCheckedChange = { showStats ->
+                graph.moonlightCoordinator.updateSettings(settings.copy(showPerformanceStats = showStats))
+            },
+            modifier = Modifier.semantics { testTag = "Streaming-statsOverlay" }
+        )
+        EnchronSettingSwitchRow(
+            icon = EnchronIcons.SettingsOutline,
+            title = stringResource(R.string.str_entry_93a3a3),
+            subtitle = stringResource(R.string.str_geforce_experience_351b4f),
+            checked = settings.optimizeGameSettings,
+            onCheckedChange = { optimize ->
+                graph.moonlightCoordinator.updateSettings(settings.copy(optimizeGameSettings = optimize))
+            },
+            modifier = Modifier.semantics { testTag = "Streaming-optimizeSettings" }
+        )
+    }
+
+    EnchronSettingGroup {
+        MoonlightConfigurationRow(
+            title = stringResource(R.string.str_entry_3e09d8),
+            value = negotiatedSummary,
+            modifier = Modifier.semantics { testTag = "Settings-Streaming-negotiated" }
+        )
+        MoonlightConfigurationRow(
+            title = stringResource(R.string.str_entry_94071f),
+            value = requestedSummary,
+            modifier = Modifier.semantics { testTag = "Settings-Streaming-requested" }
+        )
+    }
+
+    if (isConfirmingCustomBitrate) {
+        AlertDialog(
+            onDismissRequest = { isConfirmingCustomBitrate = false },
+            title = {
+                Text(
+                    text = stringResource(R.string.str_entry_cca00e),
+                    style = PicoTheme.typography.headlineSmall,
+                    color = EnchronVibrant.headlineText
+                )
+            },
+            content = {
+                Text(
+                    text = stringResource(R.string.str_entry_e677e0),
+                    style = PicoTheme.typography.bodyMedium,
+                    color = EnchronVibrant.secondaryText
+                )
+            },
+            buttons = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
+                ) {
+                    Button(
+                        onClick = { isConfirmingCustomBitrate = false },
+                        colors = EnchronButtonStyles.neutral(),
+                        modifier = Modifier.semantics { testTag = "Streaming-customBitrate-cancel" }
+                    ) {
+                        Text(text = stringResource(R.string.str_cancel_19766e))
+                    }
+                    Button(
+                        onClick = {
+                            isConfirmingCustomBitrate = false
+                            val currentKbps = settings.effectiveBitrateKbps.coerceIn(
+                                StreamOptions.CUSTOM_BITRATE_KBPS_RANGE.first,
+                                StreamOptions.CUSTOM_BITRATE_KBPS_RANGE.last
+                            )
+                            customBitrateText = (currentKbps / 1000).toString()
+                            graph.moonlightCoordinator.updateSettings(
+                                settings.copy(
+                                    useCustomBitrate = true,
+                                    customBitrateKbps = currentKbps,
+                                    bitrateKbps = currentKbps
+                                )
+                            )
+                        },
+                        colors = EnchronButtonStyles.destructive(),
+                        modifier = Modifier.semantics { testTag = "Streaming-customBitrate-confirm" }
+                    ) {
+                        Text(text = stringResource(R.string.str_entry_f4f0ea))
+                    }
+                }
             }
+        )
+    }
+}
+
+@Composable
+private fun MoonlightToggleSettingRow(
+    icon: EnchronIcon? = null,
+    title: String,
+    subtitle: String? = null,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    EnchronSettingRow(
+        icon = icon,
+        title = title,
+        subtitle = subtitle,
+        modifier = modifier.alpha(if (enabled) 1f else DesignTokens.Surface.disabledControlOpacity)
+    ) {
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            colors = EnchronButtonStyles.switchColors(),
+            modifier = Modifier.semantics { contentDescription = title }
+        )
+    }
+}
+
+@Composable
+private fun MoonlightBitrateLadderRow(
+    icon: EnchronIcon,
+    title: String,
+    valueLabel: String,
+    fraction: Float,
+    detents: List<Float>,
+    enabled: Boolean,
+    onFractionChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(EnchronVibrant.elevatedRowSurface)
+            .alpha(if (enabled) 1f else DesignTokens.Surface.disabledControlOpacity)
+            .padding(horizontal = DesignTokens.Spacing.md, vertical = DesignTokens.Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)
+        ) {
+            EnchronIconView(
+                icon = icon,
+                contentDescription = null,
+                tint = EnchronVibrant.headlineText,
+                modifier = Modifier.size(DesignTokens.ButtonIcon.mediumArtwork)
+            )
+            Text(
+                text = title,
+                style = PicoTheme.typography.bodyLarge,
+                color = EnchronVibrant.headlineText,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = valueLabel,
+                style = PicoTheme.typography.bodyMedium,
+                color = EnchronVibrant.secondaryText
+            )
+        }
+        EnchronDetentedRangeSlider(
+            value = fraction,
+            detents = detents,
+            enabled = enabled,
+            onValueChange = onFractionChange,
+            tag = "Streaming-bitrate-slider",
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun MoonlightNumberInputRow(
+    title: String,
+    value: String,
+    suffix: String?,
+    errorMessage: String?,
+    fieldTag: String,
+    onValueChange: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(EnchronVibrant.elevatedRowSurface)
+            .padding(horizontal = DesignTokens.Spacing.md, vertical = DesignTokens.Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)
+        ) {
+            Text(
+                text = title,
+                style = PicoTheme.typography.bodyLarge,
+                color = EnchronVibrant.headlineText,
+                modifier = Modifier.weight(1f)
+            )
+            TextField(
+                value = value,
+                onValueChange = onValueChange,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier
+                    .width(DesignTokens.Layout.settingsValueColumnWidth)
+                    .semantics { testTag = fieldTag }
+            )
+            if (!suffix.isNullOrBlank()) {
+                Text(
+                    text = suffix,
+                    style = PicoTheme.typography.bodyMedium,
+                    color = EnchronVibrant.secondaryText
+                )
+            }
+        }
+        if (!errorMessage.isNullOrBlank()) {
+            Text(
+                text = errorMessage,
+                style = PicoTheme.typography.bodySmall,
+                color = EnchronVibrant.destructiveColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun MoonlightConfigurationRow(
+    title: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = DesignTokens.Interactive.settingRowHeight)
+            .background(EnchronVibrant.elevatedRowSurface)
+            .padding(horizontal = DesignTokens.Spacing.md, vertical = DesignTokens.Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.lg)
+    ) {
+        Text(
+            text = title,
+            style = PicoTheme.typography.bodyLarge,
+            color = EnchronVibrant.headlineText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = value,
+            style = PicoTheme.typography.bodySmall,
+            color = EnchronVibrant.secondaryText,
+            textAlign = TextAlign.End,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
     }
 }

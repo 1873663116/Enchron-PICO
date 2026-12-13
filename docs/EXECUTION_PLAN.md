@@ -247,6 +247,7 @@ flowchart LR
 Wave 3 仅依赖 Wave 1 的外部视频会话与呈现层，可与 Wave 2 并行推进。
 
 - **核心工作项。** 落地 `moonlight-common-c`、`OpenSSL` 与 `Opus` 的 JNI 封装；在 `:feature:game-streaming` 中实现主机发现、配对、应用列表、设置持久化与 `StreamSessionCoordinator`；打通 `KEY_LOW_LATENCY` 的 `MediaCodec` 推流至 `SurfaceRenderTexture` 与低延迟 `AudioTrack` 音频输出；实现蓝牙与有线游戏手柄及振感、蓝牙键鼠含 `View.requestPointerCapture` 相对鼠标捕获与捕获中召唤控件、裸手指针交互；迁移 `moonlight_acceptance.py` 客户端驱动层至 `pico-cli` 与 `adb` 探针。
+- **待排期移植层。** 对齐上游 Moonlight 串流体验的后续分层：`StreamingCapsuleDeck`、`StreamingPlaybackInformation`、`StreamSessionContentView`、`/appasset` 应用封面缓存、5 秒主机可达性轮询与 Wake-on-LAN 唤醒、STUN 外网地址探测、后台挂起恢复以及手柄双马达振感回传。
 - **退出门禁。** 对接 Windows Sunshine 验收主机与弱网代理，全量跑通 18 条 Moonlight 无人值守验收场景，确认窗口与 Docked 影厅均支持低延迟画面与零拷贝反射且退出后资源完全释放。
 
 ### Wave 4 全量回归收口与 Space Pro 真机硬件门禁

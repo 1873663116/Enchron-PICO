@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
@@ -3017,10 +3018,81 @@ fun EnchronEnvironmentMiniControls(
     expandedContent: (@Composable BoxScope.() -> Unit)? = null
 ) {
     val restoreLabel = stringResource(R.string.str_restore_environments_49c469)
+    EnchronEnvironmentMiniControls(
+        leadingSlot = {
+            EnchronAppearanceModeButton(
+                isActive = isDarkAppearance,
+                contentDescription = stringResource(
+                    if (isDarkAppearance) R.string.str_light_mode_4d72e7 else R.string.str_dark_mode_df8c7c
+                ),
+                size = DesignTokens.EnvironmentHome.buttonSize,
+                onClick = onToggleAppearance
+            )
+        },
+        centerSlot = {
+            Box(
+                modifier = Modifier
+                    .size(DesignTokens.EnvironmentHome.buttonSize)
+                    .clip(CircleShape)
+                    .background(EnchronVibrant.neutralControlFill)
+                    .enchronGazeHighlight()
+                    .clickable(role = Role.Button, onClick = onRestore)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = restoreLabel
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                EnchronWindowChevronIcon(
+                    pointsUp = true,
+                    color = EnchronVibrant.primaryText,
+                    modifier = Modifier.size(DesignTokens.ButtonIcon.standardArtwork)
+                )
+            }
+        },
+        trailingSlot = {
+            EnchronCircleIconButton(
+                icon = if (isEnvironmentOpen) EnchronIcons.CollapseDiagonal else EnchronIcons.ExpandDiagonal,
+                contentDescription = stringResource(
+                    if (isEnvironmentOpen) R.string.str_close_environment_4e0a1a else R.string.str_open_environment_6d7cc6
+                ),
+                size = DesignTokens.EnvironmentHome.buttonSize,
+                onClick = onToggleEnvironment
+            )
+        },
+        modifier = modifier,
+        morphProgress = morphProgress,
+        isMorphingOrCompact = isMorphingOrCompact,
+        expandedWidth = expandedWidth,
+        expandedHeight = expandedHeight,
+        expandedCornerRadius = DesignTokens.Radius.panel,
+        miniControlsAlpha = miniControlsAlpha,
+        showMiniControls = showMiniControls,
+        gazeExpandRestingCapsule = false,
+        expandedContent = expandedContent
+    )
+}
+
+@Composable
+fun EnchronEnvironmentMiniControls(
+    leadingSlot: @Composable RowScope.() -> Unit,
+    centerSlot: @Composable RowScope.() -> Unit,
+    trailingSlot: @Composable RowScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    morphProgress: Float = 0f,
+    isMorphingOrCompact: Boolean = true,
+    expandedWidth: Dp = DesignTokens.Window.defaultWidth,
+    expandedHeight: Dp = DesignTokens.Window.defaultHeight,
+    expandedCornerRadius: Dp = DesignTokens.Radius.panel,
+    miniControlsAlpha: Float = 1f,
+    showMiniControls: Boolean = true,
+    gazeExpandRestingCapsule: Boolean = false,
+    expandedContent: (@Composable BoxScope.() -> Unit)? = null
+) {
+    val gazeGroup = rememberEnchronGazeHoverGroup()
     val t = morphProgress.coerceIn(0f, 1f)
     val compactRadius = DesignTokens.EnvironmentHome.compactHeight / 2f
-    val panelRadius = DesignTokens.Radius.panel
-    val animatedRadius = compactRadius + (panelRadius - compactRadius) * t
+    val animatedRadius = compactRadius + (expandedCornerRadius - compactRadius) * t
     val panelShape = RoundedCornerShape(animatedRadius)
     val containerSizeModifier = if (!isMorphingOrCompact && expandedContent != null) {
         Modifier.fillMaxSize()
@@ -3029,11 +3101,19 @@ fun EnchronEnvironmentMiniControls(
         val h = DesignTokens.EnvironmentHome.compactHeight + (expandedHeight - DesignTokens.EnvironmentHome.compactHeight) * t
         Modifier.width(w).height(h)
     }
+    val applyRestingGazeExpand = gazeExpandRestingCapsule && showMiniControls && t <= 0.001f
 
     Box(
         modifier = modifier
             .then(containerSizeModifier)
-            .enchronGlassPanel(shape = panelShape),
+            .enchronGlassPanel(shape = panelShape)
+            .let { base ->
+                if (applyRestingGazeExpand) {
+                    base.enchronGazeCapsuleExpand(gazeGroup)
+                } else {
+                    base
+                }
+            },
         contentAlignment = Alignment.BottomCenter
     ) {
         if (expandedContent != null) {
@@ -3057,41 +3137,9 @@ fun EnchronEnvironmentMiniControls(
                 horizontalArrangement = Arrangement.spacedBy(DesignTokens.EnvironmentHome.controlsSpacing, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                EnchronAppearanceModeButton(
-                    isActive = isDarkAppearance,
-                    contentDescription = stringResource(
-                        if (isDarkAppearance) R.string.str_light_mode_4d72e7 else R.string.str_dark_mode_df8c7c
-                    ),
-                    size = DesignTokens.EnvironmentHome.buttonSize,
-                    onClick = onToggleAppearance
-                )
-                Box(
-                    modifier = Modifier
-                        .size(DesignTokens.EnvironmentHome.buttonSize)
-                        .clip(CircleShape)
-                        .background(EnchronVibrant.neutralControlFill)
-                        .enchronGazeHighlight()
-                        .clickable(role = Role.Button, onClick = onRestore)
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = restoreLabel
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    EnchronWindowChevronIcon(
-                        pointsUp = true,
-                        color = EnchronVibrant.primaryText,
-                        modifier = Modifier.size(DesignTokens.ButtonIcon.standardArtwork)
-                    )
-                }
-                EnchronCircleIconButton(
-                    icon = if (isEnvironmentOpen) EnchronIcons.CollapseDiagonal else EnchronIcons.ExpandDiagonal,
-                    contentDescription = stringResource(
-                        if (isEnvironmentOpen) R.string.str_close_environment_4e0a1a else R.string.str_open_environment_6d7cc6
-                    ),
-                    size = DesignTokens.EnvironmentHome.buttonSize,
-                    onClick = onToggleEnvironment
-                )
+                leadingSlot()
+                centerSlot()
+                trailingSlot()
             }
         }
     }

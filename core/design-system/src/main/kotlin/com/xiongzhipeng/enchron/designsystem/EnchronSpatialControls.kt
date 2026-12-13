@@ -114,13 +114,27 @@ fun EnchronCircleIconButton(
     iconRotationDegrees: Float = 0f,
     tag: String? = null
 ) {
-    val bgColor = if (transparent) Color.Transparent else SegmentControlDefaults.backgroundColor
-    val tintColor = EnchronVibrant.primaryText
-    val borderColor = if (transparent) Color.Transparent else DesignTokens.Surface.detailLightDivider
+    val effectiveAlpha = if (enabled) 1f else DesignTokens.Surface.disabledIconOpacity
+    val bgColor = if (transparent) {
+        Color.Transparent
+    } else {
+        SegmentControlDefaults.backgroundColor.copy(
+            alpha = SegmentControlDefaults.backgroundColor.alpha * effectiveAlpha
+        )
+    }
+    val tintColor = EnchronVibrant.primaryText.copy(
+        alpha = EnchronVibrant.primaryText.alpha * effectiveAlpha
+    )
+    val borderColor = if (transparent) {
+        Color.Transparent
+    } else {
+        DesignTokens.Surface.detailLightDivider.copy(
+            alpha = DesignTokens.Surface.detailLightDivider.alpha * effectiveAlpha
+        )
+    }
     Box(
         modifier = modifier
             .size(size)
-            .alpha(if (enabled) 1f else DesignTokens.Surface.disabledIconOpacity)
             .clip(CircleShape)
             .background(bgColor)
             .border(DesignTokens.Stroke.subtle, borderColor, CircleShape)

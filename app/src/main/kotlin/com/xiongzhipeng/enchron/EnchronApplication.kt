@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.pico.spatial.core.container.SpatialContainer
 import com.pico.spatial.core.container.SpatialContainerStateEvent
 import com.pico.spatial.core.container.SpatialContainerStateObserver
 import com.pico.spatial.core.container.SpatialContainerStateOwner
@@ -99,6 +100,10 @@ import com.xiongzhipeng.enchron.designsystem.enchronContentPane
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
 import com.xiongzhipeng.enchron.gamestreaming.GameStreamingScreen
+import com.xiongzhipeng.enchron.gamestreaming.StreamSessionContentView
+import com.xiongzhipeng.enchron.gamestreaming.StreamSpatialInputBridge
+import com.xiongzhipeng.enchron.gamestreaming.StreamingCapsuleDeck
+import com.xiongzhipeng.enchron.gamestreaming.StreamingCapsuleMode
 import com.xiongzhipeng.enchron.medialibrary.FileSourceKind
 import com.xiongzhipeng.enchron.medialibrary.FilesBrowserScreen
 import com.xiongzhipeng.enchron.medialibrary.MediaFileEntry
@@ -112,6 +117,7 @@ import com.xiongzhipeng.enchron.playback.EnvironmentSceneRepository
 import com.xiongzhipeng.enchron.playback.ImmersiveCinemaStage
 import com.xiongzhipeng.enchron.playback.MediaOriginKind
 import com.xiongzhipeng.enchron.playback.PlaybackLaunchQueue
+import com.xiongzhipeng.enchron.playback.PlaybackPresentation
 import com.xiongzhipeng.enchron.playback.PlaybackQueueItem
 import com.xiongzhipeng.enchron.playback.PlaybackUserVisibleIssue
 import com.xiongzhipeng.enchron.playback.PlayerWindowGlassPolicy
@@ -125,6 +131,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -166,6 +173,11 @@ class EnchronApplication : Application() {
         val graph = EnchronAppGraph.get(this)
         graph.startBackgroundPrewarm()
         graph.containerCoordinator.attachToApplication(this)
+        StreamSpatialInputBridge.install(
+            application = this,
+            inputController = graph.moonlightCoordinator.inputController,
+            isStreamingActive = { graph.moonlightCoordinator.isStreamingSessionActive() }
+        )
         launch {
             DefaultWindowContainer {
                 ObserveSpatialContainerResidency(ContainerKind.BROWSE, graph.containerCoordinator)
@@ -252,12 +264,22 @@ class EnchronApplication : Application() {
                     }.collectAsState(
                         initial = graph.playbackRuntime.uiState.value.toPlayerWindowContainerSlice()
                     )
-                    val showsWindowGlass by remember(graph.playbackRuntime) {
-                        graph.playbackRuntime.uiState
-                            .map { PlayerWindowGlassPolicy.showsGlass(it) }
-                            .distinctUntilChanged()
+                    val streamingIsLoading by graph.moonlightCoordinator.isSessionLoadingFlow.collectAsState()
+                    val showsWindowGlass by remember(graph.playbackRuntime, graph.moonlightCoordinator) {
+                        combine(
+                            graph.playbackRuntime.uiState,
+                            graph.moonlightCoordinator.isSessionLoadingFlow
+                        ) { uiState, isLoading ->
+                            PlayerWindowGlassPolicy.showsGlass(
+                                state = uiState,
+                                externalIsLoadingOverride = isLoading
+                            )
+                        }.distinctUntilChanged()
                     }.collectAsState(
-                        initial = PlayerWindowGlassPolicy.showsGlass(graph.playbackRuntime.uiState.value)
+                        initial = PlayerWindowGlassPolicy.showsGlass(
+                            state = graph.playbackRuntime.uiState.value,
+                            externalIsLoadingOverride = streamingIsLoading
+                        )
                     )
                     val activity = LocalContext.current as? Activity
                     var sawActiveWindowSession by remember(activity) {
@@ -338,6 +360,28 @@ class EnchronApplication : Application() {
                             },
                             onClosePlayerWindow = {
                                 graph.containerCoordinator.closePlayerWindowToBrowse()
+                            },
+                            externalOverlayContent = {
+                                StreamSessionContentView(
+                                    coordinator = graph.moonlightCoordinator
+                                )
+                            },
+                            externalBottomDeckContent = {
+                                StreamingCapsuleDeck(
+                                    coordinator = graph.moonlightCoordinator,
+                                    runtime = graph.playbackRuntime,
+                                    mode = if (containerSlice.presentation == PlaybackPresentation.DOCKED) {
+                                        StreamingCapsuleMode.DOCKED
+                                    } else {
+                                        StreamingCapsuleMode.WINDOW
+                                    },
+                                    onEnterImmersiveStage = { env, appearance ->
+                                        graph.containerCoordinator.transitionToImmersiveStage(env, appearance)
+                                    },
+                                    onExitImmersiveStage = {
+                                        graph.containerCoordinator.transitionFromImmersiveStageToWindow()
+                                    }
+                                )
                             },
                             modifier = Modifier.windowConstraints(
                                 minWidth = geometryPolicy.minimumWidthDp.dp,
@@ -437,7 +481,7 @@ private fun ObserveSpatialContainerResidency(
     val activity = LocalContext.current as? Activity
     DisposableEffect(stateOwner, kind, coordinator, activity) {
         if (activity != null) {
-            coordinator.bindContainerActivity(kind, activity)
+            coordinator.bindContainerActivity(kind, activity, stateOwner as? SpatialContainer)
         }
         var hasBeenStaged = false
         val observer = object : SpatialContainerStateObserver {

@@ -18,17 +18,23 @@ data class HostAddress(
     val host: String,
     val portBase: Int = DEFAULT_PORT_BASE
 ) {
+    val cleanHost: String
+        get() = host.trim().removePrefix("[").removeSuffix("]").substringBefore('%')
+
+    val urlSafeHost: String
+        get() = if (cleanHost.contains(':')) "[$cleanHost]" else cleanHost
+
     val displayString: String
-        get() = if (portBase == DEFAULT_PORT_BASE) host else "$host:$portBase"
+        get() = if (portBase == DEFAULT_PORT_BASE) cleanHost else "$urlSafeHost:$portBase"
 
     val httpPort: Int
         get() = portBase
 
     val httpsPort: Int
-        get() = (portBase - 5) and 0xFFFF
+        get() = (portBase - 5).coerceIn(1, 65535)
 
     val rtspPort: Int
-        get() = (portBase + 21) and 0xFFFF
+        get() = (portBase + 21).coerceIn(1, 65535)
 
     val portOffset: Int
         get() = portBase - DEFAULT_PORT_BASE
@@ -42,7 +48,8 @@ data class HostAddress(
             if (trimmed.startsWith("[")) {
                 val closing = trimmed.indexOf(']')
                 if (closing <= 1) return null
-                val innerHost = trimmed.substring(1, closing)
+                val innerHost = trimmed.substring(1, closing).substringBefore('%').trim()
+                if (innerHost.isEmpty()) return null
                 val remainder = trimmed.substring(closing + 1)
                 return when {
                     remainder.isEmpty() -> HostAddress(host = innerHost)
@@ -54,15 +61,21 @@ data class HostAddress(
                     else -> null
                 }
             }
-            val parts = trimmed.split(":")
-            return when (parts.size) {
-                1 -> HostAddress(host = trimmed)
-                2 -> {
-                    val port = parts[1].toIntOrNull() ?: return null
+            val colonCount = trimmed.count { it == ':' }
+            return when {
+                colonCount == 0 -> HostAddress(host = trimmed.substringBefore('%'))
+                colonCount == 1 -> {
+                    val idx = trimmed.indexOf(':')
+                    val h = trimmed.substring(0, idx).trim()
+                    if (h.isEmpty()) return null
+                    val port = trimmed.substring(idx + 1).toIntOrNull() ?: return null
                     if (port !in 1..65535) return null
-                    HostAddress(host = parts[0], portBase = port)
+                    HostAddress(host = h, portBase = port)
                 }
-                else -> null
+                else -> {
+                    val clean = trimmed.substringBefore('%')
+                    if (clean.isEmpty()) null else HostAddress(host = clean)
+                }
             }
         }
     }

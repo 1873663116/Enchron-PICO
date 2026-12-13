@@ -168,7 +168,8 @@ fun Modifier.enchronGazeScaleUniform(
 
 fun Modifier.enchronGazeCapsuleExpand(
     group: EnchronGazeHoverGroup,
-    durationMs: Int = DesignTokens.AnimationToken.controlsTransitionMs
+    durationMs: Int = DesignTokens.AnimationToken.controlsTransitionMs,
+    dismissDelayMs: Int = DesignTokens.EnvironmentHome.hoverDismissDelayMs
 ): Modifier {
     return this
         .spatialHoverEffectGroup(
@@ -182,6 +183,7 @@ fun Modifier.enchronGazeCapsuleExpand(
             animation(
                 tween(
                     durationMillis = durationMs,
+                    delayMillis = if (ctx.isActive) 0 else dismissDelayMs,
                     easing = FastOutSlowInEasing
                 )
             ) {

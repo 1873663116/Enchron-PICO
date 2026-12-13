@@ -1,5 +1,7 @@
 package com.xiongzhipeng.enchron.gamestreaming
 
+import com.xiongzhipeng.enchron.nativemedia.NativeHdrMetadata
+import com.xiongzhipeng.enchron.nativemedia.NativeMoonlightClient
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -359,5 +361,123 @@ class StreamLogicParityTest {
 
         val cancel = StreamScrollAccumulator()
         assertEquals(listOf(0, 0, 1), listOf(0.75f, -0.75f, 1.0f).map { cancel.clicks(it) })
+    }
+
+    @Test
+    fun testMoonlightStreamSettingsDefaultsAndNormalization() {
+        val defaults = MoonlightStreamSettings()
+        assertEquals(2560, defaults.width)
+        assertEquals(1440, defaults.height)
+        assertEquals(90, defaults.fps)
+        assertEquals(40_000, defaults.bitrateKbps)
+        assertEquals(StreamResolutionPreset.P1440, defaults.resolutionPreset)
+        assertEquals(StreamFramePacing.SMOOTHNESS, defaults.framePacing)
+        assertEquals(StreamAudioChannels.STEREO, defaults.audioChannels)
+
+        val h264Hdr = MoonlightStreamSettings(
+            width = 1921,
+            height = 1081,
+            fps = 144,
+            codecPreference = MoonlightCodecPreference.H264,
+            enableHdr = true,
+            audioChannels = StreamAudioChannels.SURROUND_7_1,
+            enableSurroundAudio = false
+        ).normalize()
+        assertFalse(h264Hdr.enableHdr)
+        assertTrue(h264Hdr.enableSurroundAudio)
+        assertEquals(1920, h264Hdr.width)
+        assertEquals(1080, h264Hdr.height)
+        assertEquals(120, h264Hdr.fps)
+
+        val noHdrHost = StreamHostCapabilities(0x01)
+        val gated = MoonlightStreamSettings(
+            codecPreference = MoonlightCodecPreference.AV1,
+            enableHdr = true
+        ).normalize(noHdrHost)
+        assertEquals(MoonlightCodecPreference.HEVC, gated.codecPreference)
+        assertFalse(gated.enableHdr)
+
+        val autoHdrFormats = SunshineHttpClient.resolveSupportedVideoFormats(
+            MoonlightStreamSettings(codecPreference = MoonlightCodecPreference.AUTO, enableHdr = true)
+        )
+        assertTrue((autoHdrFormats and NativeMoonlightClient.VIDEO_FORMAT_H265_MAIN10) != 0)
+        assertTrue((autoHdrFormats and NativeMoonlightClient.VIDEO_FORMAT_AV1_MAIN10) != 0)
+    }
+
+    @Test
+    fun testStreamVideoDecoderStateMachineSurfaceGatingIdrAndFirstFrame() {
+        val state = StreamVideoDecoderState()
+        assertEquals(
+            StreamVideoDecoderState.ConfigureAction.DEFER_UNTIL_SURFACE,
+            state.onConfigureStream(NativeMoonlightClient.VIDEO_FORMAT_H265, 2560, 1440, 90, hdrEnabled = false)
+        )
+        assertEquals(StreamVideoDecoderState.SubmitDecision.DROP_AWAITING_SURFACE, state.onSubmitFrame(isIdr = false))
+        assertEquals(1L, state.droppedFrames)
+
+        assertEquals(
+            StreamVideoDecoderState.SurfaceBindAction.START_CODEC_AND_REQUEST_IDR,
+            state.onBindSurface(hadPreviousSurface = false)
+        )
+        state.onCodecStarted()
+
+        assertEquals(StreamVideoDecoderState.SubmitDecision.REQUEST_IDR, state.onSubmitFrame(isIdr = false))
+        assertEquals(StreamVideoDecoderState.SubmitDecision.DECODE, state.onSubmitFrame(isIdr = true))
+        val firstRender = state.onFrameRendered()
+        assertTrue(firstRender.isFirstFrame)
+        assertEquals(1L, firstRender.renderedFrames)
+        val secondRender = state.onFrameRendered()
+        assertFalse(secondRender.isFirstFrame)
+        assertEquals(2L, secondRender.renderedFrames)
+
+        assertEquals(StreamVideoDecoderState.ErrorRecoveryAction.REQUEST_IDR, state.onCodecError())
+        assertEquals(StreamVideoDecoderState.ErrorRecoveryAction.REQUEST_IDR, state.onCodecError())
+        assertEquals(StreamVideoDecoderState.ErrorRecoveryAction.REBUILD_AND_REQUEST_IDR, state.onCodecError())
+
+        assertTrue(state.onHdrModeChanged(true))
+        assertTrue(state.awaitingKeyframe)
+
+        val hdrBuf = StreamVideoDecoder.encodeHdrStaticInfo(
+            NativeHdrMetadata(
+                displayPrimariesX = intArrayOf(34000, 13250, 7500),
+                displayPrimariesY = intArrayOf(16000, 34500, 3000),
+                whitePointX = 15635,
+                whitePointY = 16450,
+                maxDisplayLuminance = 1000,
+                minDisplayLuminance = 50,
+                maxContentLightLevel = 1000,
+                maxFrameAverageLightLevel = 400
+            )
+        )
+        assertEquals(25, hdrBuf.size)
+        assertEquals(0.toByte(), hdrBuf[0])
+    }
+
+    @Test
+    fun testStreamAudioRingBufferPrimeTrimAndHostMute() {
+        val ring = StreamAudioRingBuffer()
+        ring.configure(sampleRate = 48_000, channels = 2)
+        val chunk5ms = ShortArray(240 * 2) { 1000 }
+        val dst = ShortArray(240 * 2)
+
+        repeat(3) { ring.write(chunk5ms) }
+        assertTrue(ring.stats().priming)
+        assertEquals(0, ring.read(dst, 240))
+
+        ring.write(chunk5ms)
+        assertFalse(ring.stats().priming)
+        assertEquals(240, ring.read(dst, 240))
+        assertEquals(1000.toShort(), dst[0])
+
+        repeat(10) { ring.write(chunk5ms) }
+        val statsAfterBurst = ring.stats()
+        assertTrue(statsAfterBurst.trimmedFrames > 0L)
+        assertEquals(30.0, statsAfterBurst.bufferedMilliseconds, 0.01)
+
+        val audioOut = StreamAudioOutput()
+        audioOut.configure(sampleRate = 48_000, channels = 2, samplesPerFrame = 240, playAudioOnHost = true)
+        assertTrue(audioOut.isMutedForHostPlayback)
+        audioOut.enqueuePcm16(chunk5ms)
+        assertEquals(0.0, audioOut.stats().bufferedMilliseconds, 0.001)
+        audioOut.release()
     }
 }

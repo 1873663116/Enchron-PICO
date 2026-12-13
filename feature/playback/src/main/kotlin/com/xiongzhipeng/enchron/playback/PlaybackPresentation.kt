@@ -285,12 +285,20 @@ data class WindowPlaybackGeometryPolicy(
     }
 }
 
-fun PlayerWindowGlassPolicy.showsGlass(state: PlaybackUiState): Boolean {
+fun PlayerWindowGlassPolicy.showsGlass(
+    state: PlaybackUiState,
+    externalIsLoadingOverride: Boolean? = null
+): Boolean {
+    if (state.externalSession != null && state.presentation == PlaybackPresentation.DOCKED) {
+        return false
+    }
     val isAudioOnly = state.externalSession == null &&
         state.pipeline.metadata.width <= 0 &&
         state.pipeline.metadata.audioTracks.isNotEmpty()
     val isStreamingConnecting = state.externalSession != null && (
-        state.externalSession.isLoadingProvider?.invoke()
+        externalIsLoadingOverride
+            ?: state.externalSession.isLoadingFlow?.value
+            ?: state.externalSession.isLoadingProvider?.invoke()
             ?: (state.pipeline.surfaceOwner == SurfaceOwnerKind.NONE)
         )
     val hasVideoVisible = if (state.externalSession != null) {

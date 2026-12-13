@@ -5,11 +5,10 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
-import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import com.pico.spatial.ui.platform.stub.SpatialLaunchActivity
-import com.xiongzhipeng.enchron.gamestreaming.MoonlightSessionState
+import com.xiongzhipeng.enchron.gamestreaming.StreamSpatialInputBridge
 import com.xiongzhipeng.enchron.medialibrary.DocumentPicker
 
 class MainWindowActivity : SpatialLaunchActivity() {
@@ -26,10 +25,12 @@ class MainWindowActivity : SpatialLaunchActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val graph = EnchronAppGraph.get(applicationContext)
-        if (graph.isMoonlightStreamingActive) {
-            if (graph.moonlightCoordinator.inputController.handleKeyEvent(event, window?.decorView)) {
-                return true
+        if (!StreamSpatialInputBridge.isInstalled()) {
+            val graph = EnchronAppGraph.get(applicationContext)
+            if (graph.isMoonlightStreamingActive) {
+                if (graph.moonlightCoordinator.inputController.handleKeyEvent(event, window?.decorView)) {
+                    return true
+                }
             }
         }
         return super.dispatchKeyEvent(event)
@@ -41,14 +42,25 @@ class MainWindowActivity : SpatialLaunchActivity() {
     }
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
-        val graph = EnchronAppGraph.get(applicationContext)
-        if (graph.isMoonlightStreamingActive) {
-            val isJoystick = (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
-                (ev.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
-            if (isJoystick && graph.moonlightCoordinator.inputController.handleJoystickMotionEvent(ev)) {
-                return true
+        if (!StreamSpatialInputBridge.isInstalled()) {
+            val graph = EnchronAppGraph.get(applicationContext)
+            if (graph.isMoonlightStreamingActive) {
+                if (graph.moonlightCoordinator.inputController.handleGenericMotionEvent(ev, window?.decorView)) {
+                    return true
+                }
             }
         }
         return super.dispatchGenericMotionEvent(ev)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus && !StreamSpatialInputBridge.isInstalled()) {
+            val graph = EnchronAppGraph.get(applicationContext)
+            if (graph.isMoonlightStreamingActive) {
+                window?.decorView?.let { graph.moonlightCoordinator.inputController.releasePointerCapture(it) }
+                graph.moonlightCoordinator.inputController.releaseAllPressedInputs()
+            }
+        }
     }
 }

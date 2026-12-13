@@ -673,7 +673,11 @@ data class ExternalVideoSessionDescriptor(
     val onSurfaceDetached: () -> Unit,
     val onStopRequested: () -> Unit,
     val isLoadingProvider: (() -> Boolean)? = null,
-    val statusLinesProvider: (() -> List<String>)? = null
+    val statusLinesProvider: (() -> List<String>)? = null,
+    val isLoadingFlow: StateFlow<Boolean>? = null,
+    val statusLinesFlow: StateFlow<List<String>>? = null,
+    val onSurfaceReadyWithOwner: ((SurfaceOwnerKind, android.view.Surface) -> Unit)? = null,
+    val onSurfaceDetachedWithOwner: ((SurfaceOwnerKind) -> Unit)? = null
 )
 
 enum class PlayerMenuRoute {
