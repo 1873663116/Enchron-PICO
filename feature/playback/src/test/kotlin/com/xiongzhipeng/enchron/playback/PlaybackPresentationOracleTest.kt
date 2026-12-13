@@ -305,9 +305,172 @@ class PlaybackPresentationOracleTest {
             controlsVisible = true
         )
         assertEquals(PlaybackSubtitlePlacement.PANORAMA_CONTROLS_RESERVED_BOTTOM_FRACTION, reserved, 1e-6f)
+        assertEquals(
+            0f,
+            ImmersivePlaybackControlsAttachmentPolicy.subtitleReservedBottomFraction(
+                PlaybackPresentation.PANORAMA,
+                controlsVisible = false
+            ),
+            1e-6f
+        )
+        assertEquals(
+            0f,
+            ImmersivePlaybackControlsAttachmentPolicy.subtitleReservedBottomFraction(
+                PlaybackPresentation.DOCKED,
+                controlsVisible = true
+            ),
+            1e-6f
+        )
+        assertEquals(
+            0f,
+            ImmersivePlaybackControlsAttachmentPolicy.subtitleReservedBottomFraction(
+                PlaybackPresentation.WINDOW,
+                controlsVisible = true
+            ),
+            1e-6f
+        )
         val hidden = PlaybackSubtitlePlacement.resolve(SubtitleFrameSpec(), PlaybackPresentation.PANORAMA, Vec2f(1.6f, 0.9f), 0f)
         val shown = PlaybackSubtitlePlacement.resolve(SubtitleFrameSpec(), PlaybackPresentation.PANORAMA, Vec2f(1.6f, 0.9f), reserved)
         assertTrue(shown.position.y > hidden.position.y)
+    }
+
+    @Test
+    fun subtitleQuadTransformLiftsInWindowPortalPanoramaButNotDockedScenes() {
+        val bottomSub = SubtitleCropBounds(
+            x0 = 640,
+            y0 = 960,
+            x1 = 1280,
+            y1 = 1040,
+            canvasWidth = 1920,
+            canvasHeight = 1080
+        )
+        val topSub = SubtitleCropBounds(
+            x0 = 640,
+            y0 = 30,
+            x1 = 1280,
+            y1 = 110,
+            canvasWidth = 1920,
+            canvasHeight = 1080
+        )
+        val windowHidden = resolveSubtitleQuadTransform(
+            bounds = bottomSub,
+            presentation = PlaybackPresentation.WINDOW,
+            baseWidth = 1.024f,
+            baseHeight = 0.576f,
+            basePosition = Vec3f(0f, 0f, 0.003f),
+            baseRotation = Quat4f.IDENTITY,
+            reservedBottomFraction = 0f
+        )
+        val windowReserved = PlaybackWindowChromeOcclusion.bottomFraction(156.0, 720.0)
+        val windowShown = resolveSubtitleQuadTransform(
+            bounds = bottomSub,
+            presentation = PlaybackPresentation.WINDOW,
+            baseWidth = 1.024f,
+            baseHeight = 0.576f,
+            basePosition = Vec3f(0f, 0f, 0.003f),
+            baseRotation = Quat4f.IDENTITY,
+            reservedBottomFraction = windowReserved
+        )
+        assertTrue(windowShown.position.y > windowHidden.position.y)
+        assertEquals(
+            -0.576f * 0.5f + 0.576f * windowReserved,
+            windowShown.position.y - windowShown.scale.y * 0.5f,
+            1e-4f
+        )
+        assertEquals(windowHidden.position.z, windowShown.position.z, 1e-6f)
+
+        val windowTopHidden = resolveSubtitleQuadTransform(
+            bounds = topSub,
+            presentation = PlaybackPresentation.WINDOW,
+            baseWidth = 1.024f,
+            baseHeight = 0.576f,
+            basePosition = Vec3f(0f, 0f, 0.003f),
+            baseRotation = Quat4f.IDENTITY,
+            reservedBottomFraction = 0f
+        )
+        val windowTopShown = resolveSubtitleQuadTransform(
+            bounds = topSub,
+            presentation = PlaybackPresentation.WINDOW,
+            baseWidth = 1.024f,
+            baseHeight = 0.576f,
+            basePosition = Vec3f(0f, 0f, 0.003f),
+            baseRotation = Quat4f.IDENTITY,
+            reservedBottomFraction = windowReserved
+        )
+        assertEquals(windowTopHidden.position.y, windowTopShown.position.y, 1e-6f)
+
+        val portalHidden = resolveSubtitleQuadTransform(
+            bounds = bottomSub,
+            presentation = PlaybackPresentation.PORTAL,
+            baseWidth = 1.024f,
+            baseHeight = 0.576f,
+            basePosition = Vec3f(0f, 0f, 0.003f),
+            baseRotation = Quat4f.IDENTITY,
+            reservedBottomFraction = 0f
+        )
+        val portalShown = resolveSubtitleQuadTransform(
+            bounds = bottomSub,
+            presentation = PlaybackPresentation.PORTAL,
+            baseWidth = 1.024f,
+            baseHeight = 0.576f,
+            basePosition = Vec3f(0f, 0f, 0.003f),
+            baseRotation = Quat4f.IDENTITY,
+            reservedBottomFraction = windowReserved
+        )
+        assertEquals(0f, portalHidden.position.x, 1e-6f)
+        assertEquals(0f, portalShown.position.x, 1e-6f)
+        assertTrue(portalShown.position.y > portalHidden.position.y)
+
+        val panoramaHidden = resolveSubtitleQuadTransform(
+            bounds = bottomSub,
+            presentation = PlaybackPresentation.PANORAMA,
+            baseWidth = PlaybackSubtitlePlacement.PANORAMA_SCREEN_SIZE.x,
+            baseHeight = PlaybackSubtitlePlacement.PANORAMA_SCREEN_SIZE.y,
+            basePosition = Vec3f(0f, 1.5f, 0f),
+            baseRotation = Quat4f.IDENTITY,
+            reservedBottomFraction = 0f
+        )
+        val controlsAnchor = Vec3f(0f, 1.46f, -1.10f)
+        val panoramaShown = resolveSubtitleQuadTransform(
+            bounds = bottomSub,
+            presentation = PlaybackPresentation.PANORAMA,
+            baseWidth = PlaybackSubtitlePlacement.PANORAMA_SCREEN_SIZE.x,
+            baseHeight = PlaybackSubtitlePlacement.PANORAMA_SCREEN_SIZE.y,
+            basePosition = Vec3f(0f, 1.5f, 0f),
+            baseRotation = Quat4f.IDENTITY,
+            reservedBottomFraction = PlaybackSubtitlePlacement.PANORAMA_CONTROLS_RESERVED_BOTTOM_FRACTION,
+            panoramaDockedControlsAnchor = controlsAnchor,
+            panoramaDockedControlsDistanceMeters = 1.10f
+        )
+        assertEquals(-2.2f, panoramaHidden.position.z, 1e-4f)
+        assertEquals(-1.10f, panoramaShown.position.z, 1e-4f)
+        assertEquals(
+            controlsAnchor.y + PANORAMA_DOCKED_SUBTITLE_CLEARANCE_METERS,
+            panoramaShown.position.y - panoramaShown.scale.y * 0.5f,
+            1e-4f
+        )
+        assertEquals(panoramaHidden.scale.y * 0.5f, panoramaShown.scale.y, 1e-4f)
+
+        val dockedHidden = resolveSubtitleQuadTransform(
+            bounds = bottomSub,
+            presentation = PlaybackPresentation.DOCKED,
+            baseWidth = 6.0f,
+            baseHeight = 3.375f,
+            basePosition = Vec3f(0f, 2.5f, -8.0f),
+            baseRotation = Quat4f.IDENTITY,
+            reservedBottomFraction = 0f
+        )
+        val dockedControlsOpen = resolveSubtitleQuadTransform(
+            bounds = bottomSub,
+            presentation = PlaybackPresentation.DOCKED,
+            baseWidth = 6.0f,
+            baseHeight = 3.375f,
+            basePosition = Vec3f(0f, 2.5f, -8.0f),
+            baseRotation = Quat4f.IDENTITY,
+            reservedBottomFraction = PlaybackSubtitlePlacement.PANORAMA_CONTROLS_RESERVED_BOTTOM_FRACTION
+        )
+        assertEquals(dockedHidden.position.y, dockedControlsOpen.position.y, 1e-6f)
+        assertEquals(dockedHidden.scale.y, dockedControlsOpen.scale.y, 1e-6f)
     }
 
     @Test

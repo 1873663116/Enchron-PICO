@@ -277,6 +277,16 @@ class AudioTrackClockOutput : AutoCloseable {
         }
     }
 
+    fun anchorClockIfUnanchored(positionUs: Long, keepPaused: Boolean, epoch: Long = activeEpoch): Boolean {
+        synchronized(lock) {
+            if (epoch < activeEpoch || firstAudioPtsUs != Long.MIN_VALUE) {
+                return false
+            }
+            clock.reset(positionUs, startPaused = keepPaused)
+            return true
+        }
+    }
+
     fun setPlaybackRate(newRate: Float) {
         synchronized(lock) {
             rate = newRate.coerceIn(0.25f, 5.0f)

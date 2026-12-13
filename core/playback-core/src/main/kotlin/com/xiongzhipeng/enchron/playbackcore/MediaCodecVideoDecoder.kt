@@ -51,10 +51,15 @@ enum class VideoDrainKind {
 data class VideoDrainResult(
     val kind: VideoDrainKind,
     val ptsUs: Long = Long.MIN_VALUE,
-    val epoch: Long = 0L
+    val epoch: Long = 0L,
+    val waitMs: Long = 0L
 )
 
 object VideoPacketDeliveryPolicy {
+    const val MIN_SURFACE_RENDER_INTERVAL_NS: Long = 16_000_000L
+    const val LATE_FRAME_PROGRESS_INTERVAL_NS: Long = 100_000_000L
+    const val LATE_DROP_THRESHOLD_US: Long = -250_000L
+    const val CATCHUP_BURST_DROP_THRESHOLD_US: Long = -35_000L
     fun shouldPumpVideo(
         isPaused: Boolean,
         stepFrameCredit: Long,
@@ -120,6 +125,36 @@ object VideoPacketDeliveryPolicy {
 
     fun earlyWaitDelayMs(ptsUs: Long, audioClockUs: Long): Long {
         return ((ptsUs - audioClockUs - 6_000L) / 1000L).coerceIn(1L, 10L)
+    }
+
+    fun shouldDropLateFrame(
+        deltaUs: Long,
+        lowLatencyImmediate: Boolean,
+        isPaused: Boolean,
+        decodedFrameCount: Long,
+        elapsedSinceLastRenderNs: Long
+    ): Boolean {
+        if (lowLatencyImmediate || isPaused || decodedFrameCount <= 0L) {
+            return false
+        }
+        if (deltaUs < LATE_DROP_THRESHOLD_US) {
+            return elapsedSinceLastRenderNs < LATE_FRAME_PROGRESS_INTERVAL_NS
+        }
+        if (deltaUs < CATCHUP_BURST_DROP_THRESHOLD_US) {
+            return elapsedSinceLastRenderNs < MIN_SURFACE_RENDER_INTERVAL_NS
+        }
+        return false
+    }
+
+    fun renderCadenceWaitMs(
+        elapsedSinceLastRenderNs: Long,
+        minIntervalNs: Long = MIN_SURFACE_RENDER_INTERVAL_NS
+    ): Long {
+        if (elapsedSinceLastRenderNs < 0L || elapsedSinceLastRenderNs >= minIntervalNs) {
+            return 0L
+        }
+        val remainingNs = minIntervalNs - elapsedSinceLastRenderNs
+        return ((remainingNs + 999_999L) / 1_000_000L).coerceIn(1L, 16L)
     }
 
     fun computeRenderTimestampNs(nowNs: Long, ptsUs: Long, audioClockUs: Long): Long {
@@ -338,12 +373,13 @@ internal typealias VideoCodecBackendStarter = (
 
 class MediaCodecVideoDecoder internal constructor(
     private val ownershipMachine: SpatialSurfaceOwnershipMachine,
-    private val testBackendStarter: VideoCodecBackendStarter?
+    private val testBackendStarter: VideoCodecBackendStarter?,
+    private val clockNanos: () -> Long = System::nanoTime
 ) : AutoCloseable {
 
     constructor(
         ownershipMachine: SpatialSurfaceOwnershipMachine = SpatialSurfaceOwnershipMachine()
-    ) : this(ownershipMachine, null)
+    ) : this(ownershipMachine, null, System::nanoTime)
 
     private val lifecycleLock = ReentrantReadWriteLock()
     private val inputLock = Any()
@@ -369,7 +405,7 @@ class MediaCodecVideoDecoder internal constructor(
     private var awaitingKeyframe: Boolean = false
     private var skippedNonKeyframeCount: Int = 0
     private val queuedPacketCount = AtomicLong(0L)
-    private var consecutiveDrops: Int = 0
+    private var lastRenderedWallNs: Long = 0L
     private var pendingOutputIdx: Int = -1
     private var pendingOutputPtsUs: Long = Long.MIN_VALUE
     private var pendingOutputEpoch: Long = 0L
@@ -420,7 +456,7 @@ class MediaCodecVideoDecoder internal constructor(
         decodedFrameCount = 0L
         droppedFrameCount = 0L
         lastDisplayedPtsUs = 0L
-        consecutiveDrops = 0
+        lastRenderedWallNs = 0L
     }
 
     fun releaseCodec() {
@@ -469,7 +505,7 @@ class MediaCodecVideoDecoder internal constructor(
             awaitingKeyframe = true
             skippedNonKeyframeCount = 0
             queuedPacketCount.set(0L)
-            consecutiveDrops = 0
+            lastRenderedWallNs = 0L
             decodedFrameCount = 0L
             droppedFrameCount = 0L
             lastDisplayedPtsUs = 0L
@@ -512,6 +548,7 @@ class MediaCodecVideoDecoder internal constructor(
                 activeSurface = newSurface
                 val activeCodec = codec
                 if (activeCodec == null) {
+                    lastRenderedWallNs = 0L
                     if (prevState.phase == SurfaceOwnershipPhase.SWITCHING_DYNAMIC) {
                         ownershipMachine.completeDynamicSwitch(true)
                     }
@@ -522,9 +559,9 @@ class MediaCodecVideoDecoder internal constructor(
                 if (!needsSurfaceSwap) {
                     return@withLock true
                 }
+                lastRenderedWallNs = 0L
                 releasePendingOutputBufferLocked(activeCodec)
-                val forceRebuild = flushBeforeSwitch && requiresRebuildInsteadOfFlush()
-                if (flushBeforeSwitch && !forceRebuild) {
+                if (flushBeforeSwitch) {
                     beginPlaybackCoreTrace("enchron.codec.flush")
                     try {
                         flushActiveCodecLocked(activeCodec)
@@ -532,16 +569,12 @@ class MediaCodecVideoDecoder internal constructor(
                         endPlaybackCoreTrace()
                     }
                 }
-                val switched = if (forceRebuild) {
-                    false
-                } else {
-                    runCatching {
-                        activeCodec.setOutputSurface(newSurface)
-                        true
-                    }.onFailure { err ->
-                        safeLogWarn("setOutputSurface failed on $activeCodecName: ${err.message}")
-                    }.getOrDefault(false)
-                }
+                val switched = runCatching {
+                    activeCodec.setOutputSurface(newSurface)
+                    true
+                }.onFailure { err ->
+                    safeLogWarn("setOutputSurface failed on $activeCodecName: ${err.message}")
+                }.getOrDefault(false)
                 if (prevState.phase == SurfaceOwnershipPhase.SWITCHING_DYNAMIC) {
                     val after = ownershipMachine.completeDynamicSwitch(switched)
                     if (switched) {
@@ -553,7 +586,6 @@ class MediaCodecVideoDecoder internal constructor(
                         ptsToEpoch.clear()
                         awaitingKeyframe = true
                         skippedNonKeyframeCount = 0
-                        consecutiveDrops = 0
                         ownershipMachine.completeFallbackRebuild()
                         return@withLock rebuilt
                     }
@@ -567,7 +599,6 @@ class MediaCodecVideoDecoder internal constructor(
                 ptsToEpoch.clear()
                 awaitingKeyframe = true
                 skippedNonKeyframeCount = 0
-                consecutiveDrops = 0
                 rebuilt
             }
         } finally {
@@ -603,7 +634,7 @@ class MediaCodecVideoDecoder internal constructor(
                     resetPostFlushStateLocked()
                     return@withLock
                 }
-                if (requiresRebuildInsteadOfFlush() || !flushActiveCodecLocked(activeCodec)) {
+                if (!flushActiveCodecLocked(activeCodec)) {
                     val surface = activeSurface
                     releaseCodecLocked()
                     if (surface != null) {
@@ -621,15 +652,11 @@ class MediaCodecVideoDecoder internal constructor(
         ptsToEpoch.clear()
         awaitingKeyframe = true
         skippedNonKeyframeCount = 0
-        consecutiveDrops = 0
+        lastRenderedWallNs = 0L
         if (!configuredWithFormatCsd) {
             csdSubmitted = false
         }
         postFlushCsdPending = true
-    }
-
-    private fun requiresRebuildInsteadOfFlush(): Boolean {
-        return activeCodecName.equals("c2.goldfish.hevc.decoder", ignoreCase = true)
     }
 
     private fun flushActiveCodecLocked(activeCodec: VideoCodecBackend): Boolean {
@@ -971,22 +998,43 @@ class MediaCodecVideoDecoder internal constructor(
                         return@withLock VideoDrainResult(VideoDrainKind.SKIPPED_FOR_SEEK, ptsUs, frameEpoch)
                     }
                     val deltaUs = ptsUs - audioClockUs
-                    val shouldDrop = !lowLatencyImmediate &&
-                        !isPaused &&
-                        decodedFrameCount > 0L &&
-                        consecutiveDrops < 2 &&
-                        deltaUs < -250_000L
+                    val nowNs = clockNanos()
+                    val elapsedSinceLastRenderNs = if (lastRenderedWallNs > 0L) {
+                        (nowNs - lastRenderedWallNs).coerceAtLeast(0L)
+                    } else {
+                        Long.MAX_VALUE
+                    }
+                    val shouldDrop = VideoPacketDeliveryPolicy.shouldDropLateFrame(
+                        deltaUs = deltaUs,
+                        lowLatencyImmediate = lowLatencyImmediate,
+                        isPaused = isPaused,
+                        decodedFrameCount = decodedFrameCount,
+                        elapsedSinceLastRenderNs = elapsedSinceLastRenderNs
+                    )
                     if (shouldDrop) {
                         runCatching { activeCodec.releaseOutputBuffer(outIdx, false) }
                         droppedFrameCount++
-                        consecutiveDrops++
                         return@withLock VideoDrainResult(VideoDrainKind.NONE)
+                    }
+                    val cadenceWaitMs = VideoPacketDeliveryPolicy.renderCadenceWaitMs(
+                        elapsedSinceLastRenderNs = elapsedSinceLastRenderNs
+                    )
+                    if (cadenceWaitMs > 0L && canHoldEarly) {
+                        pendingOutputIdx = outIdx
+                        pendingOutputPtsUs = ptsUs
+                        pendingOutputEpoch = frameEpoch
+                        return@withLock VideoDrainResult(
+                            kind = VideoDrainKind.EARLY_WAIT,
+                            ptsUs = ptsUs,
+                            epoch = frameEpoch,
+                            waitMs = cadenceWaitMs
+                        )
                     }
                     val useScheduledTimestamp = !lowLatencyImmediate && !isPaused && decodedFrameCount > 0L
                     val released = runCatching {
                         if (useScheduledTimestamp) {
                             val renderTimestampNs = VideoPacketDeliveryPolicy.computeRenderTimestampNs(
-                                nowNs = System.nanoTime(),
+                                nowNs = nowNs,
                                 ptsUs = ptsUs,
                                 audioClockUs = audioClockUs
                             )
@@ -1002,7 +1050,7 @@ class MediaCodecVideoDecoder internal constructor(
                     if (!released) {
                         return@withLock VideoDrainResult(VideoDrainKind.NONE)
                     }
-                    consecutiveDrops = 0
+                    lastRenderedWallNs = clockNanos()
                     decodedFrameCount++
                     lastDisplayedPtsUs = ptsUs
                     VideoDrainResult(VideoDrainKind.RENDERED, ptsUs, frameEpoch)

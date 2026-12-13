@@ -88,6 +88,17 @@ fun PlayerWindowScreen(
         runtime.windowVideoSurfaceStateFlow
     }.collectAsState(initial = runtime.uiState.value.toWindowVideoSurfaceState())
     val localContext = LocalContext.current
+    val density = LocalDensity.current
+    var windowHeightPx by remember { mutableIntStateOf(0) }
+    var bottomDeckHeightPx by remember { mutableIntStateOf(0) }
+    val subtitleReservedBottomFraction = if (state.controlsVisible && state.showsWindowBottomChrome) {
+        PlaybackWindowChromeOcclusion.bottomFraction(
+            ornamentHeight = with(density) { bottomDeckHeightPx.toDp().value.toDouble() },
+            surfaceHeight = with(density) { windowHeightPx.toDp().value.toDouble() }
+        )
+    } else {
+        0f
+    }
     val geometryPolicy = remember(
         state.presentation,
         state.pipeline.metadata.width,
@@ -125,6 +136,7 @@ fun PlayerWindowScreen(
             .fillMaxSize()
             .background(DesignTokens.Surface.playerBackdrop)
             .onSizeChanged { size ->
+                windowHeightPx = size.height
                 RenderDiagnostics.lastContainerWidthPx = size.width
                 RenderDiagnostics.lastContainerHeightPx = size.height
             }
@@ -159,6 +171,7 @@ fun PlayerWindowScreen(
                 runtime = runtime,
                 surfaceState = surfaceState,
                 aspectRatio = safeAspect,
+                subtitleReservedBottomFraction = subtitleReservedBottomFraction,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -261,6 +274,11 @@ fun PlayerWindowScreen(
                         onClosePlayerWindow()
                     },
                     onDismissIssue = { runtime.dismissIssue() },
+                    modifier = Modifier.onSizeChanged { size ->
+                        if (size.height > 0) {
+                            bottomDeckHeightPx = size.height
+                        }
+                    },
                     onPrecisionSeekTo = { runtime.seekPrecisionTo(it) },
                     runtime = runtime
                 )
@@ -274,6 +292,7 @@ private fun SpatialWindowVideoSurface(
     runtime: PlaybackRuntime,
     surfaceState: WindowVideoSurfaceState,
     aspectRatio: Float,
+    subtitleReservedBottomFraction: Float,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -355,7 +374,8 @@ private fun SpatialWindowVideoSurface(
             containerSizePx = containerSizePx,
             dragYawRadians = dragYawRadians,
             dragPitchRadians = dragPitchRadians,
-            dragRotationEnabled = dragRotationEnabled
+            dragRotationEnabled = dragRotationEnabled,
+            subtitleReservedBottomFraction = subtitleReservedBottomFraction
         )
     }
 
@@ -398,7 +418,8 @@ private fun WindowVideoRigBinding(
     containerSizePx: IntSize,
     dragYawRadians: Float,
     dragPitchRadians: Float,
-    dragRotationEnabled: Boolean
+    dragRotationEnabled: Boolean,
+    subtitleReservedBottomFraction: Float
 ) {
     val rig = remember { SpatialVideoRig() }
     val localContext = LocalContext.current
@@ -521,7 +542,11 @@ private fun WindowVideoRigBinding(
         }
     }
 
-    SubtitleOverlayRigSync(runtime = runtime, rig = rig)
+    SubtitleOverlayRigSync(
+        runtime = runtime,
+        rig = rig,
+        reservedBottomFraction = subtitleReservedBottomFraction
+    )
 
     LaunchedEffect(rig, dragYawRadians, dragPitchRadians, dragRotationEnabled) {
         if (dragRotationEnabled) {
@@ -591,9 +616,19 @@ private fun WindowLoadingRingHost(
 @Composable
 private fun SubtitleOverlayRigSync(
     runtime: PlaybackRuntime,
-    rig: SpatialVideoRig
+    rig: SpatialVideoRig,
+    reservedBottomFraction: Float = 0f,
+    panoramaControlsAnchor: Vec3f? = null,
+    panoramaControlsDistanceMeters: Float = 0f
 ) {
     val subtitleFrame by runtime.subtitleFrame.collectAsState()
+    LaunchedEffect(rig, reservedBottomFraction, panoramaControlsAnchor, panoramaControlsDistanceMeters) {
+        rig.setSubtitlePlacement(
+            reservedBottomFraction = reservedBottomFraction,
+            panoramaControlsAnchor = panoramaControlsAnchor,
+            panoramaControlsDistanceMeters = panoramaControlsDistanceMeters
+        )
+    }
     LaunchedEffect(rig, subtitleFrame) {
         rig.updateSubtitleOverlayAsync(subtitleFrame)
     }
@@ -781,10 +816,46 @@ fun ImmersiveCinemaStage(
     )
     var lastAppliedLoadingPose by remember(rig) { mutableStateOf<SpatialOverlayPose?>(null) }
     var lastControlsA11yVisible by remember(rig) { mutableStateOf<Boolean?>(null) }
-
-    SubtitleOverlayRigSync(runtime = runtime, rig = rig)
+    var immersiveControlsOverlayHeightPx by remember { mutableIntStateOf(0) }
 
     val density = LocalDensity.current
+    val stageSubtitlePresentation = if (effectiveStagePresentation == PlaybackPresentation.PANORAMA ||
+        state.pipeline.pictureFormat.projectionKind.isPanoramic
+    ) {
+        PlaybackPresentation.PANORAMA
+    } else {
+        PlaybackPresentation.DOCKED
+    }
+    val stageSubtitleReservedBottomFraction = ImmersivePlaybackControlsAttachmentPolicy.subtitleReservedBottomFraction(
+        presentation = stageSubtitlePresentation,
+        controlsVisible = hasPlaybackSurface && state.controlsVisible
+    )
+    val panoramaControlsAnchor = if (stageSubtitlePresentation == PlaybackPresentation.PANORAMA &&
+        stageSubtitleReservedBottomFraction > 0f
+    ) {
+        val panelHeightMeters = DesignTokens.Window.immersivePanelHeightDp.value * DesignTokens.Window.dpToMetersScale
+        val overlayHeightDp = with(density) { immersiveControlsOverlayHeightPx.toDp().value }
+        val overlayHeightMeters = if (overlayHeightDp > 0f) {
+            overlayHeightDp * DesignTokens.Window.dpToMetersScale
+        } else {
+            panelHeightMeters * 0.42f
+        }
+        val controlsTopY = IMMERSIVE_CONTROLS_PANEL_BOTTOM_Y_METERS +
+            panelHeightMeters * 0.5f +
+            overlayHeightMeters * 0.5f
+        Vec3f(0f, controlsTopY, IMMERSIVE_CONTROLS_PANEL_Z_METERS)
+    } else {
+        null
+    }
+
+    SubtitleOverlayRigSync(
+        runtime = runtime,
+        rig = rig,
+        reservedBottomFraction = stageSubtitleReservedBottomFraction,
+        panoramaControlsAnchor = panoramaControlsAnchor,
+        panoramaControlsDistanceMeters = abs(IMMERSIVE_CONTROLS_PANEL_Z_METERS)
+    )
+
     val immersivePanelSizePx = remember(density) {
         with(density) {
             IntSize(
@@ -914,6 +985,11 @@ fun ImmersiveCinemaStage(
                                         onClosePlayback()
                                     },
                                     onDismissIssue = { runtime.dismissIssue() },
+                                    modifier = Modifier.onSizeChanged { size ->
+                                        if (size.height > 0) {
+                                            immersiveControlsOverlayHeightPx = size.height
+                                        }
+                                    },
                                     onPrecisionSeekTo = { runtime.seekPrecisionTo(it) },
                                     runtime = runtime
                                 )
@@ -945,7 +1021,13 @@ fun ImmersiveCinemaStage(
                 attachments.entity(IMMERSIVE_CONTROLS_PANEL_ID)?.let { panelEntity ->
                     panelEntity.components.set(
                         TransformComponent().apply {
-                            setPosition(Vector3(0f, 1.14f, -1.10f))
+                            setPosition(
+                                Vector3(
+                                    0f,
+                                    IMMERSIVE_CONTROLS_PANEL_BOTTOM_Y_METERS,
+                                    IMMERSIVE_CONTROLS_PANEL_Z_METERS
+                                )
+                            )
                         }
                     )
                     val initialVisible = hasPlaybackSurface && (state.controlsVisible || developerStatsEnabled)
@@ -1247,6 +1329,8 @@ private const val IMMERSIVE_PANORAMA_LOADING_Y: Float = 1.46f
 private const val IMMERSIVE_PANORAMA_LOADING_Z: Float = -6.00f
 private const val IMMERSIVE_LOADING_INDICATOR_PANEL_ID: String = "immersive_loading_indicator_panel"
 private const val IMMERSIVE_CONTROLS_PANEL_ID: String = "immersive_controls_panel"
+private const val IMMERSIVE_CONTROLS_PANEL_BOTTOM_Y_METERS: Float = 1.14f
+private const val IMMERSIVE_CONTROLS_PANEL_Z_METERS: Float = -1.10f
 private const val IMMERSIVE_SEEK_FEEDBACK_PANEL_ID: String = "immersive_seek_feedback_panel"
 private const val IMMERSIVE_CONTROLS_SEMANTIC_ID: String = "enchron_immersive_controls_panel"
 private const val IMMERSIVE_CONTROLS_A11Y_LABEL: String = "Immersive Playback Controls"

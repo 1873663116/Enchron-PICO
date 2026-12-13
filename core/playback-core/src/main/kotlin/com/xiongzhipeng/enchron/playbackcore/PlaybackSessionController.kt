@@ -76,6 +76,110 @@ private class NativeFfmpegDemuxBackend(
     override fun close() = delegate.close()
 }
 
+internal data class PausedSeekState(
+    val epoch: Long,
+    val targetUs: Long,
+    val internalRefresh: Boolean = false,
+    val forceDrain: Boolean = false
+)
+
+internal enum class PausedSeekEofAction {
+    NONE,
+    ENABLE_FORCE_DRAIN,
+    COMPLETE_EOF
+}
+
+internal data class PausedSeekRenderSettlement(
+    val settled: Boolean,
+    val targetUs: Long = Long.MIN_VALUE,
+    val internalRefresh: Boolean = false
+)
+
+internal class PausedSeekTracker {
+    private val stateRef = AtomicReference<PausedSeekState?>(null)
+
+    fun current(): PausedSeekState? = stateRef.get()
+
+    fun isPending(): Boolean = stateRef.get() != null
+
+    fun clear() {
+        stateRef.set(null)
+    }
+
+    fun activate(epoch: Long, targetUs: Long, internalRefresh: Boolean) {
+        stateRef.set(
+            PausedSeekState(
+                epoch = epoch,
+                targetUs = targetUs,
+                internalRefresh = internalRefresh,
+                forceDrain = false
+            )
+        )
+    }
+
+    fun activateIfAbsent(epoch: Long, targetUs: Long) {
+        if (stateRef.get() == null) {
+            activate(epoch = epoch, targetUs = targetUs, internalRefresh = false)
+        }
+    }
+
+    fun enableForceDrainForEpoch(expectedEpoch: Long): Boolean {
+        val current = stateRef.get() ?: return false
+        if (current.epoch != expectedEpoch || current.forceDrain) return false
+        stateRef.set(current.copy(forceDrain = true))
+        return true
+    }
+
+    fun targetUsForDrain(isPaused: Boolean, currentEpoch: Long): Long {
+        if (!isPaused) return Long.MIN_VALUE
+        val current = stateRef.get() ?: return Long.MIN_VALUE
+        if (current.epoch != currentEpoch || current.forceDrain) return Long.MIN_VALUE
+        return current.targetUs
+    }
+
+    fun settleRenderedFrame(
+        renderedEpoch: Long,
+        currentEpoch: Long,
+        hasPendingSeek: Boolean,
+        isPaused: Boolean
+    ): PausedSeekRenderSettlement {
+        if (hasPendingSeek || renderedEpoch != currentEpoch || !isPaused) {
+            return PausedSeekRenderSettlement(settled = false)
+        }
+        val current = stateRef.get() ?: return PausedSeekRenderSettlement(settled = false)
+        if (current.epoch != renderedEpoch) {
+            return PausedSeekRenderSettlement(settled = false)
+        }
+        stateRef.set(null)
+        return PausedSeekRenderSettlement(
+            settled = true,
+            targetUs = current.targetUs,
+            internalRefresh = current.internalRefresh
+        )
+    }
+
+    fun handleVideoEof(
+        eofEpoch: Long,
+        currentEpoch: Long,
+        hasPendingSeek: Boolean,
+        isPaused: Boolean
+    ): Pair<PausedSeekEofAction, Long> {
+        if (hasPendingSeek || eofEpoch != currentEpoch || !isPaused) {
+            return PausedSeekEofAction.NONE to Long.MIN_VALUE
+        }
+        val current = stateRef.get() ?: return PausedSeekEofAction.NONE to Long.MIN_VALUE
+        if (current.epoch != eofEpoch) {
+            return PausedSeekEofAction.NONE to Long.MIN_VALUE
+        }
+        if (!current.forceDrain) {
+            stateRef.set(current.copy(forceDrain = true))
+            return PausedSeekEofAction.ENABLE_FORCE_DRAIN to current.targetUs
+        }
+        stateRef.set(null)
+        return PausedSeekEofAction.COMPLETE_EOF to current.targetUs
+    }
+}
+
 class PlaybackSessionController internal constructor(
     private val containerContext: Context?,
     private val ownershipMachine: SpatialSurfaceOwnershipMachine,
@@ -145,9 +249,8 @@ class PlaybackSessionController internal constructor(
     private val pausedFlag = AtomicBoolean(true)
     private val stepFrameCredit = AtomicLong(0L)
     private val pendingSeek = AtomicReference<PendingSeekRequest?>(null)
-    private val pausedSeekTargetUs = AtomicLong(Long.MIN_VALUE)
-    private val pausedSeekIsInternalRefresh = AtomicBoolean(false)
-    private val forcePausedSeekDrain = AtomicBoolean(false)
+    private val seekExecutionInFlight = AtomicBoolean(false)
+    private val pausedSeekTracker = PausedSeekTracker()
     private val decodedCountAtLastSeek = AtomicLong(0L)
     private val videoEofReached = AtomicBoolean(false)
     private val audioEofReached = AtomicBoolean(false)
@@ -562,9 +665,10 @@ class PlaybackSessionController internal constructor(
 
     fun play() {
         if (_snapshot.value.status == PlaybackPipelineStatus.ENDED) return
-        pausedSeekTargetUs.set(Long.MIN_VALUE)
-        pausedSeekIsInternalRefresh.set(false)
-        pausedFlag.set(false)
+        synchronized(seekStateLock) {
+            pausedSeekTracker.clear()
+            pausedFlag.set(false)
+        }
         lastVideoFrameRenderedMs.set(System.currentTimeMillis())
         audioOutput.play()
         updateSnapshot {
@@ -580,12 +684,16 @@ class PlaybackSessionController internal constructor(
     }
 
     fun pause() {
-        pausedFlag.set(true)
         audioOutput.pause()
-        val snap = _snapshot.value
-        if (snap.isSeekInProgress && pausedSeekTargetUs.get() == Long.MIN_VALUE) {
-            pausedSeekTargetUs.set(snap.positionUs.coerceAtLeast(0L))
-            pausedSeekIsInternalRefresh.set(false)
+        synchronized(seekStateLock) {
+            pausedFlag.set(true)
+            val snap = _snapshot.value
+            if (snap.isSeekInProgress && pendingSeek.get() == null && !seekExecutionInFlight.get()) {
+                pausedSeekTracker.activateIfAbsent(
+                    epoch = epochCounter.get(),
+                    targetUs = snap.positionUs.coerceAtLeast(0L)
+                )
+            }
         }
         updateSnapshot {
             if (it.status == PlaybackPipelineStatus.RUNNING || it.status == PlaybackPipelineStatus.STARVED) {
@@ -615,10 +723,10 @@ class PlaybackSessionController internal constructor(
         audioOutput.pause()
         synchronized(seekStateLock) {
             pendingSeek.set(null)
+            seekExecutionInFlight.set(false)
+            pausedSeekTracker.clear()
             settledSeekEpoch.set(epochCounter.get())
         }
-        pausedSeekTargetUs.set(Long.MIN_VALUE)
-        pausedSeekIsInternalRefresh.set(false)
         stepFrameCredit.set(0L)
         val snap = _snapshot.value
         val endUs = snap.durationUs.coerceAtLeast(snap.positionUs)
@@ -656,6 +764,7 @@ class PlaybackSessionController internal constructor(
             val nextEpoch = synchronized(seekStateLock) {
                 val ep = epochCounter.incrementAndGet()
                 pendingSeek.set(null)
+                pausedSeekTracker.clear()
                 settledSeekEpoch.set(ep)
                 ep
             }
@@ -677,7 +786,7 @@ class PlaybackSessionController internal constructor(
             pausedFlag.set(plan.shouldPause)
             videoEofReached.set(false)
             audioEofReached.set(false)
-            forcePausedSeekDrain.set(false)
+            pausedSeekTracker.clear()
             videoEofDrainTicks.set(0)
             lastVideoFrameRenderedMs.set(System.currentTimeMillis())
             val nextEpoch = epochCounter.incrementAndGet()
@@ -747,18 +856,18 @@ class PlaybackSessionController internal constructor(
             if (existingPending != null && !existingPending.internalRefresh) {
                 return
             }
-            val activeUserPausedTarget = pausedSeekTargetUs.get()
+            val activePaused = pausedSeekTracker.current()
             val preserveUserSeek = _snapshot.value.isSeekInProgress &&
-                activeUserPausedTarget != Long.MIN_VALUE &&
-                !pausedSeekIsInternalRefresh.get()
-            val resolvedTargetUs = (if (preserveUserSeek) activeUserPausedTarget else targetUs).coerceAtLeast(0L)
+                activePaused != null &&
+                !activePaused.internalRefresh
+            val resolvedTargetUs = (if (preserveUserSeek) activePaused.targetUs else targetUs).coerceAtLeast(0L)
             val nextEpoch = epochCounter.incrementAndGet()
             if (!preserveUserSeek) {
                 videoDecoder.advanceEpoch(nextEpoch)
             }
             videoEofReached.set(false)
             audioEofReached.set(false)
-            forcePausedSeekDrain.set(false)
+            pausedSeekTracker.clear()
             videoEofDrainTicks.set(0)
             pendingSeek.set(
                 PendingSeekRequest(
@@ -782,49 +891,64 @@ class PlaybackSessionController internal constructor(
 
     private fun executePendingSeekIfAny(session: FfmpegDemuxBackend): Boolean {
         synchronized(seekExecLock) {
-            var req = pendingSeek.getAndSet(null) ?: return false
-            while (true) {
-                session.seek(req.targetUs, req.epoch)
-                val newer = pendingSeek.getAndSet(null)
-                if (newer != null) {
-                    req = newer
-                    continue
+            var req = synchronized(seekStateLock) {
+                pendingSeek.getAndSet(null)?.also {
+                    seekExecutionInFlight.set(true)
                 }
-                break
-            }
-            videoDecoder.flushForSeek(req.epoch)
-            decodedCountAtLastSeek.set(videoDecoder.decodedFrameCount)
-            forcePausedSeekDrain.set(false)
-            deliveryStartNanos.set(0L)
-            audioOutput.flushForSeek(
-                req.targetUs,
-                keepPaused = pausedFlag.get(),
-                epoch = req.epoch
-            )
-            if (!req.internalRefresh) {
-                if (req.resumeAudioAfterSeek && !pausedFlag.get()) {
-                    audioOutput.play(req.targetUs)
+            } ?: return false
+            try {
+                while (true) {
+                    session.seek(req.targetUs, req.epoch)
+                    val newer = pendingSeek.getAndSet(null)
+                    if (newer != null) {
+                        req = newer
+                        continue
+                    }
+                    break
                 }
-                subtitleScheduler.flushForSeek()
-                _subtitleFrame.value = null
-            }
-            if (pausedFlag.get()) {
-                pausedSeekTargetUs.set(req.targetUs)
-                pausedSeekIsInternalRefresh.set(req.internalRefresh)
-            } else {
-                pausedSeekTargetUs.set(Long.MIN_VALUE)
-                pausedSeekIsInternalRefresh.set(false)
-            }
-            if (!req.internalRefresh && _snapshot.value.metadata.width <= 0) {
+                videoDecoder.flushForSeek(req.epoch)
+                decodedCountAtLastSeek.set(videoDecoder.decodedFrameCount)
+                deliveryStartNanos.set(0L)
+                val keepPaused = pausedFlag.get()
+                audioOutput.flushForSeek(
+                    req.targetUs,
+                    keepPaused = keepPaused,
+                    epoch = req.epoch
+                )
+                if (!req.internalRefresh) {
+                    if (req.resumeAudioAfterSeek && !keepPaused) {
+                        audioOutput.play(req.targetUs)
+                    }
+                    subtitleScheduler.flushForSeek()
+                    _subtitleFrame.value = null
+                }
                 val completedEpoch = req.epoch
                 synchronized(seekStateLock) {
+                    seekExecutionInFlight.set(false)
                     if (pendingSeek.get() == null && epochCounter.get() == completedEpoch) {
-                        settledSeekEpoch.set(completedEpoch)
-                        updateSnapshot { it.copy(isSeekInProgress = false) }
+                        if (pausedFlag.get()) {
+                            pausedSeekTracker.activate(
+                                epoch = completedEpoch,
+                                targetUs = req.targetUs,
+                                internalRefresh = req.internalRefresh
+                            )
+                        } else {
+                            pausedSeekTracker.clear()
+                        }
+                        if (!req.internalRefresh && _snapshot.value.metadata.width <= 0) {
+                            settledSeekEpoch.set(completedEpoch)
+                            updateSnapshot { it.copy(isSeekInProgress = false) }
+                        }
+                    }
+                }
+                return true
+            } finally {
+                if (seekExecutionInFlight.get()) {
+                    synchronized(seekStateLock) {
+                        seekExecutionInFlight.set(false)
                     }
                 }
             }
-            return true
         }
     }
 
@@ -833,8 +957,9 @@ class PlaybackSessionController internal constructor(
         pause()
         val fps = _snapshot.value.metadata.fps.takeIf { it > 1.0 } ?: 24.0
         if (deltaFrames > 0) {
-            pausedSeekTargetUs.set(Long.MIN_VALUE)
-            pausedSeekIsInternalRefresh.set(false)
+            synchronized(seekStateLock) {
+                pausedSeekTracker.clear()
+            }
             stepFrameCredit.addAndGet(deltaFrames.toLong())
         } else {
             val frameUs = (1_000_000.0 / fps).toLong()
@@ -1066,10 +1191,10 @@ class PlaybackSessionController internal constructor(
         pausedFlag.set(true)
         synchronized(seekStateLock) {
             pendingSeek.set(null)
+            seekExecutionInFlight.set(false)
+            pausedSeekTracker.clear()
             settledSeekEpoch.set(epochCounter.get())
         }
-        pausedSeekTargetUs.set(Long.MIN_VALUE)
-        pausedSeekIsInternalRefresh.set(false)
         latestKeyframeBytes = null
         latestVideoAnnexBCsd = null
         val oldVideoJob = videoJob
@@ -1089,7 +1214,6 @@ class PlaybackSessionController internal constructor(
         meteredByteSource = null
         videoEofReached.set(false)
         audioEofReached.set(false)
-        forcePausedSeekDrain.set(false)
         decodedCountAtLastSeek.set(0L)
         videoEofDrainTicks.set(0)
         lastVideoFrameRenderedMs.set(0L)
@@ -1229,6 +1353,8 @@ class PlaybackSessionController internal constructor(
             epochCounter.set(epoch)
             settledSeekEpoch.set(epoch)
             pendingSeek.set(null)
+            seekExecutionInFlight.set(false)
+            pausedSeekTracker.clear()
         }
         if (vStream != null) {
             session.selectVideoStream(vStream.index)
@@ -1307,7 +1433,6 @@ class PlaybackSessionController internal constructor(
 
         videoEofReached.set(false)
         audioEofReached.set(false)
-        forcePausedSeekDrain.set(false)
         decodedCountAtLastSeek.set(0L)
         videoEofDrainTicks.set(0)
         lastVideoFrameRenderedMs.set(0L)
@@ -1374,7 +1499,7 @@ class PlaybackSessionController internal constructor(
                     if (!VideoPacketDeliveryPolicy.shouldPumpVideo(
                             isPaused = pausedFlag.get(),
                             stepFrameCredit = stepFrameCredit.get(),
-                            pausedSeekPending = pausedSeekTargetUs.get() != Long.MIN_VALUE
+                            pausedSeekPending = pausedSeekTracker.isPending()
                         )
                     ) {
                         delay(16L)
@@ -1395,10 +1520,14 @@ class PlaybackSessionController internal constructor(
                         continue
                     }
                     if (meta.status == NativePacketStatus.EOF) {
-                        if (pausedFlag.get() && pausedSeekTargetUs.get() != Long.MIN_VALUE) {
-                            forcePausedSeekDrain.set(true)
+                        synchronized(seekStateLock) {
+                            if (pendingSeek.get() == null && !seekExecutionInFlight.get()) {
+                                if (pausedFlag.get()) {
+                                    pausedSeekTracker.enableForceDrainForEpoch(epochCounter.get())
+                                }
+                                videoEofReached.set(true)
+                            }
                         }
-                        videoEofReached.set(true)
                         delay(50L)
                         continue
                     }
@@ -1460,7 +1589,7 @@ class PlaybackSessionController internal constructor(
                         if (!VideoPacketDeliveryPolicy.shouldPumpVideo(
                                 isPaused = pausedFlag.get(),
                                 stepFrameCredit = stepFrameCredit.get(),
-                                pausedSeekPending = pausedSeekTargetUs.get() != Long.MIN_VALUE
+                                pausedSeekPending = pausedSeekTracker.isPending()
                             )
                         ) {
                             if (_snapshot.value.failureKind != PlaybackFailureKind.NONE ||
@@ -1509,14 +1638,14 @@ class PlaybackSessionController internal constructor(
         videoDrainJob = scope.launch {
             try {
                 while (isActive && ffmpegSession === session) {
-                    if (pendingSeek.get() != null) {
+                    if (pendingSeek.get() != null || seekExecutionInFlight.get()) {
                         delay(4L)
                         continue
                     }
                     if (!VideoPacketDeliveryPolicy.shouldPumpVideo(
                             isPaused = pausedFlag.get(),
                             stepFrameCredit = stepFrameCredit.get(),
-                            pausedSeekPending = pausedSeekTargetUs.get() != Long.MIN_VALUE
+                            pausedSeekPending = pausedSeekTracker.isPending()
                         )
                     ) {
                         delay(16L)
@@ -1526,8 +1655,11 @@ class PlaybackSessionController internal constructor(
                         delay(16L)
                         continue
                     }
-                    val forceRender = forcePausedSeekDrain.get()
-                    val seekTarget = if (pausedFlag.get() && !forceRender) pausedSeekTargetUs.get() else Long.MIN_VALUE
+                    val drainEpoch = epochCounter.get()
+                    val seekTarget = pausedSeekTracker.targetUsForDrain(
+                        isPaused = pausedFlag.get(),
+                        currentEpoch = drainEpoch
+                    )
                     val minRenderPts = if (seekTarget != Long.MIN_VALUE) (seekTarget - 20_000L).coerceAtLeast(0L) else Long.MIN_VALUE
                     val prevDecoded = videoDecoder.decodedFrameCount
                     val seekingImmediate = _snapshot.value.isSeekInProgress
@@ -1540,30 +1672,48 @@ class PlaybackSessionController internal constructor(
                     )
                     when (result.kind) {
                         VideoDrainKind.EARLY_WAIT -> {
-                            val waitMs = VideoPacketDeliveryPolicy.earlyWaitDelayMs(
-                                ptsUs = result.ptsUs,
-                                audioClockUs = audioOutput.currentClockUs()
-                            )
+                            val waitMs = if (result.waitMs > 0L) {
+                                result.waitMs
+                            } else {
+                                VideoPacketDeliveryPolicy.earlyWaitDelayMs(
+                                    ptsUs = result.ptsUs,
+                                    audioClockUs = audioOutput.currentClockUs()
+                                )
+                            }
                             delay(waitMs)
                         }
                         VideoDrainKind.SKIPPED_FOR_SEEK -> Unit
                         VideoDrainKind.NONE -> {
-                            if (videoEofReached.get() && pendingSeek.get() == null) {
+                            if (videoEofReached.get() && pendingSeek.get() == null && !seekExecutionInFlight.get()) {
+                                val eofEpoch = drainEpoch
                                 val snapNow = _snapshot.value
                                 val wasSeeking = snapNow.isSeekInProgress
-                                val activePausedTarget = pausedSeekTargetUs.get()
-                                if (pausedFlag.get() && activePausedTarget != Long.MIN_VALUE) {
-                                    if (!forcePausedSeekDrain.getAndSet(true)) {
-                                        continue
+                                var eofAction = PausedSeekEofAction.NONE
+                                var activePausedTarget = Long.MIN_VALUE
+                                synchronized(seekStateLock) {
+                                    if (videoEofReached.get() && !seekExecutionInFlight.get()) {
+                                        val handled = pausedSeekTracker.handleVideoEof(
+                                            eofEpoch = eofEpoch,
+                                            currentEpoch = epochCounter.get(),
+                                            hasPendingSeek = pendingSeek.get() != null,
+                                            isPaused = pausedFlag.get()
+                                        )
+                                        eofAction = handled.first
+                                        activePausedTarget = handled.second
+                                        if (eofAction == PausedSeekEofAction.COMPLETE_EOF) {
+                                            stepFrameCredit.set(0L)
+                                        }
                                     }
-                                    pausedSeekTargetUs.set(Long.MIN_VALUE)
-                                    pausedSeekIsInternalRefresh.set(false)
-                                    forcePausedSeekDrain.set(false)
-                                    stepFrameCredit.set(0L)
+                                }
+                                if (eofAction == PausedSeekEofAction.ENABLE_FORCE_DRAIN) {
+                                    continue
                                 }
                                 val decodedAfter = videoDecoder.decodedFrameCount
                                 val nearEndTarget = if (activePausedTarget != Long.MIN_VALUE) activePausedTarget else snapNow.positionUs
                                 if (wasSeeking &&
+                                    pendingSeek.get() == null &&
+                                    !seekExecutionInFlight.get() &&
+                                    epochCounter.get() == eofEpoch &&
                                     decodedAfter == decodedCountAtLastSeek.get() &&
                                     snapNow.durationUs > 0L &&
                                     nearEndTarget >= snapNow.durationUs - PlaybackPipelineTransitionPolicy.EOF_AUDIO_MARGIN_US
@@ -1574,8 +1724,12 @@ class PlaybackSessionController internal constructor(
                                 }
                                 if (wasSeeking) {
                                     synchronized(seekStateLock) {
-                                        if (pendingSeek.get() == null) {
-                                            settledSeekEpoch.set(epochCounter.get())
+                                        if (pendingSeek.get() == null &&
+                                            !seekExecutionInFlight.get() &&
+                                            epochCounter.get() == eofEpoch &&
+                                            videoEofReached.get()
+                                        ) {
+                                            settledSeekEpoch.set(eofEpoch)
                                             updateSnapshot { it.copy(isSeekInProgress = false) }
                                         }
                                     }
@@ -1583,6 +1737,8 @@ class PlaybackSessionController internal constructor(
                                 val currentSnap = _snapshot.value
                                 if (!pausedFlag.get() &&
                                     pendingSeek.get() == null &&
+                                    !seekExecutionInFlight.get() &&
+                                    epochCounter.get() == eofEpoch &&
                                     currentSnap.status != PlaybackPipelineStatus.ENDED
                                 ) {
                                     val ticks = videoEofDrainTicks.incrementAndGet()
@@ -1609,50 +1765,76 @@ class PlaybackSessionController internal constructor(
                         VideoDrainKind.RENDERED -> {
                             val renderedPts = result.ptsUs
                             val renderedEpoch = result.epoch
-                            if (renderedEpoch < epochCounter.get() || pendingSeek.get() != null) {
+                            if (renderedEpoch < epochCounter.get() || pendingSeek.get() != null || seekExecutionInFlight.get()) {
                                 continue
                             }
                             lastVideoFrameRenderedMs.set(System.currentTimeMillis())
-                            if (pausedFlag.get() && pausedSeekTargetUs.get() != Long.MIN_VALUE) {
-                                val target = pausedSeekTargetUs.getAndSet(Long.MIN_VALUE)
-                                val wasInternalRefresh = pausedSeekIsInternalRefresh.getAndSet(false)
-                                forcePausedSeekDrain.set(false)
-                                audioOutput.flushForSeek(renderedPts.coerceAtLeast(0L), keepPaused = true)
-                                val readRate = meteredByteSource?.bytesPerSecond()
-                                val pendingReadSec = meteredByteSource?.pendingReadSeconds() ?: 0.0
-                                synchronized(seekStateLock) {
-                                    if (pendingSeek.get() == null && epochCounter.get() == renderedEpoch) {
-                                        settledSeekEpoch.set(renderedEpoch)
-                                        lastSnapshotPublishNanos.set(System.nanoTime())
-                                        updateSnapshot {
-                                            it.copy(
-                                                positionUs = if (wasInternalRefresh) it.positionUs else if (target != Long.MIN_VALUE) target else renderedPts,
-                                                audioClockUs = if (wasInternalRefresh) it.audioClockUs else renderedPts,
-                                                displayedPtsUs = renderedPts,
-                                                decodedVideoFrames = videoDecoder.decodedFrameCount,
-                                                droppedVideoFrames = videoDecoder.droppedFrameCount,
-                                                deliveryLagMs = 0L,
-                                                activeVideoCodec = videoDecoder.currentCodecName().ifBlank { it.activeVideoCodec },
-                                                readVideoPackets = readVideoPacketsCount.get(),
-                                                queuedVideoPackets = videoDecoder.currentQueuedCount(),
-                                                lastVideoPacketStatus = lastVideoPacketStatusRef.get().ifEmpty { it.lastVideoPacketStatus },
-                                                lastCodecOutputCode = videoDecoder.lastOutputCode,
-                                                isOpening = false,
-                                                isSeekInProgress = false,
-                                                isStarved = false,
-                                                sourceReadBytesPerSecond = readRate,
-                                                sourceReadPendingSeconds = pendingReadSec
-                                            )
-                                        }
+                            val readRate = meteredByteSource?.bytesPerSecond()
+                            val pendingReadSec = meteredByteSource?.pendingReadSeconds() ?: 0.0
+                            val pausedSettlement = synchronized(seekStateLock) {
+                                val settlement = pausedSeekTracker.settleRenderedFrame(
+                                    renderedEpoch = renderedEpoch,
+                                    currentEpoch = epochCounter.get(),
+                                    hasPendingSeek = pendingSeek.get() != null || seekExecutionInFlight.get(),
+                                    isPaused = pausedFlag.get()
+                                )
+                                if (settlement.settled) {
+                                    settledSeekEpoch.set(renderedEpoch)
+                                    lastSnapshotPublishNanos.set(System.nanoTime())
+                                    updateSnapshot {
+                                        it.copy(
+                                            positionUs = if (settlement.internalRefresh) {
+                                                it.positionUs
+                                            } else if (settlement.targetUs != Long.MIN_VALUE) {
+                                                settlement.targetUs
+                                            } else {
+                                                renderedPts
+                                            },
+                                            audioClockUs = if (settlement.internalRefresh) it.audioClockUs else renderedPts,
+                                            displayedPtsUs = renderedPts,
+                                            decodedVideoFrames = videoDecoder.decodedFrameCount,
+                                            droppedVideoFrames = videoDecoder.droppedFrameCount,
+                                            deliveryLagMs = 0L,
+                                            activeVideoCodec = videoDecoder.currentCodecName().ifBlank { it.activeVideoCodec },
+                                            readVideoPackets = readVideoPacketsCount.get(),
+                                            queuedVideoPackets = videoDecoder.currentQueuedCount(),
+                                            lastVideoPacketStatus = lastVideoPacketStatusRef.get().ifEmpty { it.lastVideoPacketStatus },
+                                            lastCodecOutputCode = videoDecoder.lastOutputCode,
+                                            isOpening = false,
+                                            isSeekInProgress = false,
+                                            isStarved = false,
+                                            sourceReadBytesPerSecond = readRate,
+                                            sourceReadPendingSeconds = pendingReadSec
+                                        )
                                     }
                                 }
+                                settlement
+                            }
+                            if (pausedSettlement.settled) {
+                                audioOutput.flushForSeek(
+                                    renderedPts.coerceAtLeast(0L),
+                                    keepPaused = true,
+                                    epoch = renderedEpoch
+                                )
+                                continue
+                            }
+                            if (pendingSeek.get() != null || seekExecutionInFlight.get() || epochCounter.get() != renderedEpoch) {
                                 continue
                             }
                             val isFirstFrame = prevDecoded == 0L && videoDecoder.decodedFrameCount == 1L
                             if (isFirstFrame) {
                                 val clk = audioOutput.currentClockUs()
                                 if (kotlin.math.abs(clk - renderedPts) > 250_000L) {
-                                    audioOutput.flushForSeek(renderedPts, keepPaused = pausedFlag.get())
+                                    audioOutput.flushForSeek(renderedPts, keepPaused = pausedFlag.get(), epoch = renderedEpoch)
+                                }
+                            } else if (seekingImmediate && !pausedFlag.get()) {
+                                val clk = audioOutput.currentClockUs()
+                                if (kotlin.math.abs(clk - renderedPts) > 250_000L) {
+                                    audioOutput.anchorClockIfUnanchored(
+                                        positionUs = renderedPts,
+                                        keepPaused = false,
+                                        epoch = renderedEpoch
+                                    )
                                 }
                             }
                             var consumedStepCredit = false
@@ -1951,6 +2133,8 @@ class PlaybackSessionController internal constructor(
         pausedFlag.set(true)
         synchronized(seekStateLock) {
             pendingSeek.set(null)
+            seekExecutionInFlight.set(false)
+            pausedSeekTracker.clear()
             settledSeekEpoch.set(epochCounter.get())
         }
         audioOutput.pause()

@@ -1,18 +1,22 @@
 package com.xiongzhipeng.enchron.mediasource
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.EOFException
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -344,7 +348,7 @@ class MediaReadPipeline(
     private val inFlight = HashMap<Long, Deferred<MediaByteRangeRead>>()
     private val prefetchTasks = HashMap<Long, Job>()
     private val prefetchInFlight = HashSet<Long>()
-    private var activeReads = 0
+    private var cancelAllGeneration = 0L
     private var observedContentLength: Long? = null
     private val probe = SourceProbe()
     private var measuredLatency: Double? = null
@@ -473,7 +477,7 @@ class MediaReadPipeline(
     }
 
     suspend fun measureCapacity(blocks: Int): Double? {
-        val canMeasure = stateMutex.withLock { cachesBlocks && activeReads == 0 && inFlight.isEmpty() }
+        val canMeasure = stateMutex.withLock { cachesBlocks && inFlight.isEmpty() }
         if (!canMeasure) return null
         val count = max(1, min(blocks, config.normalizedMaxConcurrentReads))
         val rates = ArrayList<Double>(2)
@@ -509,7 +513,7 @@ class MediaReadPipeline(
             blockSize = effectiveBlockSize,
             cachedBlocks = cache.size,
             cachedBytes = cachedBytes,
-            activeReads = activeReads,
+            activeReads = inFlight.size,
             latencySeconds = probeLatencyLocked(),
             throughputBytesPerSecond = probeThroughputLocked(now),
             recentBytesPerSecond = probe.recentRate(5.0, now) ?: 0.0,
@@ -523,7 +527,8 @@ class MediaReadPipeline(
 
     suspend fun cancelAll() {
         val toCancel = stateMutex.withLock {
-            val jobs = ArrayList<Job>()
+            cancelAllGeneration += 1L
+            val jobs = ArrayList<Job>(inFlight.size + prefetchTasks.size)
             jobs.addAll(inFlight.values)
             jobs.addAll(prefetchTasks.values)
             inFlight.clear()
@@ -664,104 +669,114 @@ class MediaReadPipeline(
     }
 
     private suspend fun fetch(block: Long, demand: Boolean): MediaByteRangeRead {
-        val existing: Deferred<MediaByteRangeRead>?
-        val created: CompletableDeferred<MediaByteRangeRead>?
-        val blockRange: LongRange
-        val staleToCancel: List<Job>
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val targetTask: Deferred<MediaByteRangeRead>
+            val shouldStart: Boolean
+            val observedCancelGen: Long
+            val staleToCancel: List<Job>
 
-        stateMutex.withLock {
-            val cached = cache[block]
-            if (cached != null) {
-                touchLocked(block)
-                return MediaByteRangeRead(cached, observedContentLength, true)
-            }
-            val pending = inFlight[block]
-            if (pending != null) {
-                if (demand) {
-                    prefetchInFlight.remove(block)
+            stateMutex.withLock {
+                observedCancelGen = cancelAllGeneration
+                val cached = cache[block]
+                if (cached != null) {
+                    touchLocked(block)
+                    return MediaByteRangeRead(cached, observedContentLength, true)
                 }
-                existing = pending
-                created = null
-                blockRange = 0L..0L
-                staleToCancel = if (demand) collectStalePrefetchesLocked(block) else emptyList()
-            } else {
-                staleToCancel = if (demand) collectStalePrefetchesLocked(block) else emptyList()
-                if (!demand && activeReads >= config.normalizedMaxConcurrentReads) {
-                    throw CancellationException("Concurrency limit reached for prefetch")
-                }
-                val start = block * effectiveBlockSize
-                blockRange = start until (start + effectiveBlockSize)
-                activeReads += 1
-                val deferred = CompletableDeferred<MediaByteRangeRead>()
-                inFlight[block] = deferred
-                if (!demand) {
-                    prefetchInFlight.add(block)
-                } else {
-                    schedulePrefetchLocked(block)
-                }
-                existing = null
-                created = deferred
-            }
-        }
-        staleToCancel.forEach { it.cancel() }
-
-        if (existing != null) {
-            return existing.await()
-        }
-
-        val deferred = created!!
-        val traceCookie = if (!demand) MediaSourceTrace.nextCookie() else 0
-        if (!demand) {
-            MediaSourceTrace.bridge.beginAsyncSection("enchron.io.prefetch", traceCookie)
-        }
-        try {
-            val startedAt = wallClockSeconds()
-            val worker = backgroundScope.async { backendRead(blockRange) }
-            deferred.invokeOnCompletion { cause ->
-                if (cause is CancellationException) {
-                    worker.cancel(cause)
-                }
-            }
-
-            return try {
-                val read = worker.await()
-                val finishedAt = wallClockSeconds()
-                stateMutex.withLock {
-                    activeReads = max(0, activeReads - 1)
-                    if (inFlight[block] === deferred) inFlight.remove(block)
-                    prefetchInFlight.remove(block)
-                    updateObservedLengthLocked(read.contentLength)
-                    probe.record(read.data.size, startedAt, finishedAt)
+                val pending = inFlight[block]
+                if (pending != null && !pending.isCancelled) {
                     if (demand) {
-                        demandBytes += read.data.size.toLong()
-                        demandReadDurations.add(max(0.0, finishedAt - startedAt))
-                        if (demandReadDurations.size > 8) {
-                            demandReadDurations.removeAt(0)
-                        }
-                    } else {
-                        prefetchBytes += read.data.size.toLong()
+                        prefetchInFlight.remove(block)
+                        prefetchTasks.remove(block)
                     }
-                    storeLocked(read.data, block)
-                    if (demand) {
+                    targetTask = pending
+                    shouldStart = false
+                    staleToCancel = if (demand) collectStalePrefetchesLocked(block) else emptyList()
+                } else {
+                    if (pending != null && pending.isCancelled) {
+                        inFlight.remove(block)
+                        prefetchInFlight.remove(block)
+                    }
+                    staleToCancel = if (demand) collectStalePrefetchesLocked(block) else emptyList()
+                    if (!demand && inFlight.size >= config.normalizedMaxConcurrentReads) {
+                        throw CancellationException("Concurrency limit reached for prefetch")
+                    }
+                    val start = block * effectiveBlockSize
+                    val blockRange = start until (start + effectiveBlockSize)
+                    var selfTask: Deferred<MediaByteRangeRead>? = null
+                    val created = backgroundScope.async(start = CoroutineStart.LAZY) {
+                        val traceCookie = if (!demand) MediaSourceTrace.nextCookie() else 0
+                        if (!demand) {
+                            MediaSourceTrace.bridge.beginAsyncSection("enchron.io.prefetch", traceCookie)
+                        }
+                        val startedAt = wallClockSeconds()
+                        try {
+                            val read = backendRead(blockRange)
+                            val finishedAt = wallClockSeconds()
+                            withContext(NonCancellable) {
+                                stateMutex.withLock {
+                                    val wasDemand = !prefetchInFlight.contains(block)
+                                    updateObservedLengthLocked(read.contentLength)
+                                    probe.record(read.data.size, startedAt, finishedAt)
+                                    if (wasDemand) {
+                                        demandBytes += read.data.size.toLong()
+                                        demandReadDurations.add(max(0.0, finishedAt - startedAt))
+                                        if (demandReadDurations.size > 8) {
+                                            demandReadDurations.removeAt(0)
+                                        }
+                                    } else {
+                                        prefetchBytes += read.data.size.toLong()
+                                    }
+                                    storeLocked(read.data, block)
+                                    if (wasDemand) {
+                                        schedulePrefetchLocked(block)
+                                    }
+                                }
+                            }
+                            read
+                        } catch (err: Throwable) {
+                            withContext(NonCancellable) {
+                                stateMutex.withLock {
+                                    probe.recordFailure()
+                                }
+                            }
+                            throw err
+                        } finally {
+                            withContext(NonCancellable) {
+                                stateMutex.withLock {
+                                    if (inFlight[block] === selfTask) {
+                                        inFlight.remove(block)
+                                        prefetchInFlight.remove(block)
+                                    }
+                                }
+                            }
+                            if (!demand) {
+                                MediaSourceTrace.bridge.endAsyncSection("enchron.io.prefetch", traceCookie)
+                            }
+                        }
+                    }
+                    selfTask = created
+                    inFlight[block] = created
+                    if (!demand) {
+                        prefetchInFlight.add(block)
+                    } else {
                         schedulePrefetchLocked(block)
                     }
+                    targetTask = created
+                    shouldStart = true
                 }
-                deferred.complete(read)
-                read
-            } catch (err: Throwable) {
-                worker.cancel()
-                stateMutex.withLock {
-                    activeReads = max(0, activeReads - 1)
-                    if (inFlight[block] === deferred) inFlight.remove(block)
-                    prefetchInFlight.remove(block)
-                    probe.recordFailure()
-                }
-                deferred.completeExceptionally(err)
-                throw err
             }
-        } finally {
-            if (!demand) {
-                MediaSourceTrace.bridge.endAsyncSection("enchron.io.prefetch", traceCookie)
+            staleToCancel.forEach { it.cancel() }
+            if (shouldStart) {
+                targetTask.start()
+            }
+            try {
+                return targetTask.await()
+            } catch (ce: CancellationException) {
+                if (!demand) throw ce
+                currentCoroutineContext().ensureActive()
+                val cancelledByAll = stateMutex.withLock { cancelAllGeneration != observedCancelGen }
+                if (cancelledByAll) throw ce
             }
         }
     }
@@ -810,14 +825,16 @@ class MediaReadPipeline(
     private suspend fun runPrefetch(block: Long) {
         try {
             val canRun = stateMutex.withLock {
-                !cache.containsKey(block) && !inFlight.containsKey(block) && activeReads < config.normalizedMaxConcurrentReads
+                !cache.containsKey(block) && !inFlight.containsKey(block) && inFlight.size < config.normalizedMaxConcurrentReads
             }
             if (canRun) {
                 runCatching { fetch(block, demand = false) }
             }
         } finally {
-            stateMutex.withLock {
-                prefetchTasks.remove(block)
+            withContext(NonCancellable) {
+                stateMutex.withLock {
+                    prefetchTasks.remove(block)
+                }
             }
         }
     }

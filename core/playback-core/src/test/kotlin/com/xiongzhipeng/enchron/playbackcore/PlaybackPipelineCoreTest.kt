@@ -1546,4 +1546,317 @@ class PlaybackPipelineCoreTest {
             controller.close()
         }
     }
+
+    @Test
+    fun pausedSeekTrackerRejectsStaleEpochRenderAndEofWithoutWipingNewerSeek() {
+        val tracker = PausedSeekTracker()
+        tracker.activate(epoch = 28L, targetUs = 145_991_466L, internalRefresh = false)
+
+        val staleRender = tracker.settleRenderedFrame(
+            renderedEpoch = 27L,
+            currentEpoch = 28L,
+            hasPendingSeek = false,
+            isPaused = true
+        )
+        assertFalse(staleRender.settled)
+        assertTrue(tracker.isPending())
+        assertEquals(145_991_466L, tracker.targetUsForDrain(isPaused = true, currentEpoch = 28L))
+
+        val staleEof = tracker.handleVideoEof(
+            eofEpoch = 27L,
+            currentEpoch = 28L,
+            hasPendingSeek = false,
+            isPaused = true
+        )
+        assertEquals(PausedSeekEofAction.NONE, staleEof.first)
+        assertTrue(tracker.isPending())
+
+        val pendingBlocked = tracker.settleRenderedFrame(
+            renderedEpoch = 28L,
+            currentEpoch = 28L,
+            hasPendingSeek = true,
+            isPaused = true
+        )
+        assertFalse(pendingBlocked.settled)
+        assertTrue(tracker.isPending())
+
+        val matchingRender = tracker.settleRenderedFrame(
+            renderedEpoch = 28L,
+            currentEpoch = 28L,
+            hasPendingSeek = false,
+            isPaused = true
+        )
+        assertTrue(matchingRender.settled)
+        assertEquals(145_991_466L, matchingRender.targetUs)
+        assertFalse(matchingRender.internalRefresh)
+        assertFalse(tracker.isPending())
+
+        tracker.activate(epoch = 29L, targetUs = 140_000_000L, internalRefresh = false)
+        val firstEof = tracker.handleVideoEof(
+            eofEpoch = 29L,
+            currentEpoch = 29L,
+            hasPendingSeek = false,
+            isPaused = true
+        )
+        assertEquals(PausedSeekEofAction.ENABLE_FORCE_DRAIN, firstEof.first)
+        assertEquals(Long.MIN_VALUE, tracker.targetUsForDrain(isPaused = true, currentEpoch = 29L))
+        assertTrue(tracker.isPending())
+
+        val secondEof = tracker.handleVideoEof(
+            eofEpoch = 29L,
+            currentEpoch = 29L,
+            hasPendingSeek = false,
+            isPaused = true
+        )
+        assertEquals(PausedSeekEofAction.COMPLETE_EOF, secondEof.first)
+        assertEquals(140_000_000L, secondEof.second)
+        assertFalse(tracker.isPending())
+    }
+
+    @Test
+    fun controllerSettlesConsecutiveBackwardPausedSeeksWithoutDeadlock() {
+        val sps = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x28)
+        val pps = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x68, 0xEE.toByte(), 0x3C)
+        val idr = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x65, 0x88.toByte(), 0x84.toByte())
+        val bFrame = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x01, 0x9A.toByte(), 0x22)
+
+        val windowSurface = allocateStubSurface()
+        val ownership = SpatialSurfaceOwnershipMachine()
+        val decoder = MediaCodecVideoDecoder(
+            ownershipMachine = ownership,
+            testBackendStarter = { _, _, _, csd, outSurface ->
+                FakeCodec2VideoBackend(hasInitialFormatCsd = csd != null).also {
+                    it.currentSurface = outSurface
+                }
+            }
+        )
+
+        val fakeDemux = object : FfmpegDemuxBackend {
+            private val lock = Any()
+            private var currentEpoch = 1L
+            private var cursorPtsUs = 180_000_000L
+            private var packetIndexInEpoch = 0
+
+            override fun probe(): NativeMediaProbe {
+                return NativeMediaProbe(
+                    containerFormat = "matroska,webm",
+                    durationUs = 300_000_000L,
+                    defaultVideoStreamIndex = 0,
+                    streams = listOf(
+                        NativeStreamInfo(
+                            index = 0,
+                            category = "VIDEO",
+                            codecName = "h264",
+                            width = 1280,
+                            height = 720,
+                            fps = 24.0,
+                            reorderDepth = 2
+                        )
+                    )
+                )
+            }
+
+            override fun copyStreamExtradata(streamIndex: Int): ByteArray? = null
+            override fun selectVideoStream(streamIndex: Int): Boolean = true
+            override fun getVideoAnnexBCsd(): ByteArray = sps + pps
+            override fun selectAudioStream(streamIndex: Int, maxChannels: Int, minPtsUs: Long): Long = 0L
+            override fun audioOutputInfo(): NativeAudioOutputInfo = NativeAudioOutputInfo(0, 0, -1)
+            override fun takeOverSubtitleStream(streamIndex: Int, minPtsUs: Long): Long = 0L
+            override fun releaseStream(streamIndex: Int, token: Long) = Unit
+
+            override fun seek(targetUs: Long, newEpoch: Long): Boolean {
+                Thread.sleep(3L)
+                synchronized(lock) {
+                    currentEpoch = newEpoch
+                    cursorPtsUs = (targetUs - 200_000L).coerceAtLeast(0L)
+                    packetIndexInEpoch = 0
+                }
+                return true
+            }
+
+            override fun readVideoPacket(directBuffer: ByteBuffer): NativeVideoPacketMeta {
+                Thread.sleep(1L)
+                synchronized(lock) {
+                    val isKey = packetIndexInEpoch == 0
+                    val payload = if (isKey) (sps + pps + idr) else bFrame
+                    val pts = cursorPtsUs + packetIndexInEpoch * 41_667L
+                    packetIndexInEpoch++
+                    directBuffer.clear()
+                    directBuffer.put(payload)
+                    directBuffer.flip()
+                    return NativeVideoPacketMeta(
+                        status = NativePacketStatus.SAMPLE,
+                        size = payload.size,
+                        ptsUs = pts,
+                        dtsUs = pts,
+                        durationUs = 41_667L,
+                        isKeyframe = isKey,
+                        epoch = currentEpoch
+                    )
+                }
+            }
+
+            override fun decodeAudioFrame(directBuffer: ByteBuffer): NativeAudioFrameMeta {
+                return NativeAudioFrameMeta(NativePacketStatus.EOF, 0, 0L, 0, 0, 0L)
+            }
+
+            override fun pollSubtitlePacket(directBuffer: ByteBuffer): NativeSubtitlePacketMeta {
+                return NativeSubtitlePacketMeta(NativePacketStatus.EOF, 0, 0L, 0L, -1, 0L)
+            }
+
+            override fun interrupt() = Unit
+            override fun close() = Unit
+        }
+
+        val controller = PlaybackSessionController(
+            containerContext = null,
+            ownershipMachine = ownership,
+            videoDecoder = decoder
+        )
+        try {
+            controller.attachOutputSurface(SurfaceOwnerKind.WINDOW, windowSurface)
+            assertTrue(controller.openDemuxBackendForTesting(fakeDemux, "test://precision-backward.mkv", autoPlay = false))
+
+            val initialDeadline = System.currentTimeMillis() + 3_000L
+            while (System.currentTimeMillis() < initialDeadline && controller.liveSnapshot().decodedVideoFrames < 1L) {
+                Thread.sleep(10L)
+            }
+            assertTrue(controller.liveSnapshot().decodedVideoFrames >= 1L)
+
+            var targetUs = 160_000_000L
+            for (step in 0 until 25) {
+                targetUs -= 1_500_000L
+                assertTrue(controller.seek(targetUs, afterBehavior = PlaybackSeekAfterBehavior.PAUSE))
+                Thread.sleep((step % 7).toLong() * 3L)
+            }
+            val finalEpoch = controller.snapshot.value.epoch
+            val finalTargetUs = targetUs
+
+            val settleDeadline = System.currentTimeMillis() + 4_000L
+            while (System.currentTimeMillis() < settleDeadline) {
+                val snap = controller.snapshot.value
+                if (!snap.isSeekInProgress && snap.epoch == finalEpoch) {
+                    break
+                }
+                Thread.sleep(10L)
+            }
+            val settled = controller.snapshot.value
+            assertFalse("consecutive backward paused seeks stranded isSeekInProgress=true", settled.isSeekInProgress)
+            assertEquals(PlaybackPipelineStatus.PAUSED, settled.status)
+            assertEquals(finalEpoch, settled.epoch)
+            assertTrue(
+                "expected displayedPtsUs near $finalTargetUs, got ${settled.displayedPtsUs}",
+                settled.displayedPtsUs in (finalTargetUs - 50_000L)..(finalTargetUs + 150_000L)
+            )
+        } finally {
+            controller.close()
+        }
+    }
+
+    @Test
+    fun decoderPacesSurfaceSubmissionsAndDropsLateBurstFramesByWallClock() {
+        val ownership = SpatialSurfaceOwnershipMachine()
+        val nowNs = AtomicLong(1_000_000_000L)
+        val renderedPts = mutableListOf<Long>()
+        val droppedIndices = mutableListOf<Int>()
+        val outputQueue = ArrayDeque<DequeuedCodecOutput>()
+        val fakeBackend = object : VideoCodecBackend {
+            override val name: String = "fake.hevc.decoder"
+            override fun setOutputSurface(surface: Surface) = Unit
+            override fun flush() = outputQueue.clear()
+            override fun dequeueInputBuffer(timeoutUs: Long): Int = 0
+            override fun getInputBuffer(index: Int): ByteBuffer = ByteBuffer.allocateDirect(256)
+            override fun queueInputBuffer(index: Int, offset: Int, size: Int, presentationTimeUs: Long, flags: Int) {
+                outputQueue.addLast(DequeuedCodecOutput(index = outputQueue.size, presentationTimeUs = presentationTimeUs))
+            }
+            override fun dequeueOutputBuffer(timeoutUs: Long): DequeuedCodecOutput {
+                return outputQueue.removeFirstOrNull() ?: DequeuedCodecOutput(MediaCodec.INFO_TRY_AGAIN_LATER)
+            }
+            override fun releaseOutputBuffer(index: Int, render: Boolean) {
+                if (render) renderedPts.add(index.toLong()) else droppedIndices.add(index)
+            }
+            override fun releaseOutputBuffer(index: Int, renderTimestampNs: Long) {
+                renderedPts.add(renderTimestampNs)
+            }
+            override fun stop() = Unit
+            override fun release() = Unit
+        }
+        val decoder = MediaCodecVideoDecoder(
+            ownershipMachine = ownership,
+            testBackendStarter = { _, _, _, _, _ -> fakeBackend },
+            clockNanos = { nowNs.get() }
+        )
+        val surface = allocateStubSurface()
+        val sps = byteArrayOf(0, 0, 0, 1, 0x42, 0x01, 0x01)
+        val pps = byteArrayOf(0, 0, 0, 1, 0x44, 0x01, 0x02)
+        val frame = byteArrayOf(0, 0, 0, 1, 0x26, 0x01, 0x03)
+        try {
+            assertTrue(
+                decoder.configure(
+                    codecName = "hevc",
+                    videoWidth = 1920,
+                    videoHeight = 1080,
+                    annexBCsd = sps + pps,
+                    outputSurface = surface,
+                    owner = SurfaceOwnerKind.WINDOW,
+                    initialEpoch = 1L
+                )
+            )
+            assertTrue(decoder.queueInput(sps + pps + frame, 0, (sps + pps + frame).size, 1_000_000L, true, 1L))
+            val first = decoder.drainOutputForSeek(audioClockUs = 1_000_000L, isPaused = false, lowLatencyImmediate = true)
+            assertEquals(VideoDrainKind.RENDERED, first.kind)
+            assertEquals(1, renderedPts.size)
+
+            nowNs.addAndGet(4_000_000L)
+            assertTrue(decoder.queueInput(frame, 0, frame.size, 1_041_667L, false, 1L))
+            val onTimeTooSoon = decoder.drainOutputForSeek(audioClockUs = 1_041_667L, isPaused = false)
+            assertEquals(VideoDrainKind.EARLY_WAIT, onTimeTooSoon.kind)
+            assertEquals(12L, onTimeTooSoon.waitMs)
+            assertEquals(1, renderedPts.size)
+            assertEquals(0, droppedIndices.size)
+
+            nowNs.addAndGet(12_000_000L)
+            val onTimeReady = decoder.drainOutputForSeek(audioClockUs = 1_041_667L, isPaused = false)
+            assertEquals(VideoDrainKind.RENDERED, onTimeReady.kind)
+            assertEquals(2, renderedPts.size)
+
+            nowNs.addAndGet(4_000_000L)
+            assertTrue(decoder.queueInput(frame, 0, frame.size, 1_083_333L, false, 1L))
+            val catchupBurst = decoder.drainOutputForSeek(audioClockUs = 1_150_000L, isPaused = false)
+            assertEquals(VideoDrainKind.NONE, catchupBurst.kind)
+            assertEquals(1, droppedIndices.size)
+
+            for (i in 0 until 4) {
+                nowNs.addAndGet(10_000_000L)
+                assertTrue(decoder.queueInput(frame, 0, frame.size, 1_125_000L + i * 41_667L, false, 1L))
+                val late = decoder.drainOutputForSeek(audioClockUs = 1_800_000L, isPaused = false)
+                assertEquals(VideoDrainKind.NONE, late.kind)
+            }
+            assertEquals(2, renderedPts.size)
+            assertEquals(5, droppedIndices.size)
+
+            nowNs.addAndGet(60_000_000L)
+            assertTrue(decoder.queueInput(frame, 0, frame.size, 1_300_000L, false, 1L))
+            val progressFrame = decoder.drainOutputForSeek(audioClockUs = 1_800_000L, isPaused = false)
+            assertEquals(VideoDrainKind.RENDERED, progressFrame.kind)
+            assertEquals(3, renderedPts.size)
+        } finally {
+            decoder.close()
+        }
+    }
+
+    @Test
+    fun audioTrackClockAnchorsUnanchoredSeekClockAndRejectsStaleEpoch() {
+        val output = AudioTrackClockOutput()
+        try {
+            output.flushForSeek(targetUs = 920_000_000L, keepPaused = true, epoch = 5L)
+            assertEquals(920_000_000L, output.currentClockUs())
+            assertFalse(output.anchorClockIfUnanchored(positionUs = 916_000_000L, keepPaused = true, epoch = 4L))
+            assertEquals(920_000_000L, output.currentClockUs())
+            assertTrue(output.anchorClockIfUnanchored(positionUs = 916_000_000L, keepPaused = true, epoch = 5L))
+            assertEquals(916_000_000L, output.currentClockUs())
+        } finally {
+            output.close()
+        }
+    }
 }

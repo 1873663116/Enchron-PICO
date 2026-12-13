@@ -787,7 +787,7 @@ object ImmersivePlaybackControlsAttachmentPolicy {
     fun subtitleReservedBottomFraction(
         presentation: PlaybackPresentation,
         controlsVisible: Boolean
-    ): Float = if (presentation.usesImmersiveStage && controlsVisible) {
+    ): Float = if (presentation == PlaybackPresentation.PANORAMA && controlsVisible) {
         PlaybackSubtitlePlacement.PANORAMA_CONTROLS_RESERVED_BOTTOM_FRACTION
     } else {
         0f

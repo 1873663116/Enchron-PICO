@@ -106,6 +106,12 @@ object RenderDiagnostics {
     var lastSurfaceHeightMeters: Float = 0f
     @Volatile
     var lastSurfaceCenterZ: Float = 0f
+    @Volatile
+    var lastSubtitleCenterY: Float = 0f
+    @Volatile
+    var lastSubtitleBottomY: Float = 0f
+    @Volatile
+    var lastSubtitleReservedBottomFraction: Float = 0f
 }
 
 object StagePoseMetrics {
@@ -215,6 +221,79 @@ internal fun extractCroppedSubtitleBytes(
     return out
 }
 
+internal data class SubtitleQuadTransform(
+    val position: Vec3f,
+    val scale: Vec3f
+)
+
+internal const val PANORAMA_DOCKED_SUBTITLE_CLEARANCE_METERS: Float = 0.04f
+
+internal fun resolveSubtitleQuadTransform(
+    bounds: SubtitleCropBounds?,
+    presentation: PlaybackPresentation,
+    baseWidth: Float,
+    baseHeight: Float,
+    basePosition: Vec3f,
+    baseRotation: Quat4f,
+    reservedBottomFraction: Float,
+    panoramaDockedControlsAnchor: Vec3f? = null,
+    panoramaDockedControlsDistanceMeters: Float = 0f
+): SubtitleQuadTransform {
+    val frame = if (bounds != null) {
+        SubtitleFrameSpec(
+            canvasWidth = bounds.canvasWidth,
+            canvasHeight = bounds.canvasHeight,
+            contentX = bounds.x0,
+            contentY = bounds.y0,
+            contentWidth = bounds.cropWidth,
+            contentHeight = bounds.cropHeight
+        )
+    } else {
+        SubtitleFrameSpec(
+            canvasWidth = 1920,
+            canvasHeight = 1080,
+            contentX = 0,
+            contentY = 0,
+            contentWidth = 1920,
+            contentHeight = 1080
+        )
+    }
+    val effectiveReserved = if (presentation == PlaybackPresentation.DOCKED) 0f else reservedBottomFraction
+    val layout = PlaybackSubtitlePlacement.resolve(
+        frame = frame,
+        presentation = presentation,
+        screenSize = Vec2f(baseWidth.coerceAtLeast(1e-4f), baseHeight.coerceAtLeast(1e-4f)),
+        reservedBottomFraction = effectiveReserved
+    )
+    if (presentation == PlaybackPresentation.PANORAMA) {
+        if (effectiveReserved > 0f && panoramaDockedControlsAnchor != null && panoramaDockedControlsDistanceMeters > 0f) {
+            val scale = (panoramaDockedControlsDistanceMeters / PlaybackSubtitlePlacement.PANORAMA_SCREEN_DISTANCE)
+                .coerceIn(0.1f, 2f)
+            val subW = (layout.size.x * scale).coerceAtLeast(1e-4f)
+            val subH = (layout.size.y * scale).coerceAtLeast(1e-4f)
+            val bottomY = panoramaDockedControlsAnchor.y + PANORAMA_DOCKED_SUBTITLE_CLEARANCE_METERS
+            return SubtitleQuadTransform(
+                position = Vec3f(
+                    panoramaDockedControlsAnchor.x,
+                    bottomY + subH * 0.5f,
+                    panoramaDockedControlsAnchor.z
+                ),
+                scale = Vec3f(subW, subH, 1f)
+            )
+        }
+        return SubtitleQuadTransform(
+            position = basePosition + layout.position,
+            scale = Vec3f(layout.size.x.coerceAtLeast(1e-4f), layout.size.y.coerceAtLeast(1e-4f), 1f)
+        )
+    }
+    val localOffset = Vec3f(layout.position.x, layout.position.y, 0f)
+    val rotated = baseRotation.act(localOffset)
+    return SubtitleQuadTransform(
+        position = basePosition + rotated,
+        scale = Vec3f(layout.size.x.coerceAtLeast(1e-4f), layout.size.y.coerceAtLeast(1e-4f), 1f)
+    )
+}
+
 private sealed interface PreparedSubtitleUpload {
     data object Empty : PreparedSubtitleUpload
     data class Cropped(
@@ -231,7 +310,7 @@ class SpatialVideoRig(
     val screenEntity: Entity = Entity()
     val subtitleEntity: Entity = Entity()
     val interactionRootEntity: Entity = Entity()
-    val surfaceRenderTexture: SurfaceRenderTexture = SurfaceRenderTexture(widthPx, heightPx, 0, 0L)
+    val surfaceRenderTexture: SurfaceRenderTexture = SurfaceRenderTexture(widthPx, heightPx)
     @Volatile
     var activeDockedScreenPose: DockedScreenPose? = null
         private set
@@ -277,6 +356,10 @@ class SpatialVideoRig(
     private var subtitleBaseY: Float = 0f
     private var subtitleBaseZ: Float = 0f
     private var subtitleBaseRotation: Quat = Quat(0f, 0f, 0f, 1f)
+    private var subtitlePresentation: PlaybackPresentation = PlaybackPresentation.WINDOW
+    private var subtitleReservedBottomFraction: Float = 0f
+    private var panoramaControlsAnchor: Vec3f? = null
+    private var panoramaControlsDistanceMeters: Float = 0f
     private var lastSubtitleCropBounds: SubtitleCropBounds? = null
     private var stagedScreenWidthMeters: Float = 0f
     private var blurReflectionEnabled: Boolean = false
@@ -327,11 +410,12 @@ class SpatialVideoRig(
         val surfaceZ = centerOffset.z + DesignTokens.Window.playerFlatDepthMeters
         setEntityPosition(screenEntity, centerOffset.x, centerOffset.y, surfaceZ)
         configureSubtitleQuad(
-            safeW,
-            safeH,
-            centerOffset.x,
-            centerOffset.y,
-            centerOffset.z + DesignTokens.Window.playerFlatSubtitleDepthMeters
+            width = safeW,
+            height = safeH,
+            x = centerOffset.x,
+            y = centerOffset.y,
+            z = centerOffset.z + DesignTokens.Window.playerFlatSubtitleDepthMeters,
+            presentation = PlaybackPresentation.WINDOW
         )
         RenderDiagnostics.lastSurfaceWidthMeters = safeW
         RenderDiagnostics.lastSurfaceHeightMeters = safeH
@@ -394,6 +478,14 @@ class SpatialVideoRig(
         setEntityPosition(aperture, centerOffset.x, centerOffset.y, apertureZ)
         portalApertureEntity = aperture
         rootEntity.addChild(aperture)
+        configureSubtitleQuad(
+            width = safeWidth,
+            height = safeHeight,
+            x = centerOffset.x,
+            y = centerOffset.y,
+            z = centerOffset.z + DesignTokens.Window.playerFlatSubtitleDepthMeters,
+            presentation = PlaybackPresentation.PORTAL
+        )
         RenderDiagnostics.lastSurfaceWidthMeters = safeWidth
         RenderDiagnostics.lastSurfaceHeightMeters = safeHeight
         RenderDiagnostics.lastSurfaceCenterZ = apertureZ
@@ -435,6 +527,14 @@ class SpatialVideoRig(
             } else {
                 clearInteractionSurface()
             }
+            configureSubtitleQuad(
+                width = PlaybackSubtitlePlacement.PANORAMA_SCREEN_SIZE.x,
+                height = PlaybackSubtitlePlacement.PANORAMA_SCREEN_SIZE.y,
+                x = 0f,
+                y = 1.5f,
+                z = 0f,
+                presentation = PlaybackPresentation.PANORAMA
+            )
             RenderDiagnostics.lastRenderPath = "panorama-${spanDegrees.toInt()}"
             return
         }
@@ -537,7 +637,8 @@ class SpatialVideoRig(
             height = pose.heightMeters,
             x = pose.positionMeters.x,
             y = pose.positionMeters.y,
-            z = pose.positionMeters.z + 0.04f
+            z = pose.positionMeters.z + 0.04f,
+            presentation = PlaybackPresentation.DOCKED
         )
         activeDockedScreenPose = DockedScreenPose(
             center = Vector3(pose.positionMeters.x, pose.positionMeters.y, pose.positionMeters.z),
@@ -650,7 +751,8 @@ class SpatialVideoRig(
             x = center.x + forward.x * 0.04f,
             y = center.y + forward.y * 0.04f,
             z = center.z + forward.z * 0.04f,
-            rotation = screenRotation
+            rotation = screenRotation,
+            presentation = PlaybackPresentation.DOCKED
         )
         activeDockedScreenPose = DockedScreenPose(
             center = center,
@@ -863,40 +965,49 @@ class SpatialVideoRig(
         }
     }
 
-    private fun rotateOffsetByQuat(q: Quat, dx: Float, dy: Float, dz: Float): Vector3 {
-        val len = sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
-        val nx = if (len > 1e-6f) q.x / len else 0f
-        val ny = if (len > 1e-6f) q.y / len else 0f
-        val nz = if (len > 1e-6f) q.z / len else 0f
-        val nw = if (len > 1e-6f) q.w / len else 1f
-        val tx = 2f * (ny * dz - nz * dy)
-        val ty = 2f * (nz * dx - nx * dz)
-        val tz = 2f * (nx * dy - ny * dx)
-        return Vector3(
-            dx + nw * tx + (ny * tz - nz * ty),
-            dy + nw * ty + (nz * tx - nx * tz),
-            dz + nw * tz + (nx * ty - ny * tx)
-        )
+    fun setSubtitlePlacement(
+        reservedBottomFraction: Float,
+        panoramaControlsAnchor: Vec3f? = null,
+        panoramaControlsDistanceMeters: Float = 0f
+    ) {
+        val clamped = if (reservedBottomFraction.isFinite()) reservedBottomFraction.coerceIn(0f, 0.5f) else 0f
+        val changed = abs(subtitleReservedBottomFraction - clamped) > 1e-4f ||
+            this.panoramaControlsAnchor != panoramaControlsAnchor ||
+            abs(this.panoramaControlsDistanceMeters - panoramaControlsDistanceMeters) > 1e-4f
+        if (!changed) return
+        subtitleReservedBottomFraction = clamped
+        this.panoramaControlsAnchor = panoramaControlsAnchor
+        this.panoramaControlsDistanceMeters = panoramaControlsDistanceMeters
+        applySubtitleQuadTransform(lastSubtitleCropBounds)
     }
 
     private fun applySubtitleQuadTransform(bounds: SubtitleCropBounds?) {
-        val subW = ((bounds?.fracWidth ?: 1f) * subtitleBaseWidth).coerceAtLeast(1e-4f)
-        val subH = ((bounds?.fracHeight ?: 1f) * subtitleBaseHeight).coerceAtLeast(1e-4f)
-        val localDx = (bounds?.offsetNormX ?: 0f) * subtitleBaseWidth
-        val localDy = (bounds?.offsetNormY ?: 0f) * subtitleBaseHeight
-        val rotated = rotateOffsetByQuat(subtitleBaseRotation, localDx, localDy, 0f)
+        val resolved = resolveSubtitleQuadTransform(
+            bounds = bounds,
+            presentation = subtitlePresentation,
+            baseWidth = subtitleBaseWidth,
+            baseHeight = subtitleBaseHeight,
+            basePosition = Vec3f(subtitleBaseX, subtitleBaseY, subtitleBaseZ),
+            baseRotation = Quat4f(
+                subtitleBaseRotation.x,
+                subtitleBaseRotation.y,
+                subtitleBaseRotation.z,
+                subtitleBaseRotation.w
+            ),
+            reservedBottomFraction = subtitleReservedBottomFraction,
+            panoramaDockedControlsAnchor = panoramaControlsAnchor,
+            panoramaDockedControlsDistanceMeters = panoramaControlsDistanceMeters
+        )
         val tc = subtitleEntity.components.get(TransformComponent::class.java) ?: TransformComponent().also {
             subtitleEntity.components.set(it)
         }
-        tc.setPosition(
-            Vector3(
-                subtitleBaseX + rotated.x,
-                subtitleBaseY + rotated.y,
-                subtitleBaseZ + rotated.z
-            )
-        )
+        tc.setPosition(Vector3(resolved.position.x, resolved.position.y, resolved.position.z))
         tc.setQuaternion(subtitleBaseRotation)
-        tc.setScaleVector(Vector3(subW, subH, 1f))
+        tc.setScaleVector(Vector3(resolved.scale.x, resolved.scale.y, resolved.scale.z))
+        RenderDiagnostics.lastSubtitleCenterY = resolved.position.y
+        RenderDiagnostics.lastSubtitleBottomY = resolved.position.y - resolved.scale.y * 0.5f
+        RenderDiagnostics.lastSubtitleReservedBottomFraction =
+            if (subtitlePresentation == PlaybackPresentation.DOCKED) 0f else subtitleReservedBottomFraction
     }
 
     suspend fun updateSubtitleOverlayAsync(frame: SubtitleOverlayFrame?) {
@@ -1154,7 +1265,8 @@ class SpatialVideoRig(
         x: Float,
         y: Float,
         z: Float,
-        rotation: Quat = Quat(0f, 0f, 0f, 1f)
+        rotation: Quat = Quat(0f, 0f, 0f, 1f),
+        presentation: PlaybackPresentation = PlaybackPresentation.WINDOW
     ) {
         subtitleBaseWidth = width
         subtitleBaseHeight = height
@@ -1162,6 +1274,7 @@ class SpatialVideoRig(
         subtitleBaseY = y
         subtitleBaseZ = z
         subtitleBaseRotation = rotation
+        subtitlePresentation = presentation
         val mat = subtitleMaterial ?: UnlitMaterial.create(BlendingMode.TRANSPARENT).also {
             it.setDepthWrite(false)
             it.setDepthTest(false)

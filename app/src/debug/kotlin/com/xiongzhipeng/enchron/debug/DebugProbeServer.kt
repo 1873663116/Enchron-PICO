@@ -1240,6 +1240,9 @@ object DebugProbeServer {
             pbObj.put("surfaceWidthMeters", com.xiongzhipeng.enchron.playback.RenderDiagnostics.lastSurfaceWidthMeters.toDouble())
             pbObj.put("surfaceHeightMeters", com.xiongzhipeng.enchron.playback.RenderDiagnostics.lastSurfaceHeightMeters.toDouble())
             pbObj.put("surfaceCenterZ", com.xiongzhipeng.enchron.playback.RenderDiagnostics.lastSurfaceCenterZ.toDouble())
+            pbObj.put("subtitleCenterY", com.xiongzhipeng.enchron.playback.RenderDiagnostics.lastSubtitleCenterY.toDouble())
+            pbObj.put("subtitleBottomY", com.xiongzhipeng.enchron.playback.RenderDiagnostics.lastSubtitleBottomY.toDouble())
+            pbObj.put("subtitleReservedBottomFraction", com.xiongzhipeng.enchron.playback.RenderDiagnostics.lastSubtitleReservedBottomFraction.toDouble())
             val geoPolicy = com.xiongzhipeng.enchron.playback.WindowPlaybackGeometryPolicy.resolveForUiState(pb)
             pbObj.put("windowGeometryAspectRatio", geoPolicy.aspectRatio.toDouble())
             pbObj.put("windowGeometryDefaultWidthDp", geoPolicy.defaultWidthDp.toDouble())
@@ -1420,6 +1423,27 @@ object DebugProbeServer {
                         .toMap()
                     val verb = params["verb"] ?: "ping"
                     handleCommandParams(verb, params)
+                }
+                path.startsWith("/threads") -> {
+                    val out = JSONObject()
+                    val arr = JSONArray()
+                    Thread.getAllStackTraces().forEach { (thread, frames) ->
+                        if (thread.name.startsWith("DefaultDispatcher") ||
+                            thread.name.contains("OkHttp") ||
+                            thread.name.contains("Enchron") ||
+                            thread.name == "main"
+                        ) {
+                            val stackArr = JSONArray()
+                            frames.take(28).forEach { stackArr.put(it.toString()) }
+                            arr.put(
+                                JSONObject()
+                                    .put("name", thread.name)
+                                    .put("state", thread.state.name)
+                                    .put("stack", stackArr)
+                            )
+                        }
+                    }
+                    out.put("threads", arr)
                 }
                 else -> buildSnapshot()
             }
