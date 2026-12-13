@@ -3,6 +3,7 @@ package com.xiongzhipeng.enchron.playbackcore
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.media.MediaCodec
+import android.media.MediaFormat
 import android.util.Log
 import android.view.Display
 import android.view.Surface
@@ -12,9 +13,11 @@ import com.xiongzhipeng.enchron.nativemedia.NativeAudioFrameMeta
 import com.xiongzhipeng.enchron.nativemedia.NativeAudioOutputInfo
 import com.xiongzhipeng.enchron.nativemedia.NativeBluRayPlaylistReader
 import com.xiongzhipeng.enchron.nativemedia.NativeByteSourceCallback
+import com.xiongzhipeng.enchron.nativemedia.NativeFfmpegBridge
 import com.xiongzhipeng.enchron.nativemedia.NativeFfmpegSession
 import com.xiongzhipeng.enchron.nativemedia.NativeMediaProbe
 import com.xiongzhipeng.enchron.nativemedia.NativePacketStatus
+import com.xiongzhipeng.enchron.nativemedia.NativeStreamInfo
 import com.xiongzhipeng.enchron.nativemedia.NativeSubtitlePacketMeta
 import com.xiongzhipeng.enchron.nativemedia.NativeVideoPacketMeta
 import kotlinx.coroutines.CancellationException
@@ -27,6 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -43,6 +47,7 @@ internal interface FfmpegDemuxBackend : AutoCloseable {
     fun probe(): NativeMediaProbe
     fun copyStreamExtradata(streamIndex: Int): ByteArray?
     fun selectVideoStream(streamIndex: Int): Boolean
+    fun setHevcStripMode(stripRpuEl: Boolean, stripNonBaseLayers: Boolean) {}
     fun getVideoAnnexBCsd(): ByteArray?
     fun selectAudioStream(streamIndex: Int, maxChannels: Int = 8, minPtsUs: Long = -1L): Long
     fun audioOutputInfo(): NativeAudioOutputInfo
@@ -61,6 +66,8 @@ private class NativeFfmpegDemuxBackend(
     override fun probe(): NativeMediaProbe = delegate.probe()
     override fun copyStreamExtradata(streamIndex: Int): ByteArray? = delegate.copyStreamExtradata(streamIndex)
     override fun selectVideoStream(streamIndex: Int): Boolean = delegate.selectVideoStream(streamIndex)
+    override fun setHevcStripMode(stripRpuEl: Boolean, stripNonBaseLayers: Boolean) =
+        delegate.setHevcStripMode(stripRpuEl, stripNonBaseLayers)
     override fun getVideoAnnexBCsd(): ByteArray? = delegate.getVideoAnnexBCsd()
     override fun selectAudioStream(streamIndex: Int, maxChannels: Int, minPtsUs: Long): Long =
         delegate.selectAudioStream(streamIndex, maxChannels, minPtsUs)
@@ -266,6 +273,7 @@ class PlaybackSessionController internal constructor(
     private val surfaceIntentLock = Any()
     private val surfaceRequestSeq = AtomicLong(0L)
     private val sessionGeneration = AtomicLong(0L)
+    private val failPipelineClaimed = AtomicBoolean(false)
 
     private data class PendingSeekRequest(
         val targetUs: Long,
@@ -286,6 +294,15 @@ class PlaybackSessionController internal constructor(
 
     @Volatile
     private var currentProbe: NativeMediaProbe? = null
+
+    @Volatile
+    private var activeDynamicRangePlan: DynamicRangePlaybackPlan? = null
+
+    @Volatile
+    private var activeStreamDynamicRangeFacts: StreamDynamicRangeFacts? = null
+
+    @Volatile
+    private var videoReorderDepth: Int = 4
 
     private var desiredSurface: Surface? = null
     private var desiredSurfaceOwner: SurfaceOwnerKind = SurfaceOwnerKind.NONE
@@ -312,6 +329,9 @@ class PlaybackSessionController internal constructor(
     private var latestKeyframeBytes: ByteArray? = null
 
     @Volatile
+    private var lastKeyframeCacheNs: Long = 0L
+
+    @Volatile
     private var latestVideoAnnexBCsd: ByteArray? = null
 
     private var videoJob: Job? = null
@@ -323,7 +343,8 @@ class PlaybackSessionController internal constructor(
 
     private companion object {
         const val FIRST_FRAME_TIMEOUT_MS = 20_000L
-        const val MAX_CACHED_KEYFRAME_BYTES = 4 * 1024 * 1024
+        const val MAX_CACHED_KEYFRAME_BYTES = 512 * 1024
+        const val KEYFRAME_CACHE_INTERVAL_NS = 5_000_000_000L
         const val SNAPSHOT_PUBLISH_INTERVAL_NS = 100_000_000L
     }
     private val externalSubtitles = mutableListOf<ExternalSubtitleEntry>()
@@ -538,19 +559,47 @@ class PlaybackSessionController internal constructor(
                 val vWidth = vStream?.width ?: 1920
                 val vHeight = vStream?.height ?: 1080
                 val bitDepth = resolvedVideoBitDepth(vStream?.bitsPerSample ?: 0, picture)
+                val caps = probeDeviceDynamicRangeCapabilities()
+                val facts = activeStreamDynamicRangeFacts ?: vStream?.let {
+                    buildStreamDynamicRangeFacts(probe, it, bitDepth)
+                } ?: StreamDynamicRangeFacts(
+                    baseCodecName = codecName,
+                    bitDepth = bitDepth,
+                    colorTransfer = picture.colorTransfer,
+                    colorPrimaries = picture.colorPrimaries,
+                    colorMatrix = picture.colorMatrix,
+                    colorRange = picture.colorRange,
+                    dolbyVisionProfile = picture.dolbyVisionProfile,
+                    dolbyVisionCrossCompatibilityId = picture.dolbyVisionCrossCompatibilityId,
+                    dolbyVisionHasEnhancementLayer = picture.dolbyVisionHasEnhancementLayer
+                )
+                val plan = activeDynamicRangePlan ?: DynamicRangePlaybackPolicy.resolve(facts, caps)
+                activeStreamDynamicRangeFacts = facts
+                activeDynamicRangePlan = plan
+                session.setHevcStripMode(plan.stripHevcRpuEl, plan.stripHevcNonBaseLayers)
+                val annexBCsd = session.getVideoAnnexBCsd()
+                latestVideoAnnexBCsd = annexBCsd?.copyOf()
+                val fallbackHandler = buildNativeDolbyVisionFallbackHandler(session, facts, caps)
                 val configured = videoDecoder.configure(
                     codecName = codecName,
                     videoWidth = vWidth,
                     videoHeight = vHeight,
-                    annexBCsd = session.getVideoAnnexBCsd(),
+                    annexBCsd = annexBCsd,
                     outputSurface = surface,
                     owner = owner,
                     initialEpoch = epochCounter.get(),
                     videoBitDepth = bitDepth,
-                    requestSdrToneMapping = shouldRequestSdrToneMapping(bitDepth, picture),
-                    videoColorTransfer = picture.colorTransfer,
-                    videoColorPrimaries = picture.colorPrimaries,
-                    videoColorRange = picture.colorRange
+                    requestSdrToneMapping = plan.requestSdrToneMapping,
+                    videoColorTransfer = plan.effectiveColorTransfer,
+                    videoColorPrimaries = plan.effectiveColorPrimaries,
+                    videoColorRange = plan.effectiveColorRange,
+                    preferredMimeOverride = plan.preferredMime,
+                    requestSdrToneMappingOnSoftwareDecoder = plan.requestSdrToneMappingOnSoftwareDecoder,
+                    useIptPqc2Shader = plan.useIptPqc2Shader,
+                    dolbyVisionProfile = plan.dolbyVisionProfile,
+                    dolbyVisionLevel = plan.dolbyVisionLevel,
+                    onNativeDolbyVisionFallback = fallbackHandler,
+                    supportsVulkanP010Import = caps.supportsVulkanP010Import
                 )
                 if (!configured) {
                     val label = codecName.ifBlank { "unknown" }
@@ -558,9 +607,15 @@ class PlaybackSessionController internal constructor(
                         PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE,
                         "No device video decoder for $label at ${vWidth}x$vHeight bitDepth=$bitDepth"
                     )
+                    return
                 } else {
                     didConfigureOrSwitch = true
-                    audioOutput.flushForSeek(_snapshot.value.positionUs, keepPaused = pausedFlag.get())
+                    val waitForFirstVideoFrame = _snapshot.value.metadata.width > 0 && videoDecoder.decodedFrameCount == 0L
+                    audioOutput.flushForSeek(
+                        _snapshot.value.positionUs,
+                        keepPaused = pausedFlag.get() || waitForFirstVideoFrame,
+                        epoch = epochCounter.get()
+                    )
                 }
             } else if (surfaceChanged) {
                 didConfigureOrSwitch = videoDecoder.switchSurface(
@@ -578,6 +633,7 @@ class PlaybackSessionController internal constructor(
         updateSnapshot {
             it.copy(
                 activeVideoCodec = videoDecoder.currentCodecName(),
+                dynamicRangeMode = activeDynamicRangePlan?.mode?.name ?: it.dynamicRangeMode,
                 surfaceOwner = ownership.activeOwner,
                 surfaceSwitchFallbackCount = ownership.fallbackCount
             )
@@ -670,7 +726,12 @@ class PlaybackSessionController internal constructor(
             pausedFlag.set(false)
         }
         lastVideoFrameRenderedMs.set(System.currentTimeMillis())
-        audioOutput.play()
+        val snapForPlay = _snapshot.value
+        val waitingForFirstVideoFrame = snapForPlay.metadata.width > 0 &&
+            (snapForPlay.isOpening || videoDecoder.decodedFrameCount == 0L)
+        if (!waitingForFirstVideoFrame) {
+            audioOutput.play()
+        }
         updateSnapshot {
             if (it.status == PlaybackPipelineStatus.PAUSED ||
                 it.status == PlaybackPipelineStatus.PREPARING ||
@@ -909,7 +970,10 @@ class PlaybackSessionController internal constructor(
                 videoDecoder.flushForSeek(req.epoch)
                 decodedCountAtLastSeek.set(videoDecoder.decodedFrameCount)
                 deliveryStartNanos.set(0L)
-                val keepPaused = pausedFlag.get()
+                val snapForSeek = _snapshot.value
+                val waitingForFirstVideoFrame = snapForSeek.metadata.width > 0 &&
+                    (snapForSeek.isOpening || videoDecoder.decodedFrameCount == 0L)
+                val keepPaused = pausedFlag.get() || waitingForFirstVideoFrame
                 audioOutput.flushForSeek(
                     req.targetUs,
                     keepPaused = keepPaused,
@@ -1196,7 +1260,9 @@ class PlaybackSessionController internal constructor(
             settledSeekEpoch.set(epochCounter.get())
         }
         latestKeyframeBytes = null
+        lastKeyframeCacheNs = 0L
         latestVideoAnnexBCsd = null
+        videoReorderDepth = 4
         val oldVideoJob = videoJob
         val oldVideoDrainJob = videoDrainJob
         val oldAudioJob = audioJob
@@ -1236,6 +1302,8 @@ class PlaybackSessionController internal constructor(
         _subtitleFrame.value = null
         externalSubtitles.clear()
         currentProbe = null
+        activeDynamicRangePlan = null
+        activeStreamDynamicRangeFacts = null
         audioStreamToken = 0L
         subtitleStreamToken = 0L
         val needsCodecRelease = videoDecoder.isConfigured()
@@ -1256,9 +1324,11 @@ class PlaybackSessionController internal constructor(
             }
         }
         videoDecoder.resetSessionCounters()
+        failPipelineClaimed.set(false)
         updateSnapshot {
             it.copy(
                 status = PlaybackPipelineStatus.STOPPED,
+                dynamicRangeMode = "",
                 displayedPtsUs = 0L,
                 decodedVideoFrames = 0L,
                 droppedVideoFrames = 0L,
@@ -1291,12 +1361,14 @@ class PlaybackSessionController internal constructor(
         bluRayPlaylistId: Int?
     ): Boolean {
         sessionGeneration.incrementAndGet()
+        failPipelineClaimed.set(false)
         ffmpegSession = session
         val probe = session.probe()
         currentProbe = probe
 
         val vStream = probe.streams.firstOrNull { it.index == probe.defaultVideoStreamIndex }
             ?: probe.videoStreams.firstOrNull()
+        videoReorderDepth = (vStream?.reorderDepth ?: 0).coerceIn(4, 16)
         val picture = VideoPictureFormat.resolveFromProbe(
             probeProjection = vStream?.projectionKind,
             probeViewPacking = vStream?.viewPackingKind,
@@ -1333,12 +1405,15 @@ class PlaybackSessionController internal constructor(
                 isBitmap = it.isBitmapSubtitle
             )
         }
+        val hasValidSar = vStream != null && vStream.sarNum > 0 && vStream.sarDen > 0
         val metadata = PlaybackMediaMetadata(
             sourceIdentifier = sourceId,
             containerFormat = probe.containerFormat,
             durationUs = probe.durationUs,
             width = vStream?.width ?: 0,
             height = vStream?.height ?: 0,
+            pixelAspectRatioNum = if (hasValidSar) vStream!!.sarNum else 1,
+            pixelAspectRatioDen = if (hasValidSar) vStream!!.sarDen else 1,
             fps = vStream?.fps ?: 0.0,
             videoCodec = vStream?.codecName ?: "unknown",
             pictureFormat = picture,
@@ -1356,22 +1431,36 @@ class PlaybackSessionController internal constructor(
             seekExecutionInFlight.set(false)
             pausedSeekTracker.clear()
         }
+        activeDynamicRangePlan = null
+        activeStreamDynamicRangeFacts = null
         if (vStream != null) {
             session.selectVideoStream(vStream.index)
+            val bitDepth = resolvedVideoBitDepth(vStream.bitsPerSample, picture)
+            val facts = buildStreamDynamicRangeFacts(probe, vStream, bitDepth)
+            val caps = probeDeviceDynamicRangeCapabilities()
+            val plan = DynamicRangePlaybackPolicy.resolve(facts, caps)
+            activeStreamDynamicRangeFacts = facts
+            activeDynamicRangePlan = plan
+            session.setHevcStripMode(plan.stripHevcRpuEl, plan.stripHevcNonBaseLayers)
             val annexBCsd = session.getVideoAnnexBCsd()
             latestVideoAnnexBCsd = annexBCsd?.copyOf()
             latestKeyframeBytes = null
+            lastKeyframeCacheNs = 0L
+            val fallbackHandler = buildNativeDolbyVisionFallbackHandler(session, facts, caps)
+            val label = vStream.codecName.ifBlank { "unknown" }
             val (surface, owner, reqSeq) = synchronized(surfaceIntentLock) {
                 Triple(desiredSurface, desiredSurfaceOwner, surfaceRequestSeq.incrementAndGet())
             }
             if (surface != null && owner != SurfaceOwnerKind.NONE) {
+                var didAttemptConfigure = false
+                var configured = false
                 runBlocking {
                     surfaceOpMutex.withLock {
                         if (surfaceRequestSeq.get() == reqSeq && ffmpegSession === session) {
                             activeSurface = surface
                             activeSurfaceOwner = owner
-                            val bitDepth = resolvedVideoBitDepth(vStream.bitsPerSample, picture)
-                            val configured = videoDecoder.configure(
+                            didAttemptConfigure = true
+                            configured = videoDecoder.configure(
                                 codecName = vStream.codecName,
                                 videoWidth = vStream.width,
                                 videoHeight = vStream.height,
@@ -1380,20 +1469,71 @@ class PlaybackSessionController internal constructor(
                                 owner = owner,
                                 initialEpoch = epoch,
                                 videoBitDepth = bitDepth,
-                                requestSdrToneMapping = shouldRequestSdrToneMapping(bitDepth, picture),
-                                videoColorTransfer = picture.colorTransfer,
-                                videoColorPrimaries = picture.colorPrimaries,
-                                videoColorRange = picture.colorRange
+                                requestSdrToneMapping = plan.requestSdrToneMapping,
+                                videoColorTransfer = plan.effectiveColorTransfer,
+                                videoColorPrimaries = plan.effectiveColorPrimaries,
+                                videoColorRange = plan.effectiveColorRange,
+                                preferredMimeOverride = plan.preferredMime,
+                                requestSdrToneMappingOnSoftwareDecoder = plan.requestSdrToneMappingOnSoftwareDecoder,
+                                useIptPqc2Shader = plan.useIptPqc2Shader,
+                                dolbyVisionProfile = plan.dolbyVisionProfile,
+                                dolbyVisionLevel = plan.dolbyVisionLevel,
+                                onNativeDolbyVisionFallback = fallbackHandler,
+                                supportsVulkanP010Import = caps.supportsVulkanP010Import
                             )
-                            if (!configured) {
-                                val label = vStream.codecName.ifBlank { "unknown" }
-                                failPipeline(
-                                    PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE,
-                                    "No device video decoder for $label at ${vStream.width}x${vStream.height} bitDepth=$bitDepth"
-                                )
-                            }
                         }
                     }
+                }
+                if (didAttemptConfigure && !configured) {
+                    cleanupFailedOpenSession(session)
+                    failPipeline(
+                        PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE,
+                        "No device video decoder for $label at ${vStream.width}x${vStream.height} bitDepth=$bitDepth"
+                    )
+                    return false
+                }
+                if (!didAttemptConfigure && ffmpegSession === session) {
+                    val supported = videoDecoder.probeDeviceDecoderSupport(
+                        codecName = vStream.codecName,
+                        videoWidth = vStream.width,
+                        videoHeight = vStream.height,
+                        annexBCsd = annexBCsd,
+                        videoBitDepth = bitDepth,
+                        requestSdrToneMapping = plan.requestSdrToneMapping,
+                        videoColorTransfer = plan.effectiveColorTransfer,
+                        videoColorPrimaries = plan.effectiveColorPrimaries,
+                        videoColorRange = plan.effectiveColorRange,
+                        preferredMimeOverride = plan.preferredMime
+                    )
+                    if (!supported) {
+                        cleanupFailedOpenSession(session)
+                        failPipeline(
+                            PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE,
+                            "No device video decoder for $label at ${vStream.width}x${vStream.height} bitDepth=$bitDepth"
+                        )
+                        return false
+                    }
+                }
+            } else {
+                val supported = videoDecoder.probeDeviceDecoderSupport(
+                    codecName = vStream.codecName,
+                    videoWidth = vStream.width,
+                    videoHeight = vStream.height,
+                    annexBCsd = annexBCsd,
+                    videoBitDepth = bitDepth,
+                    requestSdrToneMapping = plan.requestSdrToneMapping,
+                    videoColorTransfer = plan.effectiveColorTransfer,
+                    videoColorPrimaries = plan.effectiveColorPrimaries,
+                    videoColorRange = plan.effectiveColorRange,
+                    preferredMimeOverride = plan.preferredMime
+                )
+                if (!supported) {
+                    cleanupFailedOpenSession(session)
+                    failPipeline(
+                        PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE,
+                        "No device video decoder for $label at ${vStream.width}x${vStream.height} bitDepth=$bitDepth"
+                    )
+                    return false
                 }
             }
         }
@@ -1421,7 +1561,13 @@ class PlaybackSessionController internal constructor(
             session.seek(startPositionUs, epoch)
         }
         pausedFlag.set(!autoPlay)
-        audioOutput.flushForSeek(startPositionUs, keepPaused = !autoPlay)
+        val isAudioOnly = metadata.width <= 0
+        videoDecoder.resetSessionCounters()
+        audioOutput.flushForSeek(
+            startPositionUs,
+            keepPaused = pausedFlag.get() || (metadata.width > 0 && videoDecoder.decodedFrameCount == 0L),
+            epoch = epoch
+        )
 
         val defaultSub = subtitleTracks.firstOrNull { it.isDefault || it.isForced }
         var chosenSub = -1
@@ -1442,9 +1588,6 @@ class PlaybackSessionController internal constructor(
         lastVideoPacketStatusRef.set("")
         deliveryStartNanos.set(0L)
         lastSnapshotPublishNanos.set(0L)
-        val isAudioOnly = metadata.width <= 0
-
-        videoDecoder.resetSessionCounters()
         updateSnapshot {
             it.copy(
                 epoch = epoch,
@@ -1457,6 +1600,7 @@ class PlaybackSessionController internal constructor(
                 droppedVideoFrames = 0L,
                 deliveryLagMs = 0L,
                 activeVideoCodec = videoDecoder.currentCodecName(),
+                dynamicRangeMode = activeDynamicRangePlan?.mode?.name.orEmpty(),
                 readVideoPackets = 0L,
                 queuedVideoPackets = 0L,
                 selectedAudioStreamIndex = chosenAudio,
@@ -1495,6 +1639,16 @@ class PlaybackSessionController internal constructor(
                 while (isActive && ffmpegSession === session) {
                     if (executePendingSeekIfAny(session)) {
                         continue
+                    }
+                    if (pendingSeek.get() == null && !seekExecutionInFlight.get()) {
+                        val fatalMsg = videoDecoder.fatalErrorMessage()
+                        if (fatalMsg != null) {
+                            failPipeline(PlaybackFailureKind.VIDEO_DECODE_FAILED, fatalMsg)
+                            break
+                        }
+                    }
+                    if (_snapshot.value.failureKind != PlaybackFailureKind.NONE) {
+                        break
                     }
                     if (!VideoPacketDeliveryPolicy.shouldPumpVideo(
                             isPaused = pausedFlag.get(),
@@ -1536,11 +1690,15 @@ class PlaybackSessionController internal constructor(
                         continue
                     }
                     if (meta.isKeyframe && meta.size in 1..MAX_CACHED_KEYFRAME_BYTES) {
-                        val copy = ByteArray(meta.size)
-                        val dup = directBuf.duplicate()
-                        dup.position(0)
-                        dup.get(copy)
-                        latestKeyframeBytes = copy
+                        val nowNs = System.nanoTime()
+                        if (latestKeyframeBytes == null || nowNs - lastKeyframeCacheNs >= KEYFRAME_CACHE_INTERVAL_NS) {
+                            val copy = ByteArray(meta.size)
+                            val dup = directBuf.duplicate()
+                            dup.position(0)
+                            dup.get(copy)
+                            latestKeyframeBytes = copy
+                            lastKeyframeCacheNs = nowNs
+                        }
                     }
                     if (videoDecoder.isAwaitingKeyframe() && !meta.isKeyframe) {
                         videoDecoder.queueDirectBuffer(
@@ -1553,6 +1711,7 @@ class PlaybackSessionController internal constructor(
                         continue
                     }
                     if (!_snapshot.value.isSeekInProgress &&
+                        !_snapshot.value.isStarved &&
                         VideoPacketDeliveryPolicy.shouldPaceVideoPacket(
                             decodedFrameCount = videoDecoder.decodedFrameCount,
                             isPaused = pausedFlag.get(),
@@ -1569,7 +1728,8 @@ class PlaybackSessionController internal constructor(
                         val leadBudgetUs = VideoPacketDeliveryPolicy.videoLeadBudgetUs(
                             nominalFps = nominalFps,
                             isRemoteSource = activeByteSource != null,
-                            secondsSinceDeliveryStart = secondsSinceStart
+                            secondsSinceDeliveryStart = secondsSinceStart,
+                            reorderDepth = videoReorderDepth
                         )
                         val resumeThresholdUs = (leadBudgetUs - 40_000L).coerceAtLeast(100_000L)
                         var paceLoops = 0
@@ -1614,6 +1774,13 @@ class PlaybackSessionController internal constructor(
                             }
                             break
                         }
+                        if (pendingSeek.get() == null && !seekExecutionInFlight.get()) {
+                            val fatalMsg = videoDecoder.fatalErrorMessage()
+                            if (fatalMsg != null) {
+                                failPipeline(PlaybackFailureKind.VIDEO_DECODE_FAILED, fatalMsg)
+                                break
+                            }
+                        }
                         if (!VideoPacketDeliveryPolicy.shouldContinueBackpressureWait(
                                 outcome = outcome,
                                 packetEpoch = meta.epoch,
@@ -1626,6 +1793,9 @@ class PlaybackSessionController internal constructor(
                             break
                         }
                         delay(4L)
+                    }
+                    if (_snapshot.value.failureKind != PlaybackFailureKind.NONE) {
+                        break
                     }
                 }
             } catch (ce: CancellationException) {
@@ -1641,6 +1811,14 @@ class PlaybackSessionController internal constructor(
                     if (pendingSeek.get() != null || seekExecutionInFlight.get()) {
                         delay(4L)
                         continue
+                    }
+                    val fatalMsg = videoDecoder.fatalErrorMessage()
+                    if (fatalMsg != null) {
+                        failPipeline(PlaybackFailureKind.VIDEO_DECODE_FAILED, fatalMsg)
+                        break
+                    }
+                    if (_snapshot.value.failureKind != PlaybackFailureKind.NONE) {
+                        break
                     }
                     if (!VideoPacketDeliveryPolicy.shouldPumpVideo(
                             isPaused = pausedFlag.get(),
@@ -1662,14 +1840,23 @@ class PlaybackSessionController internal constructor(
                     )
                     val minRenderPts = if (seekTarget != Long.MIN_VALUE) (seekTarget - 20_000L).coerceAtLeast(0L) else Long.MIN_VALUE
                     val prevDecoded = videoDecoder.decodedFrameCount
-                    val seekingImmediate = _snapshot.value.isSeekInProgress
+                    val snapForDrain = _snapshot.value
+                    val seekingImmediate = snapForDrain.isSeekInProgress
+                    val starvingRecoveryImmediate = snapForDrain.isStarved || snapForDrain.status == PlaybackPipelineStatus.STARVED
                     val result = videoDecoder.drainOutputForSeek(
                         audioClockUs = audioOutput.currentClockUs(),
                         isPaused = pausedFlag.get(),
-                        lowLatencyImmediate = seekingImmediate,
+                        lowLatencyImmediate = seekingImmediate || starvingRecoveryImmediate,
                         renderAtOrAfterPtsUs = minRenderPts,
                         dequeueTimeoutUs = 4_000L
                     )
+                    if (pendingSeek.get() == null && !seekExecutionInFlight.get()) {
+                        val drainFatalMsg = videoDecoder.fatalErrorMessage()
+                        if (drainFatalMsg != null) {
+                            failPipeline(PlaybackFailureKind.VIDEO_DECODE_FAILED, drainFatalMsg)
+                            break
+                        }
+                    }
                     when (result.kind) {
                         VideoDrainKind.EARLY_WAIT -> {
                             val waitMs = if (result.waitMs > 0L) {
@@ -1823,10 +2010,11 @@ class PlaybackSessionController internal constructor(
                             }
                             val isFirstFrame = prevDecoded == 0L && videoDecoder.decodedFrameCount == 1L
                             if (isFirstFrame) {
-                                val clk = audioOutput.currentClockUs()
-                                if (kotlin.math.abs(clk - renderedPts) > 250_000L) {
-                                    audioOutput.flushForSeek(renderedPts, keepPaused = pausedFlag.get(), epoch = renderedEpoch)
-                                }
+                                audioOutput.flushForSeek(
+                                    renderedPts.coerceAtLeast(0L),
+                                    keepPaused = pausedFlag.get(),
+                                    epoch = renderedEpoch
+                                )
                             } else if (seekingImmediate && !pausedFlag.get()) {
                                 val clk = audioOutput.currentClockUs()
                                 if (kotlin.math.abs(clk - renderedPts) > 250_000L) {
@@ -1843,8 +2031,8 @@ class PlaybackSessionController internal constructor(
                                 consumedStepCredit = true
                             }
                             if (pendingSeek.get() == null && epochCounter.get() == renderedEpoch) {
-                                val clockUs = audioOutput.currentClockUs()
-                                val lagMs = ((clockUs - renderedPts) / 1000L).coerceAtLeast(0L)
+                                var clockUs = audioOutput.currentClockUs()
+                                var lagMs = ((clockUs - renderedPts) / 1000L).coerceAtLeast(0L)
                                 val snapNow = _snapshot.value
                                 val nowNs = System.nanoTime()
                                 val pendingReadSec = meteredByteSource?.pendingReadSeconds() ?: 0.0
@@ -1874,6 +2062,15 @@ class PlaybackSessionController internal constructor(
                                     val readRate = meteredByteSource?.bytesPerSecond()
                                     if (shouldClearStarved) {
                                         starvedBaselineDecodedFrames.set(0L)
+                                        if (!pausedFlag.get()) {
+                                            audioOutput.flushForSeek(
+                                                renderedPts.coerceAtLeast(0L),
+                                                keepPaused = pausedFlag.get(),
+                                                epoch = renderedEpoch
+                                            )
+                                            clockUs = audioOutput.currentClockUs()
+                                            lagMs = ((clockUs - renderedPts) / 1000L).coerceAtLeast(0L)
+                                        }
                                     }
                                     synchronized(seekStateLock) {
                                         if (pendingSeek.get() == null && epochCounter.get() == renderedEpoch) {
@@ -1959,16 +2156,22 @@ class PlaybackSessionController internal constructor(
                     )
                     if (enterStarved) {
                         starvedBaselineDecodedFrames.set(liveDecodedFrames)
+                        var transitionedToStarved = false
                         updateSnapshot {
                             if (it.status == PlaybackPipelineStatus.RUNNING &&
                                 !pausedFlag.get() &&
                                 !it.isOpening &&
                                 !it.isSeekInProgress
                             ) {
+                                transitionedToStarved = true
                                 it.copy(status = PlaybackPipelineStatus.STARVED, isStarved = true)
                             } else {
+                                transitionedToStarved = false
                                 it
                             }
+                        }
+                        if (transitionedToStarved && _snapshot.value.status == PlaybackPipelineStatus.STARVED) {
+                            audioOutput.pause()
                         }
                     }
                 } else if (snap.status == PlaybackPipelineStatus.STARVED) {
@@ -1984,9 +2187,22 @@ class PlaybackSessionController internal constructor(
                     )
                     if (exitStarved) {
                         starvedBaselineDecodedFrames.set(0L)
+                        val anchorPtsUs = (if (hasVideo && snap.displayedPtsUs > 0L) snap.displayedPtsUs else snap.positionUs).coerceAtLeast(0L)
+                        if (!pausedFlag.get()) {
+                            audioOutput.flushForSeek(
+                                anchorPtsUs,
+                                keepPaused = pausedFlag.get(),
+                                epoch = epochCounter.get()
+                            )
+                        }
                         updateSnapshot {
                             if (it.status == PlaybackPipelineStatus.STARVED && !pausedFlag.get()) {
-                                it.copy(status = PlaybackPipelineStatus.RUNNING, isStarved = false)
+                                it.copy(
+                                    status = PlaybackPipelineStatus.RUNNING,
+                                    isStarved = false,
+                                    audioClockUs = anchorPtsUs,
+                                    deliveryLagMs = 0L
+                                )
                             } else {
                                 it
                             }
@@ -2024,8 +2240,11 @@ class PlaybackSessionController internal constructor(
                     delay(10L)
                     continue
                 }
-                if (pausedFlag.get() || _snapshot.value.selectedAudioStreamIndex < 0 ||
-                    (activeSurface == null && _snapshot.value.metadata.width > 0)
+                val snapNow = _snapshot.value
+                if (pausedFlag.get() ||
+                    snapNow.selectedAudioStreamIndex < 0 ||
+                    snapNow.status == PlaybackPipelineStatus.STARVED ||
+                    (snapNow.metadata.width > 0 && (activeSurface == null || snapNow.isOpening))
                 ) {
                     delay(20L)
                     continue
@@ -2100,18 +2319,90 @@ class PlaybackSessionController internal constructor(
         return 8
     }
 
-    private fun displaySupportsHdr(): Boolean {
-        val ctx = containerContext ?: return false
+    private fun supportedDisplayHdrTypes(): Set<Int> {
+        val ctx = containerContext ?: return emptySet()
         return runCatching {
-            val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager ?: return@runCatching false
-            val display = dm.getDisplay(Display.DEFAULT_DISPLAY) ?: return@runCatching false
-            display.hdrCapabilities?.supportedHdrTypes?.isNotEmpty() == true
-        }.getOrDefault(false)
+            val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager ?: return@runCatching emptySet()
+            val display = dm.getDisplay(Display.DEFAULT_DISPLAY) ?: return@runCatching emptySet()
+            display.hdrCapabilities?.supportedHdrTypes?.toSet() ?: emptySet()
+        }.getOrDefault(emptySet())
     }
 
-    private fun shouldRequestSdrToneMapping(bitDepth: Int, picture: VideoPictureFormat): Boolean {
-        if (bitDepth <= 8 && !picture.isHdr) return false
-        return !displaySupportsHdr()
+    private fun probeDeviceDynamicRangeCapabilities(): DeviceDynamicRangeCapabilities {
+        return DeviceDynamicRangeCapabilities(
+            supportedDolbyVisionProfiles = videoDecoder.probeSupportedDolbyVisionProfiles(),
+            supportedDisplayHdrTypes = supportedDisplayHdrTypes(),
+            supportsVulkanP010Import = NativeFfmpegBridge.supportsVulkanP010Import(),
+            hasHardwareHevcDecoder = videoDecoder.hasHardwareDecoderForMime(MediaFormat.MIMETYPE_VIDEO_HEVC),
+            hasHardwareAv1Decoder = videoDecoder.hasHardwareDecoderForMime(MediaFormat.MIMETYPE_VIDEO_AV1)
+        )
+    }
+
+    private fun buildStreamDynamicRangeFacts(
+        probe: NativeMediaProbe,
+        vStream: NativeStreamInfo,
+        bitDepth: Int
+    ): StreamDynamicRangeFacts {
+        return StreamDynamicRangeFacts(
+            baseCodecName = vStream.codecName,
+            codecTag = vStream.codecTag,
+            bitDepth = bitDepth,
+            colorTransfer = vStream.colorTransfer,
+            colorPrimaries = vStream.colorPrimaries,
+            colorMatrix = vStream.colorMatrix,
+            colorRange = vStream.colorRange,
+            dolbyVisionProfile = probe.dolbyVisionProfile,
+            dolbyVisionLevel = probe.dolbyVisionLevel,
+            dolbyVisionCrossCompatibilityId = probe.dolbyVisionCrossCompatibilityId,
+            dolbyVisionHasEnhancementLayer = probe.dolbyVisionHasEnhancementLayer,
+            dolbyVisionRpuPresent = probe.dolbyVisionRpuPresent,
+            dolbyVisionBlPresent = probe.dolbyVisionBlPresent
+        )
+    }
+
+    private fun buildNativeDolbyVisionFallbackHandler(
+        session: FfmpegDemuxBackend,
+        facts: StreamDynamicRangeFacts,
+        caps: DeviceDynamicRangeCapabilities
+    ): () -> Pair<ByteArray?, Boolean> {
+        return {
+            val fallbackPlan = DynamicRangePlaybackPolicy.resolve(
+                facts = facts,
+                caps = caps,
+                forceBaseLayerFallback = true
+            )
+            activeDynamicRangePlan = fallbackPlan
+            session.setHevcStripMode(
+                stripRpuEl = fallbackPlan.stripHevcRpuEl,
+                stripNonBaseLayers = fallbackPlan.stripHevcNonBaseLayers
+            )
+            val refreshedCsd = session.getVideoAnnexBCsd()
+            latestVideoAnnexBCsd = refreshedCsd?.copyOf()
+            updateSnapshot { it.copy(dynamicRangeMode = fallbackPlan.mode.name) }
+            refreshedCsd to fallbackPlan.useIptPqc2Shader
+        }
+    }
+
+    private fun cleanupFailedOpenSession(session: FfmpegDemuxBackend) {
+        if (ffmpegSession === session) {
+            ffmpegSession = null
+        }
+        currentProbe = null
+        activeDynamicRangePlan = null
+        activeStreamDynamicRangeFacts = null
+        videoReorderDepth = 4
+        latestVideoAnnexBCsd = null
+        latestKeyframeBytes = null
+        lastKeyframeCacheNs = 0L
+        val oldByteSource = activeByteSource
+        activeByteSource = null
+        meteredByteSource = null
+        runCatching { session.interrupt() }
+        runCatching { session.close() }
+        runCatching { oldByteSource?.cancel() }
+        runCatching { oldByteSource?.close() }
+        audioOutput.releaseTrack()
+        videoDecoder.releaseCodec()
     }
 
     private fun failOpen(message: String): Boolean {
@@ -2129,7 +2420,7 @@ class PlaybackSessionController internal constructor(
     }
 
     private fun failPipeline(kind: PlaybackFailureKind, message: String) {
-        if (_snapshot.value.failureKind != PlaybackFailureKind.NONE) return
+        if (!failPipelineClaimed.compareAndSet(false, true)) return
         pausedFlag.set(true)
         synchronized(seekStateLock) {
             pendingSeek.set(null)
@@ -2138,17 +2429,40 @@ class PlaybackSessionController internal constructor(
             settledSeekEpoch.set(epochCounter.get())
         }
         audioOutput.pause()
-        updateSnapshot {
-            it.copy(
-                status = PlaybackPipelineStatus.FAILED,
-                failureKind = kind,
-                endReason = null,
-                isOpening = false,
-                isSeekInProgress = false,
-                isStarved = false,
-                lastError = message
-            )
+        audioOutput.releaseTrack()
+        val oldVideoJob = videoJob
+        val oldVideoDrainJob = videoDrainJob
+        val oldAudioJob = audioJob
+        val oldSubtitleJob = subtitleJob
+        val oldWatchdogJob = watchdogJob
+        videoJob = null
+        videoDrainJob = null
+        audioJob = null
+        subtitleJob = null
+        watchdogJob = null
+        firstFrameDeadlineMs.set(0L)
+        videoDecoder.releaseCodec()
+        _snapshot.update { cur ->
+            if (cur.failureKind != PlaybackFailureKind.NONE) {
+                cur
+            } else {
+                cur.copy(
+                    status = PlaybackPipelineStatus.FAILED,
+                    failureKind = kind,
+                    endReason = null,
+                    isOpening = false,
+                    isSeekInProgress = false,
+                    isStarved = false,
+                    activeVideoCodec = "",
+                    lastError = message
+                )
+            }
         }
+        oldVideoJob?.cancel()
+        oldVideoDrainJob?.cancel()
+        oldAudioJob?.cancel()
+        oldSubtitleJob?.cancel()
+        oldWatchdogJob?.cancel()
     }
 
     private inline fun updateSnapshot(transform: (PlaybackPipelineSnapshot) -> PlaybackPipelineSnapshot) {

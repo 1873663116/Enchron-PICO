@@ -185,7 +185,8 @@ class MediaReadPipeline(
         val prefetchTargetSeconds: Double = 1.0,
         val cacheCapacityBytes: Int = 64 * 1_024 * 1_024,
         val initialThroughputBytesPerSecond: Double = 10_000_000.0,
-        val promoteLargeFileBlockSize: Boolean = true
+        val promoteLargeFileBlockSize: Boolean = true,
+        val speculativePrefetchEnabled: Boolean = true
     ) {
         val normalizedBlockSize: Long = max(1L, blockSize)
         val normalizedMaxConcurrentReads: Int = max(1, maxConcurrentReads)
@@ -341,7 +342,7 @@ class MediaReadPipeline(
     private val cache = HashMap<Long, ByteArray>()
     private val recency = ArrayList<Long>()
     private var cachedBytes = 0
-    private var speculativePrefetchEnabled = true
+    private var speculativePrefetchEnabled = config.speculativePrefetchEnabled
     private val demandReadDurations = ArrayList<Double>()
     private var demandBytes = 0L
     private var prefetchBytes = 0L
@@ -526,7 +527,7 @@ class MediaReadPipeline(
     }
 
     suspend fun cancelAll() {
-        val toCancel = stateMutex.withLock {
+        stateMutex.withLock {
             cancelAllGeneration += 1L
             val jobs = ArrayList<Job>(inFlight.size + prefetchTasks.size)
             jobs.addAll(inFlight.values)
@@ -534,20 +535,18 @@ class MediaReadPipeline(
             inFlight.clear()
             prefetchTasks.clear()
             prefetchInFlight.clear()
-            jobs
+            jobs.forEach { it.cancel() }
         }
-        toCancel.forEach { it.cancel() }
     }
 
     suspend fun cancelStalePrefetches(anchorBlock: Long) {
-        val toCancel = stateMutex.withLock {
-            collectStalePrefetchesLocked(anchorBlock)
+        stateMutex.withLock {
+            collectStalePrefetchesLocked(anchorBlock).forEach { it.cancel() }
         }
-        toCancel.forEach { it.cancel() }
     }
 
     suspend fun cancelAllPrefetches() {
-        val toCancel = stateMutex.withLock {
+        stateMutex.withLock {
             val jobs = ArrayList<Job>(prefetchTasks.size + prefetchInFlight.size)
             jobs.addAll(prefetchTasks.values)
             prefetchTasks.clear()
@@ -555,9 +554,8 @@ class MediaReadPipeline(
                 inFlight.remove(pfBlock)?.let { jobs.add(it) }
             }
             prefetchInFlight.clear()
-            jobs
+            jobs.forEach { it.cancel() }
         }
-        toCancel.forEach { it.cancel() }
     }
 
     private fun collectStalePrefetchesLocked(anchorBlock: Long): List<Job> {
@@ -677,6 +675,7 @@ class MediaReadPipeline(
             val staleToCancel: List<Job>
 
             stateMutex.withLock {
+                currentCoroutineContext().ensureActive()
                 observedCancelGen = cancelAllGeneration
                 val cached = cache[block]
                 if (cached != null) {

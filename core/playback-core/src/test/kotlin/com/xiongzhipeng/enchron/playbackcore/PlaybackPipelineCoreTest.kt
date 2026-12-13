@@ -1,10 +1,12 @@
 package com.xiongzhipeng.enchron.playbackcore
 
 import android.media.MediaCodec
+import android.media.MediaCodecInfo
 import android.view.Surface
 import com.xiongzhipeng.enchron.mediasource.MediaByteSource
 import com.xiongzhipeng.enchron.nativemedia.NativeAudioFrameMeta
 import com.xiongzhipeng.enchron.nativemedia.NativeAudioOutputInfo
+import com.xiongzhipeng.enchron.nativemedia.NativeFfmpegJsonParser
 import com.xiongzhipeng.enchron.nativemedia.NativeMediaProbe
 import com.xiongzhipeng.enchron.nativemedia.NativePacketStatus
 import com.xiongzhipeng.enchron.nativemedia.NativeStreamInfo
@@ -101,22 +103,75 @@ class PlaybackPipelineCoreTest {
     fun mapsAllPicoSpaceProHardwareCodecMimesAndScalesInputBuffers() {
         assertEquals("video/avc", VideoCodecMimeMapper.mimeForCodecName("h264"))
         assertEquals("video/hevc", VideoCodecMimeMapper.mimeForCodecName("hevc"))
+        assertEquals("video/hevc", VideoCodecMimeMapper.mimeForCodecName("dvh1"))
+        assertEquals("video/hevc", VideoCodecMimeMapper.mimeForCodecName("dvhe"))
+        assertEquals("video/hevc", VideoCodecMimeMapper.mimeForCodecName("DVH1"))
         assertEquals("video/x-mvhevc", VideoCodecMimeMapper.mimeForCodecName("mvhevc"))
         assertEquals("video/av01", VideoCodecMimeMapper.mimeForCodecName("av1"))
+        assertEquals("video/av01", VideoCodecMimeMapper.mimeForCodecName("dav1"))
+        assertEquals("video/av01", VideoCodecMimeMapper.mimeForCodecName("dva1"))
+        assertEquals("video/av01", VideoCodecMimeMapper.mimeForCodecName("DAV1"))
         assertEquals("video/x-vnd.on2.vp9", VideoCodecMimeMapper.mimeForCodecName("vp9"))
         assertEquals("video/x-vnd.on2.vp8", VideoCodecMimeMapper.mimeForCodecName("vp8"))
 
         assertFalse(VideoCodecMimeMapper.supportsHighBitDepthHevcProfiles(listOf(1, 4)))
         assertTrue(VideoCodecMimeMapper.supportsHighBitDepthHevcProfiles(listOf(1, 2)))
+        assertFalse(
+            VideoCodecMimeMapper.supportsHighBitDepthAv1Profiles(
+                listOf(MediaCodecInfo.CodecProfileLevel.AV1ProfileMain8)
+            )
+        )
+        assertTrue(
+            VideoCodecMimeMapper.supportsHighBitDepthAv1Profiles(
+                listOf(MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10)
+            )
+        )
+        assertTrue(
+            VideoCodecMimeMapper.supportsHighBitDepthAv1Profiles(
+                listOf(MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10)
+            )
+        )
+        assertTrue(
+            VideoCodecMimeMapper.supportsHighBitDepthAv1Profiles(
+                listOf(MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10Plus)
+            )
+        )
+        assertFalse(
+            VideoCodecMimeMapper.supportsHighBitDepthVp9Profiles(
+                listOf(MediaCodecInfo.CodecProfileLevel.VP9Profile0)
+            )
+        )
+        assertTrue(
+            VideoCodecMimeMapper.supportsHighBitDepthVp9Profiles(
+                listOf(MediaCodecInfo.CodecProfileLevel.VP9Profile2)
+            )
+        )
+        assertTrue(
+            VideoCodecMimeMapper.supportsHighBitDepthVp9Profiles(
+                listOf(MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR)
+            )
+        )
+        assertTrue(
+            VideoCodecMimeMapper.supportsHighBitDepthVp9Profiles(
+                listOf(MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR10Plus)
+            )
+        )
 
+        val bufSmall8bit = VideoCodecMimeMapper.recommendedMaxInputSize(320, 240, bitDepth = 8)
+        val bufSmall10bit = VideoCodecMimeMapper.recommendedMaxInputSize(320, 240, bitDepth = 10)
         val buf1080p = VideoCodecMimeMapper.recommendedMaxInputSize(1920, 1080, bitDepth = 8)
         val buf4k = VideoCodecMimeMapper.recommendedMaxInputSize(3840, 2160, bitDepth = 8)
+        val buf4k10bit = VideoCodecMimeMapper.recommendedMaxInputSize(3840, 2160, bitDepth = 10)
         val buf8k = VideoCodecMimeMapper.recommendedMaxInputSize(8192, 4096, bitDepth = 8)
         val buf8k10bit = VideoCodecMimeMapper.recommendedMaxInputSize(8192, 4096, bitDepth = 10)
-        assertEquals(1920 * 1080, buf1080p)
-        assertEquals(3840 * 2160, buf4k)
-        assertEquals(16 * 1024 * 1024, buf8k)
-        assertEquals(16 * 1024 * 1024, buf8k10bit)
+        assertEquals(256 * 1024, bufSmall8bit)
+        assertEquals(512 * 1024, bufSmall10bit)
+        assertEquals(((1920L * 1080L * 3L) / 8L).toInt(), buf1080p)
+        assertEquals(((3840L * 2160L * 3L) / 8L).toInt(), buf4k)
+        assertEquals(((3840L * 2160L) / 2L).toInt(), buf4k10bit)
+        assertTrue(buf4k10bit <= 6 * 1024 * 1024)
+        assertEquals(4 * 1024 * 1024, buf8k)
+        assertEquals(6 * 1024 * 1024, buf8k10bit)
     }
 
     @Test
@@ -453,17 +508,30 @@ class PlaybackPipelineCoreTest {
                 millisSinceLastVideoFrame = 1000L
             )
         )
+        assertFalse(
+            PlaybackPipelineTransitionPolicy.shouldEnterStarved(
+                status = PlaybackPipelineStatus.RUNNING,
+                isPaused = false,
+                isOpening = false,
+                isSeekInProgress = false,
+                deliveryLagMs = 1500L,
+                pendingReadSeconds = 0.0,
+                hasVideo = true,
+                decodedVideoFrames = 10L,
+                millisSinceLastVideoFrame = 450L
+            )
+        )
         assertTrue(
             PlaybackPipelineTransitionPolicy.shouldEnterStarved(
                 status = PlaybackPipelineStatus.RUNNING,
                 isPaused = false,
                 isOpening = false,
                 isSeekInProgress = false,
-                deliveryLagMs = 1000L,
-                pendingReadSeconds = 0.0,
+                deliveryLagMs = 0L,
+                pendingReadSeconds = 1.5,
                 hasVideo = true,
                 decodedVideoFrames = 10L,
-                millisSinceLastVideoFrame = 450L
+                millisSinceLastVideoFrame = 400L
             )
         )
         assertTrue(
@@ -491,19 +559,19 @@ class PlaybackPipelineCoreTest {
                 millisSinceLastVideoFrame = 40L
             )
         )
-        assertFalse(
+        assertTrue(
             PlaybackPipelineTransitionPolicy.shouldExitStarved(
                 status = PlaybackPipelineStatus.STARVED,
                 isPaused = false,
-                deliveryLagMs = 500L,
+                deliveryLagMs = 1500L,
                 pendingReadSeconds = 0.0,
                 hasVideo = true,
-                decodedVideoFrames = 14L,
+                decodedVideoFrames = 12L,
                 starvedBaselineDecodedFrames = 10L,
                 millisSinceLastVideoFrame = 40L
             )
         )
-        assertTrue(
+        assertFalse(
             PlaybackPipelineTransitionPolicy.shouldExitStarved(
                 status = PlaybackPipelineStatus.STARVED,
                 isPaused = false,
@@ -1807,18 +1875,28 @@ class PlaybackPipelineCoreTest {
             assertEquals(VideoDrainKind.RENDERED, first.kind)
             assertEquals(1, renderedPts.size)
 
+            assertEquals(12L, VideoPacketDeliveryPolicy.renderCadenceWaitMs(4_000_000L))
+            assertEquals(0L, VideoPacketDeliveryPolicy.renderCadenceWaitMs(16_000_000L))
+
             nowNs.addAndGet(4_000_000L)
             assertTrue(decoder.queueInput(frame, 0, frame.size, 1_041_667L, false, 1L))
-            val onTimeTooSoon = decoder.drainOutputForSeek(audioClockUs = 1_041_667L, isPaused = false)
-            assertEquals(VideoDrainKind.EARLY_WAIT, onTimeTooSoon.kind)
-            assertEquals(12L, onTimeTooSoon.waitMs)
+            val pausedTooSoon = decoder.drainOutputForSeek(audioClockUs = 1_041_667L, isPaused = true)
+            assertEquals(VideoDrainKind.EARLY_WAIT, pausedTooSoon.kind)
+            assertEquals(12L, pausedTooSoon.waitMs)
             assertEquals(1, renderedPts.size)
             assertEquals(0, droppedIndices.size)
 
             nowNs.addAndGet(12_000_000L)
-            val onTimeReady = decoder.drainOutputForSeek(audioClockUs = 1_041_667L, isPaused = false)
-            assertEquals(VideoDrainKind.RENDERED, onTimeReady.kind)
+            val pausedReady = decoder.drainOutputForSeek(audioClockUs = 1_041_667L, isPaused = true)
+            assertEquals(VideoDrainKind.RENDERED, pausedReady.kind)
             assertEquals(2, renderedPts.size)
+
+            nowNs.addAndGet(4_000_000L)
+            assertTrue(decoder.queueInput(frame, 0, frame.size, 1_060_000L, false, 1L))
+            val minorJitter = decoder.drainOutputForSeek(audioClockUs = 1_105_000L, isPaused = false)
+            assertEquals(VideoDrainKind.RENDERED, minorJitter.kind)
+            assertEquals(3, renderedPts.size)
+            assertEquals(0, droppedIndices.size)
 
             nowNs.addAndGet(4_000_000L)
             assertTrue(decoder.queueInput(frame, 0, frame.size, 1_083_333L, false, 1L))
@@ -1826,22 +1904,264 @@ class PlaybackPipelineCoreTest {
             assertEquals(VideoDrainKind.NONE, catchupBurst.kind)
             assertEquals(1, droppedIndices.size)
 
-            for (i in 0 until 4) {
+            for (i in 0 until 3) {
                 nowNs.addAndGet(10_000_000L)
                 assertTrue(decoder.queueInput(frame, 0, frame.size, 1_125_000L + i * 41_667L, false, 1L))
                 val late = decoder.drainOutputForSeek(audioClockUs = 1_800_000L, isPaused = false)
                 assertEquals(VideoDrainKind.NONE, late.kind)
             }
-            assertEquals(2, renderedPts.size)
-            assertEquals(5, droppedIndices.size)
+            assertEquals(3, renderedPts.size)
+            assertEquals(4, droppedIndices.size)
 
-            nowNs.addAndGet(60_000_000L)
+            nowNs.addAndGet(10_000_000L)
             assertTrue(decoder.queueInput(frame, 0, frame.size, 1_300_000L, false, 1L))
             val progressFrame = decoder.drainOutputForSeek(audioClockUs = 1_800_000L, isPaused = false)
             assertEquals(VideoDrainKind.RENDERED, progressFrame.kind)
-            assertEquals(3, renderedPts.size)
+            assertEquals(4, renderedPts.size)
         } finally {
             decoder.close()
+        }
+    }
+
+    @Test
+    fun scheduled60fpsRenderingDoesNotStallOnRenderCadenceWait() {
+        val ownership = SpatialSurfaceOwnershipMachine()
+        val nowNs = AtomicLong(2_000_000_000L)
+        val scheduledTimestamps = mutableListOf<Long>()
+        val immediateRenders = mutableListOf<Int>()
+        val droppedIndices = mutableListOf<Int>()
+        val outputQueue = ArrayDeque<DequeuedCodecOutput>()
+        val fakeBackend = object : VideoCodecBackend {
+            override val name: String = "fake.hevc.60fps.decoder"
+            override fun setOutputSurface(surface: Surface) = Unit
+            override fun flush() = outputQueue.clear()
+            override fun dequeueInputBuffer(timeoutUs: Long): Int = 0
+            override fun getInputBuffer(index: Int): ByteBuffer = ByteBuffer.allocateDirect(256)
+            override fun queueInputBuffer(index: Int, offset: Int, size: Int, presentationTimeUs: Long, flags: Int) {
+                outputQueue.addLast(DequeuedCodecOutput(index = outputQueue.size, presentationTimeUs = presentationTimeUs))
+            }
+            override fun dequeueOutputBuffer(timeoutUs: Long): DequeuedCodecOutput {
+                return outputQueue.removeFirstOrNull() ?: DequeuedCodecOutput(MediaCodec.INFO_TRY_AGAIN_LATER)
+            }
+            override fun releaseOutputBuffer(index: Int, render: Boolean) {
+                if (render) immediateRenders.add(index) else droppedIndices.add(index)
+            }
+            override fun releaseOutputBuffer(index: Int, renderTimestampNs: Long) {
+                scheduledTimestamps.add(renderTimestampNs)
+            }
+            override fun stop() = Unit
+            override fun release() = Unit
+        }
+        val decoder = MediaCodecVideoDecoder(
+            ownershipMachine = ownership,
+            testBackendStarter = { _, _, _, _, _ -> fakeBackend },
+            clockNanos = { nowNs.get() }
+        )
+        val surface = allocateStubSurface()
+        val sps = byteArrayOf(0, 0, 0, 1, 0x42, 0x01, 0x01)
+        val pps = byteArrayOf(0, 0, 0, 1, 0x44, 0x01, 0x02)
+        val frame = byteArrayOf(0, 0, 0, 1, 0x26, 0x01, 0x03)
+        try {
+            assertTrue(
+                decoder.configure(
+                    codecName = "hevc",
+                    videoWidth = 3840,
+                    videoHeight = 2160,
+                    annexBCsd = sps + pps,
+                    outputSurface = surface,
+                    owner = SurfaceOwnerKind.WINDOW,
+                    initialEpoch = 1L,
+                    videoBitDepth = 10
+                )
+            )
+            assertTrue(decoder.queueInput(sps + pps + frame, 0, (sps + pps + frame).size, 0L, true, 1L))
+            val first = decoder.drainOutputForSeek(audioClockUs = 0L, isPaused = false)
+            assertEquals(VideoDrainKind.RENDERED, first.kind)
+            assertEquals(1, immediateRenders.size)
+
+            val jitteredIntervalsNs = longArrayOf(
+                14_000_000L,
+                15_000_000L,
+                15_500_000L,
+                14_500_000L,
+                16_000_000L,
+                14_200_000L
+            )
+            var ptsUs = 0L
+            for (intervalNs in jitteredIntervalsNs) {
+                nowNs.addAndGet(intervalNs)
+                ptsUs += 16_683L
+                assertTrue(decoder.queueInput(frame, 0, frame.size, ptsUs, false, 1L))
+                val res = decoder.drainOutputForSeek(audioClockUs = ptsUs, isPaused = false)
+                assertEquals(VideoDrainKind.RENDERED, res.kind)
+                assertEquals(0L, res.waitMs)
+            }
+            assertEquals(jitteredIntervalsNs.size, scheduledTimestamps.size)
+            assertEquals(0, droppedIndices.size)
+            assertEquals(0L, decoder.droppedFrameCount)
+
+            nowNs.addAndGet(4_000_000L)
+            ptsUs += 16_683L
+            assertTrue(decoder.queueInput(frame, 0, frame.size, ptsUs, false, 1L))
+            val immediate = decoder.drainOutputForSeek(
+                audioClockUs = ptsUs,
+                isPaused = false,
+                lowLatencyImmediate = true
+            )
+            assertEquals(VideoDrainKind.RENDERED, immediate.kind)
+            assertEquals(2, immediateRenders.size)
+        } finally {
+            decoder.close()
+        }
+    }
+
+    @Test
+    fun startCodecRetriesHardwareWithoutSdrToneMappingBeforeSoftwareAndFiltersSecureAliases() {
+        val surface = allocateStubSurface()
+        val attempts = mutableListOf<Triple<String?, String, Boolean>>()
+        val candidates = listOf(
+            VideoCodecCandidate(
+                name = "c2.qti.hevc.decoder.secure",
+                isHardwareAccelerated = true,
+                supportsRequiredBitDepth = true,
+                isSecure = true
+            ),
+            VideoCodecCandidate(
+                name = "c2.drm.hevc.decoder",
+                isHardwareAccelerated = true,
+                supportsRequiredBitDepth = true,
+                isSecure = true
+            ),
+            VideoCodecCandidate(
+                name = "c2.qti.hevc.decoder",
+                isHardwareAccelerated = true,
+                supportsRequiredBitDepth = true,
+                isSecure = false
+            ),
+            VideoCodecCandidate(
+                name = "c2.qti.hevc.decoder",
+                isHardwareAccelerated = true,
+                supportsRequiredBitDepth = true,
+                isSecure = false
+            ),
+            VideoCodecCandidate(
+                name = "c2.android.hevc.decoder",
+                isHardwareAccelerated = false,
+                supportsRequiredBitDepth = true,
+                isSecure = false
+            )
+        )
+        val decoder = MediaCodecVideoDecoder(
+            ownershipMachine = SpatialSurfaceOwnershipMachine(),
+            testBackendStarter = null,
+            testCandidateEnumerator = { _, _ -> candidates },
+            testCandidateStarter = { codecName, mime, _, requestSdrToneMapping ->
+                attempts.add(Triple(codecName, mime, requestSdrToneMapping))
+                if (codecName == "c2.qti.hevc.decoder" && !requestSdrToneMapping) {
+                    FakeCodec2VideoBackend(name = codecName)
+                } else {
+                    null
+                }
+            }
+        )
+        try {
+            val configured = decoder.configure(
+                codecName = "dvh1",
+                videoWidth = 3840,
+                videoHeight = 2160,
+                annexBCsd = null,
+                outputSurface = surface,
+                owner = SurfaceOwnerKind.WINDOW,
+                videoBitDepth = 10,
+                requestSdrToneMapping = true,
+                videoColorTransfer = "smpte2084",
+                videoColorPrimaries = "bt2020"
+            )
+            assertTrue(configured)
+            assertEquals("c2.qti.hevc.decoder", decoder.currentCodecName())
+            assertEquals(
+                listOf(
+                    Triple("c2.qti.hevc.decoder", "video/hevc", true),
+                    Triple("c2.qti.hevc.decoder", "video/hevc", false)
+                ),
+                attempts
+            )
+        } finally {
+            decoder.close()
+        }
+
+        val fallbackAttempts = mutableListOf<Triple<String?, String, Boolean>>()
+        val fallbackDecoder = MediaCodecVideoDecoder(
+            ownershipMachine = SpatialSurfaceOwnershipMachine(),
+            testBackendStarter = null,
+            testCandidateEnumerator = { _, _ -> candidates },
+            testCandidateStarter = { codecName, mime, _, requestSdrToneMapping ->
+                fallbackAttempts.add(Triple(codecName, mime, requestSdrToneMapping))
+                if (codecName == "c2.android.hevc.decoder" && !requestSdrToneMapping) {
+                    FakeCodec2VideoBackend(name = codecName)
+                } else {
+                    null
+                }
+            }
+        )
+        try {
+            val configured = fallbackDecoder.configure(
+                codecName = "hevc",
+                videoWidth = 3840,
+                videoHeight = 2160,
+                annexBCsd = null,
+                outputSurface = surface,
+                owner = SurfaceOwnerKind.WINDOW,
+                videoBitDepth = 10,
+                requestSdrToneMapping = true
+            )
+            assertTrue(configured)
+            assertEquals("c2.android.hevc.decoder", fallbackDecoder.currentCodecName())
+            assertEquals(
+                listOf(
+                    Triple("c2.qti.hevc.decoder", "video/hevc", true),
+                    Triple("c2.qti.hevc.decoder", "video/hevc", false),
+                    Triple("c2.android.hevc.decoder", "video/hevc", true),
+                    Triple("c2.android.hevc.decoder", "video/hevc", false)
+                ),
+                fallbackAttempts
+            )
+        } finally {
+            fallbackDecoder.close()
+        }
+
+        val noSurfaceAttempts = mutableListOf<Triple<String?, String, Boolean>>()
+        val noSurfaceDecoder = MediaCodecVideoDecoder(
+            ownershipMachine = SpatialSurfaceOwnershipMachine(),
+            testBackendStarter = null,
+            testCandidateEnumerator = { _, _ -> candidates },
+            testCandidateStarter = { codecName, mime, _, requestSdrToneMapping ->
+                noSurfaceAttempts.add(Triple(codecName, mime, requestSdrToneMapping))
+                if (codecName == "c2.qti.hevc.decoder") {
+                    FakeCodec2VideoBackend(name = codecName)
+                } else {
+                    null
+                }
+            }
+        )
+        try {
+            val configured = noSurfaceDecoder.configure(
+                codecName = "hevc",
+                videoWidth = 3840,
+                videoHeight = 2160,
+                annexBCsd = null,
+                outputSurface = null,
+                owner = SurfaceOwnerKind.NONE,
+                videoBitDepth = 10,
+                requestSdrToneMapping = true
+            )
+            assertTrue(configured)
+            assertEquals(
+                listOf(Triple("c2.qti.hevc.decoder", "video/hevc", false)),
+                noSurfaceAttempts
+            )
+        } finally {
+            noSurfaceDecoder.close()
         }
     }
 
@@ -1857,6 +2177,1045 @@ class PlaybackPipelineCoreTest {
             assertEquals(916_000_000L, output.currentClockUs())
         } finally {
             output.close()
+        }
+    }
+
+    @Test
+    fun probeDeviceDecoderSupportReturnsTrueOnlyWhenCodecAcceptsDimensionsAndReleasesProbe() {
+        val releasedCount = AtomicInteger(0)
+        val decodersBefore = MediaCodecVideoDecoder.activeVideoDecoderCount()
+        val decoder = MediaCodecVideoDecoder(
+            ownershipMachine = SpatialSurfaceOwnershipMachine(),
+            testBackendStarter = { mime, width, height, _, _ ->
+                if (mime == "video/av01" && width <= 4096 && height <= 4096) {
+                    object : VideoCodecBackend {
+                        override val name: String = "fake.av1.decoder"
+                        override fun setOutputSurface(surface: Surface) = Unit
+                        override fun flush() = Unit
+                        override fun dequeueInputBuffer(timeoutUs: Long): Int = -1
+                        override fun getInputBuffer(index: Int): ByteBuffer? = null
+                        override fun queueInputBuffer(index: Int, offset: Int, size: Int, presentationTimeUs: Long, flags: Int) = Unit
+                        override fun dequeueOutputBuffer(timeoutUs: Long): DequeuedCodecOutput =
+                            DequeuedCodecOutput(MediaCodec.INFO_TRY_AGAIN_LATER)
+                        override fun releaseOutputBuffer(index: Int, render: Boolean) = Unit
+                        override fun releaseOutputBuffer(index: Int, renderTimestampNs: Long) = Unit
+                        override fun stop() = Unit
+                        override fun release() {
+                            releasedCount.incrementAndGet()
+                        }
+                    }
+                } else {
+                    null
+                }
+            }
+        )
+        try {
+            assertFalse(decoder.probeDeviceDecoderSupport("av1", 7680, 3840))
+            assertFalse(decoder.probeDeviceDecoderSupport("prores", 1920, 1080))
+            assertTrue(decoder.probeDeviceDecoderSupport("av1", 3840, 2160))
+            assertEquals(1, releasedCount.get())
+            assertEquals(decodersBefore, MediaCodecVideoDecoder.activeVideoDecoderCount())
+        } finally {
+            decoder.close()
+        }
+    }
+
+    @Test
+    fun controllerFinishOpenFailsCleanlyWithoutClobberingWhenDecoderUnavailableWithOrWithoutSurface() {
+        fun makeAv1Demux(closedFlag: AtomicBoolean): FfmpegDemuxBackend = object : FfmpegDemuxBackend {
+            override fun probe(): NativeMediaProbe = NativeMediaProbe(
+                containerFormat = "mov,mp4",
+                durationUs = 60_000_000L,
+                defaultVideoStreamIndex = 0,
+                streams = listOf(
+                    NativeStreamInfo(
+                        index = 0,
+                        category = "VIDEO",
+                        codecName = "av1",
+                        width = 7680,
+                        height = 3840,
+                        fps = 30.0
+                    ),
+                    NativeStreamInfo(
+                        index = 1,
+                        category = "AUDIO",
+                        codecName = "aac",
+                        sampleRate = 48_000,
+                        channels = 2
+                    )
+                )
+            )
+            override fun copyStreamExtradata(streamIndex: Int): ByteArray? = null
+            override fun selectVideoStream(streamIndex: Int): Boolean = true
+            override fun getVideoAnnexBCsd(): ByteArray? = null
+            override fun selectAudioStream(streamIndex: Int, maxChannels: Int, minPtsUs: Long): Long = 1L
+            override fun audioOutputInfo(): NativeAudioOutputInfo = NativeAudioOutputInfo(48_000, 2, 1)
+            override fun takeOverSubtitleStream(streamIndex: Int, minPtsUs: Long): Long = 0L
+            override fun releaseStream(streamIndex: Int, token: Long) = Unit
+            override fun seek(targetUs: Long, newEpoch: Long): Boolean = true
+            override fun readVideoPacket(directBuffer: ByteBuffer): NativeVideoPacketMeta =
+                NativeVideoPacketMeta(NativePacketStatus.EOF, 0, 0L, 0L, 0L, false, 1L)
+            override fun decodeAudioFrame(directBuffer: ByteBuffer): NativeAudioFrameMeta =
+                NativeAudioFrameMeta(NativePacketStatus.EOF, 0, 0L, 0, 0, 1L)
+            override fun pollSubtitlePacket(directBuffer: ByteBuffer): NativeSubtitlePacketMeta =
+                NativeSubtitlePacketMeta(NativePacketStatus.EOF, 0, 0L, 0L, -1, 1L)
+            override fun interrupt() = Unit
+            override fun close() {
+                closedFlag.set(true)
+            }
+        }
+
+        val decodersBefore = MediaCodecVideoDecoder.activeVideoDecoderCount()
+        val ownershipNoSurface = SpatialSurfaceOwnershipMachine()
+        val decoderNoSurface = MediaCodecVideoDecoder(
+            ownershipMachine = ownershipNoSurface,
+            testBackendStarter = { _, _, _, _, _ -> null }
+        )
+        val controllerNoSurface = PlaybackSessionController(
+            containerContext = null,
+            ownershipMachine = ownershipNoSurface,
+            videoDecoder = decoderNoSurface
+        )
+        try {
+            val closedNoSurface = AtomicBoolean(false)
+            val opened = controllerNoSurface.openDemuxBackendForTesting(
+                makeAv1Demux(closedNoSurface),
+                "test://insta360.mp4",
+                autoPlay = true
+            )
+            assertFalse(opened)
+            assertTrue(closedNoSurface.get())
+            val snap = controllerNoSurface.snapshot.value
+            assertEquals(PlaybackPipelineStatus.FAILED, snap.status)
+            assertEquals(PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE, snap.failureKind)
+            assertTrue(snap.lastError.orEmpty().contains("7680x3840"))
+            assertFalse(snap.isOpening)
+            assertEquals(decodersBefore, MediaCodecVideoDecoder.activeVideoDecoderCount())
+        } finally {
+            controllerNoSurface.close()
+        }
+
+        val ownershipWithSurface = SpatialSurfaceOwnershipMachine()
+        val decoderWithSurface = MediaCodecVideoDecoder(
+            ownershipMachine = ownershipWithSurface,
+            testBackendStarter = { _, _, _, _, _ -> null }
+        )
+        val controllerWithSurface = PlaybackSessionController(
+            containerContext = null,
+            ownershipMachine = ownershipWithSurface,
+            videoDecoder = decoderWithSurface
+        )
+        try {
+            controllerWithSurface.attachOutputSurface(SurfaceOwnerKind.WINDOW, allocateStubSurface())
+            val closedWithSurface = AtomicBoolean(false)
+            val opened = controllerWithSurface.openDemuxBackendForTesting(
+                makeAv1Demux(closedWithSurface),
+                "test://insta360.mp4",
+                autoPlay = true
+            )
+            assertFalse(opened)
+            assertTrue(closedWithSurface.get())
+            val snap = controllerWithSurface.snapshot.value
+            assertEquals(PlaybackPipelineStatus.FAILED, snap.status)
+            assertEquals(PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE, snap.failureKind)
+            assertTrue(snap.lastError.orEmpty().contains("av1"))
+            assertFalse(snap.isOpening)
+            assertEquals(decodersBefore, MediaCodecVideoDecoder.activeVideoDecoderCount())
+        } finally {
+            controllerWithSurface.close()
+        }
+    }
+
+    @Test
+    fun runtimeConsecutiveCodecErrorsTriggerFatalVideoDecodeFailedAndReleaseDecoder() {
+        val decodersBefore = MediaCodecVideoDecoder.activeVideoDecoderCount()
+        val released = AtomicBoolean(false)
+        val ownership = SpatialSurfaceOwnershipMachine()
+        val failingBackend = object : VideoCodecBackend {
+            override val name: String = "fake.failing.av1"
+            override fun setOutputSurface(surface: Surface) = Unit
+            override fun flush() = Unit
+            override fun dequeueInputBuffer(timeoutUs: Long): Int = 0
+            override fun getInputBuffer(index: Int): ByteBuffer = ByteBuffer.allocateDirect(256)
+            override fun queueInputBuffer(index: Int, offset: Int, size: Int, presentationTimeUs: Long, flags: Int) {
+                throw IllegalStateException("codec queue fault")
+            }
+            override fun dequeueOutputBuffer(timeoutUs: Long): DequeuedCodecOutput {
+                throw IllegalStateException("codec drain fault")
+            }
+            override fun releaseOutputBuffer(index: Int, render: Boolean) = Unit
+            override fun releaseOutputBuffer(index: Int, renderTimestampNs: Long) = Unit
+            override fun stop() = Unit
+            override fun release() {
+                released.set(true)
+            }
+        }
+        val decoder = MediaCodecVideoDecoder(
+            ownershipMachine = ownership,
+            testBackendStarter = { _, _, _, _, _ -> failingBackend }
+        )
+        val sps = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x28)
+        val pps = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x68, 0xEE.toByte(), 0x3C)
+        val idr = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x65, 0x88.toByte(), 0x84.toByte())
+        val fakeDemux = object : FfmpegDemuxBackend {
+            override fun probe(): NativeMediaProbe = NativeMediaProbe(
+                containerFormat = "mov,mp4",
+                durationUs = 60_000_000L,
+                defaultVideoStreamIndex = 0,
+                streams = listOf(
+                    NativeStreamInfo(
+                        index = 0,
+                        category = "VIDEO",
+                        codecName = "h264",
+                        width = 1920,
+                        height = 1080,
+                        fps = 30.0
+                    )
+                )
+            )
+            override fun copyStreamExtradata(streamIndex: Int): ByteArray? = null
+            override fun selectVideoStream(streamIndex: Int): Boolean = true
+            override fun getVideoAnnexBCsd(): ByteArray = sps + pps
+            override fun selectAudioStream(streamIndex: Int, maxChannels: Int, minPtsUs: Long): Long = 0L
+            override fun audioOutputInfo(): NativeAudioOutputInfo = NativeAudioOutputInfo(0, 0, -1)
+            override fun takeOverSubtitleStream(streamIndex: Int, minPtsUs: Long): Long = 0L
+            override fun releaseStream(streamIndex: Int, token: Long) = Unit
+            override fun seek(targetUs: Long, newEpoch: Long): Boolean = true
+            override fun readVideoPacket(directBuffer: ByteBuffer): NativeVideoPacketMeta {
+                val payload = sps + pps + idr
+                directBuffer.clear()
+                directBuffer.put(payload)
+                directBuffer.flip()
+                return NativeVideoPacketMeta(
+                    status = NativePacketStatus.SAMPLE,
+                    size = payload.size,
+                    ptsUs = 0L,
+                    dtsUs = 0L,
+                    durationUs = 33_333L,
+                    isKeyframe = true,
+                    epoch = 1L
+                )
+            }
+            override fun decodeAudioFrame(directBuffer: ByteBuffer): NativeAudioFrameMeta =
+                NativeAudioFrameMeta(NativePacketStatus.EOF, 0, 0L, 0, 0, 1L)
+            override fun pollSubtitlePacket(directBuffer: ByteBuffer): NativeSubtitlePacketMeta =
+                NativeSubtitlePacketMeta(NativePacketStatus.EOF, 0, 0L, 0L, -1, 1L)
+            override fun interrupt() = Unit
+            override fun close() = Unit
+        }
+        val controller = PlaybackSessionController(
+            containerContext = null,
+            ownershipMachine = ownership,
+            videoDecoder = decoder
+        )
+        try {
+            controller.attachOutputSurface(SurfaceOwnerKind.WINDOW, allocateStubSurface())
+            assertTrue(controller.openDemuxBackendForTesting(fakeDemux, "test://fault.mp4", autoPlay = true))
+            val deadline = System.currentTimeMillis() + 2_000L
+            while (System.currentTimeMillis() < deadline &&
+                controller.snapshot.value.status != PlaybackPipelineStatus.FAILED
+            ) {
+                Thread.sleep(10L)
+            }
+            val snap = controller.snapshot.value
+            assertEquals(PlaybackPipelineStatus.FAILED, snap.status)
+            assertEquals(PlaybackFailureKind.VIDEO_DECODE_FAILED, snap.failureKind)
+            assertTrue(snap.lastError.orEmpty().contains("fake.failing.av1"))
+            assertTrue(released.get())
+            assertEquals(decodersBefore, MediaCodecVideoDecoder.activeVideoDecoderCount())
+        } finally {
+            controller.close()
+        }
+    }
+
+    @Test
+    fun controllerGatesAudioUntilFirstVideoFrameAndPreventsClockJump() {
+        val sps = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x28)
+        val pps = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x68, 0xEE.toByte(), 0x3C)
+        val idr = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x65, 0x88.toByte(), 0x84.toByte())
+        val pFrame = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x01, 0x9A.toByte(), 0x22)
+
+        val ownership = SpatialSurfaceOwnershipMachine()
+        val decoder = MediaCodecVideoDecoder(
+            ownershipMachine = ownership,
+            testBackendStarter = { _, _, _, csd, outSurface ->
+                FakeCodec2VideoBackend(hasInitialFormatCsd = csd != null).also {
+                    it.currentSurface = outSurface
+                }
+            }
+        )
+        val releaseVideoGate = CountDownLatch(1)
+        val audioDecodeCalls = AtomicInteger(0)
+        val videoIndex = AtomicInteger(0)
+        val audioIndex = AtomicInteger(0)
+
+        val fakeDemux = object : FfmpegDemuxBackend {
+            override fun probe(): NativeMediaProbe = NativeMediaProbe(
+                containerFormat = "mov,mp4",
+                durationUs = 60_000_000L,
+                defaultVideoStreamIndex = 0,
+                streams = listOf(
+                    NativeStreamInfo(
+                        index = 0,
+                        category = "VIDEO",
+                        codecName = "h264",
+                        width = 3840,
+                        height = 2160,
+                        fps = 30.0
+                    ),
+                    NativeStreamInfo(
+                        index = 1,
+                        category = "AUDIO",
+                        codecName = "aac",
+                        sampleRate = 48_000,
+                        channels = 2
+                    )
+                )
+            )
+            override fun copyStreamExtradata(streamIndex: Int): ByteArray? = null
+            override fun selectVideoStream(streamIndex: Int): Boolean = true
+            override fun getVideoAnnexBCsd(): ByteArray = sps + pps
+            override fun selectAudioStream(streamIndex: Int, maxChannels: Int, minPtsUs: Long): Long = 1L
+            override fun audioOutputInfo(): NativeAudioOutputInfo = NativeAudioOutputInfo(48_000, 2, 1)
+            override fun takeOverSubtitleStream(streamIndex: Int, minPtsUs: Long): Long = 0L
+            override fun releaseStream(streamIndex: Int, token: Long) = Unit
+            override fun seek(targetUs: Long, newEpoch: Long): Boolean = true
+            override fun readVideoPacket(directBuffer: ByteBuffer): NativeVideoPacketMeta {
+                releaseVideoGate.await(5, TimeUnit.SECONDS)
+                val idx = videoIndex.getAndIncrement()
+                val payload = if (idx == 0) (sps + pps + idr) else pFrame
+                directBuffer.clear()
+                directBuffer.put(payload)
+                directBuffer.flip()
+                Thread.sleep(16L)
+                return NativeVideoPacketMeta(
+                    status = NativePacketStatus.SAMPLE,
+                    size = payload.size,
+                    ptsUs = idx * 33_333L,
+                    dtsUs = idx * 33_333L,
+                    durationUs = 33_333L,
+                    isKeyframe = idx == 0,
+                    epoch = 1L
+                )
+            }
+            override fun decodeAudioFrame(directBuffer: ByteBuffer): NativeAudioFrameMeta {
+                audioDecodeCalls.incrementAndGet()
+                val idx = audioIndex.getAndIncrement()
+                directBuffer.clear()
+                val bytes = 4096
+                for (i in 0 until bytes) directBuffer.put(0)
+                directBuffer.flip()
+                Thread.sleep(10L)
+                return NativeAudioFrameMeta(
+                    status = NativePacketStatus.SAMPLE,
+                    byteCount = bytes,
+                    ptsUs = idx * 21_333L,
+                    sampleRate = 48_000,
+                    channels = 2,
+                    epoch = 1L
+                )
+            }
+            override fun pollSubtitlePacket(directBuffer: ByteBuffer): NativeSubtitlePacketMeta =
+                NativeSubtitlePacketMeta(NativePacketStatus.EOF, 0, 0L, 0L, -1, 1L)
+            override fun interrupt() {
+                releaseVideoGate.countDown()
+            }
+            override fun close() {
+                releaseVideoGate.countDown()
+            }
+        }
+
+        val controller = PlaybackSessionController(
+            containerContext = null,
+            ownershipMachine = ownership,
+            videoDecoder = decoder
+        )
+        try {
+            controller.attachOutputSurface(SurfaceOwnerKind.WINDOW, allocateStubSurface())
+            assertTrue(controller.openDemuxBackendForTesting(fakeDemux, "test://hevc8k.mp4", autoPlay = true))
+
+            Thread.sleep(220L)
+            val duringOpening = controller.liveSnapshot()
+            assertTrue(duringOpening.isOpening)
+            assertEquals(0L, duringOpening.decodedVideoFrames)
+            assertEquals(0, audioDecodeCalls.get())
+            assertEquals(0L, duringOpening.audioClockUs)
+
+            releaseVideoGate.countDown()
+            val frameDeadline = System.currentTimeMillis() + 3_000L
+            while (System.currentTimeMillis() < frameDeadline &&
+                (controller.snapshot.value.isOpening || audioDecodeCalls.get() == 0)
+            ) {
+                Thread.sleep(10L)
+            }
+            val afterFirstFrame = controller.snapshot.value
+            assertFalse(afterFirstFrame.isOpening)
+            assertTrue(afterFirstFrame.decodedVideoFrames >= 1L)
+            assertTrue("Expected audio decoding to start after first video frame", audioDecodeCalls.get() > 0)
+            assertTrue(
+                "Expected no first-frame clock jump lag, got ${afterFirstFrame.deliveryLagMs}ms",
+                afterFirstFrame.deliveryLagMs < 250L
+            )
+            assertEquals(PlaybackPipelineStatus.RUNNING, afterFirstFrame.status)
+        } finally {
+            controller.close()
+        }
+    }
+
+    @Test
+    fun controllerAllowsAudioOnlyMediaToDecodeImmediatelyWithoutVideoGate() {
+        val audioDecodeCalls = AtomicInteger(0)
+        val audioOnlyDemux = object : FfmpegDemuxBackend {
+            override fun probe(): NativeMediaProbe = NativeMediaProbe(
+                containerFormat = "flac",
+                durationUs = 30_000_000L,
+                defaultVideoStreamIndex = -1,
+                streams = listOf(
+                    NativeStreamInfo(
+                        index = 0,
+                        category = "AUDIO",
+                        codecName = "flac",
+                        sampleRate = 48_000,
+                        channels = 2
+                    )
+                )
+            )
+            override fun copyStreamExtradata(streamIndex: Int): ByteArray? = null
+            override fun selectVideoStream(streamIndex: Int): Boolean = false
+            override fun getVideoAnnexBCsd(): ByteArray? = null
+            override fun selectAudioStream(streamIndex: Int, maxChannels: Int, minPtsUs: Long): Long = 1L
+            override fun audioOutputInfo(): NativeAudioOutputInfo = NativeAudioOutputInfo(48_000, 2, 0)
+            override fun takeOverSubtitleStream(streamIndex: Int, minPtsUs: Long): Long = 0L
+            override fun releaseStream(streamIndex: Int, token: Long) = Unit
+            override fun seek(targetUs: Long, newEpoch: Long): Boolean = true
+            override fun readVideoPacket(directBuffer: ByteBuffer): NativeVideoPacketMeta =
+                NativeVideoPacketMeta(NativePacketStatus.EOF, 0, 0L, 0L, 0L, false, 1L)
+            override fun decodeAudioFrame(directBuffer: ByteBuffer): NativeAudioFrameMeta {
+                val n = audioDecodeCalls.incrementAndGet()
+                directBuffer.clear()
+                directBuffer.putInt(0)
+                directBuffer.flip()
+                Thread.sleep(10L)
+                return NativeAudioFrameMeta(
+                    status = NativePacketStatus.SAMPLE,
+                    byteCount = 4,
+                    ptsUs = n * 20_000L,
+                    sampleRate = 48_000,
+                    channels = 2,
+                    epoch = 1L
+                )
+            }
+            override fun pollSubtitlePacket(directBuffer: ByteBuffer): NativeSubtitlePacketMeta =
+                NativeSubtitlePacketMeta(NativePacketStatus.EOF, 0, 0L, 0L, -1, 1L)
+            override fun interrupt() = Unit
+            override fun close() = Unit
+        }
+
+        val controller = PlaybackSessionController(containerContext = null)
+        try {
+            assertTrue(controller.openDemuxBackendForTesting(audioOnlyDemux, "test://track.flac", autoPlay = true))
+            val deadline = System.currentTimeMillis() + 2_000L
+            while (System.currentTimeMillis() < deadline && audioDecodeCalls.get() < 2) {
+                Thread.sleep(10L)
+            }
+            assertFalse(controller.snapshot.value.isOpening)
+            assertTrue("Expected audio-only media to decode immediately", audioDecodeCalls.get() >= 2)
+        } finally {
+            controller.close()
+        }
+    }
+
+    @Test
+    fun controllerFreezesAudioDuringStarvedAndRecoversCleanlyWhenFramesResume() {
+        val sps = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x28)
+        val pps = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x68, 0xEE.toByte(), 0x3C)
+        val idr = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x65, 0x88.toByte(), 0x84.toByte())
+        val pFrame = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x01, 0x9A.toByte(), 0x22)
+
+        val ownership = SpatialSurfaceOwnershipMachine()
+        val decoder = MediaCodecVideoDecoder(
+            ownershipMachine = ownership,
+            testBackendStarter = { _, _, _, csd, outSurface ->
+                FakeCodec2VideoBackend(hasInitialFormatCsd = csd != null).also {
+                    it.currentSurface = outSurface
+                }
+            }
+        )
+        val stallVideo = AtomicBoolean(false)
+        val videoIndex = AtomicInteger(0)
+        val audioDecodeCalls = AtomicInteger(0)
+
+        val fakeDemux = object : FfmpegDemuxBackend {
+            override fun probe(): NativeMediaProbe = NativeMediaProbe(
+                containerFormat = "mov,mp4",
+                durationUs = 60_000_000L,
+                defaultVideoStreamIndex = 0,
+                streams = listOf(
+                    NativeStreamInfo(
+                        index = 0,
+                        category = "VIDEO",
+                        codecName = "h264",
+                        width = 1920,
+                        height = 1080,
+                        fps = 24.0
+                    ),
+                    NativeStreamInfo(
+                        index = 1,
+                        category = "AUDIO",
+                        codecName = "aac",
+                        sampleRate = 48_000,
+                        channels = 2
+                    )
+                )
+            )
+            override fun copyStreamExtradata(streamIndex: Int): ByteArray? = null
+            override fun selectVideoStream(streamIndex: Int): Boolean = true
+            override fun getVideoAnnexBCsd(): ByteArray = sps + pps
+            override fun selectAudioStream(streamIndex: Int, maxChannels: Int, minPtsUs: Long): Long = 1L
+            override fun audioOutputInfo(): NativeAudioOutputInfo = NativeAudioOutputInfo(48_000, 2, 1)
+            override fun takeOverSubtitleStream(streamIndex: Int, minPtsUs: Long): Long = 0L
+            override fun releaseStream(streamIndex: Int, token: Long) = Unit
+            override fun seek(targetUs: Long, newEpoch: Long): Boolean = true
+            override fun readVideoPacket(directBuffer: ByteBuffer): NativeVideoPacketMeta {
+                while (stallVideo.get()) {
+                    Thread.sleep(20L)
+                }
+                val idx = videoIndex.getAndIncrement()
+                val payload = if (idx == 0) (sps + pps + idr) else pFrame
+                directBuffer.clear()
+                directBuffer.put(payload)
+                directBuffer.flip()
+                Thread.sleep(20L)
+                return NativeVideoPacketMeta(
+                    status = NativePacketStatus.SAMPLE,
+                    size = payload.size,
+                    ptsUs = idx * 41_667L,
+                    dtsUs = idx * 41_667L,
+                    durationUs = 41_667L,
+                    isKeyframe = idx == 0,
+                    epoch = 1L
+                )
+            }
+            override fun decodeAudioFrame(directBuffer: ByteBuffer): NativeAudioFrameMeta {
+                val n = audioDecodeCalls.incrementAndGet()
+                directBuffer.clear()
+                directBuffer.putInt(0)
+                directBuffer.flip()
+                Thread.sleep(20L)
+                return NativeAudioFrameMeta(
+                    status = NativePacketStatus.SAMPLE,
+                    byteCount = 4,
+                    ptsUs = n * 20_000L,
+                    sampleRate = 48_000,
+                    channels = 2,
+                    epoch = 1L
+                )
+            }
+            override fun pollSubtitlePacket(directBuffer: ByteBuffer): NativeSubtitlePacketMeta =
+                NativeSubtitlePacketMeta(NativePacketStatus.EOF, 0, 0L, 0L, -1, 1L)
+            override fun interrupt() {
+                stallVideo.set(false)
+            }
+            override fun close() {
+                stallVideo.set(false)
+            }
+        }
+
+        val controller = PlaybackSessionController(
+            containerContext = null,
+            ownershipMachine = ownership,
+            videoDecoder = decoder
+        )
+        try {
+            controller.attachOutputSurface(SurfaceOwnerKind.WINDOW, allocateStubSurface())
+            assertTrue(controller.openDemuxBackendForTesting(fakeDemux, "test://stall-recover.mp4", autoPlay = true))
+
+            val startDeadline = System.currentTimeMillis() + 3_000L
+            while (System.currentTimeMillis() < startDeadline &&
+                (controller.snapshot.value.isOpening || controller.liveSnapshot().decodedVideoFrames < 2L)
+            ) {
+                Thread.sleep(10L)
+            }
+            assertFalse(controller.snapshot.value.isOpening)
+            assertEquals(PlaybackPipelineStatus.RUNNING, controller.snapshot.value.status)
+
+            stallVideo.set(true)
+            val starvedDeadline = System.currentTimeMillis() + 4_000L
+            while (System.currentTimeMillis() < starvedDeadline &&
+                controller.snapshot.value.status != PlaybackPipelineStatus.STARVED
+            ) {
+                Thread.sleep(25L)
+            }
+            assertEquals(PlaybackPipelineStatus.STARVED, controller.snapshot.value.status)
+            assertTrue(controller.snapshot.value.isStarved)
+
+            Thread.sleep(60L)
+            val audioCallsWhileStarvedStart = audioDecodeCalls.get()
+            Thread.sleep(160L)
+            val audioCallsWhileStarvedEnd = audioDecodeCalls.get()
+            assertEquals(
+                "Expected audioJob to stay gated during STARVED",
+                audioCallsWhileStarvedStart,
+                audioCallsWhileStarvedEnd
+            )
+
+            stallVideo.set(false)
+            val recoverDeadline = System.currentTimeMillis() + 4_000L
+            while (System.currentTimeMillis() < recoverDeadline &&
+                (controller.snapshot.value.status != PlaybackPipelineStatus.RUNNING ||
+                    audioDecodeCalls.get() <= audioCallsWhileStarvedEnd)
+            ) {
+                Thread.sleep(20L)
+            }
+            val recovered = controller.snapshot.value
+            assertEquals(PlaybackPipelineStatus.RUNNING, recovered.status)
+            assertFalse(recovered.isStarved)
+            assertTrue(
+                "Expected audioJob to resume after STARVED recovery",
+                audioDecodeCalls.get() > audioCallsWhileStarvedEnd
+            )
+        } finally {
+            stallVideo.set(false)
+            controller.close()
+        }
+    }
+
+    @Test
+    fun metadataNaturalAspectRatioAndProbeParserRespectSampleAspectRatio() {
+        val anamorphic = PlaybackMediaMetadata(
+            width = 8192,
+            height = 4096,
+            pixelAspectRatioNum = 1,
+            pixelAspectRatioDen = 4
+        )
+        assertEquals(0.5f, anamorphic.naturalAspectRatio, 0.001f)
+
+        val square = PlaybackMediaMetadata(
+            width = 1920,
+            height = 1080,
+            pixelAspectRatioNum = 1,
+            pixelAspectRatioDen = 1
+        )
+        assertEquals(16f / 9f, square.naturalAspectRatio, 0.001f)
+
+        val invalidSar = PlaybackMediaMetadata(
+            width = 8192,
+            height = 4096,
+            pixelAspectRatioNum = 4,
+            pixelAspectRatioDen = 0
+        )
+        assertEquals(2.0f, invalidSar.naturalAspectRatio, 0.001f)
+
+        val parsed = NativeFfmpegJsonParser.parseProbe(
+            """
+            {
+              "containerFormat": "mov,mp4,m4a,3gp,3g2,mj2",
+              "durationUs": 10000000,
+              "defaultVideoStreamIndex": 0,
+              "streams": [
+                {"index":0,"category":"VIDEO","codecName":"hevc","width":8192,"height":4096,"sarNum":1,"sarDen":4,"fps":60.0,"projectionKind":"vr180","viewPackingKind":"top_and_bottom"},
+                {"index":1,"category":"VIDEO","codecName":"h264","width":1920,"height":1080,"fps":24.0}
+              ]
+            }
+            """.trimIndent()
+        )
+        assertEquals(2, parsed.videoStreams.size)
+        assertEquals(1, parsed.videoStreams[0].sarNum)
+        assertEquals(4, parsed.videoStreams[0].sarDen)
+        assertEquals(1, parsed.videoStreams[1].sarNum)
+        assertEquals(1, parsed.videoStreams[1].sarDen)
+    }
+
+    @Test
+    fun nativeDolbyVisionFailureInvokesFallbackAndStartsBaseLayerHardwareDecoder() {
+        val surface = allocateStubSurface()
+        val rawDvCsd = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0x7C, 0x01)
+        val strippedCsd = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0x0C, 0x01)
+        val attempts = mutableListOf<Triple<String?, String, Boolean>>()
+        val fallbackCalls = AtomicInteger(0)
+        val decoder = MediaCodecVideoDecoder(
+            ownershipMachine = SpatialSurfaceOwnershipMachine(),
+            testBackendStarter = null,
+            testCandidateEnumerator = { mime, _ ->
+                if (mime == "video/dolby-vision") {
+                    listOf(
+                        VideoCodecCandidate(
+                            name = "c2.qti.dv.decoder",
+                            isHardwareAccelerated = true,
+                            supportsRequiredBitDepth = true,
+                            isSecure = false
+                        ),
+                        VideoCodecCandidate(
+                            name = "c2.android.dv.decoder",
+                            isHardwareAccelerated = false,
+                            supportsRequiredBitDepth = true,
+                            isSecure = false
+                        )
+                    )
+                } else {
+                    listOf(
+                        VideoCodecCandidate(
+                            name = "c2.qti.hevc.decoder",
+                            isHardwareAccelerated = true,
+                            supportsRequiredBitDepth = true,
+                            isSecure = false
+                        ),
+                        VideoCodecCandidate(
+                            name = "c2.android.hevc.decoder",
+                            isHardwareAccelerated = false,
+                            supportsRequiredBitDepth = true,
+                            isSecure = false
+                        )
+                    )
+                }
+            },
+            testCandidateStarter = { codecName, mime, _, requestSdrToneMapping ->
+                attempts.add(Triple(codecName, mime, requestSdrToneMapping))
+                if (mime == "video/hevc" && codecName == "c2.qti.hevc.decoder") {
+                    FakeCodec2VideoBackend(name = codecName)
+                } else {
+                    null
+                }
+            }
+        )
+        try {
+            val configured = decoder.configure(
+                codecName = "hevc",
+                videoWidth = 3840,
+                videoHeight = 2160,
+                annexBCsd = rawDvCsd,
+                outputSurface = surface,
+                owner = SurfaceOwnerKind.WINDOW,
+                videoBitDepth = 10,
+                requestSdrToneMapping = false,
+                preferredMimeOverride = "video/dolby-vision",
+                dolbyVisionProfile = 5,
+                dolbyVisionLevel = 6,
+                onNativeDolbyVisionFallback = {
+                    fallbackCalls.incrementAndGet()
+                    strippedCsd to true
+                }
+            )
+            assertTrue(configured)
+            assertEquals(1, fallbackCalls.get())
+            assertEquals("c2.qti.hevc.decoder", decoder.currentCodecName())
+            assertTrue(decoder.isIptPqc2ShaderEnabled())
+            assertArrayEquals(strippedCsd, decoder.currentAnnexBCsdForTesting())
+            assertEquals(
+                listOf(
+                    Triple("c2.qti.dv.decoder", "video/dolby-vision", false),
+                    Triple("c2.android.dv.decoder", "video/dolby-vision", false),
+                    Triple("c2.qti.hevc.decoder", "video/hevc", false)
+                ),
+                attempts
+            )
+        } finally {
+            decoder.close()
+        }
+    }
+
+    @Test
+    fun softwareTenBitCandidateRequestsSdrToneMappingWhileHardwareSkipsWhenSoftwareOnlyFlagSet() {
+        val surface = allocateStubSurface()
+        val attempts = mutableListOf<Triple<String?, String, Boolean>>()
+        val candidates = listOf(
+            VideoCodecCandidate(
+                name = "c2.qti.hevc.decoder",
+                isHardwareAccelerated = true,
+                supportsRequiredBitDepth = true,
+                isSecure = false
+            ),
+            VideoCodecCandidate(
+                name = "c2.android.hevc.decoder",
+                isHardwareAccelerated = false,
+                supportsRequiredBitDepth = true,
+                isSecure = false
+            )
+        )
+        val decoder = MediaCodecVideoDecoder(
+            ownershipMachine = SpatialSurfaceOwnershipMachine(),
+            testBackendStarter = null,
+            testCandidateEnumerator = { _, _ -> candidates },
+            testCandidateStarter = { codecName, mime, _, requestSdrToneMapping ->
+                attempts.add(Triple(codecName, mime, requestSdrToneMapping))
+                if (codecName == "c2.android.hevc.decoder" && requestSdrToneMapping) {
+                    FakeCodec2VideoBackend(name = codecName)
+                } else {
+                    null
+                }
+            }
+        )
+        try {
+            val configured = decoder.configure(
+                codecName = "hevc",
+                videoWidth = 3840,
+                videoHeight = 2160,
+                annexBCsd = null,
+                outputSurface = surface,
+                owner = SurfaceOwnerKind.WINDOW,
+                videoBitDepth = 10,
+                requestSdrToneMapping = false,
+                requestSdrToneMappingOnSoftwareDecoder = true,
+                videoColorTransfer = "smpte2084",
+                videoColorPrimaries = "bt2020"
+            )
+            assertTrue(configured)
+            assertEquals("c2.android.hevc.decoder", decoder.currentCodecName())
+            assertEquals(
+                listOf(
+                    Triple("c2.qti.hevc.decoder", "video/hevc", false),
+                    Triple("c2.android.hevc.decoder", "video/hevc", true)
+                ),
+                attempts
+            )
+        } finally {
+            decoder.close()
+        }
+    }
+
+    @Test
+    fun videoPictureFormatTreatsIptC2MatrixAsHdrAndControllerPublishesDynamicRangeMode() {
+        val iptFormat = VideoPictureFormat(colorMatrix = "ipt-c2")
+        assertTrue(iptFormat.isHdr)
+        assertFalse(VideoPictureFormat(colorMatrix = "bt709").isHdr)
+
+        val stripModeCalls = CopyOnWriteArrayList<Pair<Boolean, Boolean>>()
+        val sps = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x42, 0x01, 0x01, 0x02)
+        val pps = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x44, 0x01, 0xC1.toByte())
+        val ownership = SpatialSurfaceOwnershipMachine()
+        val decoder = MediaCodecVideoDecoder(
+            ownershipMachine = ownership,
+            testBackendStarter = { _, _, _, csd, outSurface ->
+                FakeCodec2VideoBackend(name = "c2.qti.hevc.decoder", hasInitialFormatCsd = csd != null).also {
+                    it.currentSurface = outSurface
+                }
+            }
+        )
+        val fakeDemux = object : FfmpegDemuxBackend {
+            override fun probe(): NativeMediaProbe = NativeMediaProbe(
+                containerFormat = "mov,mp4",
+                durationUs = 30_000_000L,
+                dolbyVisionProfile = 5,
+                dolbyVisionLevel = 6,
+                dolbyVisionCrossCompatibilityId = 0,
+                dolbyVisionHasEnhancementLayer = false,
+                dolbyVisionRpuPresent = true,
+                dolbyVisionBlPresent = true,
+                defaultVideoStreamIndex = 0,
+                streams = listOf(
+                    NativeStreamInfo(
+                        index = 0,
+                        category = "VIDEO",
+                        codecName = "hevc",
+                        codecTag = "dvh1",
+                        width = 3840,
+                        height = 2160,
+                        bitsPerSample = 10,
+                        fps = 24.0,
+                        colorMatrix = "ipt-c2"
+                    )
+                )
+            )
+            override fun copyStreamExtradata(streamIndex: Int): ByteArray? = null
+            override fun selectVideoStream(streamIndex: Int): Boolean = true
+            override fun setHevcStripMode(stripRpuEl: Boolean, stripNonBaseLayers: Boolean) {
+                stripModeCalls.add(stripRpuEl to stripNonBaseLayers)
+            }
+            override fun getVideoAnnexBCsd(): ByteArray = sps + pps
+            override fun selectAudioStream(streamIndex: Int, maxChannels: Int, minPtsUs: Long): Long = 0L
+            override fun audioOutputInfo(): NativeAudioOutputInfo = NativeAudioOutputInfo(0, 0, -1)
+            override fun takeOverSubtitleStream(streamIndex: Int, minPtsUs: Long): Long = 0L
+            override fun releaseStream(streamIndex: Int, token: Long) = Unit
+            override fun seek(targetUs: Long, newEpoch: Long): Boolean = true
+            override fun readVideoPacket(directBuffer: ByteBuffer): NativeVideoPacketMeta =
+                NativeVideoPacketMeta(NativePacketStatus.EOF, 0, 0L, 0L, 0L, false, 1L)
+            override fun decodeAudioFrame(directBuffer: ByteBuffer): NativeAudioFrameMeta =
+                NativeAudioFrameMeta(NativePacketStatus.EOF, 0, 0L, 0, 0, 1L)
+            override fun pollSubtitlePacket(directBuffer: ByteBuffer): NativeSubtitlePacketMeta =
+                NativeSubtitlePacketMeta(NativePacketStatus.EOF, 0, 0L, 0L, -1, 1L)
+            override fun interrupt() = Unit
+            override fun close() = Unit
+        }
+        val controller = PlaybackSessionController(
+            containerContext = null,
+            ownershipMachine = ownership,
+            videoDecoder = decoder
+        )
+        try {
+            controller.attachOutputSurface(SurfaceOwnerKind.WINDOW, allocateStubSurface())
+            assertTrue(controller.openDemuxBackendForTesting(fakeDemux, "test://dv-p5.mp4", autoPlay = false))
+            assertEquals(listOf(true to true), stripModeCalls.toList())
+            assertEquals(
+                DynamicRangeDeliveryMode.DOLBY_VISION_IPTPQC2_SHADER_FALLBACK.name,
+                controller.snapshot.value.dynamicRangeMode
+            )
+            assertTrue(decoder.isIptPqc2ShaderEnabled())
+        } finally {
+            controller.close()
+        }
+    }
+
+    @Test
+    fun softwareTenBitWithoutVulkanP010ConfiguresSurfaceNullImageBridgeWhileHardwareOrP010UsesSurface() {
+        data class StartAttempt(
+            val codecName: String?,
+            val mime: String,
+            val surface: Surface?,
+            val requestSdrToneMapping: Boolean
+        )
+
+        val surface = allocateStubSurface()
+        val swOnlyCandidates = listOf(
+            VideoCodecCandidate(
+                name = "c2.android.av1-dav1d.decoder",
+                isHardwareAccelerated = false,
+                supportsRequiredBitDepth = true,
+                isSecure = false
+            )
+        )
+
+        val swNoP010Attempts = mutableListOf<StartAttempt>()
+        val swNoP010Decoder = MediaCodecVideoDecoder(
+            ownershipMachine = SpatialSurfaceOwnershipMachine(),
+            testBackendStarter = null,
+            testCandidateEnumerator = { _, _ -> swOnlyCandidates },
+            testCandidateStarter = { codecName, mime, targetSurface, requestSdrToneMapping ->
+                swNoP010Attempts.add(StartAttempt(codecName, mime, targetSurface, requestSdrToneMapping))
+                FakeCodec2VideoBackend(name = codecName ?: "default")
+            }
+        )
+        try {
+            val configured = swNoP010Decoder.configure(
+                codecName = "av1",
+                videoWidth = 1920,
+                videoHeight = 1080,
+                annexBCsd = null,
+                outputSurface = surface,
+                owner = SurfaceOwnerKind.WINDOW,
+                videoBitDepth = 10,
+                requestSdrToneMapping = false,
+                requestSdrToneMappingOnSoftwareDecoder = true,
+                videoColorTransfer = "smpte2084",
+                videoColorPrimaries = "bt2020",
+                videoColorRange = "tv",
+                supportsVulkanP010Import = false
+            )
+            assertTrue(configured)
+            assertTrue(swNoP010Decoder.isImageUploadBridgeActive())
+            assertEquals(1, swNoP010Attempts.size)
+            assertEquals("c2.android.av1-dav1d.decoder", swNoP010Attempts[0].codecName)
+            assertNull(swNoP010Attempts[0].surface)
+            assertFalse(swNoP010Attempts[0].requestSdrToneMapping)
+        } finally {
+            swNoP010Decoder.close()
+        }
+
+        val swWithP010Attempts = mutableListOf<StartAttempt>()
+        val swWithP010Decoder = MediaCodecVideoDecoder(
+            ownershipMachine = SpatialSurfaceOwnershipMachine(),
+            testBackendStarter = null,
+            testCandidateEnumerator = { _, _ -> swOnlyCandidates },
+            testCandidateStarter = { codecName, mime, targetSurface, requestSdrToneMapping ->
+                swWithP010Attempts.add(StartAttempt(codecName, mime, targetSurface, requestSdrToneMapping))
+                FakeCodec2VideoBackend(name = codecName ?: "default")
+            }
+        )
+        try {
+            val configured = swWithP010Decoder.configure(
+                codecName = "av1",
+                videoWidth = 1920,
+                videoHeight = 1080,
+                annexBCsd = null,
+                outputSurface = surface,
+                owner = SurfaceOwnerKind.WINDOW,
+                videoBitDepth = 10,
+                videoColorTransfer = "smpte2084",
+                videoColorPrimaries = "bt2020",
+                videoColorRange = "tv",
+                supportsVulkanP010Import = true
+            )
+            assertTrue(configured)
+            assertFalse(swWithP010Decoder.isImageUploadBridgeActive())
+            assertEquals(1, swWithP010Attempts.size)
+            assertSame(surface, swWithP010Attempts[0].surface)
+        } finally {
+            swWithP010Decoder.close()
+        }
+
+        val hwAndSwCandidates = listOf(
+            VideoCodecCandidate(
+                name = "c2.qti.av1.decoder",
+                isHardwareAccelerated = true,
+                supportsRequiredBitDepth = true,
+                isSecure = false
+            ),
+            VideoCodecCandidate(
+                name = "c2.android.av1-dav1d.decoder",
+                isHardwareAccelerated = false,
+                supportsRequiredBitDepth = true,
+                isSecure = false
+            )
+        )
+        val hwAttempts = mutableListOf<StartAttempt>()
+        val hwDecoder = MediaCodecVideoDecoder(
+            ownershipMachine = SpatialSurfaceOwnershipMachine(),
+            testBackendStarter = null,
+            testCandidateEnumerator = { _, _ -> hwAndSwCandidates },
+            testCandidateStarter = { codecName, mime, targetSurface, requestSdrToneMapping ->
+                hwAttempts.add(StartAttempt(codecName, mime, targetSurface, requestSdrToneMapping))
+                FakeCodec2VideoBackend(name = codecName ?: "default")
+            }
+        )
+        try {
+            val configured = hwDecoder.configure(
+                codecName = "av1",
+                videoWidth = 1920,
+                videoHeight = 1080,
+                annexBCsd = null,
+                outputSurface = surface,
+                owner = SurfaceOwnerKind.WINDOW,
+                videoBitDepth = 10,
+                videoColorTransfer = "smpte2084",
+                videoColorPrimaries = "bt2020",
+                videoColorRange = "tv",
+                supportsVulkanP010Import = false
+            )
+            assertTrue(configured)
+            assertFalse(hwDecoder.isImageUploadBridgeActive())
+            assertEquals("c2.qti.av1.decoder", hwDecoder.currentCodecName())
+            assertEquals(1, hwAttempts.size)
+            assertSame(surface, hwAttempts[0].surface)
+        } finally {
+            hwDecoder.close()
+        }
+
+        val sw8BitAttempts = mutableListOf<StartAttempt>()
+        val sw8BitDecoder = MediaCodecVideoDecoder(
+            ownershipMachine = SpatialSurfaceOwnershipMachine(),
+            testBackendStarter = null,
+            testCandidateEnumerator = { _, _ -> swOnlyCandidates },
+            testCandidateStarter = { codecName, mime, targetSurface, requestSdrToneMapping ->
+                sw8BitAttempts.add(StartAttempt(codecName, mime, targetSurface, requestSdrToneMapping))
+                FakeCodec2VideoBackend(name = codecName ?: "default")
+            }
+        )
+        try {
+            val configured = sw8BitDecoder.configure(
+                codecName = "av1",
+                videoWidth = 1920,
+                videoHeight = 1080,
+                annexBCsd = null,
+                outputSurface = surface,
+                owner = SurfaceOwnerKind.WINDOW,
+                videoBitDepth = 8,
+                supportsVulkanP010Import = false
+            )
+            assertTrue(configured)
+            assertFalse(sw8BitDecoder.isImageUploadBridgeActive())
+            assertEquals(1, sw8BitAttempts.size)
+            assertSame(surface, sw8BitAttempts[0].surface)
+        } finally {
+            sw8BitDecoder.close()
         }
     }
 }

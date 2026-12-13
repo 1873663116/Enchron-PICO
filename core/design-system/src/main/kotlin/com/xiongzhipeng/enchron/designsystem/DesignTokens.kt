@@ -207,11 +207,13 @@ object DesignTokens {
         const val telemetryPollIntervalMs: Long = 1_000L
         const val statusCycleIntervalMs: Long = 1_500L
         val baseLabelFontSize = 12.sp
+        val baseLabelLineHeight = 16.sp
         val labelPillPaddingH: Dp = 10.dp
         val labelPillPaddingV: Dp = 3.dp
         val labelPillCornerRadius: Dp = Radius.small
         val labelForegroundColor: Color = Color.White.copy(alpha = 0.9f)
-        val panoramaPanelSize: Dp = 520.dp
+        val panoramaPanelWidth: Dp = 800.dp
+        val panoramaPanelHeight: Dp = 680.dp
         val foregroundColor: Color = Color.White
         const val glowOpacity: Float = 0.15f
         const val foregroundOpacity: Float = 0.9f

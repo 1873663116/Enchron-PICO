@@ -91,6 +91,25 @@ data class PlaybackQueueItem(
     val progressReporter: PlaybackSessionProgressReporter? = null
 )
 
+data class PlaybackLaunchQueue(
+    val items: List<PlaybackQueueItem>,
+    val startIndex: Int = 0
+) {
+    val targetItem: PlaybackQueueItem?
+        get() = items.getOrNull(startIndex)
+
+    fun withTargetStartPosition(positionUs: Long): PlaybackLaunchQueue {
+        val clamped = positionUs.coerceAtLeast(0L)
+        if (startIndex !in items.indices) return this
+        val updated = items.toMutableList()
+        updated[startIndex] = updated[startIndex].copy(
+            startPositionUs = clamped,
+            resumePositionUs = clamped
+        )
+        return copy(items = updated)
+    }
+}
+
 @Serializable
 data class ViewingStateRecord(
     val mediaId: String,
@@ -765,6 +784,8 @@ data class PlaybackUiState(
         pictureFormat = pipeline.pictureFormat,
         videoWidth = pipeline.metadata.width,
         videoHeight = pipeline.metadata.height,
+        pixelAspectRatioNum = pipeline.metadata.pixelAspectRatioNum,
+        pixelAspectRatioDen = pipeline.metadata.pixelAspectRatioDen,
         externalWidth = externalSession?.width,
         externalHeight = externalSession?.height,
         hasExternalSession = externalSession != null,
@@ -858,6 +879,8 @@ data class PlayerWindowContainerSlice(
     val pictureFormat: VideoPictureFormat = VideoPictureFormat(),
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
+    val pixelAspectRatioNum: Int = 1,
+    val pixelAspectRatioDen: Int = 1,
     val externalWidth: Int? = null,
     val externalHeight: Int? = null,
     val hasExternalSession: Boolean = false,

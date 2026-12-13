@@ -238,6 +238,23 @@ Java_com_xiongzhipeng_enchron_nativemedia_NativeFfmpegBridge_nativeSelectVideoSt
     return enchron_demux_select_video_stream((EnchronDemuxSession *)(intptr_t)handle, (int)streamIndex) ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT void JNICALL
+Java_com_xiongzhipeng_enchron_nativemedia_NativeFfmpegBridge_nativeSetHevcStripMode(
+    JNIEnv *env,
+    jobject thiz,
+    jlong handle,
+    jboolean stripRpuEl,
+    jboolean stripNonBaseLayers
+) {
+    (void)env;
+    (void)thiz;
+    enchron_demux_set_hevc_strip_mode(
+        (EnchronDemuxSession *)(intptr_t)handle,
+        stripRpuEl == JNI_TRUE,
+        stripNonBaseLayers == JNI_TRUE
+    );
+}
+
 JNIEXPORT jbyteArray JNICALL
 Java_com_xiongzhipeng_enchron_nativemedia_NativeFfmpegBridge_nativeGetVideoAnnexBCsd(
     JNIEnv *env,

@@ -375,4 +375,132 @@ class MediaServerClientsTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun preparePlaybackQueueBuildsOrderedEpisodeQueueWithoutExtraSiblingHttpRequests() = runBlocking {
+        val server = MockWebServer()
+        val requestedPaths = mutableListOf<String>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                synchronized(requestedPaths) { requestedPaths.add(path) }
+                return when {
+                    path.contains("/Users/u1/Items/ep-2") -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        {
+                          "Id":"ep-2",
+                          "Name":"Episode 2",
+                          "Type":"Episode",
+                          "SeriesId":"series-9",
+                          "SeriesName":"Show",
+                          "RunTimeTicks":18000000000,
+                          "UserData":{"PlaybackPositionTicks":120000000},
+                          "MediaSources":[
+                            {
+                              "Id":"src-ep-2",
+                              "Name":"1080p",
+                              "Container":"mkv",
+                              "Size":2000000,
+                              "Bitrate":8000000,
+                              "SupportsDirectPlay":true
+                            }
+                          ]
+                        }
+                        """.trimIndent()
+                    )
+                    path.contains("/Items/ep-2/PlaybackInfo") -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        {
+                          "PlaySessionId":"sess-ep-2",
+                          "MediaSources":[
+                            {
+                              "Id":"src-ep-2",
+                              "Name":"1080p",
+                              "Container":"mkv",
+                              "Size":2000000,
+                              "Bitrate":8000000,
+                              "SupportsDirectPlay":true
+                            }
+                          ]
+                        }
+                        """.trimIndent()
+                    )
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        try {
+            val baseUrl = server.url("").toString().trimEnd('/')
+            val credStore = com.xiongzhipeng.enchron.mediasource.InMemoryCredentialStore()
+            val controller = MediaServerController(credentialStore = credStore)
+            val cfg = MediaServerConfig(
+                id = "emby-queue",
+                kind = MediaServerKind.EMBY,
+                displayName = "Test Emby",
+                baseUrl = baseUrl,
+                userId = "u1"
+            )
+            credStore.put(
+                com.xiongzhipeng.enchron.mediasource.StoredCredential(
+                    sourceId = cfg.id,
+                    username = "tester",
+                    accessToken = "tok-q",
+                    userId = "u1"
+                )
+            )
+            val stateField = MediaServerController::class.java.getDeclaredField("_state")
+            stateField.isAccessible = true
+            @Suppress("UNCHECKED_CAST")
+            val stateFlow = stateField.get(controller) as kotlinx.coroutines.flow.MutableStateFlow<MediaServerUiState>
+            stateFlow.value = MediaServerUiState(servers = listOf(cfg), selectedServerId = cfg.id)
+
+            val ep1 = MediaServerItem(
+                id = "ep-1",
+                serverId = cfg.id,
+                serverKind = MediaServerKind.EMBY,
+                title = "Episode 1",
+                kind = MediaServerItemKind.EPISODE,
+                seriesId = "series-9"
+            )
+            val ep2 = MediaServerItem(
+                id = "ep-2",
+                serverId = cfg.id,
+                serverKind = MediaServerKind.EMBY,
+                title = "Episode 2",
+                kind = MediaServerItemKind.EPISODE,
+                seriesId = "series-9"
+            )
+            val ep3 = MediaServerItem(
+                id = "ep-3",
+                serverId = cfg.id,
+                serverKind = MediaServerKind.EMBY,
+                title = "Episode 3",
+                kind = MediaServerItemKind.EPISODE,
+                seriesId = "series-9"
+            )
+
+            val launchQueue = controller.preparePlaybackQueue(
+                targetItem = ep2,
+                siblingItems = listOf(ep1, ep2, ep3)
+            )
+            assertNotNull(launchQueue)
+            assertEquals(3, launchQueue!!.items.size)
+            assertEquals(1, launchQueue.startIndex)
+            assertEquals(listOf("Episode 1", "Episode 2", "Episode 3"), launchQueue.items.map { it.title })
+            assertEquals("emby-queue:ep-2:src-ep-2", launchQueue.targetItem?.id)
+            assertEquals(12_000_000L, launchQueue.targetItem?.resumePositionUs)
+            assertTrue(launchQueue.items.all { it.byteSourceFactory != null })
+
+            val pathsSnapshot = synchronized(requestedPaths) { requestedPaths.toList() }
+            assertTrue(pathsSnapshot.none { it.contains("ep-1") || it.contains("ep-3") })
+
+            val singleQueue = controller.preparePlaybackQueue(targetItem = ep2, siblingItems = emptyList())
+            assertNotNull(singleQueue)
+            assertEquals(1, singleQueue!!.items.size)
+            assertEquals(0, singleQueue.startIndex)
+        } finally {
+            server.shutdown()
+        }
+    }
 }

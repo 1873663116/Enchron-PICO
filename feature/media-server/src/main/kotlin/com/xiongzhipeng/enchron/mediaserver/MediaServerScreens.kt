@@ -86,7 +86,7 @@ import com.xiongzhipeng.enchron.designsystem.LevelContent
 import com.xiongzhipeng.enchron.designsystem.R
 import com.xiongzhipeng.enchron.designsystem.enchronContentPane
 import com.xiongzhipeng.enchron.designsystem.enchronVerticalScroll
-import com.xiongzhipeng.enchron.playback.PlaybackQueueItem
+import com.xiongzhipeng.enchron.playback.PlaybackLaunchQueue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -102,7 +102,7 @@ private data class MediaServerLevelSnapshot(
 @Composable
 fun MediaServerScreen(
     controller: MediaServerController,
-    onPlayItem: (PlaybackQueueItem) -> Unit,
+    onPlayQueue: (PlaybackLaunchQueue) -> Unit,
     modifier: Modifier = Modifier,
     filterKind: MediaServerKind? = null
 ) {
@@ -303,7 +303,12 @@ fun MediaServerScreen(
                     onOpenRelated = { controller.openItemDetail(it) },
                     onPlayTarget = { targetItem, version ->
                         scope.launch {
-                            controller.preparePlaybackQueueItem(targetItem, version)?.let(onPlayItem)
+                            val siblings = if (detailBundle.episodes.any { it.id == targetItem.id }) {
+                                detailBundle.episodes
+                            } else {
+                                emptyList()
+                            }
+                            controller.preparePlaybackQueue(targetItem, version, siblings)?.let(onPlayQueue)
                         }
                     },
                     modifier = Modifier.fillMaxSize()

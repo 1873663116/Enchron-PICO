@@ -3,6 +3,9 @@ package com.xiongzhipeng.enchron
 import android.app.Activity
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.graphics.PixelFormat
+import android.graphics.drawable.ColorDrawable
+import android.os.Bundle
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -108,8 +111,12 @@ import com.xiongzhipeng.enchron.playback.EnvironmentPrefetchOwner
 import com.xiongzhipeng.enchron.playback.EnvironmentSceneRepository
 import com.xiongzhipeng.enchron.playback.ImmersiveCinemaStage
 import com.xiongzhipeng.enchron.playback.MediaOriginKind
+import com.xiongzhipeng.enchron.playback.PlaybackLaunchQueue
 import com.xiongzhipeng.enchron.playback.PlaybackQueueItem
+import com.xiongzhipeng.enchron.playback.PlaybackUserVisibleIssue
+import com.xiongzhipeng.enchron.playback.PlayerWindowGlassPolicy
 import com.xiongzhipeng.enchron.playback.PlayerWindowScreen
+import com.xiongzhipeng.enchron.playback.showsGlass
 import com.xiongzhipeng.enchron.playback.ViewingStateAuthority
 import com.xiongzhipeng.enchron.playback.WindowPlaybackGeometryPolicy
 import kotlinx.coroutines.CoroutineScope
@@ -133,8 +140,29 @@ class EnchronApplication : Application() {
         }
     }
 
+    private fun applyTransparentSpatialWindow(activity: Activity) {
+        activity.window?.setFormat(PixelFormat.TRANSLUCENT)
+        activity.window?.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+        activity.window?.decorView?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+    }
+
     override fun onCreate() {
         super.onCreate()
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                applyTransparentSpatialWindow(activity)
+            }
+
+            override fun onActivityStarted(activity: Activity) {
+                applyTransparentSpatialWindow(activity)
+            }
+
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
         val graph = EnchronAppGraph.get(this)
         graph.startBackgroundPrewarm()
         graph.containerCoordinator.attachToApplication(this)
@@ -205,6 +233,7 @@ class EnchronApplication : Application() {
                 defaultResizeRestriction = ContainerResizeRestriction.UniformResizable
             ) {
                 ObserveSpatialContainerResidency(ContainerKind.PLAYER_WINDOW, graph.containerCoordinator)
+                val paramsUpdater = LocalWindowContainerParamsUpdater.current
                 EnchronTheme(artworkStore = graph.artworkStore) {
                     val residencySlice by remember(graph.containerCoordinator) {
                         graph.containerCoordinator.residencyState
@@ -222,6 +251,13 @@ class EnchronApplication : Application() {
                         graph.playbackRuntime.playerWindowContainerSliceFlow
                     }.collectAsState(
                         initial = graph.playbackRuntime.uiState.value.toPlayerWindowContainerSlice()
+                    )
+                    val showsWindowGlass by remember(graph.playbackRuntime) {
+                        graph.playbackRuntime.uiState
+                            .map { PlayerWindowGlassPolicy.showsGlass(it) }
+                            .distinctUntilChanged()
+                    }.collectAsState(
+                        initial = PlayerWindowGlassPolicy.showsGlass(graph.playbackRuntime.uiState.value)
                     )
                     val activity = LocalContext.current as? Activity
                     var sawActiveWindowSession by remember(activity) {
@@ -242,6 +278,13 @@ class EnchronApplication : Application() {
                             residencySlice.phase == AppResidencyPhase.BROWSING &&
                             !containerSlice.isActive &&
                             !residencySlice.hasActiveSession)
+                    val effectiveShowsWindowGlass = !isOrphan &&
+                        residencySlice.phase != AppResidencyPhase.CLOSING &&
+                        (containerSlice.isActive || residencySlice.hasActiveSession) &&
+                        showsWindowGlass
+                    LaunchedEffect(paramsUpdater, effectiveShowsWindowGlass) {
+                        runCatching { paramsUpdater.toggleMaterialBackground(effectiveShowsWindowGlass) }
+                    }
                     if (isOrphan) {
                         LaunchedEffect(isOrphan, residencySlice.orphanPlayerLaunched) {
                             graph.containerCoordinator.recoverFromOrphanContainer(
@@ -431,7 +474,8 @@ private data class PrimaryTabSpec(
 )
 
 private data class PendingResumeDecision(
-    val queueItem: PlaybackQueueItem,
+    val items: List<PlaybackQueueItem>,
+    val startIndex: Int,
     val savedPositionUs: Long
 )
 
@@ -447,6 +491,13 @@ private fun WindowContainerScope.EnchronBrowseShell(
     val isPlaybackActive by remember(graph.playbackRuntime) {
         graph.playbackRuntime.uiState.map { it.isActive }.distinctUntilChanged()
     }.collectAsState(initial = graph.playbackRuntime.uiState.value.isActive)
+    val browsePlaybackIssue by remember(graph.playbackRuntime) {
+        graph.playbackRuntime.uiState
+            .map { if (!it.isActive) it.activeIssue else null }
+            .distinctUntilChanged()
+    }.collectAsState(
+        initial = graph.playbackRuntime.uiState.value.let { if (!it.isActive) it.activeIssue else null }
+    )
     val activeContainer by graph.containerCoordinator.activeContainer.collectAsState()
     val securityQuestion by graph.connectionSecurityPrompt.questionFlow.collectAsState()
     val layoutDirection = LocalLayoutDirection.current
@@ -611,32 +662,36 @@ private fun WindowContainerScope.EnchronBrowseShell(
         }
     }
 
-    val launchWithPolicy: (PlaybackQueueItem) -> Unit = { queueItem ->
-        val resumePosUs = when (queueItem.viewingStateAuthority) {
-            ViewingStateAuthority.MEDIA_SERVER -> queueItem.resumePositionUs.coerceAtLeast(0L)
-            ViewingStateAuthority.ENCHRON_PERSISTENCE -> {
-                val savedRecord = graph.playbackRuntime.viewingStateStore.get(queueItem.id)
-                savedRecord?.takeIf { !it.watched && it.positionUs > 0L }?.positionUs ?: 0L
+    val launchWithPolicy: (PlaybackLaunchQueue) -> Unit = { launchQueue ->
+        val queueItem = launchQueue.targetItem
+        if (queueItem != null) {
+            val resumePosUs = when (queueItem.viewingStateAuthority) {
+                ViewingStateAuthority.MEDIA_SERVER -> queueItem.resumePositionUs.coerceAtLeast(0L)
+                ViewingStateAuthority.ENCHRON_PERSISTENCE -> {
+                    val savedRecord = graph.playbackRuntime.viewingStateStore.get(queueItem.id)
+                    savedRecord?.takeIf { !it.watched && it.positionUs > 0L }?.positionUs ?: 0L
+                }
             }
-        }
-        if (resumePosUs > 0L && preferences.resumePolicy == ResumePlaybackPolicy.ASK_EVERY_TIME) {
-            pendingResumeDecision = PendingResumeDecision(queueItem, resumePosUs)
-        } else {
-            val effectiveStartUs = when (preferences.resumePolicy) {
-                ResumePlaybackPolicy.ALWAYS_START_OVER -> 0L
-                ResumePlaybackPolicy.ALWAYS_RESUME,
-                ResumePlaybackPolicy.ASK_EVERY_TIME -> resumePosUs
-            }
-            val effectiveItem = queueItem.copy(
-                startPositionUs = effectiveStartUs,
-                resumePositionUs = effectiveStartUs
-            )
-            playbackLaunchScope.launch {
-                isResolvingPlaybackRequest = true
-                try {
-                    openQueueItem(graph, effectiveItem)
-                } finally {
-                    isResolvingPlaybackRequest = false
+            if (resumePosUs > 0L && preferences.resumePolicy == ResumePlaybackPolicy.ASK_EVERY_TIME) {
+                pendingResumeDecision = PendingResumeDecision(
+                    items = launchQueue.items,
+                    startIndex = launchQueue.startIndex,
+                    savedPositionUs = resumePosUs
+                )
+            } else {
+                val effectiveStartUs = when (preferences.resumePolicy) {
+                    ResumePlaybackPolicy.ALWAYS_START_OVER -> 0L
+                    ResumePlaybackPolicy.ALWAYS_RESUME,
+                    ResumePlaybackPolicy.ASK_EVERY_TIME -> resumePosUs
+                }
+                val effectiveQueue = launchQueue.withTargetStartPosition(effectiveStartUs)
+                playbackLaunchScope.launch {
+                    isResolvingPlaybackRequest = true
+                    try {
+                        openQueue(graph, effectiveQueue)
+                    } finally {
+                        isResolvingPlaybackRequest = false
+                    }
                 }
             }
         }
@@ -714,12 +769,14 @@ private fun WindowContainerScope.EnchronBrowseShell(
                                         libraryController = graph.libraryController,
                                         viewingProgressByMediaId = viewingProgressByMediaId,
                                         artworkRevision = artworkRevision,
-                                        onPlayEntry = { entry ->
-                                            val built = buildFileQueueItem(graph, entry)
+                                        onPlayEntry = { entry, siblings ->
+                                            val built = buildFileLaunchQueue(entry, siblings) { candidate ->
+                                                buildFileQueueItem(graph, candidate)
+                                            }
                                             if (built.errorMessage != null) {
                                                 built.errorMessage
                                             } else {
-                                                built.item?.let(launchWithPolicy)
+                                                built.queue?.let(launchWithPolicy)
                                                 null
                                             }
                                         }
@@ -727,17 +784,17 @@ private fun WindowContainerScope.EnchronBrowseShell(
                                     EnchronPrimaryTab.EMBY -> MediaServerScreen(
                                         controller = graph.mediaServerController,
                                         filterKind = MediaServerKind.EMBY,
-                                        onPlayItem = launchWithPolicy
+                                        onPlayQueue = launchWithPolicy
                                     )
                                     EnchronPrimaryTab.PLEX -> MediaServerScreen(
                                         controller = graph.mediaServerController,
                                         filterKind = MediaServerKind.PLEX,
-                                        onPlayItem = launchWithPolicy
+                                        onPlayQueue = launchWithPolicy
                                     )
                                     EnchronPrimaryTab.JELLYFIN -> MediaServerScreen(
                                         controller = graph.mediaServerController,
                                         filterKind = MediaServerKind.JELLYFIN,
-                                        onPlayItem = launchWithPolicy
+                                        onPlayQueue = launchWithPolicy
                                     )
                                     EnchronPrimaryTab.MOONLIGHT -> GameStreamingScreen(
                                         coordinator = graph.moonlightCoordinator,
@@ -841,12 +898,12 @@ private fun WindowContainerScope.EnchronBrowseShell(
                 playbackLaunchScope.launch {
                     isResolvingPlaybackRequest = true
                     try {
-                        openQueueItem(
+                        openQueue(
                             graph,
-                            activeResume.queueItem.copy(
-                                startPositionUs = activeResume.savedPositionUs,
-                                resumePositionUs = activeResume.savedPositionUs
-                            )
+                            PlaybackLaunchQueue(
+                                items = activeResume.items,
+                                startIndex = activeResume.startIndex
+                            ).withTargetStartPosition(activeResume.savedPositionUs)
                         )
                     } finally {
                         isResolvingPlaybackRequest = false
@@ -858,12 +915,12 @@ private fun WindowContainerScope.EnchronBrowseShell(
                 playbackLaunchScope.launch {
                     isResolvingPlaybackRequest = true
                     try {
-                        openQueueItem(
+                        openQueue(
                             graph,
-                            activeResume.queueItem.copy(
-                                startPositionUs = 0L,
-                                resumePositionUs = 0L
-                            )
+                            PlaybackLaunchQueue(
+                                items = activeResume.items,
+                                startIndex = activeResume.startIndex
+                            ).withTargetStartPosition(0L)
                         )
                     } finally {
                         isResolvingPlaybackRequest = false
@@ -873,6 +930,59 @@ private fun WindowContainerScope.EnchronBrowseShell(
             onDismiss = { pendingResumeDecision = null }
         )
     }
+
+    val activeBrowseIssue = browsePlaybackIssue
+    if (activeBrowseIssue != null) {
+        BrowsePlaybackErrorDialog(
+            issue = activeBrowseIssue,
+            onDismiss = { graph.playbackRuntime.dismissIssue() }
+        )
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun BrowsePlaybackErrorDialog(
+    issue: PlaybackUserVisibleIssue,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = issue.title,
+                style = PicoTheme.typography.headlineSmall,
+                color = EnchronVibrant.headlineText
+            )
+        },
+        content = {
+            Text(
+                text = issue.detail,
+                style = PicoTheme.typography.bodyMedium,
+                color = EnchronVibrant.secondaryText,
+                modifier = Modifier.semantics {
+                    testTagsAsResourceId = true
+                    testTag = "PlaybackIssueBanner_${issue.code}"
+                }
+            )
+        },
+        buttons = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { testTagsAsResourceId = true },
+                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.End)
+            ) {
+                Button(
+                    onClick = onDismiss,
+                    colors = EnchronButtonStyles.neutral(),
+                    modifier = Modifier.semantics { testTag = "BrowsePlaybackErrorDismiss" }
+                ) {
+                    Text(text = stringResource(R.string.str_ok_565339))
+                }
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -997,23 +1107,14 @@ private fun ResumePlaybackDecisionDialog(
     )
 }
 
-private fun launchQueueItemAsync(
-    scope: CoroutineScope,
+private suspend fun openQueue(
     graph: EnchronAppGraph,
-    queueItem: PlaybackQueueItem
-) {
-    scope.launch {
-        openQueueItem(graph, queueItem)
-    }
-}
-
-private suspend fun openQueueItem(
-    graph: EnchronAppGraph,
-    queueItem: PlaybackQueueItem
+    queue: PlaybackLaunchQueue
 ): String? {
+    val target = queue.targetItem ?: return "Unable to open playback item."
     val attempt = withContext(Dispatchers.IO) {
         runCatching {
-            graph.playbackRuntime.enqueueAndPlay(listOf(queueItem))
+            graph.playbackRuntime.enqueueAndPlay(queue.items, startIndex = queue.startIndex)
         }
     }
     if (attempt.getOrDefault(false)) {
@@ -1022,13 +1123,52 @@ private suspend fun openQueueItem(
     }
     val issue = graph.playbackRuntime.uiState.value.activeIssue
     if (issue != null) return "${issue.title}. ${issue.detail}"
-    return attempt.exceptionOrNull()?.message ?: "Unable to open ${queueItem.title}."
+    return attempt.exceptionOrNull()?.message ?: "Unable to open ${target.title}."
 }
 
-private data class FileQueueBuildResult(
+internal data class FileQueueBuildResult(
     val item: PlaybackQueueItem? = null,
     val errorMessage: String? = null
 )
+
+internal data class FileLaunchQueueBuildResult(
+    val queue: PlaybackLaunchQueue? = null,
+    val errorMessage: String? = null
+)
+
+internal fun buildFileLaunchQueue(
+    target: MediaFileEntry,
+    siblings: List<MediaFileEntry>,
+    buildItem: (MediaFileEntry) -> FileQueueBuildResult
+): FileLaunchQueueBuildResult {
+    val targetBuilt = buildItem(target)
+    if (targetBuilt.errorMessage != null || targetBuilt.item == null) {
+        return FileLaunchQueueBuildResult(
+            errorMessage = targetBuilt.errorMessage ?: "Unable to open ${target.name}."
+        )
+    }
+    val items = mutableListOf<PlaybackQueueItem>()
+    val seenIds = HashSet<String>(siblings.size)
+    var startIndex = -1
+    for (entry in siblings) {
+        if (entry.isDirectory || !seenIds.add(entry.id)) continue
+        if (entry.id == target.id) {
+            startIndex = items.size
+            items.add(targetBuilt.item)
+        } else {
+            val built = buildItem(entry)
+            if (built.errorMessage == null && built.item != null) {
+                items.add(built.item)
+            }
+        }
+    }
+    val queue = if (startIndex < 0) {
+        PlaybackLaunchQueue(items = listOf(targetBuilt.item), startIndex = 0)
+    } else {
+        PlaybackLaunchQueue(items = items, startIndex = startIndex)
+    }
+    return FileLaunchQueueBuildResult(queue = queue)
+}
 
 private fun buildFileQueueItem(
     graph: EnchronAppGraph,

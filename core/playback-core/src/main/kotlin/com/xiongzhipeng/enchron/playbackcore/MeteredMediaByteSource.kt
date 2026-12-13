@@ -201,9 +201,8 @@ object PlaybackPipelineTransitionPolicy {
         if (hasVideo) {
             if (decodedVideoFrames <= 0L) return false
             if (millisSinceLastVideoFrame >= STARVATION_FRAME_STALL_MS) return true
-            return deliveryLagMs >= STARVATION_LAG_MS &&
-                (millisSinceLastVideoFrame >= STARVATION_LAG_CONFIRM_FRAME_MS ||
-                    pendingReadSeconds >= STARVATION_PENDING_READ_SECONDS)
+            return pendingReadSeconds >= STARVATION_PENDING_READ_SECONDS &&
+                millisSinceLastVideoFrame >= STARVATION_LAG_CONFIRM_FRAME_MS
         }
         return deliveryLagMs >= STARVATION_LAG_MS ||
             pendingReadSeconds >= STARVATION_PENDING_READ_SECONDS
@@ -224,7 +223,7 @@ object PlaybackPipelineTransitionPolicy {
             val advancedFrames = decodedVideoFrames - starvedBaselineDecodedFrames
             return advancedFrames >= STARVATION_RECOVERY_MIN_FRAMES &&
                 millisSinceLastVideoFrame < STARVATION_FRAME_RECOVER_MS &&
-                deliveryLagMs < STARVATION_LAG_EXIT_MS
+                pendingReadSeconds < STARVATION_PENDING_READ_EXIT_SECONDS
         }
         return deliveryLagMs < STARVATION_LAG_EXIT_MS &&
             pendingReadSeconds < STARVATION_PENDING_READ_EXIT_SECONDS

@@ -37,7 +37,8 @@ enum class SurfaceOwnerKind {
 enum class PlaybackFailureKind {
     NONE,
     VIDEO_DECODER_UNAVAILABLE,
-    VIDEO_DECODER_STALLED
+    VIDEO_DECODER_STALLED,
+    VIDEO_DECODE_FAILED
 }
 
 enum class VideoProjectionKind {
@@ -112,7 +113,8 @@ data class VideoPictureFormat(
     val isHdr: Boolean
         get() = dolbyVisionProfile > 0 ||
             colorTransfer.equals("smpte2084", ignoreCase = true) ||
-            colorTransfer.equals("arib-std-b67", ignoreCase = true)
+            colorTransfer.equals("arib-std-b67", ignoreCase = true) ||
+            colorMatrix.equals("ipt-c2", ignoreCase = true)
 
     fun normalized(): VideoPictureFormat {
         return copy(
@@ -207,6 +209,8 @@ data class PlaybackMediaMetadata(
     val durationUs: Long = 0L,
     val width: Int = 0,
     val height: Int = 0,
+    val pixelAspectRatioNum: Int = 1,
+    val pixelAspectRatioDen: Int = 1,
     val fps: Double = 0.0,
     val videoCodec: String = "unknown",
     val pictureFormat: VideoPictureFormat = VideoPictureFormat(),
@@ -216,7 +220,15 @@ data class PlaybackMediaMetadata(
     val bluRayPlaylistId: Int? = null
 ) {
     val naturalAspectRatio: Float
-        get() = if (width > 0 && height > 0) width.toFloat() / height.toFloat() else 16f / 9f
+        get() {
+            if (width <= 0 || height <= 0) return 16f / 9f
+            val sar = if (pixelAspectRatioNum > 0 && pixelAspectRatioDen > 0) {
+                pixelAspectRatioNum.toFloat() / pixelAspectRatioDen.toFloat()
+            } else {
+                1f
+            }
+            return (width.toFloat() * sar) / height.toFloat()
+        }
 }
 
 data class SubtitleOverlayFrame(
@@ -267,6 +279,7 @@ data class PlaybackPipelineSnapshot(
     val droppedVideoFrames: Long = 0L,
     val deliveryLagMs: Long = 0L,
     val activeVideoCodec: String = "",
+    val dynamicRangeMode: String = "",
     val readVideoPackets: Long = 0L,
     val queuedVideoPackets: Long = 0L,
     val lastVideoPacketStatus: String = "",

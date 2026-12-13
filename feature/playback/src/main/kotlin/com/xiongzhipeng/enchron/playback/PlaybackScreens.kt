@@ -1,7 +1,6 @@
 package com.xiongzhipeng.enchron.playback
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -64,6 +63,7 @@ import com.xiongzhipeng.enchron.environment.Vec3f
 import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineStatus
 import com.xiongzhipeng.enchron.playbackcore.SubtitleOverlayFrame
 import com.xiongzhipeng.enchron.playbackcore.SurfaceOwnerKind
+import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
 import kotlinx.coroutines.delay
 import java.util.UUID
 import kotlin.math.abs
@@ -101,8 +101,12 @@ fun PlayerWindowScreen(
     }
     val geometryPolicy = remember(
         state.presentation,
+        state.presentationTransition,
         state.pipeline.metadata.width,
         state.pipeline.metadata.height,
+        state.pipeline.metadata.pixelAspectRatioNum,
+        state.pipeline.metadata.pixelAspectRatioDen,
+        state.pipeline.pictureFormat.projectionKind,
         state.pipeline.pictureFormat.viewPackingKind,
         state.pipeline.pictureFormat.aspectRatioOverride,
         state.externalSession
@@ -134,7 +138,6 @@ fun PlayerWindowScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DesignTokens.Surface.playerBackdrop)
             .onSizeChanged { size ->
                 windowHeightPx = size.height
                 RenderDiagnostics.lastContainerWidthPx = size.width
@@ -299,14 +302,15 @@ private fun SpatialWindowVideoSurface(
     var containerSizePx by remember { mutableStateOf(IntSize.Zero) }
     var spatialContent by remember { mutableStateOf<SpatialViewContent?>(null) }
     var measuredMeters by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+    var measuredSizePx by remember { mutableStateOf(IntSize.Zero) }
     var measuredCenterOffset by remember { mutableStateOf(Vector3(0f, 0f, 0f)) }
     var measuredCornerRadiusMeters by remember { mutableStateOf(DesignTokens.Window.windowCornerRadiusMeters) }
     var dragYawRadians by remember { mutableFloatStateOf(0f) }
     var dragPitchRadians by remember { mutableFloatStateOf(0f) }
     val dragRotationEnabled = surfaceState.dragRotationEnabled
 
-    fun syncPhysicalMetrics(content: SpatialViewContent, sizePx: IntSize) {
-        if (sizePx.width <= 0 || sizePx.height <= 0) return
+    fun syncPhysicalMetrics(content: SpatialViewContent, sizePx: IntSize): Boolean {
+        if (sizePx.width <= 0 || sizePx.height <= 0) return false
         val converted = runCatching {
             content.convertSize(
                 Vector3(sizePx.width.toFloat(), sizePx.height.toFloat(), 0f),
@@ -314,52 +318,82 @@ private fun SpatialWindowVideoSurface(
                 content.localSpatialCoordinateSpace
             )
         }.getOrNull()
-        val availW = converted?.x?.let { abs(it) }?.takeIf { it.isFinite() && it > 0.05f }
-            ?: (sizePx.width / density.density * DesignTokens.Window.dpToMetersScale)
-        val availH = converted?.y?.let { abs(it) }?.takeIf { it.isFinite() && it > 0.05f }
-            ?: (sizePx.height / density.density * DesignTokens.Window.dpToMetersScale)
+        val convertedW = converted?.x?.let { abs(it) }?.takeIf { it.isFinite() && it > 0.05f }
+        val convertedH = converted?.y?.let { abs(it) }?.takeIf { it.isFinite() && it > 0.05f }
+        val hasValidConversion = convertedW != null && convertedH != null
         val prev = measuredMeters
+        val availW: Float
+        val availH: Float
+        if (hasValidConversion) {
+            availW = convertedW
+            availH = convertedH
+            measuredSizePx = sizePx
+        } else {
+            if (prev != null && measuredSizePx == sizePx) {
+                return false
+            }
+            availW = sizePx.width / density.density * DesignTokens.Window.dpToMetersScale
+            availH = sizePx.height / density.density * DesignTokens.Window.dpToMetersScale
+        }
         if (prev == null || abs(prev.first - availW) > 1e-4f || abs(prev.second - availH) > 1e-4f) {
             measuredMeters = availW to availH
         }
-        val convertedCenter = runCatching {
-            content.convertPosition(
-                Vector3(sizePx.width * 0.5f, sizePx.height * 0.5f, 0f),
-                ViewCoordinateSpace.Local,
-                content.localSpatialCoordinateSpace
-            )
-        }.getOrNull()
-        if (convertedCenter != null &&
-            convertedCenter.x.isFinite() &&
-            convertedCenter.y.isFinite() &&
-            convertedCenter.z.isFinite()
-        ) {
-            if (abs(measuredCenterOffset.x - convertedCenter.x) > 1e-4f ||
-                abs(measuredCenterOffset.y - convertedCenter.y) > 1e-4f ||
-                abs(measuredCenterOffset.z - convertedCenter.z) > 1e-4f
-            ) {
-                measuredCenterOffset = convertedCenter
-            }
-        }
-        val panelRadiusPx = with(density) { DesignTokens.Radius.panel.toPx() }
-        val radius = runCatching {
-            abs(
-                content.convertSize(
-                    Vector3(panelRadiusPx, 0f, 0f),
+        if (hasValidConversion) {
+            val convertedCenter = runCatching {
+                content.convertPosition(
+                    Vector3(sizePx.width * 0.5f, sizePx.height * 0.5f, 0f),
                     ViewCoordinateSpace.Local,
                     content.localSpatialCoordinateSpace
-                ).x
-            )
-        }.getOrNull()?.takeIf { it.isFinite() && it > 0f }
-            ?: DesignTokens.Window.windowCornerRadiusMeters
-        if (abs(measuredCornerRadiusMeters - radius) > 1e-4f) {
-            measuredCornerRadiusMeters = radius
+                )
+            }.getOrNull()
+            if (convertedCenter != null &&
+                convertedCenter.x.isFinite() &&
+                convertedCenter.y.isFinite() &&
+                convertedCenter.z.isFinite()
+            ) {
+                if (abs(measuredCenterOffset.x - convertedCenter.x) > 1e-4f ||
+                    abs(measuredCenterOffset.y - convertedCenter.y) > 1e-4f ||
+                    abs(measuredCenterOffset.z - convertedCenter.z) > 1e-4f
+                ) {
+                    measuredCenterOffset = convertedCenter
+                }
+            }
+            val panelRadiusPx = with(density) { DesignTokens.Radius.panel.toPx() }
+            val radius = runCatching {
+                abs(
+                    content.convertSize(
+                        Vector3(panelRadiusPx, 0f, 0f),
+                        ViewCoordinateSpace.Local,
+                        content.localSpatialCoordinateSpace
+                    ).x
+                )
+            }.getOrNull()?.takeIf { it.isFinite() && it > 0f }
+                ?: DesignTokens.Window.windowCornerRadiusMeters
+            if (abs(measuredCornerRadiusMeters - radius) > 1e-4f) {
+                measuredCornerRadiusMeters = radius
+            }
         }
+        return hasValidConversion
     }
 
-    LaunchedEffect(spatialContent, containerSizePx, density) {
+    LaunchedEffect(
+        spatialContent,
+        containerSizePx,
+        density,
+        surfaceState.windowRigGeneration,
+        surfaceState.presentation
+    ) {
         val content = spatialContent ?: return@LaunchedEffect
-        syncPhysicalMetrics(content, containerSizePx)
+        if (containerSizePx.width <= 0 || containerSizePx.height <= 0) return@LaunchedEffect
+        val valid = syncPhysicalMetrics(content, containerSizePx)
+        if (!valid || surfaceState.windowRigGeneration > 0L) {
+            delay(160L)
+            val settled = syncPhysicalMetrics(content, containerSizePx)
+            if (!settled) {
+                delay(320L)
+                syncPhysicalMetrics(content, containerSizePx)
+            }
+        }
     }
 
     key(surfaceState.windowRigGeneration) {
@@ -712,12 +746,40 @@ fun ImmersiveCinemaStage(
         }
     }
 
+    val stageScreenAspectRatio = remember(
+        state.externalSession,
+        state.pipeline.metadata.width,
+        state.pipeline.metadata.height,
+        state.pipeline.metadata.pixelAspectRatioNum,
+        state.pipeline.metadata.pixelAspectRatioDen,
+        state.pipeline.pictureFormat.viewPackingKind,
+        state.pipeline.pictureFormat.aspectRatioOverride
+    ) {
+        val external = state.externalSession
+        if (external != null) {
+            WindowPlaybackLayout.forVideo(
+                width = external.width,
+                height = external.height,
+                viewPackingKind = VideoViewPackingKind.MONO
+            ).safeAspectRatio
+        } else {
+            WindowPlaybackLayout.forVideo(
+                width = state.pipeline.metadata.width,
+                height = state.pipeline.metadata.height,
+                viewPackingKind = state.pipeline.pictureFormat.viewPackingKind,
+                aspectRatioOverride = state.pipeline.pictureFormat.aspectRatioOverride,
+                pixelAspectRatioNum = state.pipeline.metadata.pixelAspectRatioNum,
+                pixelAspectRatioDen = state.pipeline.metadata.pixelAspectRatioDen
+            ).safeAspectRatio
+        }
+    }
+
     LaunchedEffect(
         effectiveStagePresentation,
         state.environment,
         state.appearance,
         state.pipeline.pictureFormat,
-        state.pipeline.metadata.naturalAspectRatio,
+        stageScreenAspectRatio,
         state.reflectionLod,
         state.reflectionGain,
         state.dockedHeightMeters,
@@ -743,7 +805,7 @@ fun ImmersiveCinemaStage(
                 pictureFormat = state.pipeline.pictureFormat,
                 reflectionLod = state.reflectionLod,
                 reflectionGain = state.reflectionGain,
-                aspectRatio = state.pipeline.metadata.naturalAspectRatio,
+                aspectRatio = stageScreenAspectRatio,
                 stageDistanceMeters = state.dockedDistanceMeters,
                 stageViewerHeightMeters = state.dockedHeightMeters,
                 stageElevationDegrees = state.dockedElevationDegrees,
@@ -874,8 +936,10 @@ fun ImmersiveCinemaStage(
     }
     val immersiveLoadingSizePx = remember(density) {
         with(density) {
-            val side = DesignTokens.LoadingSpinner.panoramaPanelSize.roundToPx()
-            IntSize(side, side)
+            IntSize(
+                DesignTokens.LoadingSpinner.panoramaPanelWidth.roundToPx(),
+                DesignTokens.LoadingSpinner.panoramaPanelHeight.roundToPx()
+            )
         }
     }
 

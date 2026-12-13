@@ -1232,6 +1232,7 @@ object DebugProbeServer {
             pbObj.put("formatPreferenceCount", graph.playbackRuntime.formatPreferenceStore.allRecords().size)
             pbObj.put("isHdr", p.pictureFormat.isHdr)
             pbObj.put("dolbyVisionProfile", p.pictureFormat.dolbyVisionProfile)
+            pbObj.put("dynamicRangeMode", p.dynamicRangeMode)
             pbObj.put("renderPath", com.xiongzhipeng.enchron.playback.RenderDiagnostics.lastRenderPath)
             pbObj.put("windowContainerWidthPx", com.xiongzhipeng.enchron.playback.RenderDiagnostics.lastContainerWidthPx)
             pbObj.put("windowContainerHeightPx", com.xiongzhipeng.enchron.playback.RenderDiagnostics.lastContainerHeightPx)

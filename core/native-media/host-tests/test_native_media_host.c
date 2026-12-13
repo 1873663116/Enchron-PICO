@@ -1005,6 +1005,7 @@ static void test_ffmpeg_probe_demux_audio_seek_and_custom_io(void) {
 
     char *probe = enchron_demux_probe_json_alloc(s);
     CHECK(probe != NULL && strstr(probe, "\"VIDEO\"") != NULL && strstr(probe, "\"AUDIO\"") != NULL, "probe json missing VIDEO/AUDIO streams");
+    CHECK(strstr(probe, "\"sarNum\":") != NULL && strstr(probe, "\"sarDen\":") != NULL, "probe json missing sarNum/sarDen fields");
     free(probe);
 
     CHECK(enchron_demux_select_video_stream(s, 0), "select video stream 0 failed");
@@ -1589,6 +1590,396 @@ static void test_bluray_multi_clip_playlist_ep_map_burst_seek(void) {
     enchron_demux_close(bs);
 }
 
+static void inspect_hevc_annexb_nalus(
+    const uint8_t *buf,
+    int len,
+    int *base_count_out,
+    int *non_base_layer_count_out,
+    int *rpu_el_count_out,
+    bool *saw_irap_out
+) {
+    int base_count = 0;
+    int non_base_layer_count = 0;
+    int rpu_el_count = 0;
+    bool saw_irap = false;
+    int pos = 0;
+    while (pos + 2 < len) {
+        int sc_len = 0;
+        if (buf[pos] == 0 && buf[pos + 1] == 0 && buf[pos + 2] == 1) {
+            sc_len = 3;
+        } else if (pos + 3 < len && buf[pos] == 0 && buf[pos + 1] == 0 && buf[pos + 2] == 0 && buf[pos + 3] == 1) {
+            sc_len = 4;
+        } else {
+            pos++;
+            continue;
+        }
+        int hdr = pos + sc_len;
+        int next = hdr;
+        while (next + 2 < len) {
+            if (buf[next] == 0 && buf[next + 1] == 0 &&
+                (buf[next + 2] == 1 || (next + 3 < len && buf[next + 2] == 0 && buf[next + 3] == 1))) {
+                break;
+            }
+            next++;
+        }
+        if (next + 2 >= len) {
+            next = len;
+        }
+        if (next - hdr >= 2) {
+            uint8_t h0 = buf[hdr];
+            uint8_t h1 = buf[hdr + 1];
+            int nal_type = (h0 >> 1) & 0x3F;
+            int layer_id = ((h0 & 0x01) << 5) | ((h1 >> 3) & 0x1F);
+            if (layer_id > 0) {
+                non_base_layer_count++;
+            } else if (nal_type == 62 || nal_type == 63) {
+                rpu_el_count++;
+            } else {
+                base_count++;
+                if (nal_type >= 16 && nal_type <= 21) {
+                    saw_irap = true;
+                }
+            }
+        }
+        pos = next;
+    }
+    if (base_count_out) *base_count_out = base_count;
+    if (non_base_layer_count_out) *non_base_layer_count_out = non_base_layer_count;
+    if (rpu_el_count_out) *rpu_el_count_out = rpu_el_count;
+    if (saw_irap_out) *saw_irap_out = saw_irap;
+}
+
+static void verify_hevc_annexb_only_base_layer(const uint8_t *buf, int len, int *nalu_count_out, bool *saw_irap_out) {
+    int base_count = 0;
+    int non_base_layer_count = 0;
+    int rpu_el_count = 0;
+    bool saw_irap = false;
+    inspect_hevc_annexb_nalus(buf, len, &base_count, &non_base_layer_count, &rpu_el_count, &saw_irap);
+    CHECK(non_base_layer_count == 0, "unexpected non-base HEVC nuh_layer_id > 0 after stripping");
+    CHECK(rpu_el_count == 0, "unexpected Dolby Vision UNSPEC62/63 NALU after stripping");
+    if (nalu_count_out) *nalu_count_out = base_count;
+    if (saw_irap_out) *saw_irap_out = saw_irap;
+}
+
+static void test_hevc_strip_non_base_annexb(void) {
+    const uint8_t mixed[] = {
+        0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0xAA, 0xBB,
+        0x00, 0x00, 0x01,       0x42, 0x01, 0xCC,
+        0x00, 0x00, 0x00, 0x01, 0x44, 0x01, 0xDD,
+        0x00, 0x00, 0x01,       0x4E, 0x01, 0xEE,
+        0x00, 0x00, 0x00, 0x01, 0x42, 0x09, 0x11, 0x22,
+        0x00, 0x00, 0x01,       0x44, 0x09, 0x33,
+        0x00, 0x00, 0x00, 0x01, 0x27, 0x01, 0x44, 0x55,
+        0x00, 0x00, 0x00, 0x01, 0x26, 0x01, 0x66, 0x77, 0x88,
+        0x00, 0x00, 0x01,       0x26, 0x09, 0x99, 0xAA,
+        0x00, 0x00, 0x00, 0x01, 0x7C, 0x01, 0xBB, 0xCC,
+        0x00, 0x00, 0x01,       0x7E, 0x01, 0xDD, 0xEE
+    };
+    const uint8_t expected_rpu_only[] = {
+        0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0xAA, 0xBB,
+        0x00, 0x00, 0x01,       0x42, 0x01, 0xCC,
+        0x00, 0x00, 0x00, 0x01, 0x44, 0x01, 0xDD,
+        0x00, 0x00, 0x01,       0x4E, 0x01, 0xEE,
+        0x00, 0x00, 0x00, 0x01, 0x42, 0x09, 0x11, 0x22,
+        0x00, 0x00, 0x01,       0x44, 0x09, 0x33,
+        0x00, 0x00, 0x00, 0x01, 0x27, 0x01, 0x44, 0x55,
+        0x00, 0x00, 0x00, 0x01, 0x26, 0x01, 0x66, 0x77, 0x88,
+        0x00, 0x00, 0x01,       0x26, 0x09, 0x99, 0xAA
+    };
+    const uint8_t expected_layers_only[] = {
+        0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0xAA, 0xBB,
+        0x00, 0x00, 0x01,       0x42, 0x01, 0xCC,
+        0x00, 0x00, 0x00, 0x01, 0x44, 0x01, 0xDD,
+        0x00, 0x00, 0x01,       0x4E, 0x01, 0xEE,
+        0x00, 0x00, 0x00, 0x01, 0x26, 0x01, 0x66, 0x77, 0x88,
+        0x00, 0x00, 0x00, 0x01, 0x7C, 0x01, 0xBB, 0xCC,
+        0x00, 0x00, 0x01,       0x7E, 0x01, 0xDD, 0xEE
+    };
+    const uint8_t expected_both[] = {
+        0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0xAA, 0xBB,
+        0x00, 0x00, 0x01,       0x42, 0x01, 0xCC,
+        0x00, 0x00, 0x00, 0x01, 0x44, 0x01, 0xDD,
+        0x00, 0x00, 0x01,       0x4E, 0x01, 0xEE,
+        0x00, 0x00, 0x00, 0x01, 0x26, 0x01, 0x66, 0x77, 0x88
+    };
+
+    uint8_t work[sizeof(mixed)];
+
+    memcpy(work, mixed, sizeof(mixed));
+    int len_none = enchron_strip_hevc_non_base_annexb(work, (int)sizeof(work), false, false);
+    CHECK(len_none == (int)sizeof(mixed), "(false, false) must keep exact buffer length");
+    CHECK(memcmp(work, mixed, sizeof(mixed)) == 0, "(false, false) must not modify buffer");
+
+    memcpy(work, mixed, sizeof(mixed));
+    int len_rpu = enchron_strip_hevc_non_base_annexb(work, (int)sizeof(work), true, false);
+    CHECK(len_rpu == (int)sizeof(expected_rpu_only), "(true, false) stripped length mismatch");
+    CHECK(memcmp(work, expected_rpu_only, sizeof(expected_rpu_only)) == 0, "(true, false) payload mismatch");
+
+    memcpy(work, mixed, sizeof(mixed));
+    int len_layers = enchron_strip_hevc_non_base_annexb(work, (int)sizeof(work), false, true);
+    CHECK(len_layers == (int)sizeof(expected_layers_only), "(false, true) stripped length mismatch");
+    CHECK(memcmp(work, expected_layers_only, sizeof(expected_layers_only)) == 0, "(false, true) payload mismatch");
+
+    memcpy(work, mixed, sizeof(mixed));
+    int len_both = enchron_strip_hevc_non_base_annexb(work, (int)sizeof(work), true, true);
+    CHECK(len_both == (int)sizeof(expected_both), "(true, true) stripped length mismatch");
+    CHECK(memcmp(work, expected_both, sizeof(expected_both)) == 0, "(true, true) payload mismatch");
+
+    uint8_t rpu_and_el_only[] = {
+        0x00, 0x00, 0x00, 0x01, 0x7C, 0x01, 0x01, 0x02,
+        0x00, 0x00, 0x01,       0x7E, 0x01, 0x03, 0x04,
+        0x00, 0x00, 0x00, 0x01, 0x26, 0x09, 0x05
+    };
+    CHECK(enchron_strip_hevc_non_base_annexb(rpu_and_el_only, (int)sizeof(rpu_and_el_only), true, true) == 0,
+          "RPU/EL/layer-1-only buffer must strip to 0 bytes");
+
+    uint8_t clean_only[] = {
+        0x00, 0x00, 0x00, 0x01, 0x26, 0x01, 0x10, 0x20, 0x30
+    };
+    uint8_t clean_copy[sizeof(clean_only)];
+    memcpy(clean_copy, clean_only, sizeof(clean_only));
+    CHECK(enchron_strip_hevc_non_base_annexb(clean_copy, (int)sizeof(clean_copy), true, true) == (int)sizeof(clean_only),
+          "clean base-layer buffer length must stay unchanged");
+    CHECK(memcmp(clean_copy, clean_only, sizeof(clean_only)) == 0,
+          "clean base-layer buffer bytes must stay unchanged");
+
+    uint8_t non_annexb[] = { 0x12, 0x34, 0x56, 0x78 };
+    CHECK(enchron_strip_hevc_non_base_annexb(non_annexb, (int)sizeof(non_annexb), true, true) == (int)sizeof(non_annexb),
+          "non-Annex-B buffer must remain untouched");
+}
+
+static double parse_first_video_fps(const char *probe) {
+    if (!probe) {
+        return 0.0;
+    }
+    const char *v = strstr(probe, "\"category\":\"VIDEO\"");
+    if (!v) {
+        return 0.0;
+    }
+    const char *f = strstr(v, "\"fps\":");
+    if (!f) {
+        return 0.0;
+    }
+    return strtod(f + 6, NULL);
+}
+
+static void test_ffmpeg_dv_dav1_normalization_mvhevc_strip_and_fast_mov_open(void) {
+    uint8_t *pkt_buf = (uint8_t *)malloc(4 * 1024 * 1024);
+    CHECK(pkt_buf != NULL, "alloc pkt_buf failed");
+
+    const char *dav1_path =
+        "/Volumes/Cortisol/DevSpace/EnchronWorkspace/TestMedia/Samples/DynamicRange/DolbyVision/Profile10/OfficialDolby/P10.0/media-video-dav1-dav1-1.mp4";
+    if (access(dav1_path, R_OK) == 0) {
+        EnchronDemuxSession *s = enchron_demux_open_path(dav1_path);
+        CHECK(s != NULL, "failed to open DV P10.0 dav1 MP4");
+        char *probe = enchron_demux_probe_json_alloc(s);
+        CHECK(probe != NULL, "dav1 probe json null");
+        CHECK(strstr(probe, "\"codecName\":\"av1\"") != NULL, "dav1 stream must normalize to av1");
+        CHECK(strstr(probe, "\"codecTag\":\"dav1\"") != NULL, "dav1 stream must report codecTag dav1");
+        CHECK(strstr(probe, "\"dolbyVisionProfile\":10") != NULL, "dav1 stream must report dolbyVisionProfile 10");
+        CHECK(strstr(probe, "\"dolbyVisionLevel\":") != NULL && strstr(probe, "\"dolbyVisionLevel\":0") == NULL,
+              "dav1 stream must report positive dolbyVisionLevel");
+        CHECK(strstr(probe, "\"dolbyVisionRpuPresent\":true") != NULL, "dav1 stream must report dolbyVisionRpuPresent true");
+        CHECK(strstr(probe, "\"dolbyVisionBlPresent\":true") != NULL, "dav1 stream must report dolbyVisionBlPresent true");
+        CHECK(strstr(probe, "\"colorPrimaries\":\"bt2020\"") != NULL, "dav1 stream must preserve bt2020 primaries");
+        CHECK(strstr(probe, "\"colorTransfer\":\"smpte2084\"") != NULL, "dav1 stream must preserve smpte2084 transfer");
+        CHECK(fabs(parse_first_video_fps(probe) - 25.0) < 0.1, "dav1 stream must preserve 25 fps");
+        free(probe);
+        CHECK(enchron_demux_select_video_stream(s, 0), "select dav1 video stream failed");
+        int64_t vmeta[7] = {0};
+        int rc = enchron_demux_read_video_packet(s, pkt_buf, 4 * 1024 * 1024, vmeta);
+        CHECK(rc == 0 && vmeta[0] > 0, "dav1 first video packet read failed");
+        enchron_demux_close(s);
+    }
+
+    const char *mvhevc_path =
+        "/Volumes/Cortisol/DevSpace/EnchronWorkspace/TestMedia/Samples/DynamicRange/DolbyVision/Profile20/Apple-Streaming-Examples/3D-example.mp4";
+    if (access(mvhevc_path, R_OK) == 0) {
+        EnchronDemuxSession *s = enchron_demux_open_path(mvhevc_path);
+        CHECK(s != NULL, "failed to open DV P20 MV-HEVC 3D-example.mp4");
+        char *probe = enchron_demux_probe_json_alloc(s);
+        CHECK(probe != NULL, "3D-example probe json null");
+        CHECK(strstr(probe, "\"codecName\":\"hevc\"") != NULL, "3D-example must report hevc video");
+        CHECK(strstr(probe, "\"codecTag\":\"dvh1\"") != NULL, "3D-example must report codecTag dvh1");
+        CHECK(strstr(probe, "\"bitsPerSample\":10") != NULL, "3D-example must preserve 10-bit depth");
+        CHECK(strstr(probe, "\"colorPrimaries\":\"bt2020\"") != NULL, "3D-example must preserve bt2020 primaries");
+        CHECK(strstr(probe, "\"colorTransfer\":\"smpte2084\"") != NULL, "3D-example must preserve smpte2084 transfer");
+        CHECK(strstr(probe, "\"colorMatrix\":\"ipt-c2\"") != NULL, "3D-example must preserve ipt-c2 matrix");
+        CHECK(fabs(parse_first_video_fps(probe) - 24.0) < 0.1, "3D-example must preserve 24 fps");
+        free(probe);
+
+        CHECK(enchron_demux_select_video_stream(s, 0), "select 3D-example video stream 0 failed");
+        int csd_unstripped_size = 0;
+        uint8_t *csd_unstripped = enchron_demux_copy_video_annexb_csd_alloc(s, &csd_unstripped_size);
+        CHECK(csd_unstripped != NULL && csd_unstripped_size > 4, "3D-example unstripped Annex-B CSD missing");
+        int csd_base = 0;
+        int csd_non_base = 0;
+        int csd_rpu = 0;
+        inspect_hevc_annexb_nalus(csd_unstripped, csd_unstripped_size, &csd_base, &csd_non_base, &csd_rpu, NULL);
+        CHECK(csd_base >= 3, "3D-example default CSD must keep base VPS/SPS/PPS");
+        free(csd_unstripped);
+
+        int default_non_base_total = 0;
+        int default_rpu_total = 0;
+        for (int f = 0; f < 5; ++f) {
+            int64_t vmeta[7] = {0};
+            int rc = enchron_demux_read_video_packet(s, pkt_buf, 4 * 1024 * 1024, vmeta);
+            CHECK(rc == 0 && vmeta[0] > 4, "3D-example default video packet read failed");
+            int base_cnt = 0;
+            int non_base_cnt = 0;
+            int rpu_cnt = 0;
+            inspect_hevc_annexb_nalus(pkt_buf, (int)vmeta[0], &base_cnt, &non_base_cnt, &rpu_cnt, NULL);
+            CHECK(base_cnt > 0, "3D-example default packet must contain base NALUs");
+            default_non_base_total += non_base_cnt;
+            default_rpu_total += rpu_cnt;
+        }
+        CHECK(default_non_base_total > 0, "3D-example default mode must preserve nuh_layer_id > 0 NALUs");
+        CHECK(default_rpu_total > 0, "3D-example default mode must preserve Dolby Vision NAL 62/63");
+
+        enchron_demux_set_hevc_strip_mode(s, true, true);
+        int csd_size = 0;
+        uint8_t *csd = enchron_demux_copy_video_annexb_csd_alloc(s, &csd_size);
+        CHECK(csd != NULL && csd_size > 4, "3D-example stripped Annex-B CSD missing");
+        CHECK(csd_size <= csd_unstripped_size, "3D-example stripped CSD must not exceed unstripped CSD");
+        int csd_nalus = 0;
+        verify_hevc_annexb_only_base_layer(csd, csd_size, &csd_nalus, NULL);
+        CHECK(csd_nalus >= 3, "3D-example stripped CSD must keep base VPS/SPS/PPS");
+        free(csd);
+
+        CHECK(enchron_demux_seek(s, 0, 2), "3D-example seek back to 0 failed");
+        for (int f = 0; f < 5; ++f) {
+            int64_t vmeta[7] = {0};
+            int rc = enchron_demux_read_video_packet(s, pkt_buf, 4 * 1024 * 1024, vmeta);
+            CHECK(rc == 0 && vmeta[0] > 4, "3D-example stripped video packet read failed");
+            int nalu_count = 0;
+            bool saw_irap = false;
+            verify_hevc_annexb_only_base_layer(pkt_buf, (int)vmeta[0], &nalu_count, &saw_irap);
+            CHECK(nalu_count > 0, "3D-example stripped packet must contain base-layer NALUs");
+            if (f == 0) {
+                CHECK(saw_irap, "3D-example frame 0 must preserve base-layer IRAP NALU");
+            }
+        }
+        enchron_demux_close(s);
+    }
+
+    const char *cm4_p5_path =
+        "/Volumes/Cortisol/DevSpace/EnchronWorkspace/TestMedia/Samples/DynamicRange/DolbyVision/Dolby Vision Profile 5_8.1 Test/CM4_L3L8_Test_with_CM29_fallback_IPT_P5.mp4";
+    if (access(cm4_p5_path, R_OK) == 0) {
+        EnchronDemuxSession *s = enchron_demux_open_path(cm4_p5_path);
+        CHECK(s != NULL, "failed to open CM4_L3L8_Test_with_CM29_fallback_IPT_P5.mp4");
+        char *probe = enchron_demux_probe_json_alloc(s);
+        CHECK(probe != NULL, "CM4 P5 probe json null");
+        CHECK(strstr(probe, "\"codecTag\":\"dvh1\"") != NULL, "CM4 P5 must report codecTag dvh1");
+        CHECK(strstr(probe, "\"dolbyVisionProfile\":5") != NULL, "CM4 P5 must report dolbyVisionProfile 5");
+        CHECK(strstr(probe, "\"dolbyVisionLevel\":9") != NULL, "CM4 P5 must report dolbyVisionLevel 9");
+        CHECK(strstr(probe, "\"dolbyVisionRpuPresent\":true") != NULL, "CM4 P5 must report dolbyVisionRpuPresent true");
+        CHECK(strstr(probe, "\"dolbyVisionBlPresent\":true") != NULL, "CM4 P5 must report dolbyVisionBlPresent true");
+        free(probe);
+
+        CHECK(enchron_demux_select_video_stream(s, 0), "select CM4 P5 video stream 0 failed");
+        int default_rpu_total = 0;
+        for (int f = 0; f < 5; ++f) {
+            int64_t vmeta[7] = {0};
+            int rc = enchron_demux_read_video_packet(s, pkt_buf, 4 * 1024 * 1024, vmeta);
+            CHECK(rc == 0 && vmeta[0] > 4, "CM4 P5 default packet read failed");
+            int base_cnt = 0;
+            int non_base_cnt = 0;
+            int rpu_cnt = 0;
+            inspect_hevc_annexb_nalus(pkt_buf, (int)vmeta[0], &base_cnt, &non_base_cnt, &rpu_cnt, NULL);
+            CHECK(base_cnt > 0, "CM4 P5 default packet must contain base NALUs");
+            default_rpu_total += rpu_cnt;
+        }
+        CHECK(default_rpu_total > 0, "CM4 P5 default mode must preserve Dolby Vision NAL 62");
+
+        enchron_demux_set_hevc_strip_mode(s, true, true);
+        CHECK(enchron_demux_seek(s, 0, 2), "CM4 P5 seek back to 0 failed");
+        for (int f = 0; f < 5; ++f) {
+            int64_t vmeta[7] = {0};
+            int rc = enchron_demux_read_video_packet(s, pkt_buf, 4 * 1024 * 1024, vmeta);
+            CHECK(rc == 0 && vmeta[0] > 4, "CM4 P5 stripped packet read failed");
+            int nalu_count = 0;
+            verify_hevc_annexb_only_base_layer(pkt_buf, (int)vmeta[0], &nalu_count, NULL);
+            CHECK(nalu_count > 0, "CM4 P5 stripped packet must keep base NALUs");
+        }
+        enchron_demux_close(s);
+    }
+
+    const char *hdr10_path =
+        "/Volumes/Cortisol/DevSpace/EnchronWorkspace/TestMedia/Samples/DynamicRange/HDR10/HDR10.MP4";
+    if (access(hdr10_path, R_OK) == 0) {
+        EnchronDemuxSession *s = enchron_demux_open_path(hdr10_path);
+        CHECK(s != NULL, "failed to open HDR10.MP4");
+        char *probe = enchron_demux_probe_json_alloc(s);
+        CHECK(probe != NULL, "HDR10 probe json null");
+        CHECK(strstr(probe, "\"bitsPerSample\":10") != NULL, "HDR10.MP4 must preserve 10-bit depth");
+        CHECK(strstr(probe, "\"colorPrimaries\":\"bt2020\"") != NULL, "HDR10.MP4 must preserve bt2020 primaries");
+        CHECK(strstr(probe, "\"colorTransfer\":\"smpte2084\"") != NULL, "HDR10.MP4 must preserve smpte2084 transfer");
+        CHECK(strstr(probe, "\"colorMatrix\":\"bt2020nc\"") != NULL, "HDR10.MP4 must preserve bt2020nc matrix");
+        CHECK(fabs(parse_first_video_fps(probe) - 59.94) < 0.1, "HDR10.MP4 must preserve 59.94 fps");
+        free(probe);
+        enchron_demux_close(s);
+    }
+
+    const char *p81_path =
+        "/Volumes/Cortisol/DevSpace/EnchronWorkspace/TestMedia/Samples/DynamicRange/DolbyVision/HD/Patterns_Of_Nature_HDR10-P8.1_HD_24_H265-2Mbps_DD+JOC-768Kbps.mp4";
+    if (access(p81_path, R_OK) == 0) {
+        EnchronDemuxSession *s = enchron_demux_open_path(p81_path);
+        CHECK(s != NULL, "failed to open Patterns_Of_Nature P8.1 MP4");
+        char *probe = enchron_demux_probe_json_alloc(s);
+        CHECK(probe != NULL, "Patterns_Of_Nature P8.1 probe json null");
+        CHECK(strstr(probe, "\"dolbyVisionProfile\":8") != NULL, "Patterns_Of_Nature P8.1 must report DV profile 8");
+        CHECK(strstr(probe, "\"dolbyVisionCrossCompatibilityId\":1") != NULL, "Patterns_Of_Nature P8.1 must report compat id 1");
+        CHECK(strstr(probe, "\"bitsPerSample\":10") != NULL, "Patterns_Of_Nature P8.1 must preserve 10-bit depth");
+        CHECK(strstr(probe, "\"colorPrimaries\":\"bt2020\"") != NULL, "Patterns_Of_Nature P8.1 must preserve bt2020 primaries");
+        CHECK(strstr(probe, "\"colorTransfer\":\"smpte2084\"") != NULL, "Patterns_Of_Nature P8.1 must preserve smpte2084 transfer");
+        CHECK(fabs(parse_first_video_fps(probe) - 24.0) < 0.1, "Patterns_Of_Nature P8.1 must preserve 24 fps");
+        free(probe);
+        CHECK(enchron_demux_select_video_stream(s, 0), "select Patterns_Of_Nature P8.1 video stream failed");
+        enchron_demux_set_hevc_strip_mode(s, true, true);
+        for (int f = 0; f < 3; ++f) {
+            int64_t vmeta[7] = {0};
+            int rc = enchron_demux_read_video_packet(s, pkt_buf, 4 * 1024 * 1024, vmeta);
+            CHECK(rc == 0 && vmeta[0] > 4, "Patterns_Of_Nature P8.1 packet read failed");
+            int nalu_count = 0;
+            verify_hevc_annexb_only_base_layer(pkt_buf, (int)vmeta[0], &nalu_count, NULL);
+            CHECK(nalu_count > 0, "Patterns_Of_Nature P8.1 stripped packet must have base NALUs");
+        }
+        enchron_demux_close(s);
+    }
+
+    const char *p5_path =
+        "/Volumes/Cortisol/DevSpace/EnchronWorkspace/TestMedia/Samples/DynamicRange/DolbyVision/HD/Patterns_Of_Nature_DoVi_24_P5_HD_HEVC-2mbps_DD+JOC-768kbps_iOS.mp4";
+    if (access(p5_path, R_OK) == 0) {
+        EnchronDemuxSession *s = enchron_demux_open_path(p5_path);
+        CHECK(s != NULL, "failed to open Patterns_Of_Nature P5 MP4");
+        char *probe = enchron_demux_probe_json_alloc(s);
+        CHECK(probe != NULL, "Patterns_Of_Nature P5 probe json null");
+        CHECK(strstr(probe, "\"dolbyVisionProfile\":5") != NULL, "Patterns_Of_Nature P5 must report DV profile 5");
+        CHECK(strstr(probe, "\"bitsPerSample\":10") != NULL, "Patterns_Of_Nature P5 must preserve 10-bit depth");
+        CHECK(fabs(parse_first_video_fps(probe) - 24.0) < 0.1, "Patterns_Of_Nature P5 must preserve 24 fps");
+        free(probe);
+        enchron_demux_close(s);
+    }
+
+    const char *p84_path =
+        "/Volumes/Cortisol/DevSpace/EnchronWorkspace/TestMedia/Samples/DynamicRange/DolbyVision/HD/Patterns_Of_Nature_HLG-P8.4_HD_24_H265-2Mbps_DD+JOC-768Kbps.mp4";
+    if (access(p84_path, R_OK) == 0) {
+        EnchronDemuxSession *s = enchron_demux_open_path(p84_path);
+        CHECK(s != NULL, "failed to open Patterns_Of_Nature P8.4 MP4");
+        char *probe = enchron_demux_probe_json_alloc(s);
+        CHECK(probe != NULL, "Patterns_Of_Nature P8.4 probe json null");
+        CHECK(strstr(probe, "\"dolbyVisionProfile\":8") != NULL, "Patterns_Of_Nature P8.4 must report DV profile 8");
+        CHECK(strstr(probe, "\"dolbyVisionCrossCompatibilityId\":4") != NULL, "Patterns_Of_Nature P8.4 must report compat id 4");
+        CHECK(strstr(probe, "\"bitsPerSample\":10") != NULL, "Patterns_Of_Nature P8.4 must preserve 10-bit depth");
+        CHECK(strstr(probe, "\"colorTransfer\":\"arib-std-b67\"") != NULL, "Patterns_Of_Nature P8.4 must preserve HLG transfer");
+        CHECK(fabs(parse_first_video_fps(probe) - 24.0) < 0.1, "Patterns_Of_Nature P8.4 must preserve 24 fps");
+        free(probe);
+        enchron_demux_close(s);
+    }
+
+    free(pkt_buf);
+}
+
 static void write_junit_xml(const char *path) {
     FILE *fp = fopen(path, "w");
     if (!fp) {
@@ -1644,6 +2035,8 @@ int main(int argc, char **argv) {
     run_case("test_ffmpeg_probe_demux_audio_seek_and_custom_io", test_ffmpeg_probe_demux_audio_seek_and_custom_io);
     run_case("test_ffmpeg_seek_targets_video_stream_keyframe_and_audio_only_fallback", test_ffmpeg_seek_targets_video_stream_keyframe_and_audio_only_fallback);
     run_case("test_bluray_multi_clip_playlist_ep_map_burst_seek", test_bluray_multi_clip_playlist_ep_map_burst_seek);
+    run_case("test_hevc_strip_non_base_annexb", test_hevc_strip_non_base_annexb);
+    run_case("test_ffmpeg_dv_dav1_normalization_mvhevc_strip_and_fast_mov_open", test_ffmpeg_dv_dav1_normalization_mvhevc_strip_and_fast_mov_open);
 
     if (junit_out) {
         write_junit_xml(junit_out);

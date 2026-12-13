@@ -508,7 +508,11 @@ fun EnchronLoadingRing(
 
     val textScale = (size.value / DesignTokens.LoadingSpinner.defaultSize.value).coerceAtLeast(0.5f)
     val labelFontSize = DesignTokens.LoadingSpinner.baseLabelFontSize * textScale
-    val labelStyle = PicoTheme.typography.labelMedium.copy(fontSize = labelFontSize)
+    val labelLineHeight = DesignTokens.LoadingSpinner.baseLabelLineHeight * textScale
+    val labelStyle = PicoTheme.typography.labelMedium.copy(
+        fontSize = labelFontSize,
+        lineHeight = labelLineHeight
+    )
     val monospacedLabelStyle = labelStyle.copy(fontFamily = FontFamily.Monospace)
     Column(
         modifier = modifier.padding(
@@ -599,6 +603,8 @@ fun EnchronLoadingRing(
                         text = stringResource(R.string.str_reconnecting_27b803),
                         style = labelStyle,
                         color = DesignTokens.LoadingSpinner.labelForegroundColor,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.semantics { testTag = "LoadingSpinner-reconnect-notice" }
                     )
                 }
@@ -607,6 +613,8 @@ fun EnchronLoadingRing(
                         text = formatSourceReadRate(effectiveBytesPerSecond),
                         style = monospacedLabelStyle,
                         color = DesignTokens.LoadingSpinner.labelForegroundColor,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.semantics { testTag = "LoadingSpinner-read-rate" }
                     )
                 }
@@ -615,6 +623,8 @@ fun EnchronLoadingRing(
                         text = effectiveStatusText,
                         style = monospacedLabelStyle,
                         color = DesignTokens.LoadingSpinner.labelForegroundColor,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.semantics { testTag = "LoadingSpinner-status" }
                     )
                 }
@@ -2067,7 +2077,8 @@ fun EnchronPrecisionTimeline(
     primaryIcon: EnchronIcon = if (isPlaying) EnchronIcons.PauseFilled else EnchronIcons.PlayFilled,
     primaryContentDescription: String = stringResource(if (isPlaying) R.string.pico_pause else R.string.pico_play),
     primaryEnabled: Boolean = true,
-    canStepForward: Boolean = true
+    canStepForward: Boolean = true,
+    stepBackEnabled: Boolean = true
 ) {
     val safeFps = fps.takeIf { it > 1f } ?: 24f
     val totalSec = (durationUs / 1_000_000.0).coerceAtLeast(1.0)
@@ -2185,6 +2196,7 @@ fun EnchronPrecisionTimeline(
             EnchronGlassCircleButton(
                 icon = EnchronIcons.FrameBackward,
                 contentDescription = stringResource(R.string.str_back_76900f),
+                enabled = stepBackEnabled,
                 tag = "StepBackFrameButton",
                 onClick = { onStepFrames(-1) }
             )

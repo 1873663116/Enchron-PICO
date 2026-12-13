@@ -16,6 +16,8 @@ object NativeMediaRuntime {
     @Volatile
     private var loaded: Boolean = false
 
+    fun isLoaded(): Boolean = loaded
+
     fun ensureLoaded() {
         if (!loaded) {
             synchronized(this) {

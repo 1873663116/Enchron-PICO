@@ -11,10 +11,12 @@ data class NativeStreamInfo(
     val category: String = "OTHER",
     val codecId: Int = 0,
     val codecName: String = "unknown",
-    val codecTag: Long = 0L,
+    val codecTag: String = "",
     val disposition: Int = 0,
     val width: Int = 0,
     val height: Int = 0,
+    val sarNum: Int = 1,
+    val sarDen: Int = 1,
     val fps: Double = 0.0,
     val reorderDepth: Int = 0,
     val sampleRate: Int = 0,
@@ -67,8 +69,11 @@ data class NativeMediaProbe(
     val durationUs: Long = 0L,
     val startTimeUs: Long = 0L,
     val dolbyVisionProfile: Int = -1,
+    val dolbyVisionLevel: Int = 0,
     val dolbyVisionCrossCompatibilityId: Int = 0,
     val dolbyVisionHasEnhancementLayer: Boolean = false,
+    val dolbyVisionRpuPresent: Boolean = false,
+    val dolbyVisionBlPresent: Boolean = true,
     val defaultVideoStreamIndex: Int = -1,
     val streams: List<NativeStreamInfo> = emptyList()
 ) {
@@ -159,6 +164,11 @@ class NativeFfmpegSession private constructor(
     fun selectVideoStream(streamIndex: Int): Boolean {
         check(handle != 0L)
         return NativeFfmpegBridge.nativeSelectVideoStream(handle, streamIndex)
+    }
+
+    fun setHevcStripMode(stripRpuEl: Boolean, stripNonBaseLayers: Boolean) {
+        check(handle != 0L)
+        NativeFfmpegBridge.nativeSetHevcStripMode(handle, stripRpuEl, stripNonBaseLayers)
     }
 
     fun getVideoAnnexBCsd(): ByteArray? {
@@ -300,7 +310,24 @@ class NativeFfmpegSession private constructor(
     }
 }
 
-internal object NativeFfmpegBridge {
+object NativeFfmpegBridge {
+    @Volatile
+    private var vulkanP010ImportCached: Boolean? = null
+
+    fun supportsVulkanP010Import(): Boolean {
+        vulkanP010ImportCached?.let { return it }
+        if (!NativeMediaRuntime.isLoaded()) {
+            return true
+        }
+        val supported = try {
+            nativeSupportsVulkanP010Import()
+        } catch (_: UnsatisfiedLinkError) {
+            true
+        }
+        vulkanP010ImportCached = supported
+        return supported
+    }
+
     external fun nativeOpenPath(path: String): Long
     external fun nativeOpenBluRayPath(path: String, playlistId: Int): Long
     external fun nativeOpenFd(fd: Int, declaredLength: Long): Long
@@ -310,6 +337,7 @@ internal object NativeFfmpegBridge {
     external fun nativeProbeJson(handle: Long): String
     external fun nativeCopyStreamExtradata(handle: Long, streamIndex: Int): ByteArray?
     external fun nativeSelectVideoStream(handle: Long, streamIndex: Int): Boolean
+    external fun nativeSetHevcStripMode(handle: Long, stripRpuEl: Boolean, stripNonBaseLayers: Boolean)
     external fun nativeGetVideoAnnexBCsd(handle: Long): ByteArray?
     external fun nativeSelectAudioStream(handle: Long, streamIndex: Int, maxChannels: Int, minPtsUs: Long): Long
     external fun nativeTakeOverSubtitleStream(handle: Long, streamIndex: Int, minPtsUs: Long): Long
@@ -319,4 +347,5 @@ internal object NativeFfmpegBridge {
     external fun nativeDecodeAudioFrame(handle: Long, directBuffer: ByteBuffer, metaOut: LongArray): Int
     external fun nativePollSubtitlePacket(handle: Long, directBuffer: ByteBuffer, metaOut: LongArray): Int
     external fun nativeAudioOutputInfo(handle: Long): IntArray
+    external fun nativeSupportsVulkanP010Import(): Boolean
 }

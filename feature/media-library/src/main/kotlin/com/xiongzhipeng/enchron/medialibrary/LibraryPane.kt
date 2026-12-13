@@ -61,7 +61,7 @@ internal fun LibraryContent(
     resolveWatchedFraction: (MediaReference) -> Float = { 0f },
     artworkRevision: Long = 0L,
     onOpenFolder: (LibraryFolder) -> Unit,
-    onPlayReference: (MediaReference) -> Unit,
+    onPlayReference: (MediaReference, List<MediaReference>) -> Unit,
     onToggleReferenceSelection: (MediaReference) -> Unit,
     onRenameFolder: (LibraryFolder) -> Unit,
     onRemoveFolder: (LibraryFolder) -> Unit,
@@ -158,7 +158,7 @@ internal fun LibraryContent(
                                     if (selection.isActive) {
                                         onToggleReferenceSelection(reference)
                                     } else {
-                                        onPlayReference(reference)
+                                        onPlayReference(reference, visibleReferences)
                                     }
                                 },
                                 onLongClick = { referenceMenuId = reference.id }
@@ -266,7 +266,7 @@ internal fun LibraryContent(
                                         if (selection.isActive) {
                                             onToggleReferenceSelection(reference)
                                         } else {
-                                            onPlayReference(reference)
+                                            onPlayReference(reference, visibleReferences)
                                         }
                                     },
                                     onLongClick = { referenceMenuId = reference.id }

@@ -12,6 +12,7 @@ import com.xiongzhipeng.enchron.mediasource.StoredCredential
 import com.xiongzhipeng.enchron.mediasource.TrackPreferenceScope
 import com.xiongzhipeng.enchron.playback.ExternalSubtitleCandidate
 import com.xiongzhipeng.enchron.playback.MediaOriginKind
+import com.xiongzhipeng.enchron.playback.PlaybackLaunchQueue
 import com.xiongzhipeng.enchron.playback.PlaybackProgressEventName
 import com.xiongzhipeng.enchron.playback.PlaybackQueueItem
 import com.xiongzhipeng.enchron.playback.PlaybackSessionProgressReporter
@@ -579,6 +580,57 @@ class MediaServerController(
             return@withContext null
         }
         buildPlaybackQueueItem(freshItem, chosenVersion)
+    }
+
+    suspend fun preparePlaybackQueue(
+        targetItem: MediaServerItem,
+        explicitVersion: MediaServerVersion? = null,
+        siblingItems: List<MediaServerItem> = emptyList()
+    ): PlaybackLaunchQueue? = withContext(Dispatchers.IO) {
+        val resolvedTarget = preparePlaybackQueueItem(targetItem, explicitVersion) ?: return@withContext null
+        if (siblingItems.isEmpty() || siblingItems.none { it.id == targetItem.id }) {
+            return@withContext PlaybackLaunchQueue(items = listOf(resolvedTarget), startIndex = 0)
+        }
+        val srv = _state.value.servers.firstOrNull { it.id == targetItem.serverId }
+            ?: return@withContext PlaybackLaunchQueue(items = listOf(resolvedTarget), startIndex = 0)
+        val cred = credentialStore.get(srv.id)
+        val token = cred?.accessToken.orEmpty()
+        val directPlayClient = if (srv.kind == MediaServerKind.EMBY || srv.kind == MediaServerKind.JELLYFIN) {
+            MediaBrowserClient(srv, token, trustPolicy, cleartextPolicy)
+        } else {
+            null
+        }
+        val queueItems = mutableListOf<PlaybackQueueItem>()
+        val seenIds = HashSet<String>(siblingItems.size)
+        var startIndex = -1
+        for (sibling in siblingItems) {
+            if (!seenIds.add(sibling.id)) continue
+            if (sibling.id == targetItem.id) {
+                startIndex = queueItems.size
+                queueItems.add(resolvedTarget)
+            } else {
+                val version = sibling.versions.firstOrNull { it.streamUrl.isNotBlank() }
+                    ?: directPlayClient?.let { client ->
+                        MediaServerVersion(
+                            id = sibling.id,
+                            name = "Direct",
+                            container = "",
+                            sizeBytes = 0L,
+                            bitrate = 0L,
+                            supportsDirectPlay = true,
+                            streamUrl = client.buildDirectPlayStreamUrl(sibling.id, sibling.id)
+                        )
+                    }
+                if (version != null && version.streamUrl.isNotBlank()) {
+                    buildPlaybackQueueItem(sibling, version)?.let { queueItems.add(it) }
+                }
+            }
+        }
+        if (startIndex < 0) {
+            PlaybackLaunchQueue(items = listOf(resolvedTarget), startIndex = 0)
+        } else {
+            PlaybackLaunchQueue(items = queueItems, startIndex = startIndex)
+        }
     }
 
     fun buildPlaybackQueueItem(item: MediaServerItem, version: MediaServerVersion): PlaybackQueueItem? {

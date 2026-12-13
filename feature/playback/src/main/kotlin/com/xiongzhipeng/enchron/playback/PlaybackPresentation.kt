@@ -2,6 +2,7 @@ package com.xiongzhipeng.enchron.playback
 
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentSceneContract
+import com.xiongzhipeng.enchron.playbackcore.SurfaceOwnerKind
 import com.xiongzhipeng.enchron.playbackcore.VideoViewPackingKind
 import com.xiongzhipeng.enchron.scene.quietroom.QuietRoomEnvironmentDescriptor
 import com.xiongzhipeng.enchron.scene.tidal.TidalEnvironmentDescriptor
@@ -55,7 +56,28 @@ enum class PlaybackPresentation {
         }
     }
 
+    fun hostedWindowPresentation(
+        isPanoramicContent: Boolean = contentFamily == PresentationContentFamily.PANORAMIC
+    ): PlaybackPresentation = when (this) {
+        WINDOW -> WINDOW
+        PORTAL -> PORTAL
+        PANORAMA -> PORTAL
+        DOCKED -> if (isPanoramicContent) PORTAL else WINDOW
+    }
+
     companion object {
+        fun hostedWindowPresentation(
+            presentation: PlaybackPresentation,
+            isPanoramicContent: Boolean = presentation.contentFamily == PresentationContentFamily.PANORAMIC,
+            presentationTransition: PlaybackPresentationTransition? = null
+        ): PlaybackPresentation {
+            val transitionTarget = presentationTransition?.targetPresentation
+            if (transitionTarget != null && transitionTarget.usesPlayerWindow) {
+                return transitionTarget
+            }
+            return presentation.hostedWindowPresentation(isPanoramicContent)
+        }
+
         fun edge(source: PlaybackPresentation, target: PlaybackPresentation): PresentationEdge {
             val sameFamily = source.contentFamily == target.contentFamily
             return when {
@@ -180,17 +202,25 @@ data class WindowPlaybackLayout(
             width: Int,
             height: Int,
             viewPackingKind: VideoViewPackingKind,
-            aspectRatioOverride: Float? = null
+            aspectRatioOverride: Float? = null,
+            pixelAspectRatioNum: Int = 1,
+            pixelAspectRatioDen: Int = 1
         ): WindowPlaybackLayout {
             if (aspectRatioOverride != null && aspectRatioOverride.isFinite() && aspectRatioOverride > 0f) {
                 return WindowPlaybackLayout(aspectRatioOverride.coerceIn(0.2f, 5.0f))
             }
             if (width <= 0 || height <= 0) return Fallback
-            val displayWidth = when (viewPackingKind) {
+            val sar = if (pixelAspectRatioNum > 0 && pixelAspectRatioDen > 0) {
+                pixelAspectRatioNum.toFloat() / pixelAspectRatioDen.toFloat()
+            } else {
+                1f
+            }
+            val packedWidth = when (viewPackingKind) {
                 VideoViewPackingKind.SIDE_BY_SIDE -> width.toFloat() * 0.5f
                 VideoViewPackingKind.TOP_AND_BOTTOM -> width.toFloat()
                 VideoViewPackingKind.MONO -> width.toFloat()
             }
+            val displayWidth = packedWidth * sar
             val displayHeight = when (viewPackingKind) {
                 VideoViewPackingKind.SIDE_BY_SIDE -> height.toFloat()
                 VideoViewPackingKind.TOP_AND_BOTTOM -> height.toFloat() * 0.5f
@@ -216,7 +246,7 @@ data class WindowPlaybackGeometryPolicy(
             presentation: PlaybackPresentation,
             videoLayout: WindowPlaybackLayout
         ): WindowPlaybackGeometryPolicy {
-            return when (presentation) {
+            return when (presentation.hostedWindowPresentation()) {
                 PlaybackPresentation.PORTAL -> WindowPlaybackGeometryPolicy(WindowPlaybackLayout.Fallback)
                 PlaybackPresentation.WINDOW,
                 PlaybackPresentation.DOCKED,
@@ -240,12 +270,56 @@ data class WindowPlaybackGeometryPolicy(
                     width = slice.videoWidth,
                     height = slice.videoHeight,
                     viewPackingKind = slice.pictureFormat.viewPackingKind,
-                    aspectRatioOverride = slice.pictureFormat.aspectRatioOverride
+                    aspectRatioOverride = slice.pictureFormat.aspectRatioOverride,
+                    pixelAspectRatioNum = slice.pixelAspectRatioNum,
+                    pixelAspectRatioDen = slice.pixelAspectRatioDen
                 )
             }
-            return resolve(slice.presentation, videoLayout)
+            val hostedPresentation = PlaybackPresentation.hostedWindowPresentation(
+                presentation = slice.presentation,
+                isPanoramicContent = !slice.hasExternalSession && slice.pictureFormat.projectionKind.isPanoramic,
+                presentationTransition = slice.presentationTransition
+            )
+            return resolve(hostedPresentation, videoLayout)
         }
     }
+}
+
+fun PlayerWindowGlassPolicy.showsGlass(state: PlaybackUiState): Boolean {
+    val isAudioOnly = state.externalSession == null &&
+        state.pipeline.metadata.width <= 0 &&
+        state.pipeline.metadata.audioTracks.isNotEmpty()
+    val isStreamingConnecting = state.externalSession != null && (
+        state.externalSession.isLoadingProvider?.invoke()
+            ?: (state.pipeline.surfaceOwner == SurfaceOwnerKind.NONE)
+        )
+    val hasVideoVisible = if (state.externalSession != null) {
+        !isStreamingConnecting
+    } else {
+        state.pipeline.decodedVideoFrames > 0L
+    }
+    val presentationState = when {
+        hasVideoVisible -> RuntimeVisualPresentationState.VIDEO_VISIBLE
+        isAudioOnly -> RuntimeVisualPresentationState.AUDIO_VISIBLE
+        state.isActive -> RuntimeVisualPresentationState.PLACEHOLDER
+        else -> RuntimeVisualPresentationState.HIDDEN
+    }
+    val loadingVisibility = if (state.loadingStage != null || isStreamingConnecting) {
+        PlaybackLoadingVisibility.LOADING
+    } else {
+        PlaybackLoadingVisibility.NONE
+    }
+    val showsLoadingIndicator = WindowPlaybackLoadingVisibility.shouldShow(
+        hasPlaybackError = state.activeIssue != null,
+        loadingVisibility = loadingVisibility,
+        isPresentationTransitionActive = state.isPresentationTransitionActive
+    )
+    return showsGlass(
+        presentationState = presentationState,
+        isRevealingPlayerWindow = state.isRevealingPlayerWindow,
+        hasActiveSession = state.isActive,
+        showsLoadingIndicator = showsLoadingIndicator
+    )
 }
 
 data class WindowSurfaceFit(

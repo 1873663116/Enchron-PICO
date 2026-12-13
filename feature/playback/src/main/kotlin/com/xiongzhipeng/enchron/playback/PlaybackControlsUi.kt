@@ -192,7 +192,8 @@ private fun PlaybackPrecisionTimelineLeaf(
     primaryIcon: EnchronIcon,
     primaryContentDescription: String,
     primaryEnabled: Boolean,
-    canStepForward: Boolean
+    canStepForward: Boolean,
+    stepBackEnabled: Boolean = true
 ) {
     if (runtime != null) {
         val tick by runtime.timelineTickFlow.collectAsState(
@@ -211,7 +212,8 @@ private fun PlaybackPrecisionTimelineLeaf(
             primaryIcon = primaryIcon,
             primaryContentDescription = primaryContentDescription,
             primaryEnabled = primaryEnabled,
-            canStepForward = canStepForward
+            canStepForward = canStepForward,
+            stepBackEnabled = stepBackEnabled
         )
     } else {
         EnchronPrecisionTimeline(
@@ -227,7 +229,8 @@ private fun PlaybackPrecisionTimelineLeaf(
             primaryIcon = primaryIcon,
             primaryContentDescription = primaryContentDescription,
             primaryEnabled = primaryEnabled,
-            canStepForward = canStepForward
+            canStepForward = canStepForward,
+            stepBackEnabled = stepBackEnabled
         )
     }
 }
@@ -841,13 +844,14 @@ fun WindowPlaybackBottomDeck(
     runtime: PlaybackRuntime? = null
 ) {
     var mediaInfoExpanded by remember(state.controlsVisible) { mutableStateOf(false) }
-    val isPlaying = state.pipeline.status == PlaybackPipelineStatus.RUNNING
+    val isPlaying = state.pipeline.status == PlaybackPipelineStatus.RUNNING ||
+        state.pipeline.status == PlaybackPipelineStatus.STARVED
     val availability = state.transportAvailability
     val primaryIcon = primaryTransportIcon(availability.primaryAction)
     val primaryDescription = primaryTransportDescription(availability.primaryAction)
     val primaryEnabled = !state.isPlaybackLocked && availability.primaryActionEnabled
     val canSkipForward = !state.isPlaybackLocked && availability.canSkipForward
-    val canStepForward = !state.isPlaybackLocked && availability.canStepForward
+    val canStepForward = !state.isPlaybackLocked && availability.canStepForward && state.pipeline.metadata.width > 0
     val expansionMode = when {
         state.precisionTimelineExpanded && state.externalSession == null -> DeckExpansionMode.PRECISION_TIMELINE
         mediaInfoExpanded -> DeckExpansionMode.MEDIA_INFO
@@ -882,7 +886,8 @@ fun WindowPlaybackBottomDeck(
                         primaryIcon = primaryIcon,
                         primaryContentDescription = primaryDescription,
                         primaryEnabled = primaryEnabled,
-                        canStepForward = canStepForward
+                        canStepForward = canStepForward,
+                        stepBackEnabled = !state.isPlaybackLocked
                     )
                 }
                 DeckExpansionMode.MEDIA_INFO -> {
@@ -991,13 +996,14 @@ fun PlaybackControlOverlay(
     var mediaInfoExpanded by remember(state.controlsVisible) { mutableStateOf(false) }
     var placementExpanded by remember(state.controlsVisible) { mutableStateOf(false) }
     var showMoreMenu by remember(state.controlsVisible) { mutableStateOf(false) }
-    val isPlaying = state.pipeline.status == PlaybackPipelineStatus.RUNNING
+    val isPlaying = state.pipeline.status == PlaybackPipelineStatus.RUNNING ||
+        state.pipeline.status == PlaybackPipelineStatus.STARVED
     val availability = state.transportAvailability
     val primaryIcon = primaryTransportIcon(availability.primaryAction)
     val primaryDescription = primaryTransportDescription(availability.primaryAction)
     val primaryEnabled = !state.isPlaybackLocked && availability.primaryActionEnabled
     val canSkipForward = !state.isPlaybackLocked && availability.canSkipForward
-    val canStepForward = !state.isPlaybackLocked && availability.canStepForward
+    val canStepForward = !state.isPlaybackLocked && availability.canStepForward && state.pipeline.metadata.width > 0
     val settingsAvailable = state.presentation == PlaybackPresentation.DOCKED
 
     val expansionMode = when {
@@ -1035,7 +1041,8 @@ fun PlaybackControlOverlay(
                         primaryIcon = primaryIcon,
                         primaryContentDescription = primaryDescription,
                         primaryEnabled = primaryEnabled,
-                        canStepForward = canStepForward
+                        canStepForward = canStepForward,
+                        stepBackEnabled = !state.isPlaybackLocked
                     )
                 }
                 DeckExpansionMode.MEDIA_INFO -> {

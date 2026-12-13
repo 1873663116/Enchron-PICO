@@ -295,21 +295,138 @@ class BufferedMediaByteSourceTest {
         buffered.use { source ->
             val buf = ByteArray(65_536)
             assertEquals(65_536, source.readAt(0L, buf, 0, 65_536))
+            Thread.sleep(100L)
+            assertEquals(
+                "Single probe read at offset 0 must not trigger speculative prefetch",
+                0L,
+                maxFetchedOffset.get()
+            )
+            assertEquals(1, delegate.readCallCount.get())
+
+            assertEquals(65_536, source.readAt(blockSize, buf, 0, 65_536))
             val deadline1 = System.currentTimeMillis() + 3_000L
-            while (maxFetchedOffset.get() < blockSize * 2 && System.currentTimeMillis() < deadline1) {
+            while (maxFetchedOffset.get() < blockSize * 3 && System.currentTimeMillis() < deadline1) {
                 Thread.sleep(10L)
             }
-            val afterBlock0 = maxFetchedOffset.get()
-            assertTrue("Expected initial prefetch ahead of block 0, got $afterBlock0", afterBlock0 >= blockSize * 2)
+            val afterBlock1 = maxFetchedOffset.get()
+            assertTrue("Expected sequential prefetch ahead of block 1, got $afterBlock1", afterBlock1 >= blockSize * 3)
 
             assertEquals(65_536, source.readAt(blockSize * 2, buf, 0, 65_536))
             val deadline2 = System.currentTimeMillis() + 3_000L
-            while (maxFetchedOffset.get() <= afterBlock0 && System.currentTimeMillis() < deadline2) {
+            while (maxFetchedOffset.get() <= afterBlock1 && System.currentTimeMillis() < deadline2) {
                 Thread.sleep(10L)
             }
             assertTrue(
-                "Expected demand cache hit on block 2 to slide prefetch beyond $afterBlock0, got ${maxFetchedOffset.get()}",
-                maxFetchedOffset.get() > afterBlock0
+                "Expected demand cache hit on block 2 to slide prefetch beyond $afterBlock1, got ${maxFetchedOffset.get()}",
+                maxFetchedOffset.get() > afterBlock1
+            )
+        }
+    }
+
+    @Test
+    fun promotesLargeFileBlockSizeToFourMegabytesWithSingleSubReadAndAlignedPrefetch() {
+        val promotedBlockSize = 4L * 1_024L * 1_024L
+        val totalLength = 40L * 1_024L * 1_024L
+        val recordedReads = java.util.concurrent.CopyOnWriteArrayList<Pair<Long, Int>>()
+        val maxFetchedOffset = AtomicLong(-1L)
+
+        fun byteAt(pos: Long): Byte =
+            (((pos * 31L) xor (pos ushr 8) xor (pos ushr 16)) and 0xFFL).toByte()
+
+        val virtualLargeSource = object : MediaByteSource {
+            override val identifier: String = "mock:large-remote"
+            override val declaredLength: Long = totalLength
+
+            override fun readAt(offset: Long, buffer: ByteArray, bufferOffset: Int, length: Int): Int {
+                if (offset < 0L || length <= 0) return -1
+                if (offset >= totalLength) return 0
+                val count = min(length.toLong(), totalLength - offset).toInt()
+                recordedReads.add(offset to count)
+                maxFetchedOffset.accumulateAndGet(offset) { prev, next -> maxOf(prev, next) }
+                for (i in 0 until count) {
+                    buffer[bufferOffset + i] = byteAt(offset + i.toLong())
+                }
+                return count
+            }
+
+            override fun cancel() = Unit
+            override fun close() = Unit
+        }
+
+        val buffered = BufferedMediaByteSource(
+            delegate = virtualLargeSource,
+            maxConcurrentReads = 4,
+            blockSize = 262_144L,
+            maxPrefetchBlocks = 4
+        )
+        buffered.use { source ->
+            val firstBuf = ByteArray(65_536)
+            assertEquals(65_536, source.readAt(0L, firstBuf, 0, firstBuf.size))
+            for (i in firstBuf.indices) {
+                assertEquals(byteAt(i.toLong()), firstBuf[i])
+            }
+            Thread.sleep(100L)
+
+            assertEquals(
+                "Single probe read at offset 0 must fetch only block 0 without speculative prefetch storm",
+                1,
+                recordedReads.size
+            )
+            assertEquals(0L to promotedBlockSize.toInt(), recordedReads[0])
+
+            val eofProbeBuf = ByteArray(65_536)
+            val eofProbeOffset = totalLength - 65_536L
+            assertEquals(65_536, source.readAt(eofProbeOffset, eofProbeBuf, 0, eofProbeBuf.size))
+            Thread.sleep(100L)
+            assertEquals(
+                "Random header-to-EOF container probe jump must not trigger speculative prefetch",
+                2,
+                recordedReads.size
+            )
+
+            assertEquals(65_536, source.readAt(0L, firstBuf, 0, firstBuf.size))
+            assertEquals(
+                "Returning to cached block 0 must not trigger extra backend reads",
+                2,
+                recordedReads.size
+            )
+
+            maxFetchedOffset.set(-1L)
+            val block1Buf = ByteArray(65_536)
+            assertEquals(65_536, source.readAt(promotedBlockSize, block1Buf, 0, block1Buf.size))
+            for (i in block1Buf.indices) {
+                assertEquals(byteAt(promotedBlockSize + i.toLong()), block1Buf[i])
+            }
+
+            val deadline1 = System.currentTimeMillis() + 3_000L
+            while (maxFetchedOffset.get() < promotedBlockSize * 3L && System.currentTimeMillis() < deadline1) {
+                Thread.sleep(10L)
+            }
+            val afterBlock1 = maxFetchedOffset.get()
+            assertTrue(
+                "Expected 4 MB aligned sequential prefetch ahead of block 1, got $afterBlock1",
+                afterBlock1 >= promotedBlockSize * 3L
+            )
+            assertTrue(
+                "Expected all backend read offsets aligned to 4 MB promoted blocks, got $recordedReads",
+                recordedReads.all { (offset, len) ->
+                    offset % promotedBlockSize == 0L && len == promotedBlockSize.toInt()
+                }
+            )
+
+            val block2Buf = ByteArray(65_536)
+            val block2Offset = promotedBlockSize * 2L
+            assertEquals(65_536, source.readAt(block2Offset, block2Buf, 0, block2Buf.size))
+            for (i in block2Buf.indices) {
+                assertEquals(byteAt(block2Offset + i.toLong()), block2Buf[i])
+            }
+            val deadline2 = System.currentTimeMillis() + 3_000L
+            while (maxFetchedOffset.get() <= afterBlock1 && System.currentTimeMillis() < deadline2) {
+                Thread.sleep(10L)
+            }
+            assertTrue(
+                "Expected sliding prefetch on promoted block 2 to advance beyond $afterBlock1, got ${maxFetchedOffset.get()}",
+                maxFetchedOffset.get() > afterBlock1
             )
         }
     }

@@ -609,6 +609,10 @@ class EnchronContainerCoordinator(
         dispatch(ResidencyAction.ClosePlaybackToBrowse)
     }
 
+    fun closePlaybackToBrowseOnFatalError() {
+        dispatch(ResidencyAction.ClosePlaybackToBrowse)
+    }
+
     fun openImmersiveStage(presentation: PlaybackPresentation) {
         lastStagePresentation = presentation
         syncFromPlaybackRuntimeIfAvailable()
@@ -743,8 +747,10 @@ class EnchronContainerCoordinator(
                     playbackRuntime?.flushViewingProgress()
                 }
                 ResidencyEffect.StopPlaybackAndFlushProgress -> {
-                    playbackRuntime?.flushViewingProgress()
-                    playbackRuntime?.stopPlayback()
+                    if (playbackRuntime?.uiState?.value?.isActive == true) {
+                        playbackRuntime.flushViewingProgress()
+                        playbackRuntime.stopPlayback()
+                    }
                 }
                 ResidencyEffect.FlushViewingProgress -> {
                     playbackRuntime?.flushViewingProgress()
@@ -1402,6 +1408,9 @@ class EnchronAppGraph(
             applyPreferencesToRuntimeAndTabs(_preferences.value)
         } else if (autoPrewarmInBackground) {
             startBackgroundPrewarm()
+        }
+        playbackRuntime.onFatalPlaybackFailure = {
+            containerCoordinator.closePlaybackToBrowseOnFatalError()
         }
         graphScope.launch {
             playbackRuntime.uiState

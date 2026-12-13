@@ -91,9 +91,14 @@ struct EnchronDemuxSession {
     EnchronStreamLane *lanes;
     int video_stream_index;
     AVBSFContext *video_bsf;
+    AVPacket *video_bsf_pending;
+    bool video_bsf_eof_sent;
     int video_nal_length_size;
     uint8_t *video_annexb_csd;
     int video_annexb_csd_size;
+    bool video_annexb_initialized;
+    bool strip_hevc_rpu_el;
+    bool strip_hevc_non_base_layers;
     int audio_stream_index;
     AVCodecContext *audio_decoder;
     SwrContext *audio_swr;
@@ -486,6 +491,10 @@ static void destroy_audio_decoder_locked(EnchronDemuxSession *s) {
 }
 
 static void destroy_video_bsf_locked(EnchronDemuxSession *s) {
+    if (s->video_bsf_pending) {
+        av_packet_free(&s->video_bsf_pending);
+    }
+    s->video_bsf_eof_sent = false;
     if (s->video_bsf) {
         av_bsf_free(&s->video_bsf);
     }
@@ -494,6 +503,7 @@ static void destroy_video_bsf_locked(EnchronDemuxSession *s) {
         s->video_annexb_csd = NULL;
     }
     s->video_annexb_csd_size = 0;
+    s->video_annexb_initialized = false;
     s->video_nal_length_size = 0;
 }
 
@@ -669,6 +679,75 @@ static const char *stream_category_name(enum AVMediaType type) {
     }
 }
 
+static void normalize_mov_codec_ids(AVFormatContext *fc) {
+    if (!fc) {
+        return;
+    }
+    for (unsigned int i = 0; i < fc->nb_streams; ++i) {
+        AVCodecParameters *cp = fc->streams[i]->codecpar;
+        if (cp->codec_type == AVMEDIA_TYPE_VIDEO &&
+            cp->codec_id == AV_CODEC_ID_NONE &&
+            cp->codec_tag == MKTAG('d', 'a', 'v', '1')) {
+            cp->codec_id = AV_CODEC_ID_AV1;
+        }
+    }
+}
+
+static bool video_extradata_is_usable_for_fast_open(const AVCodecParameters *cp) {
+    if (!cp || !cp->extradata || cp->extradata_size <= 0) {
+        return false;
+    }
+    const uint8_t *ex = cp->extradata;
+    int ex_size = cp->extradata_size;
+    switch (cp->codec_id) {
+        case AV_CODEC_ID_HEVC:
+            if (ex[0] != 1) {
+                return true;
+            }
+            return ex_size >= 23 && ex[22] != 0;
+        case AV_CODEC_ID_H264:
+            if (ex[0] != 1) {
+                return true;
+            }
+            return ex_size >= 6 && (ex[5] & 0x1F) != 0;
+        case AV_CODEC_ID_AV1:
+            return ex_size >= 4 && (ex[0] & 0x80) != 0 && (ex[0] & 0x7F) == 1;
+        default:
+            return true;
+    }
+}
+
+static bool mov_stream_table_is_qualified(const AVFormatContext *fc) {
+    if (!fc || !fc->iformat || !fc->iformat->name || strstr(fc->iformat->name, "mov") == NULL) {
+        return false;
+    }
+    bool has_video = false;
+    bool has_duration = (fc->duration != AV_NOPTS_VALUE && fc->duration > 0);
+    for (unsigned int i = 0; i < fc->nb_streams; ++i) {
+        const AVStream *st = fc->streams[i];
+        const AVCodecParameters *cp = st->codecpar;
+        if (st->duration != AV_NOPTS_VALUE && st->duration > 0) {
+            has_duration = true;
+        }
+        if (cp->codec_type == AVMEDIA_TYPE_VIDEO) {
+            has_video = true;
+            if (cp->codec_id == AV_CODEC_ID_NONE || cp->width <= 0 || cp->height <= 0) {
+                return false;
+            }
+            if (!video_extradata_is_usable_for_fast_open(cp)) {
+                return false;
+            }
+        } else if (cp->codec_type == AVMEDIA_TYPE_AUDIO) {
+            if (cp->codec_id == AV_CODEC_ID_NONE ||
+                cp->sample_rate <= 0 ||
+                cp->ch_layout.nb_channels <= 0) {
+                return false;
+            }
+        }
+    }
+    return has_video && has_duration;
+}
+
 static bool init_session_format(EnchronDemuxSession *s, const char *path_or_null) {
     s->fmt_ctx = avformat_alloc_context();
     if (!s->fmt_ctx) {
@@ -677,8 +756,8 @@ static bool init_session_format(EnchronDemuxSession *s, const char *path_or_null
     }
     s->fmt_ctx->interrupt_callback.callback = avio_interrupt_cb;
     s->fmt_ctx->interrupt_callback.opaque = s;
-    s->fmt_ctx->probesize = 16 * 1024 * 1024;
-    s->fmt_ctx->max_analyze_duration = 10 * AV_TIME_BASE;
+    s->fmt_ctx->probesize = 4 * 1024 * 1024;
+    s->fmt_ctx->max_analyze_duration = 2 * AV_TIME_BASE;
     if (s->avio_ctx) {
         s->fmt_ctx->pb = s->avio_ctx;
         s->fmt_ctx->flags |= AVFMT_FLAG_CUSTOM_IO;
@@ -688,11 +767,17 @@ static bool init_session_format(EnchronDemuxSession *s, const char *path_or_null
         av_strerror(ret, s->last_error, sizeof(s->last_error));
         return false;
     }
+    normalize_mov_codec_ids(s->fmt_ctx);
+    if (mov_stream_table_is_qualified(s->fmt_ctx)) {
+        s->fmt_ctx->probesize = 262144;
+        s->fmt_ctx->max_analyze_duration = AV_TIME_BASE / 4;
+    }
     ret = avformat_find_stream_info(s->fmt_ctx, NULL);
     if (ret < 0) {
         av_strerror(ret, s->last_error, sizeof(s->last_error));
         return false;
     }
+    normalize_mov_codec_ids(s->fmt_ctx);
     s->lane_count = (int)s->fmt_ctx->nb_streams;
     if (s->lane_count > 0) {
         s->lanes = (EnchronStreamLane *)calloc((size_t)s->lane_count, sizeof(EnchronStreamLane));
@@ -935,30 +1020,95 @@ void enchron_demux_close(EnchronDemuxSession *s) {
     free(s);
 }
 
+typedef struct EnchronDoviInfo {
+    int profile;
+    int level;
+    int compat_id;
+    bool el_present;
+    bool rpu_present;
+    bool bl_present;
+} EnchronDoviInfo;
+
+static bool extract_dovi_conf_from_stream(
+    const AVStream *st,
+    EnchronDoviInfo *out
+) {
+    if (!st || !st->codecpar || st->codecpar->codec_type != AVMEDIA_TYPE_VIDEO || !out) {
+        return false;
+    }
+    const AVPacketSideData *sd = av_packet_side_data_get(
+        st->codecpar->coded_side_data,
+        st->codecpar->nb_coded_side_data,
+        AV_PKT_DATA_DOVI_CONF
+    );
+    if (!sd || sd->size < sizeof(AVDOVIDecoderConfigurationRecord)) {
+        return false;
+    }
+    const AVDOVIDecoderConfigurationRecord *dovi =
+        (const AVDOVIDecoderConfigurationRecord *)sd->data;
+    out->profile = (int)dovi->dv_profile;
+    out->level = (int)dovi->dv_level;
+    out->compat_id = (int)dovi->dv_bl_signal_compatibility_id;
+    out->el_present = dovi->el_present_flag != 0;
+    out->rpu_present = dovi->rpu_present_flag != 0;
+    out->bl_present = dovi->bl_present_flag != 0;
+    return true;
+}
+
+static void format_codec_tag(uint32_t tag, char out[5]) {
+    out[0] = '\0';
+    if (tag == 0) {
+        return;
+    }
+    unsigned char b[4] = {
+        (unsigned char)(tag & 0xFFU),
+        (unsigned char)((tag >> 8) & 0xFFU),
+        (unsigned char)((tag >> 16) & 0xFFU),
+        (unsigned char)((tag >> 24) & 0xFFU)
+    };
+    for (int i = 0; i < 4; ++i) {
+        if (b[i] < 0x20U || b[i] > 0x7EU) {
+            return;
+        }
+    }
+    out[0] = (char)b[0];
+    out[1] = (char)b[1];
+    out[2] = (char)b[2];
+    out[3] = (char)b[3];
+    out[4] = '\0';
+}
+
 char *enchron_demux_probe_json_alloc(EnchronDemuxSession *s) {
     if (!s || !s->fmt_ctx) {
         return strdup("{}");
     }
     pthread_mutex_lock(&s->lock);
     AVFormatContext *fc = s->fmt_ctx;
-    int dovi_profile = -1;
-    int dovi_compat = 0;
-    bool dovi_el = false;
+    EnchronDoviInfo dovi_info = {
+        .profile = -1,
+        .level = 0,
+        .compat_id = 0,
+        .el_present = false,
+        .rpu_present = false,
+        .bl_present = true
+    };
 
-    for (unsigned int i = 0; i < fc->nb_streams; ++i) {
-        AVStream *st = fc->streams[i];
-        if (st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
-            const AVPacketSideData *sd = av_packet_side_data_get(
-                st->codecpar->coded_side_data,
-                st->codecpar->nb_coded_side_data,
-                AV_PKT_DATA_DOVI_CONF
-            );
-            if (sd && sd->size >= sizeof(AVDOVIDecoderConfigurationRecord)) {
-                const AVDOVIDecoderConfigurationRecord *dovi =
-                    (const AVDOVIDecoderConfigurationRecord *)sd->data;
-                dovi_profile = (int)dovi->dv_profile;
-                dovi_compat = (int)dovi->dv_bl_signal_compatibility_id;
-                dovi_el = dovi->el_present_flag != 0;
+    bool found_dovi = false;
+    if (s->video_stream_index >= 0 && (unsigned int)s->video_stream_index < fc->nb_streams) {
+        found_dovi = extract_dovi_conf_from_stream(
+            fc->streams[s->video_stream_index],
+            &dovi_info
+        );
+    }
+    if (!found_dovi) {
+        for (unsigned int i = 0; i < fc->nb_streams; ++i) {
+            if ((int)i == s->video_stream_index) {
+                continue;
+            }
+            EnchronDoviInfo candidate;
+            if (extract_dovi_conf_from_stream(fc->streams[i], &candidate) && !candidate.bl_present) {
+                dovi_info = candidate;
+                break;
             }
         }
     }
@@ -980,9 +1130,12 @@ char *enchron_demux_probe_json_alloc(EnchronDemuxSession *s) {
     enchron_sb_append_json_str(&sb, (fc->iformat && fc->iformat->name) ? fc->iformat->name : "unknown");
     enchron_sb_append_fmt(&sb, ",\"durationUs\":%lld", (long long)dur_us);
     enchron_sb_append_fmt(&sb, ",\"startTimeUs\":%lld", (long long)start_us);
-    enchron_sb_append_fmt(&sb, ",\"dolbyVisionProfile\":%d", dovi_profile);
-    enchron_sb_append_fmt(&sb, ",\"dolbyVisionCrossCompatibilityId\":%d", dovi_compat);
-    enchron_sb_append_fmt(&sb, ",\"dolbyVisionHasEnhancementLayer\":%s", dovi_el ? "true" : "false");
+    enchron_sb_append_fmt(&sb, ",\"dolbyVisionProfile\":%d", dovi_info.profile);
+    enchron_sb_append_fmt(&sb, ",\"dolbyVisionLevel\":%d", dovi_info.level);
+    enchron_sb_append_fmt(&sb, ",\"dolbyVisionCrossCompatibilityId\":%d", dovi_info.compat_id);
+    enchron_sb_append_fmt(&sb, ",\"dolbyVisionHasEnhancementLayer\":%s", dovi_info.el_present ? "true" : "false");
+    enchron_sb_append_fmt(&sb, ",\"dolbyVisionRpuPresent\":%s", dovi_info.rpu_present ? "true" : "false");
+    enchron_sb_append_fmt(&sb, ",\"dolbyVisionBlPresent\":%s", dovi_info.bl_present ? "true" : "false");
     enchron_sb_append_fmt(&sb, ",\"defaultVideoStreamIndex\":%d", s->video_stream_index);
     enchron_sb_append(&sb, ",\"streams\":[");
 
@@ -1008,6 +1161,15 @@ char *enchron_demux_probe_json_alloc(EnchronDemuxSession *s) {
         const char *matrix = av_color_space_name(cp->color_space);
         const char *range = av_color_range_name(cp->color_range);
         int channels = cp->ch_layout.nb_channels;
+        int sar_num = 1;
+        int sar_den = 1;
+        if (cp->codec_type == AVMEDIA_TYPE_VIDEO) {
+            AVRational sar = av_guess_sample_aspect_ratio(fc, st, NULL);
+            if (sar.num > 0 && sar.den > 0) {
+                sar_num = sar.num;
+                sar_den = sar.den;
+            }
+        }
 
         enchron_sb_append(&sb, "{");
         enchron_sb_append_fmt(&sb, "\"index\":%d", (int)i);
@@ -1017,10 +1179,14 @@ char *enchron_demux_probe_json_alloc(EnchronDemuxSession *s) {
         enchron_sb_append_fmt(&sb, ",\"codecId\":%d", (int)cp->codec_id);
         enchron_sb_append(&sb, ",\"codecName\":");
         enchron_sb_append_json_str(&sb, codec_name ? codec_name : "unknown");
-        enchron_sb_append_fmt(&sb, ",\"codecTag\":%u", (unsigned int)cp->codec_tag);
+        char codec_tag_str[5];
+        format_codec_tag(cp->codec_tag, codec_tag_str);
+        enchron_sb_append(&sb, ",\"codecTag\":");
+        enchron_sb_append_json_str(&sb, codec_tag_str);
         enchron_sb_append_fmt(&sb, ",\"disposition\":%d", st->disposition);
         enchron_sb_append_fmt(&sb, ",\"width\":%d", cp->width);
         enchron_sb_append_fmt(&sb, ",\"height\":%d", cp->height);
+        enchron_sb_append_fmt(&sb, ",\"sarNum\":%d,\"sarDen\":%d", sar_num, sar_den);
         enchron_sb_append_fmt(&sb, ",\"fps\":%.4f", isfinite(fps) ? fps : 0.0);
         enchron_sb_append_fmt(&sb, ",\"reorderDepth\":%d", cp->video_delay);
         enchron_sb_append_fmt(&sb, ",\"sampleRate\":%d", cp->sample_rate);
@@ -1082,6 +1248,77 @@ uint8_t *enchron_demux_copy_stream_extradata_alloc(EnchronDemuxSession *s, int s
     return out;
 }
 
+static int find_annexb_start_code(const uint8_t *buf, int start, int len, int *sc_len_out) {
+    int k = start;
+    while (k + 2 < len) {
+        uint8_t b2 = buf[k + 2];
+        if (b2 > 1) {
+            k += 3;
+            continue;
+        }
+        if (buf[k] == 0 && buf[k + 1] == 0) {
+            if (b2 == 1) {
+                *sc_len_out = 3;
+                return k;
+            }
+            if (b2 == 0 && k + 3 < len && buf[k + 3] == 1) {
+                *sc_len_out = 4;
+                return k;
+            }
+        }
+        k += 1;
+    }
+    *sc_len_out = 0;
+    return len;
+}
+
+int enchron_strip_hevc_non_base_annexb(
+    uint8_t *buf,
+    int len,
+    bool strip_rpu_el,
+    bool strip_non_base_layers
+) {
+    if (!buf || len <= 0) {
+        return 0;
+    }
+    if (!strip_rpu_el && !strip_non_base_layers) {
+        return len;
+    }
+    int sc_len = 0;
+    int sc_pos = find_annexb_start_code(buf, 0, len, &sc_len);
+    if (sc_pos >= len || sc_len == 0) {
+        return len;
+    }
+    int write_pos = 0;
+    while (sc_pos < len && sc_len > 0) {
+        int nal_hdr = sc_pos + sc_len;
+        int next_sc_len = 0;
+        int next_sc_pos = find_annexb_start_code(buf, nal_hdr, len, &next_sc_len);
+        int payload_len = next_sc_pos - nal_hdr;
+        bool drop = false;
+        if (payload_len >= 2) {
+            uint8_t h0 = buf[nal_hdr];
+            uint8_t h1 = buf[nal_hdr + 1];
+            int nal_type = (h0 >> 1) & 0x3F;
+            int layer_id = ((h0 & 0x01) << 5) | ((h1 >> 3) & 0x1F);
+            if ((strip_non_base_layers && layer_id > 0) ||
+                (strip_rpu_el && (nal_type == 62 || nal_type == 63))) {
+                drop = true;
+            }
+        }
+        if (!drop) {
+            int chunk_len = next_sc_pos - sc_pos;
+            if (write_pos != sc_pos) {
+                memmove(buf + write_pos, buf + sc_pos, (size_t)chunk_len);
+            }
+            write_pos += chunk_len;
+        }
+        sc_pos = next_sc_pos;
+        sc_len = next_sc_len;
+    }
+    return write_pos;
+}
+
 static bool is_annexb_prefix(const uint8_t *buf, int size) {
     if (!buf || size < 3) {
         return false;
@@ -1120,6 +1357,12 @@ static bool append_annexb_nal(uint8_t **out_buf, int *out_size, int *out_cap, co
 }
 
 static void init_video_annexb_converter_locked(EnchronDemuxSession *s, const AVCodecParameters *cp) {
+    if (s->video_annexb_csd) {
+        free(s->video_annexb_csd);
+        s->video_annexb_csd = NULL;
+    }
+    s->video_annexb_csd_size = 0;
+    s->video_annexb_initialized = true;
     if (!cp || !cp->extradata || cp->extradata_size < 4) {
         return;
     }
@@ -1129,7 +1372,16 @@ static void init_video_annexb_converter_locked(EnchronDemuxSession *s, const AVC
         s->video_annexb_csd = (uint8_t *)malloc((size_t)ex_size);
         if (s->video_annexb_csd) {
             memcpy(s->video_annexb_csd, ex, (size_t)ex_size);
-            s->video_annexb_csd_size = ex_size;
+            if (cp->codec_id == AV_CODEC_ID_HEVC) {
+                s->video_annexb_csd_size = enchron_strip_hevc_non_base_annexb(
+                    s->video_annexb_csd,
+                    ex_size,
+                    s->strip_hevc_rpu_el,
+                    s->strip_hevc_non_base_layers
+                );
+            } else {
+                s->video_annexb_csd_size = ex_size;
+            }
         }
         s->video_nal_length_size = 0;
         return;
@@ -1179,6 +1431,14 @@ static void init_video_annexb_converter_locked(EnchronDemuxSession *s, const AVC
                     pos += len;
                 }
             }
+        }
+        if (csd && csd_size > 0) {
+            csd_size = enchron_strip_hevc_non_base_annexb(
+                csd,
+                csd_size,
+                s->strip_hevc_rpu_el,
+                s->strip_hevc_non_base_layers
+            );
         }
         s->video_nal_length_size = nls;
         s->video_annexb_csd = csd;
@@ -1277,6 +1537,32 @@ bool enchron_demux_select_video_stream(EnchronDemuxSession *s, int stream_index)
     return true;
 }
 
+void enchron_demux_set_hevc_strip_mode(EnchronDemuxSession *s, bool strip_rpu_el, bool strip_non_base_layers) {
+    if (!s) {
+        return;
+    }
+    pthread_mutex_lock(&s->lock);
+    bool changed = (s->strip_hevc_rpu_el != strip_rpu_el) ||
+                   (s->strip_hevc_non_base_layers != strip_non_base_layers);
+    s->strip_hevc_rpu_el = strip_rpu_el;
+    s->strip_hevc_non_base_layers = strip_non_base_layers;
+    if (changed && s->video_annexb_initialized) {
+        if (s->video_annexb_csd) {
+            free(s->video_annexb_csd);
+            s->video_annexb_csd = NULL;
+        }
+        s->video_annexb_csd_size = 0;
+        if (s->fmt_ctx && s->video_stream_index >= 0 &&
+            (unsigned int)s->video_stream_index < s->fmt_ctx->nb_streams) {
+            init_video_annexb_converter_locked(
+                s,
+                s->fmt_ctx->streams[s->video_stream_index]->codecpar
+            );
+        }
+    }
+    pthread_mutex_unlock(&s->lock);
+}
+
 uint8_t *enchron_demux_copy_video_annexb_csd_alloc(EnchronDemuxSession *s, int *size_out) {
     if (size_out) *size_out = 0;
     if (!s || !s->fmt_ctx) {
@@ -1285,6 +1571,7 @@ uint8_t *enchron_demux_copy_video_annexb_csd_alloc(EnchronDemuxSession *s, int *
     pthread_mutex_lock(&s->lock);
     const uint8_t *data = NULL;
     int size = 0;
+    bool needs_hevc_strip = false;
     if (s->video_annexb_csd && s->video_annexb_csd_size > 0) {
         data = s->video_annexb_csd;
         size = s->video_annexb_csd_size;
@@ -1293,6 +1580,7 @@ uint8_t *enchron_demux_copy_video_annexb_csd_alloc(EnchronDemuxSession *s, int *
         if (is_annexb_prefix(cp->extradata, cp->extradata_size)) {
             data = cp->extradata;
             size = cp->extradata_size;
+            needs_hevc_strip = (cp->codec_id == AV_CODEC_ID_HEVC);
         }
     }
     uint8_t *out = NULL;
@@ -1300,6 +1588,14 @@ uint8_t *enchron_demux_copy_video_annexb_csd_alloc(EnchronDemuxSession *s, int *
         out = (uint8_t *)malloc((size_t)size);
         if (out) {
             memcpy(out, data, (size_t)size);
+            if (needs_hevc_strip) {
+                size = enchron_strip_hevc_non_base_annexb(
+                    out,
+                    size,
+                    s->strip_hevc_rpu_el,
+                    s->strip_hevc_non_base_layers
+                );
+            }
             if (size_out) *size_out = size;
         }
     }
@@ -1457,6 +1753,10 @@ bool enchron_demux_seek(EnchronDemuxSession *s, int64_t target_us, int64_t new_e
         lane_clear(&s->lanes[i]);
         s->lanes[i].min_pts_us = INT64_MIN;
     }
+    if (s->video_bsf_pending) {
+        av_packet_free(&s->video_bsf_pending);
+    }
+    s->video_bsf_eof_sent = false;
     if (s->video_bsf) {
         av_bsf_flush(s->video_bsf);
     }
@@ -1550,87 +1850,205 @@ int enchron_demux_read_video_packet(EnchronDemuxSession *s, uint8_t *dst, size_t
         pthread_mutex_unlock(&s->lock);
         return -1;
     }
-    int pump_ret = pump_until_lane_has_packet_locked(s, s->video_stream_index);
-    if (pump_ret == AVERROR_EOF) {
-        meta_out[6] = 1;
-        pthread_mutex_unlock(&s->lock);
-        return 1;
-    }
-    if (pump_ret < 0) {
-        meta_out[6] = -1;
-        pthread_mutex_unlock(&s->lock);
-        return -1;
-    }
-    EnchronPktNode *peek = s->lanes[s->video_stream_index].head;
-    if (!peek || !peek->pkt) {
-        pthread_mutex_unlock(&s->lock);
-        return -1;
-    }
-    int worst_size = peek->pkt->size + s->video_annexb_csd_size + 4096;
-    if ((size_t)worst_size > cap) {
-        meta_out[0] = worst_size;
-        meta_out[6] = -2;
-        pthread_mutex_unlock(&s->lock);
-        return -2;
-    }
-    EnchronPktNode *node = lane_pop(&s->lanes[s->video_stream_index]);
-    if (!node || !node->pkt) {
-        pthread_mutex_unlock(&s->lock);
-        return -1;
-    }
+    bool is_hevc = (s->fmt_ctx->streams[s->video_stream_index]->codecpar->codec_id == AV_CODEC_ID_HEVC);
 
-    AVPacket *out_pkt = node->pkt;
-    AVPacket *filtered = NULL;
-    bool is_key = (out_pkt->flags & AV_PKT_FLAG_KEY) != 0;
-    int status = 0;
-    int copy_size = 0;
-    if (s->video_bsf) {
-        if (av_bsf_send_packet(s->video_bsf, node->pkt) == 0) {
-            filtered = av_packet_alloc();
-            if (filtered && av_bsf_receive_packet(s->video_bsf, filtered) == 0) {
-                out_pkt = filtered;
-                is_key = is_key || ((out_pkt->flags & AV_PKT_FLAG_KEY) != 0);
+    while (true) {
+        if (s->video_bsf) {
+            AVPacket *filtered = NULL;
+            if (s->video_bsf_pending) {
+                filtered = s->video_bsf_pending;
+                s->video_bsf_pending = NULL;
             } else {
+                filtered = av_packet_alloc();
+                if (!filtered) {
+                    meta_out[6] = -1;
+                    pthread_mutex_unlock(&s->lock);
+                    return -1;
+                }
+                int rcv = av_bsf_receive_packet(s->video_bsf, filtered);
+                if (rcv == AVERROR(EAGAIN)) {
+                    av_packet_free(&filtered);
+                    int pump_ret = pump_until_lane_has_packet_locked(s, s->video_stream_index);
+                    if (pump_ret == AVERROR_EOF) {
+                        if (!s->video_bsf_eof_sent) {
+                            s->video_bsf_eof_sent = true;
+                            if (av_bsf_send_packet(s->video_bsf, NULL) == 0) {
+                                continue;
+                            }
+                        }
+                        meta_out[6] = 1;
+                        pthread_mutex_unlock(&s->lock);
+                        return 1;
+                    }
+                    if (pump_ret < 0) {
+                        meta_out[6] = -1;
+                        pthread_mutex_unlock(&s->lock);
+                        return -1;
+                    }
+                    EnchronPktNode *node = lane_pop(&s->lanes[s->video_stream_index]);
+                    if (!node || !node->pkt) {
+                        if (node) {
+                            free(node);
+                        }
+                        meta_out[6] = -1;
+                        pthread_mutex_unlock(&s->lock);
+                        return -1;
+                    }
+                    int send_ret = av_bsf_send_packet(s->video_bsf, node->pkt);
+                    av_packet_free(&node->pkt);
+                    free(node);
+                    if (send_ret < 0) {
+                        meta_out[6] = -1;
+                        pthread_mutex_unlock(&s->lock);
+                        return -1;
+                    }
+                    continue;
+                }
+                if (rcv == AVERROR_EOF) {
+                    av_packet_free(&filtered);
+                    meta_out[6] = 1;
+                    pthread_mutex_unlock(&s->lock);
+                    return 1;
+                }
+                if (rcv < 0) {
+                    av_packet_free(&filtered);
+                    meta_out[6] = -1;
+                    pthread_mutex_unlock(&s->lock);
+                    return -1;
+                }
+            }
+            int copy_size = filtered->size;
+            if ((size_t)copy_size > cap) {
+                s->video_bsf_pending = filtered;
+                meta_out[0] = copy_size;
+                meta_out[6] = -2;
+                pthread_mutex_unlock(&s->lock);
+                return -2;
+            }
+            if (copy_size > 0) {
+                memcpy(dst, filtered->data, (size_t)copy_size);
+                if (is_hevc) {
+                    copy_size = enchron_strip_hevc_non_base_annexb(
+                        dst,
+                        copy_size,
+                        s->strip_hevc_rpu_el,
+                        s->strip_hevc_non_base_layers
+                    );
+                }
+            }
+            if (copy_size == 0) {
                 av_packet_free(&filtered);
-                filtered = NULL;
+                continue;
+            }
+            AVRational tb = s->video_bsf->time_base_out;
+            if (tb.num <= 0 || tb.den <= 0) {
+                tb = s->fmt_ctx->streams[s->video_stream_index]->time_base;
+            }
+            int64_t start_us = session_start_time_us(s);
+            int64_t pts_us = rescale_to_us(filtered->pts, tb);
+            int64_t dts_us = rescale_to_us(filtered->dts, tb);
+            if (pts_us != INT64_MIN && start_us != 0) {
+                pts_us -= start_us;
+            }
+            if (dts_us != INT64_MIN && start_us != 0) {
+                dts_us -= start_us;
+            }
+            int64_t duration_us = filtered->duration > 0 ? rescale_to_us(filtered->duration, tb) : 0;
+            bool is_key = (filtered->flags & AV_PKT_FLAG_KEY) != 0;
+            meta_out[0] = copy_size;
+            meta_out[1] = pts_us != INT64_MIN ? pts_us : (dts_us != INT64_MIN ? dts_us : 0);
+            meta_out[2] = dts_us != INT64_MIN ? dts_us : meta_out[1];
+            meta_out[3] = duration_us;
+            meta_out[4] = is_key ? 1 : 0;
+            meta_out[5] = s->epoch;
+            meta_out[6] = 0;
+            av_packet_free(&filtered);
+            pthread_mutex_unlock(&s->lock);
+            return 0;
+        }
+
+        int pump_ret = pump_until_lane_has_packet_locked(s, s->video_stream_index);
+        if (pump_ret == AVERROR_EOF) {
+            meta_out[6] = 1;
+            pthread_mutex_unlock(&s->lock);
+            return 1;
+        }
+        if (pump_ret < 0) {
+            meta_out[6] = -1;
+            pthread_mutex_unlock(&s->lock);
+            return -1;
+        }
+        EnchronPktNode *peek = s->lanes[s->video_stream_index].head;
+        if (!peek || !peek->pkt) {
+            pthread_mutex_unlock(&s->lock);
+            return -1;
+        }
+        int worst_size = peek->pkt->size + s->video_annexb_csd_size + 4096;
+        if ((size_t)worst_size > cap) {
+            meta_out[0] = worst_size;
+            meta_out[6] = -2;
+            pthread_mutex_unlock(&s->lock);
+            return -2;
+        }
+        EnchronPktNode *node = lane_pop(&s->lanes[s->video_stream_index]);
+        if (!node || !node->pkt) {
+            if (node) {
+                free(node);
+            }
+            pthread_mutex_unlock(&s->lock);
+            return -1;
+        }
+
+        AVPacket *out_pkt = node->pkt;
+        bool is_key = (out_pkt->flags & AV_PKT_FLAG_KEY) != 0;
+        int copy_size = 0;
+        if (s->video_nal_length_size > 0) {
+            int conv = convert_length_prefixed_to_annexb(
+                s,
+                out_pkt->data,
+                out_pkt->size,
+                is_key,
+                dst,
+                (int)cap
+            );
+            if (conv < 0) {
+                meta_out[0] = -conv;
+                meta_out[6] = -2;
+                av_packet_free(&node->pkt);
+                free(node);
+                pthread_mutex_unlock(&s->lock);
+                return -2;
+            }
+            copy_size = conv;
+        } else {
+            copy_size = out_pkt->size;
+            if ((size_t)copy_size > cap) {
+                meta_out[0] = copy_size;
+                meta_out[6] = -2;
+                av_packet_free(&node->pkt);
+                free(node);
+                pthread_mutex_unlock(&s->lock);
+                return -2;
+            }
+            if (copy_size > 0) {
+                memcpy(dst, out_pkt->data, (size_t)copy_size);
             }
         }
-        copy_size = out_pkt->size;
-        if ((size_t)copy_size > cap) {
-            meta_out[0] = copy_size;
-            meta_out[6] = -2;
-            status = -2;
-        } else if (copy_size > 0) {
-            memcpy(dst, out_pkt->data, (size_t)copy_size);
-        }
-    } else if (s->video_nal_length_size > 0) {
-        int conv = convert_length_prefixed_to_annexb(
-            s,
-            out_pkt->data,
-            out_pkt->size,
-            is_key,
-            dst,
-            (int)cap
-        );
-        if (conv < 0) {
-            meta_out[0] = -conv;
-            meta_out[6] = -2;
-            status = -2;
-        } else {
-            copy_size = conv;
-        }
-    } else {
-        copy_size = out_pkt->size;
-        if ((size_t)copy_size > cap) {
-            meta_out[0] = copy_size;
-            meta_out[6] = -2;
-            status = -2;
-        } else if (copy_size > 0) {
-            memcpy(dst, out_pkt->data, (size_t)copy_size);
-        }
-    }
 
-    if (status == 0) {
+        if (is_hevc && copy_size > 0) {
+            copy_size = enchron_strip_hevc_non_base_annexb(
+                dst,
+                copy_size,
+                s->strip_hevc_rpu_el,
+                s->strip_hevc_non_base_layers
+            );
+        }
+        if (copy_size == 0) {
+            av_packet_free(&node->pkt);
+            free(node);
+            continue;
+        }
+
         meta_out[0] = copy_size;
         meta_out[1] = node->pts_us != INT64_MIN ? node->pts_us : (node->dts_us != INT64_MIN ? node->dts_us : 0);
         meta_out[2] = node->dts_us != INT64_MIN ? node->dts_us : meta_out[1];
@@ -1638,15 +2056,11 @@ int enchron_demux_read_video_packet(EnchronDemuxSession *s, uint8_t *dst, size_t
         meta_out[4] = is_key ? 1 : 0;
         meta_out[5] = node->epoch;
         meta_out[6] = 0;
+        av_packet_free(&node->pkt);
+        free(node);
+        pthread_mutex_unlock(&s->lock);
+        return 0;
     }
-
-    if (filtered) {
-        av_packet_free(&filtered);
-    }
-    av_packet_free(&node->pkt);
-    free(node);
-    pthread_mutex_unlock(&s->lock);
-    return status;
 }
 
 int enchron_demux_decode_audio_frame(EnchronDemuxSession *s, uint8_t *dst, size_t cap, int64_t meta_out[6]) {

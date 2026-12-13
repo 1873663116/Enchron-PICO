@@ -13,7 +13,6 @@ import kotlinx.coroutines.runBlocking
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.math.abs
 import kotlin.math.min
 
 class BufferedMediaByteSource(
@@ -21,7 +20,8 @@ class BufferedMediaByteSource(
     private val maxConcurrentReads: Int = 4,
     private val blockSize: Long = 262_144L,
     private val maxPrefetchBlocks: Int = 16,
-    private val cacheCapacityBytes: Int = 64 * 1_024 * 1_024
+    private val cacheCapacityBytes: Int = 64 * 1_024 * 1_024,
+    private val promoteLargeFileBlockSize: Boolean = true
 ) : MediaByteSource {
     private val cancelled = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
@@ -94,6 +94,7 @@ class BufferedMediaByteSource(
     }
 
     override fun onSeek() {
+        lastTriggeredBlock.set(-1L)
         slidingPrefetchJob?.cancel()
         val active = pipeline ?: return
         prefetchScope.launch {
@@ -134,12 +135,13 @@ class BufferedMediaByteSource(
                         maxConcurrentReads = maxConcurrentReads,
                         maxPrefetchBlocks = maxPrefetchBlocks,
                         cacheCapacityBytes = cacheCapacityBytes,
-                        promoteLargeFileBlockSize = false
+                        promoteLargeFileBlockSize = promoteLargeFileBlockSize,
+                        speculativePrefetchEnabled = false
                     ),
                     contentLength = totalLength,
                     backendRead = { range -> readRangeFromDelegate(range) }
                 )
-                effectivePipelineBlockSize = min(blockSize.coerceAtLeast(1L), totalLength)
+                effectivePipelineBlockSize = runBlocking { created.snapshot().blockSize }.coerceAtLeast(1L)
                 pipeline = created
                 created
             }
@@ -171,7 +173,7 @@ class BufferedMediaByteSource(
         }
         val buf = ByteArray(requested)
         var filled = 0
-        val maxSubRead = 262_144
+        val maxSubRead = min(requested, MAX_SUB_READ_BYTES)
         while (filled < requested) {
             currentCoroutineContext().ensureActive()
             if (cancelled.get()) {
@@ -220,9 +222,17 @@ class BufferedMediaByteSource(
         val currentBlock = offset / blkSize
         val previous = lastTriggeredBlock.getAndSet(currentBlock)
         if (previous == currentBlock) return
-        val nonContiguousJump = previous >= 0L && abs(currentBlock - previous) > 1L
-        if (nonContiguousJump) {
-            slidingPrefetchJob?.cancel()
+        val isSequentialForward = previous >= 0L && currentBlock == previous + 1L
+        if (!isSequentialForward) {
+            if (previous >= 0L) {
+                slidingPrefetchJob?.cancel()
+                slidingPrefetchJob = prefetchScope.launch {
+                    if (!cancelled.get()) {
+                        runCatching { activePipeline.cancelStalePrefetches(currentBlock) }
+                    }
+                }
+            }
+            return
         }
         val lookaheadBlocks = min(maxPrefetchBlocks, maxConcurrentReads.coerceAtLeast(2)).toLong()
         val prefetchStart = (currentBlock + 1L) * blkSize
@@ -231,9 +241,6 @@ class BufferedMediaByteSource(
         if (prefetchEndExclusive <= prefetchStart) return
         slidingPrefetchJob = prefetchScope.launch {
             if (!cancelled.get()) {
-                if (nonContiguousJump) {
-                    runCatching { activePipeline.cancelStalePrefetches(currentBlock) }
-                }
                 runCatching { activePipeline.preload(prefetchStart until prefetchEndExclusive) }
             }
         }
@@ -244,5 +251,9 @@ class BufferedMediaByteSource(
         if (active != null) {
             runBlocking { active.cancelAll() }
         }
+    }
+
+    private companion object {
+        const val MAX_SUB_READ_BYTES = 4 * 1_024 * 1_024
     }
 }

@@ -37,6 +37,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 fun interface PresentationTransitionObserver {
@@ -56,7 +57,8 @@ class PlaybackRuntime internal constructor(
     storageDir: File? = null,
     deferStoreLoad: Boolean = false,
     private val onSaveArtworkBitmap: ((String, Bitmap) -> Unit)? = null,
-    private val controller: PlaybackSessionController
+    private val controller: PlaybackSessionController,
+    private val elapsedRealtimeMs: () -> Long = { SystemClock.elapsedRealtime() }
 ) {
     constructor(
         context: Context? = null,
@@ -115,6 +117,10 @@ class PlaybackRuntime internal constructor(
     val subtitleFrame: StateFlow<SubtitleOverlayFrame?> = controller.subtitleFrame
 
     private val loadingLock = Any()
+    private val openInFlight = AtomicBoolean(false)
+
+    @Volatile
+    var onFatalPlaybackFailure: ((PlaybackUserVisibleIssue) -> Unit)? = null
     private val loadingStateMachine = PlaybackLoadingStateMachine()
     private val seekIndicationController = PlaybackSeekIndicationController(loadingStateMachine, scope) {
         syncLoadingStateToUi()
@@ -131,7 +137,7 @@ class PlaybackRuntime internal constructor(
     private fun syncLoadingStateToUi() {
         val loadingState = synchronized(loadingLock) { loadingStateMachine.state }
         val stage = loadingState.stage
-        val waiting = loadingState.visibility == PlaybackLoadingVisibility.LOADING
+        val waiting = stage == PlaybackLoadingStage.OPENING
         _uiState.update { cur ->
             if (cur.loadingStage == stage && cur.isWaitingForData == waiting) {
                 cur
@@ -214,13 +220,14 @@ class PlaybackRuntime internal constructor(
                             )
                         }
                         if (snap.status == PlaybackPipelineStatus.PAUSED) {
+                            activeStarvationIncidentId = null
                             loadingStateMachine.clearTransientLoading()
                         }
                     }
                 }
             }
             val current = loadingStateMachine.state
-            current.stage to (current.visibility == PlaybackLoadingVisibility.LOADING)
+            current.stage to (current.stage == PlaybackLoadingStage.OPENING)
         }
     }
 
@@ -284,14 +291,17 @@ class PlaybackRuntime internal constructor(
         override val surfaceTransportIsSettled: Boolean
             get() {
                 val status = _uiState.value.pipeline.status
-                return status == PlaybackPipelineStatus.RUNNING || status == PlaybackPipelineStatus.PAUSED
+                return status == PlaybackPipelineStatus.RUNNING ||
+                    status == PlaybackPipelineStatus.PAUSED ||
+                    status == PlaybackPipelineStatus.STARVED
             }
 
         override fun togglePlaybackFromSurfaceGesture() {
             val st = _uiState.value
             if (st.isPlaybackLocked) return
             if (st.pipeline.status != PlaybackPipelineStatus.RUNNING &&
-                st.pipeline.status != PlaybackPipelineStatus.PAUSED
+                st.pipeline.status != PlaybackPipelineStatus.PAUSED &&
+                st.pipeline.status != PlaybackPipelineStatus.STARVED
             ) return
             controller.togglePlayPause()
             syncPipelineSnapshot()
@@ -385,7 +395,7 @@ class PlaybackRuntime internal constructor(
                 } else {
                     if (item != null && snap.durationUs > 0L && snap.positionUs > 0L) {
                         val isPaused = snap.status == PlaybackPipelineStatus.PAUSED
-                        val nowElapsedMs = SystemClock.elapsedRealtime()
+                        val nowElapsedMs = elapsedRealtimeMs()
                         val shouldPersist = synchronized(sessionLock) {
                             val itemChanged = lastViewingProgressItemId != item.id
                             val due = if (isPaused) {
@@ -422,6 +432,8 @@ class PlaybackRuntime internal constructor(
                         }
                     }
                     if (snap.status == PlaybackPipelineStatus.FAILED && snap.failureKind != PlaybackFailureKind.NONE) {
+                        val issue = issueForPipelineFailure(snap)
+                        val wasActive = _uiState.value.isActive
                         _uiState.update { cur ->
                             cur.copy(
                                 pipeline = snap,
@@ -429,16 +441,21 @@ class PlaybackRuntime internal constructor(
                                 loadingStage = stage,
                                 isWaitingForData = waiting,
                                 endedRecoveryInFlight = false,
-                                activeIssue = PlaybackUserVisibleIssue.UnsupportedFormat(
-                                    title = "Cannot play this video",
-                                    detail = snap.lastError ?: "Video decoder unavailable"
-                                )
+                                activeIssue = issue
                             )
+                        }
+                        if (wasActive && !openInFlight.get()) {
+                            stopPlayback(clearIssue = false)
+                            onFatalPlaybackFailure?.invoke(issue)
                         }
                     } else {
                         _uiState.update { cur ->
+                            val preserveFailedSnapshot = !cur.isActive &&
+                                snap.status == PlaybackPipelineStatus.STOPPED &&
+                                cur.pipeline.status == PlaybackPipelineStatus.FAILED &&
+                                cur.activeIssue != null
                             cur.copy(
-                                pipeline = snap,
+                                pipeline = if (preserveFailedSnapshot) cur.pipeline else snap,
                                 loadingStage = stage,
                                 isWaitingForData = waiting,
                                 endedRecoveryInFlight = if (clearRecovery) false else cur.endedRecoveryInFlight
@@ -457,6 +474,7 @@ class PlaybackRuntime internal constructor(
         preferredPresentation: PlaybackPresentation? = null
     ): Boolean {
         if (items.isEmpty() || startIndex !in items.indices) return false
+        val wasActiveBeforeOpen = _uiState.value.isActive
         surfaceGestureGeneration.incrementAndGet()
         cancelSurfaceGesture()
         finalizeActiveSessionBeforeTransition()
@@ -496,14 +514,19 @@ class PlaybackRuntime internal constructor(
             )
         }
 
-        val opened = when {
-            item.originKind == MediaOriginKind.LOCAL_BLURAY && !item.localPath.isNullOrBlank() ->
-                controller.openBluRayPath(item.localPath, item.bluRayPlaylistId, autoPlay, resumeUs)
-            item.byteSourceFactory != null ->
-                controller.openByteSource(item.byteSourceFactory.invoke(), autoPlay, resumeUs)
-            !item.localPath.isNullOrBlank() ->
-                controller.openPath(item.localPath, autoPlay, resumeUs)
-            else -> false
+        val opened = try {
+            openInFlight.set(true)
+            when {
+                item.originKind == MediaOriginKind.LOCAL_BLURAY && !item.localPath.isNullOrBlank() ->
+                    controller.openBluRayPath(item.localPath, item.bluRayPlaylistId, autoPlay, resumeUs)
+                item.byteSourceFactory != null ->
+                    controller.openByteSource(item.byteSourceFactory.invoke(), autoPlay, resumeUs)
+                !item.localPath.isNullOrBlank() ->
+                    controller.openPath(item.localPath, autoPlay, resumeUs)
+                else -> false
+            }
+        } finally {
+            openInFlight.set(false)
         }
         if (!opened) {
             synchronized(loadingLock) {
@@ -517,15 +540,29 @@ class PlaybackRuntime internal constructor(
                 reportingPhase = ProgressReportingPhase.IDLE
                 launchConfigCompleted = false
             }
-            _uiState.value = _uiState.value.copy(
-                loadingStage = null,
-                isWaitingForData = false,
-                endedRecoveryInFlight = false,
-                activeIssue = PlaybackUserVisibleIssue.SourceUnavailable(
+            val failedSnap = controller.snapshot.value
+            val issue = when (failedSnap.failureKind) {
+                PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE,
+                PlaybackFailureKind.VIDEO_DECODE_FAILED,
+                PlaybackFailureKind.VIDEO_DECODER_STALLED -> issueForPipelineFailure(failedSnap)
+                PlaybackFailureKind.NONE -> PlaybackUserVisibleIssue.SourceUnavailable(
                     title = "Unable to open media",
-                    detail = controller.snapshot.value.lastError ?: item.title
+                    detail = failedSnap.lastError ?: item.title
                 )
-            )
+            }
+            _uiState.update { cur ->
+                cur.copy(
+                    loadingStage = null,
+                    isWaitingForData = false,
+                    endedRecoveryInFlight = false,
+                    activeIssue = issue,
+                    pipeline = failedSnap
+                )
+            }
+            if (wasActiveBeforeOpen) {
+                stopPlayback(clearIssue = false)
+                onFatalPlaybackFailure?.invoke(issue)
+            }
             return false
         }
 
@@ -728,7 +765,7 @@ class PlaybackRuntime internal constructor(
         if (snap.durationUs > 0L && snap.positionUs > 0L) {
             synchronized(sessionLock) {
                 lastViewingProgressItemId = item.id
-                lastViewingProgressPersistMs = SystemClock.elapsedRealtime()
+                lastViewingProgressPersistMs = elapsedRealtimeMs()
                 lastViewingProgressPositionUs = snap.positionUs
                 lastViewingProgressPaused = true
             }
@@ -741,6 +778,10 @@ class PlaybackRuntime internal constructor(
 
     fun pause() {
         controller.pause()
+        synchronized(loadingLock) {
+            activeStarvationIncidentId = null
+            loadingStateMachine.clearTransientLoading()
+        }
         syncPipelineSnapshot()
         flushViewingProgress()
     }
@@ -1496,7 +1537,26 @@ class PlaybackRuntime internal constructor(
         }
     }
 
-    fun stopPlayback() {
+    private fun issueForPipelineFailure(snap: PlaybackPipelineSnapshot): PlaybackUserVisibleIssue {
+        val title = when (snap.failureKind) {
+            PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE -> "Cannot play this video"
+            PlaybackFailureKind.VIDEO_DECODE_FAILED -> "Video playback failed"
+            PlaybackFailureKind.VIDEO_DECODER_STALLED -> "Video playback stalled"
+            PlaybackFailureKind.NONE -> "Cannot play this video"
+        }
+        val fallbackDetail = when (snap.failureKind) {
+            PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE -> "Video decoder unavailable"
+            PlaybackFailureKind.VIDEO_DECODE_FAILED -> "Video decoder error"
+            PlaybackFailureKind.VIDEO_DECODER_STALLED -> "Video decoder produced no frames"
+            PlaybackFailureKind.NONE -> "Video decoder unavailable"
+        }
+        return PlaybackUserVisibleIssue.UnsupportedFormat(
+            title = title,
+            detail = snap.lastError ?: fallbackDetail
+        )
+    }
+
+    fun stopPlayback(clearIssue: Boolean = true) {
         surfaceGestureGeneration.incrementAndGet()
         cancelSurfaceGesture()
         autoHideJob?.cancel()
@@ -1519,6 +1579,7 @@ class PlaybackRuntime internal constructor(
         controller.stop()
         val snap = controller.snapshot.value
         _uiState.update {
+            val preserveFailed = !clearIssue && it.pipeline.status == PlaybackPipelineStatus.FAILED
             it.copy(
                 isActive = false,
                 queue = emptyList(),
@@ -1536,11 +1597,11 @@ class PlaybackRuntime internal constructor(
                 surfaceGesturePhase = PlaybackSurfaceGesturePhase.IDLE,
                 activeMenu = PlayerMenuRoute.NONE,
                 externalSession = null,
-                activeIssue = null,
+                activeIssue = if (clearIssue) null else it.activeIssue,
                 loadingStage = null,
                 isWaitingForData = false,
                 endedRecoveryInFlight = false,
-                pipeline = snap
+                pipeline = if (preserveFailed) it.pipeline else snap
             )
         }
     }
@@ -1607,7 +1668,7 @@ class PlaybackRuntime internal constructor(
     private fun handlePipelineSnapshot(snap: PlaybackPipelineSnapshot) {
         val item = _uiState.value.currentItem ?: return
         if (_uiState.value.externalSession != null) return
-        val nowSeconds = SystemClock.elapsedRealtime() / 1000.0
+        val nowSeconds = elapsedRealtimeMs() / 1000.0
         var transitionedToEnded = false
         var shouldStartReport = false
         var periodicDue = false
@@ -1765,7 +1826,10 @@ class PlaybackRuntime internal constructor(
         return synchronized(sessionLock) { externalSubtitleServerIndexes[localStreamIndex] } ?: localStreamIndex
     }
 
-    private fun isNaturalEndSnapshot(snap: PlaybackPipelineSnapshot): Boolean {
+    internal fun isNaturalEndSnapshot(snap: PlaybackPipelineSnapshot): Boolean {
+        if (snap.status == PlaybackPipelineStatus.ENDED) {
+            return snap.endReason == PlaybackEndReason.NATURAL_COMPLETION
+        }
         val dur = snap.durationUs.takeIf { it > 0L } ?: synchronized(sessionLock) { lastObservedDurationUs }
         val pos = snap.positionUs.takeIf { it > 0L } ?: synchronized(sessionLock) { lastObservedPositionUs }
         return dur > 0L && snap.status == PlaybackPipelineStatus.STOPPED && pos >= (dur - 500_000L).coerceAtLeast(0L)

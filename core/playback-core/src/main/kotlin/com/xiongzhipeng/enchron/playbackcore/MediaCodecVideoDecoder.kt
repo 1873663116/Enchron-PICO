@@ -1,5 +1,6 @@
 package com.xiongzhipeng.enchron.playbackcore
 
+import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
@@ -57,9 +58,9 @@ data class VideoDrainResult(
 
 object VideoPacketDeliveryPolicy {
     const val MIN_SURFACE_RENDER_INTERVAL_NS: Long = 16_000_000L
-    const val LATE_FRAME_PROGRESS_INTERVAL_NS: Long = 100_000_000L
+    const val LATE_FRAME_PROGRESS_INTERVAL_NS: Long = 40_000_000L
     const val LATE_DROP_THRESHOLD_US: Long = -250_000L
-    const val CATCHUP_BURST_DROP_THRESHOLD_US: Long = -35_000L
+    const val CATCHUP_BURST_DROP_THRESHOLD_US: Long = -55_000L
     fun shouldPumpVideo(
         isPaused: Boolean,
         stepFrameCredit: Long,
@@ -181,15 +182,17 @@ object VideoPacketDeliveryPolicy {
 
 object VideoCodecMimeMapper {
     const val MIMETYPE_VIDEO_MVHEVC: String = "video/x-mvhevc"
-    private const val MIN_INPUT_BUFFER_BYTES: Long = 256L * 1024L
-    private const val MAX_INPUT_BUFFER_BYTES: Long = 16L * 1024L * 1024L
+    private const val MIN_INPUT_BUFFER_BYTES_8BIT: Long = 256L * 1024L
+    private const val MAX_INPUT_BUFFER_BYTES_8BIT: Long = 4L * 1024L * 1024L
+    private const val MIN_INPUT_BUFFER_BYTES_HIGH_BIT_DEPTH: Long = 512L * 1024L
+    private const val MAX_INPUT_BUFFER_BYTES_HIGH_BIT_DEPTH: Long = 6L * 1024L * 1024L
 
     fun mimeForCodecName(codecName: String): String? {
         return when (codecName.lowercase()) {
             "h264", "avc", "avc1" -> MediaFormat.MIMETYPE_VIDEO_AVC
-            "hevc", "h265", "hvc1", "hev1" -> MediaFormat.MIMETYPE_VIDEO_HEVC
+            "hevc", "h265", "hvc1", "hev1", "dvh1", "dvhe" -> MediaFormat.MIMETYPE_VIDEO_HEVC
             "mvhevc", "mv-hevc" -> MIMETYPE_VIDEO_MVHEVC
-            "av1", "av01" -> MediaFormat.MIMETYPE_VIDEO_AV1
+            "av1", "av01", "dav1", "dva1" -> MediaFormat.MIMETYPE_VIDEO_AV1
             "vp9", "vp09" -> MediaFormat.MIMETYPE_VIDEO_VP9
             "vp8" -> MediaFormat.MIMETYPE_VIDEO_VP8
             "mpeg4", "mp4v" -> MediaFormat.MIMETYPE_VIDEO_MPEG4
@@ -200,9 +203,15 @@ object VideoCodecMimeMapper {
 
     fun recommendedMaxInputSize(width: Int, height: Int, bitDepth: Int = 8): Int {
         val pixels = width.toLong().coerceAtLeast(16L) * height.toLong().coerceAtLeast(16L)
-        val scaleNumerator = if (bitDepth > 8) 3L else 2L
-        val estimated = (pixels * scaleNumerator) / 2L
-        return estimated.coerceIn(MIN_INPUT_BUFFER_BYTES, MAX_INPUT_BUFFER_BYTES).toInt()
+        return if (bitDepth > 8) {
+            (pixels / 2L)
+                .coerceIn(MIN_INPUT_BUFFER_BYTES_HIGH_BIT_DEPTH, MAX_INPUT_BUFFER_BYTES_HIGH_BIT_DEPTH)
+                .toInt()
+        } else {
+            ((pixels * 3L) / 8L)
+                .coerceIn(MIN_INPUT_BUFFER_BYTES_8BIT, MAX_INPUT_BUFFER_BYTES_8BIT)
+                .toInt()
+        }
     }
 
     fun supportsHighBitDepthHevcProfiles(profiles: Collection<Int>): Boolean {
@@ -210,6 +219,22 @@ object VideoCodecMimeMapper {
             it == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 ||
                 it == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10 ||
                 it == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus
+        }
+    }
+
+    fun supportsHighBitDepthAv1Profiles(profiles: Collection<Int>): Boolean {
+        return profiles.any {
+            it == MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10 ||
+                it == MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10 ||
+                it == MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10Plus
+        }
+    }
+
+    fun supportsHighBitDepthVp9Profiles(profiles: Collection<Int>): Boolean {
+        return profiles.any {
+            it == MediaCodecInfo.CodecProfileLevel.VP9Profile2 ||
+                it == MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR ||
+                it == MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR10Plus
         }
     }
 
@@ -299,12 +324,14 @@ internal data class DequeuedCodecOutput(
 
 internal interface VideoCodecBackend {
     val name: String
+    fun getOutputFormat(): MediaFormat? = null
     fun setOutputSurface(surface: Surface)
     fun flush()
     fun dequeueInputBuffer(timeoutUs: Long): Int
     fun getInputBuffer(index: Int): ByteBuffer?
     fun queueInputBuffer(index: Int, offset: Int, size: Int, presentationTimeUs: Long, flags: Int)
     fun dequeueOutputBuffer(timeoutUs: Long): DequeuedCodecOutput
+    fun getOutputImage(index: Int): Image? = null
     fun releaseOutputBuffer(index: Int, render: Boolean)
     fun releaseOutputBuffer(index: Int, renderTimestampNs: Long)
     fun stop()
@@ -316,6 +343,8 @@ private class AndroidVideoCodecBackend(
 ) : VideoCodecBackend {
     private val bufferInfo = MediaCodec.BufferInfo()
     override val name: String = runCatching { instance.name }.getOrDefault("")
+
+    override fun getOutputFormat(): MediaFormat? = runCatching { instance.outputFormat }.getOrNull()
 
     override fun setOutputSurface(surface: Surface) {
         instance.setOutputSurface(surface)
@@ -346,6 +375,10 @@ private class AndroidVideoCodecBackend(
         }
     }
 
+    override fun getOutputImage(index: Int): Image? {
+        return runCatching { instance.getOutputImage(index) }.getOrNull()
+    }
+
     override fun releaseOutputBuffer(index: Int, render: Boolean) {
         instance.releaseOutputBuffer(index, render)
     }
@@ -371,15 +404,36 @@ internal typealias VideoCodecBackendStarter = (
     surface: Surface?
 ) -> VideoCodecBackend?
 
+internal data class VideoCodecCandidate(
+    val name: String,
+    val isHardwareAccelerated: Boolean,
+    val supportsRequiredBitDepth: Boolean,
+    val isSecure: Boolean
+)
+
+internal typealias VideoCodecCandidateEnumerator = (
+    mime: String,
+    requiredBitDepth: Int
+) -> List<VideoCodecCandidate>
+
+internal typealias VideoCodecCandidateStarter = (
+    codecName: String?,
+    mime: String,
+    surface: Surface?,
+    requestSdrToneMapping: Boolean
+) -> VideoCodecBackend?
+
 class MediaCodecVideoDecoder internal constructor(
     private val ownershipMachine: SpatialSurfaceOwnershipMachine,
     private val testBackendStarter: VideoCodecBackendStarter?,
-    private val clockNanos: () -> Long = System::nanoTime
+    private val clockNanos: () -> Long = System::nanoTime,
+    private val testCandidateEnumerator: VideoCodecCandidateEnumerator? = null,
+    private val testCandidateStarter: VideoCodecCandidateStarter? = null
 ) : AutoCloseable {
 
     constructor(
         ownershipMachine: SpatialSurfaceOwnershipMachine = SpatialSurfaceOwnershipMachine()
-    ) : this(ownershipMachine, null, System::nanoTime)
+    ) : this(ownershipMachine, null, System::nanoTime, null, null)
 
     private val lifecycleLock = ReentrantReadWriteLock()
     private val inputLock = Any()
@@ -392,6 +446,18 @@ class MediaCodecVideoDecoder internal constructor(
     private var height: Int = 0
     private var bitDepth: Int = 8
     private var preferSdrOutput: Boolean = false
+    private var preferSdrOnSoftwareDecoder: Boolean = false
+    private var preferredMimeOverride: String? = null
+    private var dolbyVisionProfile: Int = -1
+    private var dolbyVisionLevel: Int = 0
+    private var nativeDolbyVisionFallbackHandler: (() -> Pair<ByteArray?, Boolean>)? = null
+    private var iptPqc2Enabled: Boolean = false
+    private var iptPqc2Bridge: IptPqc2SurfaceBridge? = null
+    private var iptPqc2OutputFormatLogged: Boolean = false
+    private var supportsVulkanP010Import: Boolean = true
+    private var codecUsesImageUploadBridge: Boolean = false
+    private var imageBridgeColorMode: BridgeShaderColorMode = BridgeShaderColorMode.SDR_BT709
+    private var activeDeliveryMode: DynamicRangeDeliveryMode? = null
     private var colorTransfer: String = "unknown"
     private var colorPrimaries: String = "unknown"
     private var colorRange: String = "unknown"
@@ -445,12 +511,53 @@ class MediaCodecVideoDecoder internal constructor(
     var lastOutputCode: Int = 0
         private set
 
+    @Volatile
+    var fatalCodecErrorMessage: String? = null
+        private set
+
+    private val consecutiveCodecErrorCount = AtomicInteger(0)
+
+    fun fatalErrorMessage(): String? = fatalCodecErrorMessage
+
     fun currentCodecName(): String = lifecycleLock.readLock().withLock { activeCodecName }
     fun currentQueuedCount(): Long = queuedPacketCount.get()
 
     fun isConfigured(): Boolean = lifecycleLock.readLock().withLock { codec != null }
 
     fun isAwaitingKeyframe(): Boolean = awaitingKeyframe
+
+    internal fun isIptPqc2ShaderEnabled(): Boolean = lifecycleLock.readLock().withLock { iptPqc2Enabled }
+
+    internal fun isImageUploadBridgeActive(): Boolean = lifecycleLock.readLock().withLock { codecUsesImageUploadBridge }
+
+    internal fun currentAnnexBCsdForTesting(): ByteArray? = lifecycleLock.readLock().withLock { csdBytes?.copyOf() }
+
+    fun probeSupportedDolbyVisionProfiles(): Set<Int> {
+        val decoders = eligibleAndroidDecodersForMime(MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION)
+        if (decoders.isEmpty()) return emptySet()
+        val rawProfiles = HashSet<Int>()
+        for (info in decoders) {
+            val levels = runCatching {
+                info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION).profileLevels
+            }.getOrNull() ?: continue
+            for (pl in levels) {
+                rawProfiles.add(pl.profile)
+            }
+        }
+        if (rawProfiles.isEmpty()) return emptySet()
+        val supported = LinkedHashSet<Int>()
+        for (dvProfile in DOLBY_VISION_PROBE_PROFILES) {
+            val constant = DynamicRangePlaybackPolicy.dolbyVisionCodecProfileConstant(dvProfile) ?: continue
+            if (constant in rawProfiles) {
+                supported.add(dvProfile)
+            }
+        }
+        return supported
+    }
+
+    fun hasHardwareDecoderForMime(mime: String): Boolean {
+        return eligibleAndroidDecodersForMime(mime).any { it.isHardwareAccelerated }
+    }
 
     fun resetSessionCounters() {
         decodedFrameCount = 0L
@@ -468,7 +575,101 @@ class MediaCodecVideoDecoder internal constructor(
             resetSessionCounters()
             skippedNonKeyframeCount = 0
             awaitingKeyframe = false
+            fatalCodecErrorMessage = null
+            consecutiveCodecErrorCount.set(0)
         }
+    }
+
+    fun probeDeviceDecoderSupport(
+        codecName: String,
+        videoWidth: Int,
+        videoHeight: Int,
+        annexBCsd: ByteArray? = null,
+        videoBitDepth: Int = 8,
+        requestSdrToneMapping: Boolean = false,
+        videoColorTransfer: String = "unknown",
+        videoColorPrimaries: String = "unknown",
+        videoColorRange: String = "unknown",
+        preferredMimeOverride: String? = null
+    ): Boolean {
+        val mime = VideoCodecMimeMapper.mimeForCodecName(codecName) ?: return false
+        val safeWidth = videoWidth.coerceAtLeast(16)
+        val safeHeight = videoHeight.coerceAtLeast(16)
+        val safeBitDepth = videoBitDepth.coerceAtLeast(8)
+        val starter = testBackendStarter
+        if (starter != null) {
+            if (preferredMimeOverride == MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION) {
+                val dvSupported = runCatching {
+                    val created = starter(preferredMimeOverride, safeWidth, safeHeight, annexBCsd?.copyOf(), null)
+                    if (created != null) {
+                        runCatching { created.release() }
+                        true
+                    } else {
+                        false
+                    }
+                }.getOrDefault(false)
+                if (dvSupported) return true
+            }
+            return runCatching {
+                val created = starter(mime, safeWidth, safeHeight, annexBCsd?.copyOf(), null)
+                if (created != null) {
+                    runCatching { created.release() }
+                    true
+                } else {
+                    false
+                }
+            }.getOrDefault(false)
+        }
+        if (preferredMimeOverride == MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION &&
+            eligibleAndroidDecodersForMime(MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION).isNotEmpty()
+        ) {
+            return true
+        }
+        val allCandidates = eligibleAndroidDecodersForMime(mime)
+        if (allCandidates.isEmpty()) {
+            return false
+        }
+        val hasHardwareSizeSupport = allCandidates.any { info ->
+            info.isHardwareAccelerated &&
+                candidateSupportsBitDepth(info, mime, safeBitDepth) &&
+                runCatching {
+                    info.getCapabilitiesForType(mime).videoCapabilities?.isSizeSupported(safeWidth, safeHeight) == true
+                }.getOrDefault(false)
+        }
+        if (hasHardwareSizeSupport) {
+            return true
+        }
+        val format = buildProbeMediaFormat(
+            mime = mime,
+            videoWidth = safeWidth,
+            videoHeight = safeHeight,
+            videoBitDepth = safeBitDepth,
+            enableLowLatency = false,
+            videoColorTransfer = videoColorTransfer,
+            videoColorPrimaries = videoColorPrimaries,
+            videoColorRange = videoColorRange,
+            annexBCsd = annexBCsd
+        )
+        if (tryProbeConfigureByFactory({ MediaCodec.createDecoderByType(mime) }, format)) {
+            return true
+        }
+        val sortedCandidates = if (safeBitDepth > 8) {
+            val highBitDepth = allCandidates
+                .filter { candidateSupportsBitDepth(it, mime, safeBitDepth) }
+                .sortedBy { if (it.isHardwareAccelerated) 0 else 1 }
+            val rest = allCandidates
+                .filterNot { candidateSupportsBitDepth(it, mime, safeBitDepth) }
+                .sortedBy { if (it.isHardwareAccelerated) 0 else 1 }
+            highBitDepth + rest
+        } else {
+            allCandidates.sortedBy { if (it.isHardwareAccelerated) 0 else 1 }
+        }
+        for (info in sortedCandidates) {
+            if (tryProbeConfigureByFactory({ MediaCodec.createByCodecName(info.name) }, format)) {
+                return true
+            }
+        }
+        return false
     }
 
     fun configure(
@@ -484,7 +685,14 @@ class MediaCodecVideoDecoder internal constructor(
         requestSdrToneMapping: Boolean = false,
         videoColorTransfer: String = "unknown",
         videoColorPrimaries: String = "unknown",
-        videoColorRange: String = "unknown"
+        videoColorRange: String = "unknown",
+        preferredMimeOverride: String? = null,
+        requestSdrToneMappingOnSoftwareDecoder: Boolean = false,
+        useIptPqc2Shader: Boolean = false,
+        dolbyVisionProfile: Int = -1,
+        dolbyVisionLevel: Int = 0,
+        onNativeDolbyVisionFallback: (() -> Pair<ByteArray?, Boolean>)? = null,
+        supportsVulkanP010Import: Boolean = true
     ): Boolean {
         return lifecycleLock.writeLock().withLock {
             releaseCodecLocked()
@@ -494,6 +702,17 @@ class MediaCodecVideoDecoder internal constructor(
             height = videoHeight.coerceAtLeast(16)
             bitDepth = videoBitDepth.coerceAtLeast(8)
             preferSdrOutput = requestSdrToneMapping
+            preferSdrOnSoftwareDecoder = requestSdrToneMappingOnSoftwareDecoder
+            this.preferredMimeOverride = preferredMimeOverride
+            this.dolbyVisionProfile = dolbyVisionProfile
+            this.dolbyVisionLevel = dolbyVisionLevel
+            nativeDolbyVisionFallbackHandler = onNativeDolbyVisionFallback
+            this.supportsVulkanP010Import = supportsVulkanP010Import
+            codecUsesImageUploadBridge = false
+            imageBridgeColorMode = BridgeShaderColorMode.SDR_BT709
+            iptPqc2Enabled = useIptPqc2Shader
+            iptPqc2OutputFormatLogged = false
+            activeDeliveryMode = null
             colorTransfer = videoColorTransfer
             colorPrimaries = videoColorPrimaries
             colorRange = videoColorRange
@@ -509,6 +728,8 @@ class MediaCodecVideoDecoder internal constructor(
             decodedFrameCount = 0L
             droppedFrameCount = 0L
             lastDisplayedPtsUs = 0L
+            fatalCodecErrorMessage = null
+            consecutiveCodecErrorCount.set(0)
             if (outputSurface != null && owner != SurfaceOwnerKind.NONE) {
                 ownershipMachine.attach(owner)
                 if (ownershipMachine.currentState().phase == SurfaceOwnershipPhase.SWITCHING_DYNAMIC) {
@@ -569,12 +790,21 @@ class MediaCodecVideoDecoder internal constructor(
                         endPlaybackCoreTrace()
                     }
                 }
-                val switched = runCatching {
-                    activeCodec.setOutputSurface(newSurface)
-                    true
-                }.onFailure { err ->
-                    safeLogWarn("setOutputSurface failed on $activeCodecName: ${err.message}")
-                }.getOrDefault(false)
+                val bridge = iptPqc2Bridge
+                val switched = if ((iptPqc2Enabled || codecUsesImageUploadBridge) && bridge != null) {
+                    runCatching {
+                        bridge.setOutputSurface(newSurface)
+                    }.onFailure { err ->
+                        safeLogWarn("iptPqc2Bridge.setOutputSurface failed on $activeCodecName: ${err.message}")
+                    }.getOrDefault(false)
+                } else {
+                    runCatching {
+                        activeCodec.setOutputSurface(newSurface)
+                        true
+                    }.onFailure { err ->
+                        safeLogWarn("setOutputSurface failed on $activeCodecName: ${err.message}")
+                    }.getOrDefault(false)
+                }
                 if (prevState.phase == SurfaceOwnershipPhase.SWITCHING_DYNAMIC) {
                     val after = ownershipMachine.completeDynamicSwitch(switched)
                     if (switched) {
@@ -653,6 +883,8 @@ class MediaCodecVideoDecoder internal constructor(
         awaitingKeyframe = true
         skippedNonKeyframeCount = 0
         lastRenderedWallNs = 0L
+        fatalCodecErrorMessage = null
+        consecutiveCodecErrorCount.set(0)
         if (!configuredWithFormatCsd) {
             csdSubmitted = false
         }
@@ -713,7 +945,9 @@ class MediaCodecVideoDecoder internal constructor(
                         val packetCopy = data.copyOfRange(offset, offset + size)
                         val csdToSubmit = resolveCsdToSubmitLocked(packetCopy)
                         if (csdToSubmit != null) {
-                            val cfgIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
+                            val cfgIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }
+                                .onFailure { err -> recordCodecException("dequeueInputBuffer", err) }
+                                .getOrDefault(-1)
                             if (cfgIdx < 0) return@withLock false
                             val cfgBuf = activeCodec.getInputBuffer(cfgIdx) ?: return@withLock false
                             cfgBuf.clear()
@@ -728,8 +962,11 @@ class MediaCodecVideoDecoder internal constructor(
                                         MediaCodec.BUFFER_FLAG_CODEC_CONFIG
                                     )
                                     true
+                                }.onFailure { err ->
+                                    recordCodecException("queueInputBuffer", err)
                                 }.getOrDefault(false)
                                 if (cfgOk) {
+                                    consecutiveCodecErrorCount.set(0)
                                     csdBytes = csdToSubmit
                                     csdSubmitted = true
                                     postFlushCsdPending = false
@@ -741,7 +978,9 @@ class MediaCodecVideoDecoder internal constructor(
                             postFlushCsdPending = false
                         }
                     }
-                    val inputIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
+                    val inputIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }
+                        .onFailure { err -> recordCodecException("dequeueInputBuffer", err) }
+                        .getOrDefault(-1)
                     if (inputIdx < 0) {
                         return@withLock false
                     }
@@ -760,12 +999,13 @@ class MediaCodecVideoDecoder internal constructor(
                         activeCodec.queueInputBuffer(inputIdx, 0, size, clampedPtsUs, flags)
                         true
                     }.onFailure { err ->
-                        safeLogWarn("queueInputBuffer failed on $activeCodecName: ${err.message}")
+                        recordCodecException("queueInputBuffer", err)
                     }.getOrDefault(false)
                     if (!queuedOk) {
                         consumePtsEpoch(clampedPtsUs)
                         return@withLock false
                     }
+                    consecutiveCodecErrorCount.set(0)
                     queuedPacketCount.incrementAndGet()
                     if (isKeyframe) {
                         awaitingKeyframe = false
@@ -811,7 +1051,9 @@ class MediaCodecVideoDecoder internal constructor(
                         probeDup.get(probeBytes)
                         val csdToSubmit = resolveCsdToSubmitLocked(probeBytes)
                         if (csdToSubmit != null) {
-                            val cfgIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
+                            val cfgIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }
+                                .onFailure { err -> recordCodecException("dequeueInputBuffer", err) }
+                                .getOrDefault(-1)
                             if (cfgIdx < 0) {
                                 return@withLock VideoQueueOutcome.TRY_AGAIN_LATER
                             }
@@ -828,8 +1070,11 @@ class MediaCodecVideoDecoder internal constructor(
                                         MediaCodec.BUFFER_FLAG_CODEC_CONFIG
                                     )
                                     true
+                                }.onFailure { err ->
+                                    recordCodecException("queueInputBuffer", err)
                                 }.getOrDefault(false)
                                 if (cfgOk) {
+                                    consecutiveCodecErrorCount.set(0)
                                     csdBytes = csdToSubmit
                                     csdSubmitted = true
                                     postFlushCsdPending = false
@@ -841,7 +1086,9 @@ class MediaCodecVideoDecoder internal constructor(
                             postFlushCsdPending = false
                         }
                     }
-                    val inputIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }.getOrDefault(-1)
+                    val inputIdx = runCatching { activeCodec.dequeueInputBuffer(timeoutUs) }
+                        .onFailure { err -> recordCodecException("dequeueInputBuffer", err) }
+                        .getOrDefault(-1)
                     if (inputIdx < 0) {
                         return@withLock VideoQueueOutcome.TRY_AGAIN_LATER
                     }
@@ -863,12 +1110,13 @@ class MediaCodecVideoDecoder internal constructor(
                         activeCodec.queueInputBuffer(inputIdx, 0, size, clampedPtsUs, flags)
                         true
                     }.onFailure { err ->
-                        safeLogWarn("queueInputBuffer failed on $activeCodecName: ${err.message}")
+                        recordCodecException("queueInputBuffer", err)
                     }.getOrDefault(false)
                     if (!queuedOk) {
                         consumePtsEpoch(clampedPtsUs)
                         return@withLock VideoQueueOutcome.REJECTED
                     }
+                    consecutiveCodecErrorCount.set(0)
                     queuedPacketCount.incrementAndGet()
                     if (isKeyframe) {
                         awaitingKeyframe = false
@@ -883,17 +1131,65 @@ class MediaCodecVideoDecoder internal constructor(
         }
     }
 
+    private fun isSecureDecoder(info: MediaCodecInfo, mime: String): Boolean {
+        if (info.name.endsWith(".secure", ignoreCase = true)) {
+            return true
+        }
+        return runCatching {
+            info.getCapabilitiesForType(mime)
+                .isFeatureRequired(MediaCodecInfo.CodecCapabilities.FEATURE_SecurePlayback)
+        }.getOrDefault(false)
+    }
+
+    private fun eligibleAndroidDecodersForMime(mime: String): List<MediaCodecInfo> {
+        return runCatching {
+            val seenNames = LinkedHashSet<String>()
+            MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos
+                .filter { info ->
+                    !info.isEncoder &&
+                        info.supportedTypes.any { it.equals(mime, ignoreCase = true) } &&
+                        !isSecureDecoder(info, mime) &&
+                        seenNames.add(info.name)
+                }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun filterAndDeduplicateCandidates(candidates: List<VideoCodecCandidate>): List<VideoCodecCandidate> {
+        val seenNames = LinkedHashSet<String>()
+        return candidates.filter { candidate ->
+            !candidate.isSecure &&
+                !candidate.name.endsWith(".secure", ignoreCase = true) &&
+                seenNames.add(candidate.name)
+        }
+    }
+
+    private fun enumerateAndroidCodecCandidates(mime: String, requiredBitDepth: Int): List<VideoCodecCandidate> {
+        return eligibleAndroidDecodersForMime(mime).map { info ->
+            VideoCodecCandidate(
+                name = info.name,
+                isHardwareAccelerated = info.isHardwareAccelerated,
+                supportsRequiredBitDepth = candidateSupportsBitDepth(info, mime, requiredBitDepth),
+                isSecure = false
+            )
+        }
+    }
+
     private fun candidateSupportsBitDepth(info: MediaCodecInfo, mime: String, requiredBitDepth: Int): Boolean {
         if (requiredBitDepth <= 8) {
             return true
         }
-        if (mime.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, ignoreCase = true)) {
-            val profiles = runCatching {
-                info.getCapabilitiesForType(mime).profileLevels.map { it.profile }
-            }.getOrDefault(emptyList())
-            return VideoCodecMimeMapper.supportsHighBitDepthHevcProfiles(profiles)
+        val profiles = runCatching {
+            info.getCapabilitiesForType(mime).profileLevels.map { it.profile }
+        }.getOrDefault(emptyList())
+        return when {
+            mime.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, ignoreCase = true) ->
+                VideoCodecMimeMapper.supportsHighBitDepthHevcProfiles(profiles)
+            mime.equals(MediaFormat.MIMETYPE_VIDEO_AV1, ignoreCase = true) ->
+                VideoCodecMimeMapper.supportsHighBitDepthAv1Profiles(profiles)
+            mime.equals(MediaFormat.MIMETYPE_VIDEO_VP9, ignoreCase = true) ->
+                VideoCodecMimeMapper.supportsHighBitDepthVp9Profiles(profiles)
+            else -> true
         }
-        return true
     }
 
     fun drainOutput(
@@ -949,9 +1245,61 @@ class MediaCodecVideoDecoder internal constructor(
                     } else {
                         var dequeued = DequeuedCodecOutput(MediaCodec.INFO_TRY_AGAIN_LATER)
                         for (attempt in 0 until 3) {
+                            var threw = false
                             dequeued = runCatching { activeCodec.dequeueOutputBuffer(dequeueTimeoutUs) }
+                                .onFailure { err ->
+                                    threw = true
+                                    recordCodecException("dequeueOutputBuffer", err)
+                                }
                                 .getOrDefault(DequeuedCodecOutput(-99))
                             lastOutputCode = dequeued.index
+                            if (!threw && (dequeued.index >= 0 ||
+                                dequeued.index == MediaCodec.INFO_TRY_AGAIN_LATER ||
+                                dequeued.index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED ||
+                                dequeued.index == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED)
+                            ) {
+                                consecutiveCodecErrorCount.set(0)
+                            }
+                            if (dequeued.index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                                val bridge = iptPqc2Bridge
+                                if ((iptPqc2Enabled || codecUsesImageUploadBridge) && bridge != null) {
+                                    val outFmt = runCatching { activeCodec.getOutputFormat() }.getOrNull()
+                                    if (outFmt != null) {
+                                        val outW = if (outFmt.containsKey(MediaFormat.KEY_WIDTH)) {
+                                            runCatching { outFmt.getInteger(MediaFormat.KEY_WIDTH) }.getOrDefault(0)
+                                        } else {
+                                            0
+                                        }
+                                        val outH = if (outFmt.containsKey(MediaFormat.KEY_HEIGHT)) {
+                                            runCatching { outFmt.getInteger(MediaFormat.KEY_HEIGHT) }.getOrDefault(0)
+                                        } else {
+                                            0
+                                        }
+                                        if (outW > 0 && outH > 0) {
+                                            bridge.updateVideoSize(outW, outH)
+                                        }
+                                        if (iptPqc2Enabled) {
+                                            val colorStd = if (outFmt.containsKey(MediaFormat.KEY_COLOR_STANDARD)) {
+                                                runCatching { outFmt.getInteger(MediaFormat.KEY_COLOR_STANDARD) }.getOrDefault(-1)
+                                            } else {
+                                                -1
+                                            }
+                                            val colorRng = if (outFmt.containsKey(MediaFormat.KEY_COLOR_RANGE)) {
+                                                runCatching { outFmt.getInteger(MediaFormat.KEY_COLOR_RANGE) }.getOrDefault(-1)
+                                            } else {
+                                                -1
+                                            }
+                                            bridge.updateInputColorFormat(colorStd, colorRng)
+                                            if (!iptPqc2OutputFormatLogged) {
+                                                iptPqc2OutputFormatLogged = true
+                                                safeLogInfo(
+                                                    "IPT-PQ-C2 output format on $activeCodecName: colorStandard=$colorStd colorRange=$colorRng size=${outW}x$outH"
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             if (dequeued.index != MediaCodec.INFO_OUTPUT_FORMAT_CHANGED &&
                                 dequeued.index != MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED
                             ) {
@@ -1016,40 +1364,73 @@ class MediaCodecVideoDecoder internal constructor(
                         droppedFrameCount++
                         return@withLock VideoDrainResult(VideoDrainKind.NONE)
                     }
-                    val cadenceWaitMs = VideoPacketDeliveryPolicy.renderCadenceWaitMs(
-                        elapsedSinceLastRenderNs = elapsedSinceLastRenderNs
-                    )
-                    if (cadenceWaitMs > 0L && canHoldEarly) {
-                        pendingOutputIdx = outIdx
-                        pendingOutputPtsUs = ptsUs
-                        pendingOutputEpoch = frameEpoch
-                        return@withLock VideoDrainResult(
-                            kind = VideoDrainKind.EARLY_WAIT,
-                            ptsUs = ptsUs,
-                            epoch = frameEpoch,
-                            waitMs = cadenceWaitMs
-                        )
-                    }
                     val useScheduledTimestamp = !lowLatencyImmediate && !isPaused && decodedFrameCount > 0L
+                    if (!useScheduledTimestamp && !lowLatencyImmediate && canHoldEarly) {
+                        val cadenceWaitMs = VideoPacketDeliveryPolicy.renderCadenceWaitMs(
+                            elapsedSinceLastRenderNs = elapsedSinceLastRenderNs
+                        )
+                        if (cadenceWaitMs > 0L) {
+                            pendingOutputIdx = outIdx
+                            pendingOutputPtsUs = ptsUs
+                            pendingOutputEpoch = frameEpoch
+                            return@withLock VideoDrainResult(
+                                kind = VideoDrainKind.EARLY_WAIT,
+                                ptsUs = ptsUs,
+                                epoch = frameEpoch,
+                                waitMs = cadenceWaitMs
+                            )
+                        }
+                    }
                     val released = runCatching {
-                        if (useScheduledTimestamp) {
+                        val bridge = iptPqc2Bridge
+                        if (codecUsesImageUploadBridge && bridge != null) {
+                            val renderTimestampNs = if (useScheduledTimestamp) {
+                                VideoPacketDeliveryPolicy.computeRenderTimestampNs(
+                                    nowNs = nowNs,
+                                    ptsUs = ptsUs,
+                                    audioClockUs = audioClockUs
+                                )
+                            } else {
+                                nowNs
+                            }
+                            val isFullRange = iptPqc2Enabled ||
+                                colorRange.equals("pc", ignoreCase = true) ||
+                                colorRange.equals("full", ignoreCase = true)
+                            val image = activeCodec.getOutputImage(outIdx)
+                            val rendered = if (image != null) {
+                                image.use {
+                                    bridge.renderOutputImage(
+                                        image = it,
+                                        colorMode = imageBridgeColorMode,
+                                        isFullRange = isFullRange,
+                                        presentationTimeNs = renderTimestampNs
+                                    )
+                                }
+                            } else {
+                                false
+                            }
+                            activeCodec.releaseOutputBuffer(outIdx, false)
+                            rendered
+                        } else if (useScheduledTimestamp) {
                             val renderTimestampNs = VideoPacketDeliveryPolicy.computeRenderTimestampNs(
                                 nowNs = nowNs,
                                 ptsUs = ptsUs,
                                 audioClockUs = audioClockUs
                             )
                             activeCodec.releaseOutputBuffer(outIdx, renderTimestampNs)
+                            true
                         } else {
                             activeCodec.releaseOutputBuffer(outIdx, true)
+                            true
                         }
-                        true
                     }.onFailure { err ->
-                        safeLogWarn("releaseOutputBuffer failed on $activeCodecName: ${err.message}")
+                        recordCodecException("releaseOutputBuffer", err)
                         runCatching { activeCodec.releaseOutputBuffer(outIdx, false) }
                     }.getOrDefault(false)
                     if (!released) {
                         return@withLock VideoDrainResult(VideoDrainKind.NONE)
                     }
+                    consecutiveCodecErrorCount.set(0)
                     lastRenderedWallNs = clockNanos()
                     decodedFrameCount++
                     lastDisplayedPtsUs = ptsUs
@@ -1070,33 +1451,40 @@ class MediaCodecVideoDecoder internal constructor(
         return bytes.size >= 3 && bytes[0].toInt() == 0 && bytes[1].toInt() == 0 && bytes[2].toInt() == 1
     }
 
-    private fun buildMediaFormat(mime: String): MediaFormat {
-        val format = MediaFormat.createVideoFormat(mime, width, height)
+    private fun buildProbeMediaFormat(
+        mime: String,
+        videoWidth: Int,
+        videoHeight: Int,
+        videoBitDepth: Int,
+        enableLowLatency: Boolean,
+        videoColorTransfer: String,
+        videoColorPrimaries: String,
+        videoColorRange: String,
+        annexBCsd: ByteArray?
+    ): MediaFormat {
+        val format = MediaFormat.createVideoFormat(mime, videoWidth, videoHeight)
         format.setInteger(
             MediaFormat.KEY_MAX_INPUT_SIZE,
-            VideoCodecMimeMapper.recommendedMaxInputSize(width, height, bitDepth)
+            VideoCodecMimeMapper.recommendedMaxInputSize(videoWidth, videoHeight, videoBitDepth)
         )
-        if (lowLatency) {
+        if (enableLowLatency) {
             format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
             format.setInteger(MediaFormat.KEY_PRIORITY, 0)
         }
-        when (colorTransfer.lowercase()) {
+        when (videoColorTransfer.lowercase()) {
             "smpte2084" -> format.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_ST2084)
             "arib-std-b67" -> format.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_HLG)
             "bt709" -> format.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
         }
-        when (colorPrimaries.lowercase()) {
+        when (videoColorPrimaries.lowercase()) {
             "bt2020" -> format.setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT2020)
             "bt709" -> format.setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709)
         }
-        when (colorRange.lowercase()) {
+        when (videoColorRange.lowercase()) {
             "pc", "full" -> format.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_FULL)
             "tv", "limited" -> format.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
         }
-        if (preferSdrOutput && bitDepth > 8) {
-            format.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
-        }
-        csdBytes?.let { raw ->
+        annexBCsd?.let { raw ->
             if (raw.isNotEmpty() && isAnnexB(raw)) {
                 if (mime == MediaFormat.MIMETYPE_VIDEO_AVC) {
                     val nals = VideoCodecMimeMapper.splitAnnexBNals(raw)
@@ -1114,6 +1502,67 @@ class MediaCodecVideoDecoder internal constructor(
         return format
     }
 
+    private fun buildMediaFormat(
+        mime: String,
+        surface: Surface?,
+        requestSdrToneMapping: Boolean
+    ): MediaFormat {
+        val format = buildProbeMediaFormat(
+            mime = mime,
+            videoWidth = width,
+            videoHeight = height,
+            videoBitDepth = bitDepth,
+            enableLowLatency = lowLatency,
+            videoColorTransfer = colorTransfer,
+            videoColorPrimaries = colorPrimaries,
+            videoColorRange = colorRange,
+            annexBCsd = csdBytes
+        )
+        if (mime == MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION && dolbyVisionProfile > 0) {
+            DynamicRangePlaybackPolicy.dolbyVisionCodecProfileConstant(dolbyVisionProfile)?.let { profileConst ->
+                format.setInteger(MediaFormat.KEY_PROFILE, profileConst)
+            }
+        }
+        if (surface != null && requestSdrToneMapping && bitDepth > 8) {
+            format.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
+        }
+        return format
+    }
+
+    private fun recordCodecException(operation: String, err: Throwable) {
+        if (ownershipMachine.currentState().phase == SurfaceOwnershipPhase.SWITCHING_DYNAMIC) {
+            return
+        }
+        val codecLabel = activeCodecName.ifBlank { mimeType ?: "unknown" }
+        val isNonRecoverable = err is MediaCodec.CodecException &&
+            runCatching { !err.isTransient && !err.isRecoverable }.getOrDefault(false)
+        val count = consecutiveCodecErrorCount.incrementAndGet()
+        safeLogWarn("$operation failed on $codecLabel (count=$count): ${err.message ?: err.javaClass.simpleName}")
+        if ((isNonRecoverable || count >= FATAL_CONSECUTIVE_CODEC_ERROR_THRESHOLD) && fatalCodecErrorMessage == null) {
+            fatalCodecErrorMessage = "Video decoder $codecLabel error: ${err.message ?: err.javaClass.simpleName}"
+        }
+    }
+
+    private fun tryProbeConfigureByFactory(factory: () -> MediaCodec, format: MediaFormat): Boolean {
+        var created: MediaCodec? = null
+        return try {
+            val instance = factory()
+            created = instance
+            instance.configure(format, null, null, 0)
+            true
+        } catch (err: Throwable) {
+            val name = runCatching { created?.name }.getOrNull() ?: "unknown"
+            safeLogWarn("probe configure failed on $name: ${err.message ?: err.javaClass.simpleName}")
+            false
+        } finally {
+            runCatching { created?.release() }
+        }
+    }
+
+    private fun safeLogInfo(message: String) {
+        runCatching { Log.i("EnchronVideoDecoder", message) }
+    }
+
     private fun safeLogWarn(message: String) {
         runCatching { Log.w("EnchronVideoDecoder", message) }
     }
@@ -1122,7 +1571,12 @@ class MediaCodecVideoDecoder internal constructor(
         runCatching { Log.e("EnchronVideoDecoder", message) }
     }
 
-    private fun tryStartCodecByFactory(factory: () -> MediaCodec, mime: String, surface: Surface?): Boolean {
+    private fun tryStartCodecByFactory(
+        factory: () -> MediaCodec,
+        mime: String,
+        surface: Surface?,
+        requestSdrToneMapping: Boolean
+    ): Boolean {
         var created: MediaCodec? = null
         var counted = false
         return runCatching {
@@ -1130,7 +1584,7 @@ class MediaCodecVideoDecoder internal constructor(
             created = instance
             onVideoDecoderCreated()
             counted = true
-            instance.configure(buildMediaFormat(mime), surface, null, 0)
+            instance.configure(buildMediaFormat(mime, surface, requestSdrToneMapping), surface, null, 0)
             instance.start()
             val wrapped = AndroidVideoCodecBackend(instance)
             codec = wrapped
@@ -1141,7 +1595,9 @@ class MediaCodecVideoDecoder internal constructor(
             csdSubmitted = hasFormatCsd
             postFlushCsdPending = false
             true
-        }.getOrElse {
+        }.getOrElse { err ->
+            val name = runCatching { created?.name }.getOrNull() ?: mime
+            safeLogWarn("MediaCodec configure/start failed on $name (${width}x$height, bitDepth=$bitDepth, sdrToneMap=$requestSdrToneMapping): ${err.message ?: err.javaClass.simpleName}")
             runCatching { created?.release() }
             if (counted) {
                 onVideoDecoderReleased()
@@ -1150,12 +1606,17 @@ class MediaCodecVideoDecoder internal constructor(
         }
     }
 
-    private fun startCodecLocked(surface: Surface?): Boolean {
-        val mime = mimeType ?: return false
-        val starter = testBackendStarter
-        if (starter != null) {
+    private fun tryStartSingleCandidateLocked(
+        codecName: String?,
+        mime: String,
+        surface: Surface?,
+        requestSdrToneMapping: Boolean
+    ): Boolean {
+        val candidateStarter = testCandidateStarter
+        if (candidateStarter != null) {
             return runCatching {
-                val created = starter(mime, width, height, csdBytes?.copyOf(), surface) ?: return@runCatching false
+                val created = candidateStarter(codecName, mime, surface, requestSdrToneMapping)
+                    ?: return@runCatching false
                 onVideoDecoderCreated()
                 codec = created
                 codecCounted = true
@@ -1167,29 +1628,275 @@ class MediaCodecVideoDecoder internal constructor(
                 true
             }.getOrDefault(false)
         }
-        val allCandidates = runCatching {
-            MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos
-                .filter { info -> !info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) } }
-        }.getOrDefault(emptyList())
-        if (bitDepth > 8) {
-            val highBitDepthPreferred = allCandidates
-                .filter { candidateSupportsBitDepth(it, mime, bitDepth) }
+        val factory: () -> MediaCodec = if (codecName != null) {
+            { MediaCodec.createByCodecName(codecName) }
+        } else {
+            { MediaCodec.createDecoderByType(mime) }
+        }
+        return tryStartCodecByFactory(factory, mime, surface, requestSdrToneMapping)
+    }
+
+    private fun closeIptPqc2BridgeLocked() {
+        val bridge = iptPqc2Bridge
+        iptPqc2Bridge = null
+        iptPqc2OutputFormatLogged = false
+        if (bridge != null) {
+            runCatching { bridge.close() }
+        }
+    }
+
+    private fun ensureBridgeLocked(outputSurface: Surface): IptPqc2SurfaceBridge? {
+        val existing = iptPqc2Bridge
+        if (existing != null) {
+            val swapped = runCatching { existing.setOutputSurface(outputSurface) }.getOrDefault(false)
+            if (swapped) {
+                existing.updateVideoSize(width.coerceAtLeast(16), height.coerceAtLeast(16))
+                return existing
+            }
+            closeIptPqc2BridgeLocked()
+        }
+        val created = runCatching {
+            IptPqc2SurfaceBridge(
+                initialOutputSurface = outputSurface,
+                width = width.coerceAtLeast(16),
+                height = height.coerceAtLeast(16)
+            )
+        }.onFailure { err ->
+            safeLogWarn("Failed to create IptPqc2SurfaceBridge: ${err.message ?: err.javaClass.simpleName}")
+        }.getOrNull()
+        if (created != null) {
+            iptPqc2Bridge = created
+        }
+        return created
+    }
+
+    private fun resolveCodecTargetSurfaceLocked(outputSurface: Surface?): Surface? {
+        if (outputSurface == null) {
+            closeIptPqc2BridgeLocked()
+            return null
+        }
+        if (!iptPqc2Enabled) {
+            closeIptPqc2BridgeLocked()
+            return outputSurface
+        }
+        return ensureBridgeLocked(outputSurface)?.inputSurface ?: outputSurface
+    }
+
+    private fun resolveImageBridgeColorMode(): BridgeShaderColorMode {
+        return when {
+            iptPqc2Enabled -> BridgeShaderColorMode.IPT_PQ_C2
+            colorTransfer.equals("smpte2084", ignoreCase = true) -> BridgeShaderColorMode.HDR10_PQ
+            colorTransfer.equals("arib-std-b67", ignoreCase = true) -> BridgeShaderColorMode.HLG
+            else -> BridgeShaderColorMode.SDR_BT709
+        }
+    }
+
+    private fun tryStartBaseLayerCandidateLocked(
+        codecName: String?,
+        isHardwareAccelerated: Boolean,
+        mime: String,
+        outputSurface: Surface?
+    ): Boolean {
+        val needsSwImageBridge = outputSurface != null &&
+            bitDepth > 8 &&
+            !isHardwareAccelerated &&
+            !supportsVulkanP010Import
+        if (needsSwImageBridge) {
+            val bridge = ensureBridgeLocked(outputSurface!!)
+            if (bridge != null || testCandidateStarter != null) {
+                imageBridgeColorMode = resolveImageBridgeColorMode()
+                codecUsesImageUploadBridge = true
+                if (tryStartSingleCandidateLocked(
+                        codecName = codecName,
+                        mime = mime,
+                        surface = null,
+                        requestSdrToneMapping = false
+                    )
+                ) {
+                    return true
+                }
+                codecUsesImageUploadBridge = false
+                return false
+            }
+        }
+        codecUsesImageUploadBridge = false
+        val targetSurface = if (iptPqc2Enabled && outputSurface != null) {
+            ensureBridgeLocked(outputSurface)?.inputSurface ?: outputSurface
+        } else {
+            outputSurface
+        }
+        val started = tryStartCandidateWithSdrRetryLocked(
+            codecName = codecName,
+            isHardwareAccelerated = isHardwareAccelerated,
+            mime = mime,
+            surface = targetSurface
+        )
+        if (started && !iptPqc2Enabled && !codecUsesImageUploadBridge) {
+            closeIptPqc2BridgeLocked()
+        }
+        return started
+    }
+
+    private fun tryStartCandidateWithSdrRetryLocked(
+        codecName: String?,
+        isHardwareAccelerated: Boolean,
+        mime: String,
+        surface: Surface?
+    ): Boolean {
+        val wantsSdr = surface != null &&
+            bitDepth > 8 &&
+            (preferSdrOutput || (!isHardwareAccelerated && preferSdrOnSoftwareDecoder))
+        if (wantsSdr) {
+            if (tryStartSingleCandidateLocked(codecName, mime, surface, requestSdrToneMapping = true)) {
+                return true
+            }
+            return tryStartSingleCandidateLocked(codecName, mime, surface, requestSdrToneMapping = false)
+        }
+        return tryStartSingleCandidateLocked(codecName, mime, surface, requestSdrToneMapping = false)
+    }
+
+    private fun startCodecLocked(surface: Surface?): Boolean {
+        val mime = mimeType ?: return false
+        val starter = testBackendStarter
+        if (starter != null) {
+            if (preferredMimeOverride == MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION) {
+                val dvStarted = runCatching {
+                    val created = starter(preferredMimeOverride!!, width, height, csdBytes?.copyOf(), surface)
+                        ?: return@runCatching false
+                    onVideoDecoderCreated()
+                    codec = created
+                    codecCounted = true
+                    activeCodecName = created.name
+                    activeDeliveryMode = DynamicRangeDeliveryMode.NATIVE_DOLBY_VISION
+                    val hasFormatCsd = csdBytes?.let { it.isNotEmpty() && isAnnexB(it) } == true
+                    configuredWithFormatCsd = hasFormatCsd
+                    csdSubmitted = hasFormatCsd
+                    postFlushCsdPending = false
+                    true
+                }.getOrDefault(false)
+                if (dvStarted) return true
+                val fallback = nativeDolbyVisionFallbackHandler?.invoke()
+                if (fallback != null) {
+                    csdBytes = fallback.first?.copyOf()
+                    iptPqc2Enabled = fallback.second
+                    if (iptPqc2Enabled) {
+                        colorTransfer = "bt709"
+                        colorPrimaries = "bt709"
+                        colorRange = "pc"
+                    }
+                }
+                preferredMimeOverride = null
+            }
+            val targetSurface = resolveCodecTargetSurfaceLocked(surface)
+            val started = runCatching {
+                val created = starter(mime, width, height, csdBytes?.copyOf(), targetSurface) ?: return@runCatching false
+                onVideoDecoderCreated()
+                codec = created
+                codecCounted = true
+                activeCodecName = created.name
+                val hasFormatCsd = csdBytes?.let { it.isNotEmpty() && isAnnexB(it) } == true
+                configuredWithFormatCsd = hasFormatCsd
+                csdSubmitted = hasFormatCsd
+                postFlushCsdPending = false
+                true
+            }.getOrDefault(false)
+            if (!started) {
+                closeIptPqc2BridgeLocked()
+            }
+            return started
+        }
+        if (preferredMimeOverride == MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION) {
+            val dvMime = MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION
+            val rawDvCandidates = testCandidateEnumerator?.invoke(dvMime, bitDepth)
+                ?: enumerateAndroidCodecCandidates(dvMime, bitDepth)
+            val eligibleDvCandidates = filterAndDeduplicateCandidates(rawDvCandidates)
                 .sortedBy { if (it.isHardwareAccelerated) 0 else 1 }
-                .map { it.name }
-            for (name in highBitDepthPreferred) {
-                if (tryStartCodecByFactory({ MediaCodec.createByCodecName(name) }, mime, surface)) {
+            for (candidate in eligibleDvCandidates) {
+                if (tryStartCandidateWithSdrRetryLocked(
+                        codecName = candidate.name,
+                        isHardwareAccelerated = candidate.isHardwareAccelerated,
+                        mime = dvMime,
+                        surface = surface
+                    )
+                ) {
+                    activeDeliveryMode = DynamicRangeDeliveryMode.NATIVE_DOLBY_VISION
+                    return true
+                }
+            }
+            val fallback = nativeDolbyVisionFallbackHandler?.invoke()
+            if (fallback != null) {
+                csdBytes = fallback.first?.copyOf()
+                iptPqc2Enabled = fallback.second
+                if (iptPqc2Enabled) {
+                    colorTransfer = "bt709"
+                    colorPrimaries = "bt709"
+                    colorRange = "pc"
+                }
+            }
+            preferredMimeOverride = null
+        }
+        imageBridgeColorMode = resolveImageBridgeColorMode()
+        codecUsesImageUploadBridge = false
+        val rawCandidates = testCandidateEnumerator?.invoke(mime, bitDepth)
+            ?: enumerateAndroidCodecCandidates(mime, bitDepth)
+        val eligibleCandidates = filterAndDeduplicateCandidates(rawCandidates)
+        val defaultIsHardware = eligibleCandidates.any { it.isHardwareAccelerated }
+        val triedNames = HashSet<String>()
+        if (bitDepth > 8) {
+            val highBitDepthPreferred = eligibleCandidates
+                .filter { it.supportsRequiredBitDepth }
+                .sortedBy { if (it.isHardwareAccelerated) 0 else 1 }
+            for (candidate in highBitDepthPreferred) {
+                if (triedNames.add(candidate.name) &&
+                    tryStartBaseLayerCandidateLocked(
+                        codecName = candidate.name,
+                        isHardwareAccelerated = candidate.isHardwareAccelerated,
+                        mime = mime,
+                        outputSurface = surface
+                    )
+                ) {
+                    activeDeliveryMode = if (iptPqc2Enabled) {
+                        DynamicRangeDeliveryMode.DOLBY_VISION_IPTPQC2_SHADER_FALLBACK
+                    } else {
+                        null
+                    }
                     return true
                 }
             }
         }
-        if (tryStartCodecByFactory({ MediaCodec.createDecoderByType(mime) }, mime, surface)) {
+        if (tryStartBaseLayerCandidateLocked(
+                codecName = null,
+                isHardwareAccelerated = defaultIsHardware,
+                mime = mime,
+                outputSurface = surface
+            )
+        ) {
+            activeDeliveryMode = if (iptPqc2Enabled) {
+                DynamicRangeDeliveryMode.DOLBY_VISION_IPTPQC2_SHADER_FALLBACK
+            } else {
+                null
+            }
             return true
         }
-        for (info in allCandidates.sortedBy { if (it.isHardwareAccelerated) 0 else 1 }) {
-            if (tryStartCodecByFactory({ MediaCodec.createByCodecName(info.name) }, mime, surface)) {
+        for (candidate in eligibleCandidates.sortedBy { if (it.isHardwareAccelerated) 0 else 1 }) {
+            if (triedNames.add(candidate.name) &&
+                tryStartBaseLayerCandidateLocked(
+                    codecName = candidate.name,
+                    isHardwareAccelerated = candidate.isHardwareAccelerated,
+                    mime = mime,
+                    outputSurface = surface
+                )
+            ) {
+                activeDeliveryMode = if (iptPqc2Enabled) {
+                    DynamicRangeDeliveryMode.DOLBY_VISION_IPTPQC2_SHADER_FALLBACK
+                } else {
+                    null
+                }
                 return true
             }
         }
+        codecUsesImageUploadBridge = false
+        closeIptPqc2BridgeLocked()
         return false
     }
 
@@ -1221,6 +1928,9 @@ class MediaCodecVideoDecoder internal constructor(
                 onVideoDecoderReleased()
             }
         }
+        codecUsesImageUploadBridge = false
+        closeIptPqc2BridgeLocked()
+        activeDeliveryMode = null
     }
 
     override fun close() {
@@ -1236,10 +1946,14 @@ class MediaCodecVideoDecoder internal constructor(
             ptsToEpoch.clear()
             queuedPacketCount.set(0L)
             resetSessionCounters()
+            fatalCodecErrorMessage = null
+            consecutiveCodecErrorCount.set(0)
         }
     }
 
     companion object {
+        private const val FATAL_CONSECUTIVE_CODEC_ERROR_THRESHOLD: Int = 3
+        private val DOLBY_VISION_PROBE_PROFILES: IntArray = intArrayOf(5, 7, 8, 9, 10, 20)
         private val liveVideoDecoders = AtomicInteger(0)
 
         fun activeVideoDecoderCount(): Int = liveVideoDecoders.get()

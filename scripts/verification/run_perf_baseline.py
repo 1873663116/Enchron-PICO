@@ -3605,7 +3605,12 @@ def _op_d05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
     )
     ext_srt = ctx.stage_media("builtin:gen-ext-srt", "perf_d05/S01E01.en.srt")
     _, warm_n = ctx.scaled_cold_warm(entry)
-    ctx.probe("setEndBehavior", {"behavior": "PLAY_NEXT"})
+    initial_snap = ctx.probe("snapshot")
+    prior_end_behavior = str(
+        (initial_snap.get("preferences") or {}).get("endBehavior")
+        or (initial_snap.get("playback") or {}).get("endBehavior")
+        or "REPLAY"
+    )
 
     switch_ms: list[float] = []
     transitions = 0
@@ -3647,8 +3652,11 @@ def _op_d05(ctx: PerfRunContext, entry: dict[str, Any]) -> dict[str, Any]:
             ctx.await_probe("playback.isActive", equals=False)
 
     try:
+        ctx.probe("setEndBehavior", {"behavior": "PLAY_NEXT"})
         _, trace = ctx.trace_around("OP-D05", 8, _run)
     finally:
+        with contextlib.suppress(Exception):
+            ctx.probe("setEndBehavior", {"behavior": prior_end_behavior})
         ctx.close_playback_on_lane()
 
     floor_ms = compute_physical_floor_ms("AC-F2", trace_payload=trace, n_rtt_min=0)

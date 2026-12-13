@@ -96,7 +96,7 @@ fun mediaThumbnailArtworkKey(mediaId: String): String = "media-thumb::$mediaId"
 fun FilesBrowserScreen(
     controller: FilesBrowsingController,
     libraryController: LibraryController,
-    onPlayEntry: suspend (MediaFileEntry) -> String?,
+    onPlayEntry: suspend (MediaFileEntry, List<MediaFileEntry>) -> String?,
     viewingProgressByMediaId: Map<String, Float> = emptyMap(),
     artworkRevision: Long = 0L,
     modifier: Modifier = Modifier
@@ -172,9 +172,9 @@ fun FilesBrowserScreen(
         }
         if (!opened) reportPickerUnavailable(libraryController)
     }
-    val playMediaEntry: (MediaFileEntry) -> Unit = { entry ->
+    val playMediaEntry: (MediaFileEntry, List<MediaFileEntry>) -> Unit = { entry, siblings ->
         scope.launch {
-            val failure = onPlayEntry(entry)
+            val failure = onPlayEntry(entry, siblings)
             if (failure != null) {
                 if (libraryMode) libraryController.reportError(failure) else controller.reportError(failure)
             }
@@ -719,7 +719,12 @@ fun FilesBrowserScreen(
                                         },
                                         artworkRevision = snap.artworkRevision,
                                         onOpenFolder = { folder -> libraryController.openFolder(folder.id) },
-                                        onPlayReference = { reference -> playMediaEntry(reference.asFileEntry(state.sources)) },
+                                        onPlayReference = { reference, visibleReferences ->
+                                            playMediaEntry(
+                                                reference.asFileEntry(state.sources),
+                                                visibleReferences.map { it.asFileEntry(state.sources) }
+                                            )
+                                        },
                                         onToggleReferenceSelection = { reference ->
                                             libraryController.toggleReferenceSelection(reference.id)
                                         },
@@ -792,7 +797,7 @@ fun FilesBrowserScreen(
                                                                     if (entry.isDirectory) {
                                                                         controller.openDirectory(entry)
                                                                     } else {
-                                                                        playMediaEntry(entry)
+                                                                        playMediaEntry(entry, snap.entries)
                                                                     }
                                                                 },
                                                                 onLongClick = { contextMenuEntryId = entry.id }
@@ -865,7 +870,7 @@ fun FilesBrowserScreen(
                                                                         if (entry.isDirectory) {
                                                                             controller.openDirectory(entry)
                                                                         } else {
-                                                                            playMediaEntry(entry)
+                                                                            playMediaEntry(entry, snap.entries)
                                                                         }
                                                                     },
                                                                     onLongClick = { contextMenuEntryId = entry.id }

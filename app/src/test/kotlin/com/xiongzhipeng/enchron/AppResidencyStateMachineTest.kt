@@ -11,7 +11,11 @@ import com.xiongzhipeng.enchron.playback.ExternalVideoSessionDescriptor
 import com.xiongzhipeng.enchron.playback.ImmersiveSurroundingsEffect
 import com.xiongzhipeng.enchron.playback.PlaybackPresentation
 import com.xiongzhipeng.enchron.playback.PlaybackRuntime
+import com.xiongzhipeng.enchron.playback.PlaybackUserVisibleIssue
 import com.xiongzhipeng.enchron.playback.PreparedEnvironmentScene
+import com.xiongzhipeng.enchron.playbackcore.PlaybackFailureKind
+import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineStatus
+import com.xiongzhipeng.enchron.playbackcore.PlaybackSessionController
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -770,5 +774,123 @@ class AppResidencyStateMachineTest {
         assertFalse(runtime.uiState.value.isPresentationTransitionActive)
         assertEquals(PlaybackPresentation.WINDOW, runtime.uiState.value.settledPresentation)
         assertTrue(calls.indexOf("restoreOrOpenPlayerWindow") in 0 until calls.indexOf("closeStage"))
+    }
+
+    @Test
+    fun fatalPlaybackFailureClosesPlayerWindowAndStageToBrowseWhilePreservingIssue() = runBlocking {
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val fakeActions = object : SpatialContainerPlatformActions {
+            override fun openPlayerWindow() { calls.add("openPlayerWindow") }
+            override fun minimizeBrowseWindow() { calls.add("minimizeBrowseWindow") }
+            override fun restoreBrowseWindow(): Boolean { calls.add("restoreBrowseWindow"); return true }
+            override fun restoreOrOpenPlayerWindow() { calls.add("restoreOrOpenPlayerWindow") }
+            override fun minimizePlayerWindow() { calls.add("minimizePlayerWindow") }
+            override fun closePlayerWindow() { calls.add("closePlayerWindow") }
+            override suspend fun openStage(style: StageStyle, surroundings: ImmersiveSurroundingsEffect) { calls.add("openStage:${style.name}") }
+            override suspend fun closeStage() { calls.add("closeStage") }
+            override fun launchMainBrowseActivity() { calls.add("launchMainBrowseActivity") }
+            override fun finishActivity(activity: Activity) { calls.add("finishActivity") }
+        }
+        val dummyContext: Context = ContextWrapper(null)
+        val runtime = PlaybackRuntime()
+        val coordinator = EnchronContainerCoordinator(
+            appContext = dummyContext,
+            playbackRuntime = runtime,
+            scopeDispatcher = Dispatchers.Unconfined,
+            platformActions = fakeActions,
+            transitionStepDelayMs = 0L,
+            stageTransitionDelayMs = 0L,
+            exitStageDelayMs = 0L
+        )
+        runtime.onFatalPlaybackFailure = { coordinator.closePlaybackToBrowseOnFatalError() }
+
+        val controllerField = PlaybackRuntime::class.java.getDeclaredField("controller")
+        controllerField.isAccessible = true
+        val controller = controllerField.get(runtime) as PlaybackSessionController
+        val failMethod = PlaybackSessionController::class.java.getDeclaredMethod(
+            "failPipeline",
+            PlaybackFailureKind::class.java,
+            String::class.java
+        )
+        failMethod.isAccessible = true
+
+        try {
+            runtime.beginExternalVideoSession(
+                ExternalVideoSessionDescriptor(
+                    sessionId = "window-fatal",
+                    title = "insta360.mp4",
+                    width = 7680,
+                    height = 3840,
+                    fps = 30,
+                    onSurfaceReady = {},
+                    onSurfaceDetached = {},
+                    onStopRequested = {}
+                )
+            )
+            coordinator.openPlayerWindow()
+            assertEquals(AppResidencyPhase.PLAYING_WINDOW, coordinator.residencyState.value.phase)
+            calls.clear()
+
+            failMethod.invoke(
+                controller,
+                PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE,
+                "No device video decoder for av1 at 7680x3840 bitDepth=8"
+            )
+            val deadline1 = System.currentTimeMillis() + 2_000L
+            while (System.currentTimeMillis() < deadline1 &&
+                coordinator.residencyState.value.phase != AppResidencyPhase.BROWSING
+            ) {
+                delay(10L)
+            }
+            assertEquals(AppResidencyPhase.BROWSING, coordinator.residencyState.value.phase)
+            assertTrue(coordinator.residencyState.value.browseVisible)
+            assertTrue(calls.contains("restoreBrowseWindow"))
+            assertTrue(calls.contains("closePlayerWindow"))
+            assertFalse(runtime.uiState.value.isActive)
+            assertEquals("UnsupportedFormat", runtime.uiState.value.activeIssue?.code)
+            assertEquals(PlaybackPipelineStatus.FAILED, runtime.uiState.value.pipeline.status)
+
+            runtime.dismissIssue()
+            assertTrue(runtime.uiState.value.activeIssue == null)
+
+            runtime.beginExternalVideoSession(
+                ExternalVideoSessionDescriptor(
+                    sessionId = "stage-fatal",
+                    title = "stage.mp4",
+                    width = 7680,
+                    height = 3840,
+                    fps = 30,
+                    onSurfaceReady = {},
+                    onSurfaceDetached = {},
+                    onStopRequested = {}
+                ),
+                presentation = PlaybackPresentation.DOCKED
+            )
+            coordinator.openPlayerWindow()
+            coordinator.openImmersiveStage(PlaybackPresentation.DOCKED)
+            assertEquals(AppResidencyPhase.PLAYING_STAGE, coordinator.residencyState.value.phase)
+            calls.clear()
+
+            failMethod.invoke(
+                controller,
+                PlaybackFailureKind.VIDEO_DECODE_FAILED,
+                "Video decoder fault during stage playback"
+            )
+            val deadline2 = System.currentTimeMillis() + 2_000L
+            while (System.currentTimeMillis() < deadline2 &&
+                coordinator.residencyState.value.phase != AppResidencyPhase.BROWSING
+            ) {
+                delay(10L)
+            }
+            assertEquals(AppResidencyPhase.BROWSING, coordinator.residencyState.value.phase)
+            assertTrue(coordinator.residencyState.value.browseVisible)
+            assertTrue(calls.contains("restoreBrowseWindow"))
+            assertTrue(calls.contains("closeStage"))
+            assertFalse(runtime.uiState.value.isActive)
+            assertEquals("UnsupportedFormat", runtime.uiState.value.activeIssue?.code)
+            assertTrue(runtime.uiState.value.activeIssue?.detail.orEmpty().contains("stage playback"))
+        } finally {
+            controller.close()
+        }
     }
 }

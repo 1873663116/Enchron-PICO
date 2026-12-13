@@ -105,49 +105,52 @@ class AudioTrackClockOutput : AutoCloseable {
                 8 -> AudioFormat.CHANNEL_OUT_7POINT1_SURROUND
                 else -> AudioFormat.CHANNEL_OUT_STEREO
             }
-            val minBuf = AudioTrack.getMinBufferSize(
-                sampleRate,
-                channelMask,
-                AudioFormat.ENCODING_PCM_FLOAT
-            ).coerceAtLeast(sampleRate * channelCount * 4 / 10)
-            val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
-                .build()
-            val fmt = AudioFormat.Builder()
-                .setSampleRate(sampleRate)
-                .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-                .setChannelMask(channelMask)
-                .build()
-            val builder = AudioTrack.Builder()
-                .setAudioAttributes(attrs)
-                .setAudioFormat(fmt)
-                .setBufferSizeInBytes(if (lowLatency) minBuf else minBuf * 2)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-            if (lowLatency) {
-                builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-            }
-            val activityContext = resolveActivityContext(containerContext)
-            val ext = runCatching {
-                SpatialAudioTrackExtension().also { extension ->
-                    when {
-                        spatialEntity != null -> extension.attachToEntityWithBuilder(spatialEntity, builder)
-                        activityContext != null -> extension.attachToContainerWithBuilder(activityContext, builder)
+            val trackAndExt = runCatching {
+                val minBuf = AudioTrack.getMinBufferSize(
+                    sampleRate,
+                    channelMask,
+                    AudioFormat.ENCODING_PCM_FLOAT
+                ).coerceAtLeast(sampleRate * channelCount * 4 / 10)
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                    .build()
+                val fmt = AudioFormat.Builder()
+                    .setSampleRate(sampleRate)
+                    .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                    .setChannelMask(channelMask)
+                    .build()
+                val builder = AudioTrack.Builder()
+                    .setAudioAttributes(attrs)
+                    .setAudioFormat(fmt)
+                    .setBufferSizeInBytes(if (lowLatency) minBuf else minBuf * 2)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                if (lowLatency) {
+                    builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+                }
+                val activityContext = resolveActivityContext(containerContext)
+                val ext = runCatching {
+                    SpatialAudioTrackExtension().also { extension ->
+                        when {
+                            spatialEntity != null -> extension.attachToEntityWithBuilder(spatialEntity, builder)
+                            activityContext != null -> extension.attachToContainerWithBuilder(activityContext, builder)
+                        }
+                    }
+                }.getOrNull()
+                val track = builder.build()
+                if (ext != null && (spatialEntity != null || activityContext != null)) {
+                    runCatching {
+                        when {
+                            spatialEntity != null -> ext.attachToEntityWithAudioTrack(spatialEntity, track)
+                            activityContext != null -> ext.attachToContainerWithAudioTrack(activityContext, track)
+                        }
+                        ext.enableSpatialAudio(true, track)
                     }
                 }
-            }.getOrNull()
-            val track = runCatching { builder.build() }.getOrNull() ?: return false
-            if (ext != null && (spatialEntity != null || activityContext != null)) {
-                runCatching {
-                    when {
-                        spatialEntity != null -> ext.attachToEntityWithAudioTrack(spatialEntity, track)
-                        activityContext != null -> ext.attachToContainerWithAudioTrack(activityContext, track)
-                    }
-                    ext.enableSpatialAudio(true, track)
-                }
-            }
-            spatialExtension = ext
-            audioTrack = track
+                ext to track
+            }.getOrNull() ?: return false
+            spatialExtension = trackAndExt.first
+            audioTrack = trackAndExt.second
             framesWritten = 0L
             firstAudioPtsUs = Long.MIN_VALUE
             applyGainLocked()

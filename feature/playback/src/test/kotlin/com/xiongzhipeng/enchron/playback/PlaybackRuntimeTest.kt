@@ -3,6 +3,7 @@ package com.xiongzhipeng.enchron.playback
 import com.xiongzhipeng.enchron.environment.CinemaEnvironmentId
 import com.xiongzhipeng.enchron.environment.EnvironmentAppearance
 import com.xiongzhipeng.enchron.playbackcore.PlaybackEndReason
+import com.xiongzhipeng.enchron.playbackcore.PlaybackFailureKind
 import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineSnapshot
 import com.xiongzhipeng.enchron.playbackcore.PlaybackPipelineStatus
 import com.xiongzhipeng.enchron.playbackcore.PlaybackSessionController
@@ -553,6 +554,340 @@ class PlaybackRuntimeTest {
             assertEquals(SurfaceOwnerKind.NONE, afterExitRollback.pendingOwner)
             assertTrue(afterExitRollback.canSubmitDecodedFrame)
             assertEquals(PlaybackPresentation.DOCKED, runtime.uiState.value.settledPresentation)
+        } finally {
+            controller.close()
+        }
+    }
+
+    @Test
+    fun endedQueueAvailabilityMatchesPlayNextAndReplayAtEachQueuePosition() {
+        val ep1 = PlaybackQueueItem(id = "ep1", title = "Episode 1")
+        val ep2 = PlaybackQueueItem(id = "ep2", title = "Episode 2")
+        val endedSnap = PlaybackPipelineSnapshot(
+            status = PlaybackPipelineStatus.ENDED,
+            endReason = PlaybackEndReason.NATURAL_COMPLETION,
+            positionUs = 30_000_000L,
+            durationUs = 30_000_000L
+        )
+
+        val playNextFirst = PlaybackUiState(
+            isActive = true,
+            queue = listOf(ep1, ep2),
+            currentQueueIndex = 0,
+            endBehavior = PlaybackEndBehavior.PLAY_NEXT,
+            pipeline = endedSnap
+        )
+        assertTrue(playNextFirst.hasNextInQueue)
+        assertEquals(PlaybackPrimaryTransportAction.PLAY_NEXT, playNextFirst.transportAvailability.primaryAction)
+        assertTrue(playNextFirst.transportAvailability.primaryActionEnabled)
+
+        val playNextLast = playNextFirst.copy(currentQueueIndex = 1)
+        assertFalse(playNextLast.hasNextInQueue)
+        assertEquals(PlaybackPrimaryTransportAction.PLAY_NEXT, playNextLast.transportAvailability.primaryAction)
+        assertFalse(playNextLast.transportAvailability.primaryActionEnabled)
+
+        val replayLast = playNextLast.copy(endBehavior = PlaybackEndBehavior.REPEAT_ONE)
+        assertEquals(PlaybackPrimaryTransportAction.REPLAY, replayLast.transportAvailability.primaryAction)
+        assertTrue(replayLast.transportAvailability.primaryActionEnabled)
+    }
+
+    @Test
+    fun naturalEndSnapshotRecognizesEndedNaturalCompletionAndReportsCompletion() {
+        val tempDir = Files.createTempDirectory("enchron_natural_end").toFile()
+        var nowMs = 1_000L
+        val runtime = PlaybackRuntime(
+            storageDir = tempDir,
+            controller = PlaybackSessionController(containerContext = null),
+            elapsedRealtimeMs = { nowMs }
+        )
+        try {
+            val naturalEnded = PlaybackPipelineSnapshot(
+                status = PlaybackPipelineStatus.ENDED,
+                endReason = PlaybackEndReason.NATURAL_COMPLETION,
+                positionUs = 60_000_000L,
+                durationUs = 60_000_000L
+            )
+            val seekEnded = naturalEnded.copy(endReason = PlaybackEndReason.SEEK_TO_END)
+            val nullReasonEnded = naturalEnded.copy(endReason = null)
+
+            assertTrue(runtime.isNaturalEndSnapshot(naturalEnded))
+            assertFalse(runtime.isNaturalEndSnapshot(seekEnded))
+            assertFalse(runtime.isNaturalEndSnapshot(nullReasonEnded))
+
+            var startedCount = 0
+            var stoppedPosUs: Long? = null
+            var stoppedDurUs: Long? = null
+            val reporter = object : PlaybackSessionProgressReporter {
+                override fun onStarted(
+                    positionUs: Long,
+                    durationUs: Long,
+                    isPaused: Boolean,
+                    audioStreamIndex: Int?,
+                    subtitleStreamIndex: Int?
+                ) {
+                    startedCount += 1
+                }
+
+                override fun onProgress(
+                    positionUs: Long,
+                    durationUs: Long,
+                    isPaused: Boolean,
+                    audioStreamIndex: Int?,
+                    subtitleStreamIndex: Int?,
+                    event: PlaybackProgressEventName
+                ) = Unit
+
+                override fun onStopped(positionUs: Long, durationUs: Long) {
+                    stoppedPosUs = positionUs
+                    stoppedDurUs = durationUs
+                }
+            }
+
+            val item = PlaybackQueueItem(
+                id = "server:ep1:v1",
+                title = "Episode 1",
+                viewingStateAuthority = ViewingStateAuthority.MEDIA_SERVER,
+                progressReporter = reporter
+            )
+            val uiStateField = PlaybackRuntime::class.java.getDeclaredField("_uiState")
+            uiStateField.isAccessible = true
+            @Suppress("UNCHECKED_CAST")
+            val uiStateFlow = uiStateField.get(runtime) as kotlinx.coroutines.flow.MutableStateFlow<PlaybackUiState>
+            uiStateFlow.value = PlaybackUiState(isActive = true, queue = listOf(item), currentQueueIndex = 0)
+
+            val resetMethod = PlaybackRuntime::class.java.getDeclaredMethod("resetSessionTracking", PlaybackQueueItem::class.java)
+            resetMethod.isAccessible = true
+            resetMethod.invoke(runtime, item)
+
+            val launchCompletedField = PlaybackRuntime::class.java.getDeclaredField("launchConfigCompleted")
+            launchCompletedField.isAccessible = true
+            launchCompletedField.setBoolean(runtime, true)
+
+            val handleMethod = PlaybackRuntime::class.java.getDeclaredMethod(
+                "handlePipelineSnapshot",
+                PlaybackPipelineSnapshot::class.java
+            )
+            handleMethod.isAccessible = true
+
+            handleMethod.invoke(
+                runtime,
+                PlaybackPipelineSnapshot(
+                    status = PlaybackPipelineStatus.RUNNING,
+                    positionUs = 58_000_000L,
+                    durationUs = 60_000_000L
+                )
+            )
+            assertEquals(1, startedCount)
+            assertNull(stoppedPosUs)
+
+            nowMs = 3_000L
+            handleMethod.invoke(runtime, naturalEnded)
+            assertEquals(60_000_000L, stoppedPosUs)
+            assertEquals(60_000_000L, stoppedDurUs)
+        } finally {
+            runtime.stopPlayback()
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun preOpenDecoderUnavailableMapsToUnsupportedFormatAndKeepsSessionInactive() {
+        val controller = PlaybackSessionController(containerContext = null)
+        val runtime = PlaybackRuntime(controller = controller, elapsedRealtimeMs = { 1_000L })
+        val fatalCallbacks = mutableListOf<PlaybackUserVisibleIssue>()
+        runtime.onFatalPlaybackFailure = { fatalCallbacks.add(it) }
+        try {
+            val failMethod = PlaybackSessionController::class.java.getDeclaredMethod(
+                "failPipeline",
+                PlaybackFailureKind::class.java,
+                String::class.java
+            )
+            failMethod.isAccessible = true
+            failMethod.invoke(
+                controller,
+                PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE,
+                "No device video decoder for av1 at 7680x3840 bitDepth=8"
+            )
+
+            val opened = runtime.enqueueAndPlay(
+                listOf(PlaybackQueueItem(id = "insta360", title = "insta360.mp4"))
+            )
+            assertFalse(opened)
+            val ui = runtime.uiState.value
+            assertFalse(ui.isActive)
+            assertEquals("UnsupportedFormat", ui.activeIssue?.code)
+            assertTrue(ui.activeIssue?.detail.orEmpty().contains("7680x3840"))
+            assertEquals(PlaybackPipelineStatus.FAILED, ui.pipeline.status)
+            assertEquals(PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE, ui.pipeline.failureKind)
+            assertTrue(fatalCallbacks.isEmpty())
+        } finally {
+            controller.close()
+        }
+    }
+
+    @Test
+    fun activeSessionFatalFailureAutoStopsPreservesIssueAndInvokesFatalCallback() = runBlocking {
+        val failureKinds = listOf(
+            PlaybackFailureKind.VIDEO_DECODER_UNAVAILABLE to "No device video decoder for av1 at 7680x3840 bitDepth=8",
+            PlaybackFailureKind.VIDEO_DECODE_FAILED to "Video decoder c2.android.av1.decoder error: fatal",
+            PlaybackFailureKind.VIDEO_DECODER_STALLED to "Video decoder c2.android.av1.decoder produced no frame within 20s"
+        )
+        for ((kind, message) in failureKinds) {
+            val controller = PlaybackSessionController(containerContext = null)
+            val runtime = PlaybackRuntime(controller = controller, elapsedRealtimeMs = { 1_000L })
+            val fatalCallbacks = java.util.concurrent.CopyOnWriteArrayList<PlaybackUserVisibleIssue>()
+            runtime.onFatalPlaybackFailure = { fatalCallbacks.add(it) }
+            try {
+                val uiStateField = PlaybackRuntime::class.java.getDeclaredField("_uiState")
+                uiStateField.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                val uiStateFlow = uiStateField.get(runtime) as kotlinx.coroutines.flow.MutableStateFlow<PlaybackUiState>
+                uiStateFlow.value = PlaybackUiState(
+                    isActive = true,
+                    queue = listOf(PlaybackQueueItem(id = "clip", title = "clip.mp4")),
+                    currentQueueIndex = 0
+                )
+
+                val failMethod = PlaybackSessionController::class.java.getDeclaredMethod(
+                    "failPipeline",
+                    PlaybackFailureKind::class.java,
+                    String::class.java
+                )
+                failMethod.isAccessible = true
+                failMethod.invoke(controller, kind, message)
+
+                val deadline = System.currentTimeMillis() + 2_000L
+                while (System.currentTimeMillis() < deadline && fatalCallbacks.isEmpty()) {
+                    delay(10L)
+                }
+                delay(50L)
+
+                assertEquals(1, fatalCallbacks.size)
+                assertEquals("UnsupportedFormat", fatalCallbacks[0].code)
+                val ui = runtime.uiState.value
+                assertFalse(ui.isActive)
+                assertEquals("UnsupportedFormat", ui.activeIssue?.code)
+                assertEquals(message, ui.activeIssue?.detail)
+                assertEquals(PlaybackPipelineStatus.FAILED, ui.pipeline.status)
+                assertEquals(kind, ui.pipeline.failureKind)
+                assertEquals(message, ui.pipeline.lastError)
+
+                runtime.dismissIssue()
+                assertNull(runtime.uiState.value.activeIssue)
+            } finally {
+                controller.close()
+            }
+        }
+    }
+
+    @Test
+    fun starvationBufferingKeepsPauseEnabledAndPauseClearsTransientLoading() = runBlocking {
+        val controller = PlaybackSessionController(containerContext = null)
+        val runtime = PlaybackRuntime(controller = controller, elapsedRealtimeMs = { 1_000L })
+        try {
+            val loadingLockField = PlaybackRuntime::class.java.getDeclaredField("loadingLock")
+            loadingLockField.isAccessible = true
+            val loadingLock = loadingLockField.get(runtime)
+
+            val runtimeGenField = PlaybackRuntime::class.java.getDeclaredField("runtimeGeneration")
+            runtimeGenField.isAccessible = true
+            val techIdField = PlaybackRuntime::class.java.getDeclaredField("activeTechnicalSessionId")
+            techIdField.isAccessible = true
+            val lsmField = PlaybackRuntime::class.java.getDeclaredField("loadingStateMachine")
+            lsmField.isAccessible = true
+            val lsm = lsmField.get(runtime) as PlaybackLoadingStateMachine
+
+            val controllerSnapField = PlaybackSessionController::class.java.getDeclaredField("_snapshot")
+            controllerSnapField.isAccessible = true
+            @Suppress("UNCHECKED_CAST")
+            val controllerSnapFlow = controllerSnapField.get(controller) as kotlinx.coroutines.flow.MutableStateFlow<PlaybackPipelineSnapshot>
+
+            val pausedFlagField = PlaybackSessionController::class.java.getDeclaredField("pausedFlag")
+            pausedFlagField.isAccessible = true
+            val pausedFlag = pausedFlagField.get(controller) as java.util.concurrent.atomic.AtomicBoolean
+
+            val syncMethod = PlaybackRuntime::class.java.getDeclaredMethod("syncPipelineSnapshot")
+            syncMethod.isAccessible = true
+
+            pausedFlag.set(false)
+            synchronized(loadingLock) {
+                runtimeGenField.setLong(runtime, 1L)
+                techIdField.set(runtime, "session-1")
+                controllerSnapFlow.value = PlaybackPipelineSnapshot(
+                    status = PlaybackPipelineStatus.PREPARING,
+                    isOpening = true,
+                    durationUs = 120_000_000L
+                )
+                lsm.beginOpening(runtimeGeneration = 1L, requestId = "clip-1", technicalSessionId = "session-1")
+            }
+            syncMethod.invoke(runtime)
+
+            val openingUi = runtime.uiState.value
+            assertEquals(PlaybackLoadingStage.OPENING, openingUi.loadingStage)
+            assertTrue(openingUi.isWaitingForData)
+            assertFalse(openingUi.transportAvailability.primaryActionEnabled)
+
+            controllerSnapFlow.value = PlaybackPipelineSnapshot(
+                status = PlaybackPipelineStatus.RUNNING,
+                isOpening = false,
+                decodedVideoFrames = 30L,
+                positionUs = 1_000_000L,
+                durationUs = 120_000_000L
+            )
+            syncMethod.invoke(runtime)
+            assertNull(runtime.uiState.value.loadingStage)
+            assertFalse(runtime.uiState.value.isWaitingForData)
+
+            controllerSnapFlow.value = PlaybackPipelineSnapshot(
+                status = PlaybackPipelineStatus.STARVED,
+                isOpening = false,
+                isStarved = true,
+                decodedVideoFrames = 30L,
+                positionUs = 1_000_000L,
+                durationUs = 120_000_000L
+            )
+            syncMethod.invoke(runtime)
+
+            val starvedUi = runtime.uiState.value
+            assertEquals(PlaybackLoadingStage.STARVED, starvedUi.loadingStage)
+            assertFalse(starvedUi.isWaitingForData)
+            assertEquals(PlaybackProductLifecycle.PLAYING, starvedUi.productLifecycle)
+            assertEquals(PlaybackPrimaryTransportAction.PAUSE, starvedUi.transportAvailability.primaryAction)
+            assertTrue(starvedUi.transportAvailability.primaryActionEnabled)
+
+            val surfaceHostField = PlaybackRuntime::class.java.getDeclaredField("surfaceGestureRuntimeHost")
+            surfaceHostField.isAccessible = true
+            val surfaceHost = surfaceHostField.get(runtime) as GestureControllerRuntimeHost
+            assertTrue(surfaceHost.surfaceTransportIsSettled)
+
+            runtime.togglePlayPause()
+            val pausedUi = runtime.uiState.value
+            assertEquals(PlaybackPipelineStatus.PAUSED, pausedUi.pipeline.status)
+            assertFalse(pausedUi.pipeline.isStarved)
+            assertNull(pausedUi.loadingStage)
+            assertFalse(pausedUi.isWaitingForData)
+            assertEquals(PlaybackPrimaryTransportAction.PLAY, pausedUi.transportAvailability.primaryAction)
+            assertTrue(pausedUi.transportAvailability.primaryActionEnabled)
+
+            pausedFlag.set(false)
+            controllerSnapFlow.value = PlaybackPipelineSnapshot(
+                status = PlaybackPipelineStatus.STARVED,
+                isOpening = false,
+                isStarved = true,
+                decodedVideoFrames = 35L,
+                positionUs = 2_000_000L,
+                durationUs = 120_000_000L
+            )
+            syncMethod.invoke(runtime)
+            assertEquals(PlaybackLoadingStage.STARVED, runtime.uiState.value.loadingStage)
+            assertFalse(runtime.uiState.value.isWaitingForData)
+
+            surfaceHost.togglePlaybackFromSurfaceGesture()
+            val pausedViaSurface = runtime.uiState.value
+            assertEquals(PlaybackPipelineStatus.PAUSED, pausedViaSurface.pipeline.status)
+            assertFalse(pausedViaSurface.pipeline.isStarved)
+            assertNull(pausedViaSurface.loadingStage)
+            assertFalse(pausedViaSurface.isWaitingForData)
         } finally {
             controller.close()
         }
