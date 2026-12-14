@@ -1,7 +1,7 @@
 name: Host Verification
 on:
   push:
-  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -9,6 +9,8 @@ jobs:
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v4
+        with:
+          lfs: true
       - name: Load PICO Toolchain and Run Host Gates
         run: |
           source "${PICO_TOOLCHAIN_ROOT:-/Volumes/Cortisol/DevSpace/PicoToolchain}/env.sh"

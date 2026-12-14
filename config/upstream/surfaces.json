@@ -2709,7 +2709,7 @@
       "status": "present",
       "downstreamRef": {
         "file": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt",
-        "testTag": "Stream-Discovery-row-${host.displayName}"
+        "testTag": "Stream-Discovery-row-${discovered.name}"
       },
       "manualOverride": true
     },
@@ -2999,7 +2999,7 @@
       "uiTestFiles": [],
       "status": "present",
       "downstreamRef": {
-        "file": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/GameStreamingScreen.kt",
+        "file": "feature/game-streaming/src/main/kotlin/com/xiongzhipeng/enchron/gamestreaming/StreamingPlayerUi.kt",
         "testTag": "Stream-Session-networkHint"
       },
       "manualOverride": true

@@ -9,6 +9,8 @@ jobs:
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v4
+        with:
+          lfs: true
       - name: Load PICO Toolchain and Run Emulator E2E Gate
         run: |
           source "${PICO_TOOLCHAIN_ROOT:-/Volumes/Cortisol/DevSpace/PicoToolchain}/env.sh"

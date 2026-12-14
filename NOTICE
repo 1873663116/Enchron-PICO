@@ -1,0 +1,95 @@
+Enchron-PICO
+Copyright 2026 1873663116
+
+Licensed under the GNU General Public License v3.0. The full text is in the
+LICENSE file at the root of this repository.
+
+The built-in Quiet Room and Tidal environment bundles included in this
+repository are released alongside this source tree. Future paid environment
+packs distributed separately outside this repository are not covered by the
+GNU General Public License v3.0 and remain All Rights Reserved.
+
+Enchron-PICO links the third-party components below. Each remains under its
+own license, and the app displays this list under Settings > About >
+Open-source Licenses.
+
+
+Linked into the application binary
+==================================
+
+FFmpeg 9.0.1 - GNU Lesser General Public License, version 2.1 or later
+    https://ffmpeg.org
+    libavformat, libavcodec, libswresample, and libavutil, built from source
+    via scripts/ndk/build_all_arm64.sh with neither --enable-gpl nor
+    --enable-nonfree. Applies scripts/ndk/0001-mov-preserve-apple-apac-dapa.patch.
+
+libbluray 1.4.1 - GNU Lesser General Public License, version 2.1 or later
+    https://www.videolan.org/developers/libbluray.html
+    Blu-ray Disc title and playlist navigation, built via
+    scripts/ndk/build_all_arm64.sh.
+
+libudfread 1.2.0 - GNU Lesser General Public License, version 2.1 or later
+    https://code.videolan.org/videolan/libudfread
+    UDF filesystem reading for Blu-ray Disc images, built via
+    scripts/ndk/build_all_arm64.sh.
+
+libass 0.17.4 - ISC License
+    Copyright (C) 2006-2016 libass contributors
+    https://github.com/libass/libass
+    ASS/SSA subtitle renderer, built via scripts/ndk/build_all_arm64.sh.
+
+FreeType 2.14.3 - The FreeType Project License
+    https://freetype.org
+    Portions of this software are copyright (C) 2026 The FreeType Project.
+    Built via scripts/ndk/build_all_arm64.sh under the FreeType Project License.
+
+HarfBuzz 14.2.0 - Old MIT License
+    https://harfbuzz.github.io
+    OpenType text shaping library, built via scripts/ndk/build_all_arm64.sh.
+
+GNU FriBidi 1.0.16 - GNU Lesser General Public License, version 2.1 or later
+    https://github.com/fribidi/fribidi
+    Unicode Bidirectional Algorithm implementation, built via
+    scripts/ndk/build_all_arm64.sh.
+
+libsmb2 6.2 - GNU Lesser General Public License, version 2.1 or later
+    https://github.com/sahlberg/libsmb2
+    SMB2/3 client library for local network shares, built via
+    scripts/ndk/build_all_arm64.sh.
+
+moonlight-common-c - GNU General Public License, version 3
+    https://github.com/moonlight-stream/moonlight-common-c
+    Vendored under core/native-media/src/main/cpp/vendor/moonlight-common-c and
+    compiled from source into the native media library.
+
+OpenSSL 3.5.9 - Apache License 2.0
+    https://www.openssl.org
+    TLS transport and cryptography library for Moonlight pairing and streaming,
+    built via scripts/ndk/build_all_arm64.sh.
+
+Opus 1.5.2 - BSD 3-Clause License
+    https://opus-codec.org
+    Low-latency audio codec for Moonlight game streaming, built via
+    scripts/ndk/build_all_arm64.sh.
+
+OkHttp & Kotlinx Libraries - Apache License 2.0
+    https://square.github.io/okhttp/
+    https://github.com/Kotlin/kotlinx.coroutines
+    https://github.com/Kotlin/kotlinx.serialization
+
+AndroidX & Jetpack Compose - Apache License 2.0
+    https://developer.android.com/jetpack
+
+PICO Spatial SDK - PICO SDK License
+    Resolved from Maven repositories declared in settings.gradle.kts.
+
+
+Used only during building and verification
+==========================================
+
+CMake 3.31.6 & Android NDK 27.3.13750724 - BSD 3-Clause / Apache License 2.0
+    Used to compile native libraries. Not redistributed in source form.
+
+TLA+ Tools (formal/tla2tools.jar) - MIT License
+    https://github.com/tlaplus/tlaplus
+    Used only to run formal model checks under formal/. Not linked into the APK.

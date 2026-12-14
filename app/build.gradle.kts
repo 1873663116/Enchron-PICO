@@ -21,6 +21,30 @@ android {
         }
     }
 
+    val releaseStoreFile = System.getenv("ENCHRON_RELEASE_STORE_FILE")?.takeIf { it.isNotBlank() }?.let(::file)
+    val releaseStorePassword = System.getenv("ENCHRON_RELEASE_STORE_PASSWORD")
+    val releaseKeyAlias = System.getenv("ENCHRON_RELEASE_KEY_ALIAS")
+    val releaseKeyPassword = System.getenv("ENCHRON_RELEASE_KEY_PASSWORD")
+    val hasReleaseSigning = releaseStoreFile != null &&
+        releaseStoreFile.isFile &&
+        !releaseStorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank()
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -32,6 +56,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

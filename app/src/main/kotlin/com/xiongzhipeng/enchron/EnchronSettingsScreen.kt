@@ -143,22 +143,22 @@ private val bundledLicenses = listOf(
         group = LicenseGroup.THIS_APP,
         name = "Enchron",
         version = "1.0.0",
-        licenseType = "Proprietary / Third-Party Notices",
-        notice = "Enchron Spatial Media Player for PICO OS 6."
+        licenseType = "GPL 3.0",
+        notice = "Enchron Spatial Media Player for PICO OS 6, licensed under the GNU General Public License v3.0."
     ),
     OpenSourceLicenseItem(
         id = "ffmpeg",
         group = LicenseGroup.LINKED,
         name = "FFmpeg",
-        version = "9.0.1 / LGPL-2.1+",
-        licenseType = "LGPL 2.1",
-        notice = "FFmpeg multimedia demuxing and decoding libraries licensed under LGPL 2.1."
+        version = "9.0.1",
+        licenseType = "LGPL 2.1+",
+        notice = "FFmpeg multimedia demuxing and decoding libraries licensed under LGPL 2.1 or later."
     ),
     OpenSourceLicenseItem(
         id = "libass",
         group = LicenseGroup.LINKED,
         name = "libass",
-        version = "0.17",
+        version = "0.17.4",
         licenseType = "ISC",
         notice = "Portable ASS/SSA subtitle renderer licensed under the ISC License."
     ),
@@ -166,48 +166,40 @@ private val bundledLicenses = listOf(
         id = "freetype",
         group = LicenseGroup.LINKED,
         name = "FreeType",
-        version = "2.13",
+        version = "2.14.3",
         licenseType = "FTL",
-        notice = "Font rasterization engine licensed under the FreeType License."
+        notice = "Font rasterization engine licensed under the FreeType Project License."
     ),
     OpenSourceLicenseItem(
         id = "harfbuzz",
         group = LicenseGroup.LINKED,
         name = "HarfBuzz",
-        version = "10.x",
-        licenseType = "MIT",
-        notice = "OpenType text shaping library licensed under the MIT License."
+        version = "14.2.0",
+        licenseType = "Old MIT",
+        notice = "OpenType text shaping library licensed under the Old MIT License."
     ),
     OpenSourceLicenseItem(
         id = "fribidi",
         group = LicenseGroup.LINKED,
         name = "GNU FriBidi",
-        version = "1.0",
-        licenseType = "LGPL 2.1",
+        version = "1.0.16",
+        licenseType = "LGPL 2.1+",
         notice = "Unicode Bidirectional Algorithm implementation."
-    ),
-    OpenSourceLicenseItem(
-        id = "libunibreak",
-        group = LicenseGroup.LINKED,
-        name = "libunibreak",
-        version = "6.1",
-        licenseType = "zlib",
-        notice = "Line and word breaking algorithm implementation."
     ),
     OpenSourceLicenseItem(
         id = "libbluray",
         group = LicenseGroup.LINKED,
-        name = "libbluray",
-        version = "1.3",
-        licenseType = "LGPL 2.1",
-        notice = "Blu-ray Disc title and playlist navigation library."
+        name = "libbluray & libudfread",
+        version = "1.4.1 / 1.2.0",
+        licenseType = "LGPL 2.1+",
+        notice = "Blu-ray Disc title, playlist, and UDF filesystem navigation libraries."
     ),
     OpenSourceLicenseItem(
         id = "libsmb2",
         group = LicenseGroup.LINKED,
         name = "libsmb2",
-        version = "6.x",
-        licenseType = "LGPL 2.1",
+        version = "6.2",
+        licenseType = "LGPL 2.1+",
         notice = "SMB2/3 client library for local network shares."
     ),
     OpenSourceLicenseItem(
@@ -222,7 +214,7 @@ private val bundledLicenses = listOf(
         id = "openssl",
         group = LicenseGroup.LINKED,
         name = "OpenSSL",
-        version = "3.x",
+        version = "3.5.9",
         licenseType = "Apache-2.0",
         notice = "TLS transport security and cryptographic library."
     ),
@@ -230,7 +222,7 @@ private val bundledLicenses = listOf(
         id = "opus",
         group = LicenseGroup.LINKED,
         name = "Opus",
-        version = "1.5",
+        version = "1.5.2",
         licenseType = "BSD-3-Clause",
         notice = "Low-latency audio codec library."
     ),
@@ -238,7 +230,7 @@ private val bundledLicenses = listOf(
         id = "cmake_ndk",
         group = LicenseGroup.BUILD_TOOLING,
         name = "CMake & Android NDK Toolchain",
-        version = "3.22+ / NDK 27",
+        version = "3.31.6 / NDK 27.3",
         licenseType = "BSD-3-Clause / Apache-2.0",
         notice = "Build tooling used during native library compilation."
     )
