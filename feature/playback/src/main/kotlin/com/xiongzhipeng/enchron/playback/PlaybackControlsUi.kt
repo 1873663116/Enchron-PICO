@@ -50,7 +50,9 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -296,6 +298,14 @@ fun AudioSpectrumVisualizer(
         ),
         label = "AudioSpectrumPhase"
     )
+    val spectrumLabel = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_audio_spectrum_888f88)
+    val spectrumState = stringResource(
+        if (isPlaying) {
+            com.xiongzhipeng.enchron.designsystem.R.string.str_active_923406
+        } else {
+            com.xiongzhipeng.enchron.designsystem.R.string.str_quiet_c0ebb7
+        }
+    )
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -303,7 +313,11 @@ fun AudioSpectrumVisualizer(
                 horizontal = DesignTokens.AudioSpectrum.horizontalInset,
                 vertical = DesignTokens.AudioSpectrum.verticalInset
             )
-            .semantics { testTag = "PlayerUI-audio-spectrum" },
+            .semantics {
+                testTag = "PlayerUI-audio-spectrum"
+                contentDescription = spectrumLabel
+                stateDescription = spectrumState
+            },
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {

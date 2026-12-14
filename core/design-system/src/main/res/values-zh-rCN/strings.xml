@@ -261,7 +261,7 @@
     <string name="str_entry_6f411f">启动串流失败</string>
     <string name="str_entry_706027">恢复运行中的应用失败</string>
     <string name="str_entry_718ef9">重试启动失败</string>
-    <string name="str_entry_74bf87">绝对模式下单指拖动直接定位指针；相对模式下按拖动位移推动指针，适合射击与视角控制。</string>
+    <string name="str_entry_74bf87">绝对模式下，拖动会将指针直接移至手势所在位置；相对模式下，拖动会按移动距离推动指针，适合射击与视角控制。</string>
     <string name="str_entry_74f431">退出应用失败</string>
     <string name="str_entry_7a8a11">添加</string>
     <string name="str_entry_7c5cc4">配对</string>

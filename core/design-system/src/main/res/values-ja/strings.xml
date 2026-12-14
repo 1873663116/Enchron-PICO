@@ -20,7 +20,7 @@
     <string name="pico_enable_playback_shortcuts">再生ショートカットを有効にする</string>
     <string name="pico_enter_pin_on_host">ホスト側でペアリング PIN を入力</string>
     <string name="pico_environment_coming_soon">近日公開</string>
-    <string name="pico_environment_quiet_room">静室</string>
+    <string name="pico_environment_quiet_room">静かな部屋</string>
     <string name="pico_episodes_count">%d 話</string>
     <string name="pico_external_subtitle_tracks">外部トラック %d 件</string>
     <string name="pico_file">ファイル</string>
@@ -72,7 +72,7 @@
     <string name="pico_play">再生</string>
     <string name="pico_privacy">プライバシー</string>
     <string name="pico_projection_flat">フラット</string>
-    <string name="pico_remove_folder">フォルダを削除</string>
+    <string name="pico_remove_folder">フォルダを除外</string>
     <string name="pico_remove_folder_confirm_body">メディア参照は親フォルダへ移動します。元のファイルは変更されません。</string>
     <string name="pico_remove_folder_confirm_title">「%s」とそのサブフォルダをメディアライブラリから削除しますか？</string>
     <string name="pico_resolution">解像度</string>

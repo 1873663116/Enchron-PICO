@@ -72,7 +72,7 @@
     <string name="pico_play">Воспроизвести</string>
     <string name="pico_privacy">Конфиденциальность</string>
     <string name="pico_projection_flat">Плоский</string>
-    <string name="pico_remove_folder">Удалить папку</string>
+    <string name="pico_remove_folder">Убрать папку</string>
     <string name="pico_remove_folder_confirm_body">Ссылки на медиа будут перемещены в родительскую папку. Исходные файлы не изменятся.</string>
     <string name="pico_remove_folder_confirm_title">Удалить «%s» и его подпапки из медиатеки?</string>
     <string name="pico_resolution">Разрешение</string>

@@ -3,7 +3,7 @@
     <string name="app_name">Enchron</string>
     <string name="pico_audio_and_host">Audio &amp; Host</string>
     <string name="pico_audio_and_subtitles">Audio &amp; Untertitel</string>
-    <string name="pico_audio_track_meta">%1$dK · %2$s</string>
+    <string name="pico_audio_track_meta">%1$d-Kanal · %2$s</string>
     <string name="pico_cannot_create_folder">Ordner kann nicht erstellt werden</string>
     <string name="pico_cannot_rename_folder">Ordner kann nicht umbenannt werden</string>
     <string name="pico_choose_video_presentation">Darstellungsart des Videos wählen</string>

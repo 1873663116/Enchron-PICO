@@ -72,7 +72,7 @@
     <string name="pico_play">Lire</string>
     <string name="pico_privacy">Confidentialité</string>
     <string name="pico_projection_flat">Plat</string>
-    <string name="pico_remove_folder">Supprimer le dossier</string>
+    <string name="pico_remove_folder">Retirer le dossier</string>
     <string name="pico_remove_folder_confirm_body">Leurs références seront déplacées vers l\'emplacement parent. Les médias originaux ne seront pas modifiés.</string>
     <string name="pico_remove_folder_confirm_title">Supprimer « %s » et ses sous-dossiers de la bibliothèque ?</string>
     <string name="pico_resolution">Résolution</string>

@@ -92,6 +92,127 @@ def parse_strings_full(xml_path: Path) -> tuple[dict[str, str], dict[str, dict[s
     return strings, plurals
 
 
+def _unescape_android_xml(text: str) -> str:
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text[i] == "\\" and i + 1 < n:
+            nxt = text[i + 1]
+            if nxt == "n":
+                out.append("\n")
+            elif nxt == "t":
+                out.append("\t")
+            else:
+                out.append(nxt)
+            i += 2
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
+def _expected_format_arity(text: str) -> int:
+    unescaped = _unescape_android_xml(text)
+    max_idx = -1
+    auto_idx = 0
+    for m in JAVA_FMT_RE.finditer(unescaped):
+        conv = m.group(5)
+        if conv in ("%", "n"):
+            continue
+        if m.group(1):
+            idx = int(m.group(1)) - 1
+        else:
+            idx = auto_idx
+            auto_idx += 1
+        if idx > max_idx:
+            max_idx = idx
+    return max_idx + 1
+
+
+def _split_top_level_args(body: str) -> list[str]:
+    args: list[str] = []
+    cur: list[str] = []
+    dp = db = dk = 0
+    in_str = False
+    esc = False
+    for ch in body:
+        if in_str:
+            cur.append(ch)
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+            cur.append(ch)
+        elif ch == "(":
+            dp += 1
+            cur.append(ch)
+        elif ch == ")":
+            dp -= 1
+            cur.append(ch)
+        elif ch == "{":
+            db += 1
+            cur.append(ch)
+        elif ch == "}":
+            db -= 1
+            cur.append(ch)
+        elif ch == "[":
+            dk += 1
+            cur.append(ch)
+        elif ch == "]":
+            dk -= 1
+            cur.append(ch)
+        elif ch == "," and dp == 0 and db == 0 and dk == 0:
+            args.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+    tail = "".join(cur).strip()
+    if tail:
+        args.append(tail)
+    return args
+
+
+def check_callsite_format_arity(
+    repo_root: Path,
+    base_strings: dict[str, str],
+    base_plurals_full: dict[str, dict[str, str]],
+) -> list[str]:
+    violations: list[str] = []
+    call_re = re.compile(r"\b(pluralStringResource|stringResource|getString|getQuantityString)\s*\(")
+    for kt in _iter_product_kotlin_files(repo_root):
+        text = kt.read_text(encoding="utf-8", errors="ignore")
+        rel = kt.relative_to(repo_root).as_posix()
+        for m in call_re.finditer(text):
+            fn = m.group(1)
+            body = _extract_balanced_call_body(text, m.end(), max_len=2000)
+            args = _split_top_level_args(body)
+            if not args:
+                continue
+            keys = re.findall(r"R\.(string|plurals)\.([A-Za-z0-9_]+)", args[0])
+            if not keys:
+                continue
+            passed = len(args) - (2 if fn in ("pluralStringResource", "getQuantityString") else 1)
+            lineno = text[: m.start()].count("\n") + 1
+            for kind, key in keys:
+                if kind == "string":
+                    expected = _expected_format_arity(base_strings.get(key, ""))
+                else:
+                    forms = base_plurals_full.get(key, {})
+                    ref = forms.get("other") or next(iter(forms.values()), "")
+                    expected = _expected_format_arity(ref)
+                if passed != expected:
+                    violations.append(
+                        f"{rel}:{lineno}: {fn}(R.{kind}.{key}) passes {passed} format args, expected {expected}"
+                    )
+    return violations
+
+
 def _extract_java_format_specifiers(text: str) -> tuple[list[str], list[str]]:
     specs: list[str] = []
     errors: list[str] = []
@@ -511,6 +632,8 @@ def main() -> int:
             if raw_key.lower() in base_values_lower:
                 continue
             violations.append(f"upstream Localizable.xcstrings key missing in catalog: {raw_key!r}")
+
+    violations.extend(check_callsite_format_arity(REPO_ROOT, base_strings, base_plurals_full))
 
     if violations:
         print("\n".join(violations[:40]), file=sys.stderr)
