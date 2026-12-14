@@ -543,14 +543,14 @@ internal fun RemoveLibraryReferencesDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = pluralStringResource(R.plurals.str_remove_lld_selected_items_from_the_media_lib_6e1e49, count, count),
+                text = stringResource(R.string.str_delete_selected_666275),
                 style = PicoTheme.typography.headlineSmall,
                 color = EnchronVibrant.headlineText
             )
         },
         content = {
             Text(
-                text = stringResource(R.string.pico_original_media_unchanged),
+                text = pluralStringResource(R.plurals.str_remove_lld_selected_items_from_the_media_lib_6e1e49, count, count),
                 style = PicoTheme.typography.bodyLarge,
                 color = EnchronVibrant.secondaryText
             )

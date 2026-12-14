@@ -412,9 +412,19 @@ fun MediaServerScreen(
                                         verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xl)
                                     ) {
                                         snap.homeShelves.forEach { shelf ->
+                                            val shelfTitle = when {
+                                                shelf.id == "continue" -> stringResource(R.string.str_continue_watching_34d8eb)
+                                                shelf.id == "nextup" -> stringResource(R.string.str_next_up_66aa33)
+                                                shelf.id.startsWith("latest_") -> {
+                                                    val libTitle = state.libraries.firstOrNull { "latest_${it.id}" == shelf.id }?.title
+                                                        ?: shelf.title.removePrefix("Recently Added in ").ifBlank { shelf.title }
+                                                    stringResource(R.string.str_recently_added_in_e886ce, libTitle)
+                                                }
+                                                else -> shelf.title
+                                            }
                                             Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)) {
                                                 Text(
-                                                    text = shelf.title,
+                                                    text = shelfTitle,
                                                     style = PicoTheme.typography.titleMedium,
                                                     color = EnchronVibrant.headlineText
                                                 )
@@ -831,8 +841,9 @@ private fun MediaItemDetailView(
                         horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val kindLabel = formatKindLabel(item.kind)
                         val kindAndGenres = buildList {
-                            add(formatKindLabel(item.kind))
+                            add(kindLabel)
                             item.genres.take(3).forEach { add(it) }
                         }.joinToString(" · ")
                         Text(
@@ -1295,6 +1306,28 @@ private fun MediaItemDetailView(
                             )
                         }
                     }
+                    val typeLabel = stringResource(R.string.pico_media_type)
+                    val kindValueLabel = formatKindLabel(item.kind)
+                    val sourceLabel = stringResource(R.string.pico_media_source)
+                    val releasedLabel = stringResource(R.string.str_released_f33dee)
+                    val genresLabel = stringResource(R.string.pico_media_genres)
+                    val ratedLabel = stringResource(R.string.str_rated_227db2)
+                    val resolutionLabel = stringResource(R.string.pico_resolution)
+                    val codecLabel = stringResource(R.string.str_entry_1111e6)
+                    val dynamicRangeLabel = stringResource(R.string.pico_dynamic_range)
+                    val audioLabel = stringResource(R.string.str_audio_bc1b88)
+                    val subtitlesLabel = stringResource(R.string.str_subtitles_0ee695)
+                    val noneLabel = stringResource(R.string.pico_media_none)
+                    val containerLabel = stringResource(R.string.str_container_0c7823)
+                    val sizeLabel = stringResource(R.string.str_size_1af851)
+                    val bitrateLabel = stringResource(R.string.str_total_bitrate_c4a812)
+                    val externalSubtitlesText = selectedVersion?.let { version ->
+                        if (version.externalSubtitles.isNotEmpty()) {
+                            stringResource(R.string.pico_external_subtitle_tracks, version.externalSubtitles.size)
+                        } else {
+                            noneLabel
+                        }
+                    } ?: noneLabel
                     FlowGridLayout(
                         modifier = Modifier.fillMaxWidth(),
                         minItemWidth = DesignTokens.EmbyDetail.aboutColumnWidth,
@@ -1303,11 +1336,11 @@ private fun MediaItemDetailView(
                         DetailInfoColumn(
                             title = stringResource(R.string.pico_information),
                             rows = buildList {
-                                add("Type" to formatKindLabel(item.kind))
-                                add("Source" to item.serverKind.name)
-                                item.year?.let { add("Released" to it.toString()) }
-                                if (item.genres.isNotEmpty()) add("Genres" to item.genres.joinToString(", "))
-                                item.officialRating?.let { add("Rating" to it) }
+                                add(typeLabel to kindValueLabel)
+                                add(sourceLabel to item.serverKind.name)
+                                item.year?.let { add(releasedLabel to it.toString()) }
+                                if (item.genres.isNotEmpty()) add(genresLabel to item.genres.joinToString(", "))
+                                item.officialRating?.let { add(ratedLabel to it) }
                             }
                         )
                         if (selectedVersion != null) {
@@ -1315,13 +1348,13 @@ private fun MediaItemDetailView(
                                 title = stringResource(R.string.pico_video),
                                 rows = buildList {
                                     if (selectedVersion.videoResolution.isNotBlank()) {
-                                        add("Resolution" to selectedVersion.videoResolution)
+                                        add(resolutionLabel to selectedVersion.videoResolution)
                                     }
                                     if (selectedVersion.videoCodec.isNotBlank()) {
-                                        add("Codec" to selectedVersion.videoCodec)
+                                        add(codecLabel to selectedVersion.videoCodec)
                                     }
                                     if (selectedVersion.videoRange.isNotBlank()) {
-                                        add("Dynamic Range" to selectedVersion.videoRange)
+                                        add(dynamicRangeLabel to selectedVersion.videoRange)
                                     }
                                 }
                             )
@@ -1329,32 +1362,26 @@ private fun MediaItemDetailView(
                                 title = stringResource(R.string.pico_audio_and_subtitles),
                                 rows = buildList {
                                     if (selectedVersion.audioSummary.isNotBlank()) {
-                                        add("Audio" to selectedVersion.audioSummary)
+                                        add(audioLabel to selectedVersion.audioSummary)
                                     }
-                                    val subText = selectedVersion.subtitleSummary.ifBlank {
-                                        if (selectedVersion.externalSubtitles.isNotEmpty()) {
-                                            "${selectedVersion.externalSubtitles.size} external tracks"
-                                        } else {
-                                            "None"
-                                        }
-                                    }
-                                    add("Subtitles" to subText)
+                                    val subText = selectedVersion.subtitleSummary.ifBlank { externalSubtitlesText }
+                                    add(subtitlesLabel to subText)
                                 }
                             )
                             DetailInfoColumn(
                                 title = stringResource(R.string.pico_file),
                                 rows = buildList {
                                     if (selectedVersion.container.isNotBlank()) {
-                                        add("Container" to selectedVersion.container.uppercase())
+                                        add(containerLabel to selectedVersion.container.uppercase())
                                     }
                                     if (selectedVersion.sizeBytes > 0L) {
                                         val gb = selectedVersion.sizeBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
                                         val sizeText = if (gb >= 1.0) "%.2f GB".format(gb) else "${selectedVersion.sizeBytes / (1024L * 1024L)} MB"
-                                        add("Size" to sizeText)
+                                        add(sizeLabel to sizeText)
                                     }
                                     if (selectedVersion.bitrate > 0L) {
                                         val mbps = selectedVersion.bitrate.toDouble() / 1_000_000.0
-                                        add("Bitrate" to "%.1f Mbps".format(mbps))
+                                        add(bitrateLabel to "%.1f Mbps".format(mbps))
                                     }
                                 }
                             )
@@ -1422,15 +1449,16 @@ private fun DetailInfoColumn(
     }
 }
 
+@Composable
 private fun formatKindLabel(kind: MediaServerItemKind): String {
     return when (kind) {
-        MediaServerItemKind.MOVIE -> "Movie"
-        MediaServerItemKind.SERIES -> "Series"
-        MediaServerItemKind.SEASON -> "Season"
-        MediaServerItemKind.EPISODE -> "Episode"
+        MediaServerItemKind.MOVIE -> stringResource(R.string.pico_kind_movie)
+        MediaServerItemKind.SERIES -> stringResource(R.string.pico_kind_series)
+        MediaServerItemKind.SEASON -> stringResource(R.string.str_season_bad2b8)
+        MediaServerItemKind.EPISODE -> stringResource(R.string.pico_kind_episode)
         MediaServerItemKind.BOX_SET,
-        MediaServerItemKind.FOLDER -> "Collection"
-        MediaServerItemKind.OTHER -> "Media"
+        MediaServerItemKind.FOLDER -> stringResource(R.string.pico_kind_collection)
+        MediaServerItemKind.OTHER -> stringResource(R.string.pico_kind_media)
     }
 }
 

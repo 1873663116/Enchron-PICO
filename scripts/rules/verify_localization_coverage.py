@@ -30,6 +30,88 @@ ANIMATION_CALL_RE = re.compile(
     r"\b(?:AnimatedContent|Crossfade|animate[A-Za-z0-9_]*AsState|animateFloat|rememberInfiniteTransition|updateTransition)\s*\($"
 )
 WORD_RE = re.compile(r"[A-Za-z]{2,}|[\u4e00-\u9fff]")
+JAVA_FMT_RE = re.compile(r"%(?:(\d+)\$)?([-+# 0,(<]*)(\d+)?(\.\d+)?([a-zA-Z%])")
+VALID_JAVA_CONVERSIONS = frozenset("bBhHsScCdoxXeEfgGaAtT%n")
+CJK_KANA_HANGUL_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]")
+KANA_HANGUL_RE = re.compile(r"[\u3040-\u30ff\uac00-\ud7af]")
+NON_LATIN_LOCALES = frozenset({"values-zh-rCN", "values-zh-rTW", "values-ja", "values-ko", "values-ru"})
+NO_CJK_LOCALES = frozenset({"values", "values-de", "values-fr", "values-ru"})
+PROPER_NOUN_ALLOWLIST = frozenset(
+    {
+        "Enchron",
+        "Emby",
+        "Plex",
+        "Jellyfin",
+        "Moonlight",
+        "WebDAV",
+        "SMB",
+        "Discord",
+        "HDR",
+        "AD",
+        "SDH",
+        "OK",
+        "Steam Big Picture",
+        "X-Plex-Token",
+        "%1$dch · %2$s",
+        "%1$s · %2$d×%3$d @ %4$sfps · %5$s · %6$s",
+        "%1$d×%2$d · %3$d fps",
+        "%1$s · %2$d MB",
+    }
+)
+TRAD_SIMP_PAIRS = (
+    ("体", "體"), ("个", "個"), ("为", "為"), ("这", "這"), ("进", "進"), ("开", "開"), ("关", "關"),
+    ("连", "連"), ("选", "選"), ("择", "擇"), ("设", "設"), ("应", "應"), ("档", "檔"), ("资", "資"),
+    ("网", "網"), ("预", "預"), ("视", "視"), ("装", "裝"), ("画", "畫"), ("声", "聲"), ("频", "頻"),
+    ("码", "碼"), ("轨", "軌"), ("条", "條"), ("与", "與"), ("从", "從"), ("显", "顯"), ("页", "頁"),
+    ("无", "無"), ("对", "對"), ("时", "時"), ("问", "問"), ("确", "確"), ("认", "認"), ("载", "載"),
+    ("删", "刪"), ("并", "並"), ("还", "還"), ("让", "讓"), ("经", "經"), ("给", "給"), ("长", "長"),
+    ("间", "間"), ("过", "過"), ("头", "頭"), ("机", "機"), ("图", "圖"), ("标", "標"), ("盘", "盤"),
+    ("库", "庫"), ("录", "錄"), ("错", "錯"), ("误", "誤"), ("败", "敗"), ("闭", "閉"), ("启", "啟"),
+    ("动", "動"), ("态", "態"), ("围", "圍"), ("单", "單"), ("双", "雙"), ("击", "擊"), ("备", "備"),
+    ("护", "護"), ("证", "證"), ("书", "書"), ("户", "戶"), ("号", "號"), ("处", "處"), ("储", "儲"),
+    ("隐", "隱"), ("暂", "暫"), ("断", "斷"), ("续", "續"),
+)
+TRAD_ONLY_CHARS = frozenset(t for _, t in TRAD_SIMP_PAIRS)
+SIMP_ONLY_CHARS = frozenset(s for s, _ in TRAD_SIMP_PAIRS)
+
+
+def parse_strings_full(xml_path: Path) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
+    root = ET.parse(xml_path).getroot()
+    strings: dict[str, str] = {}
+    plurals: dict[str, dict[str, str]] = {}
+    for el in root.findall("string"):
+        name = el.attrib.get("name", "")
+        strings[name] = (el.text or "").strip()
+    for el in root.findall("plurals"):
+        name = el.attrib.get("name", "")
+        plurals[name] = {
+            item.attrib.get("quantity", ""): (item.text or "").strip()
+            for item in el.findall("item")
+            if (item.text or "").strip()
+        }
+    return strings, plurals
+
+
+def _extract_java_format_specifiers(text: str) -> tuple[list[str], list[str]]:
+    specs: list[str] = []
+    errors: list[str] = []
+    pos = 0
+    while True:
+        idx = text.find("%", pos)
+        if idx == -1:
+            break
+        m = JAVA_FMT_RE.match(text, idx)
+        if not m:
+            errors.append(f"unescaped '%' at index {idx}")
+            pos = idx + 1
+            continue
+        conv = m.group(5)
+        if conv not in VALID_JAVA_CONVERSIONS:
+            errors.append(f"invalid Java format specifier '{m.group(0)}'")
+        elif conv != "%":
+            specs.append(m.group(0))
+        pos = m.end()
+    return sorted(specs), errors
 
 
 def parse_strings(xml_path: Path) -> tuple[dict[str, str], dict[str, set[str]]]:
@@ -325,24 +407,79 @@ def main() -> int:
     if not base_file.exists():
         print("missing core/design-system/src/main/res/values/strings.xml", file=sys.stderr)
         return 1
-    base_strings, base_plurals = parse_strings(base_file)
+    base_strings, base_plurals_full = parse_strings_full(base_file)
+    base_plurals = {k: set(v.keys()) for k, v in base_plurals_full.items()}
     if len(base_strings) < 100:
         print(f"expected full catalog in values/strings.xml, found only {len(base_strings)}", file=sys.stderr)
         return 1
 
     violations: list[str] = []
+    base_string_specs: dict[str, list[str]] = {}
+    base_plural_specs: dict[str, list[str]] = {}
+    for key, val in sorted(base_strings.items()):
+        specs, errs = _extract_java_format_specifiers(val)
+        base_string_specs[key] = specs
+        for err in errs:
+            violations.append(f"values: string '{key}' {err}")
+    for key, forms in sorted(base_plurals_full.items()):
+        ref_val = forms.get("other") or next(iter(forms.values()), "")
+        specs, errs = _extract_java_format_specifiers(ref_val)
+        base_plural_specs[key] = specs
+        for qty, val in sorted(forms.items()):
+            q_specs, q_errs = _extract_java_format_specifiers(val)
+            for err in q_errs:
+                violations.append(f"values: plurals '{key}[{qty}]' {err}")
+            if q_specs != specs:
+                violations.append(f"values: plurals '{key}[{qty}]' format mismatch {q_specs} != {specs}")
+
     for dirname in REQUIRED_DIRS:
         xml_path = res_root / dirname / "strings.xml"
         if not xml_path.exists():
             violations.append(f"missing {xml_path.relative_to(REPO_ROOT)}")
             continue
-        strings, plurals = parse_strings(xml_path)
+        strings, plurals_full = parse_strings_full(xml_path)
         for key in sorted(base_strings.keys()):
-            if not strings.get(key):
+            val = strings.get(key)
+            if not val:
                 violations.append(f"{dirname}: missing or empty string '{key}'")
+                continue
+            specs, errs = _extract_java_format_specifiers(val)
+            for err in errs:
+                violations.append(f"{dirname}: string '{key}' {err}")
+            if specs != base_string_specs[key]:
+                violations.append(
+                    f"{dirname}: string '{key}' format mismatch {specs} != {base_string_specs[key]}"
+                )
+            if dirname in NO_CJK_LOCALES and CJK_KANA_HANGUL_RE.search(val):
+                violations.append(f"{dirname}: string '{key}' contains unexpected CJK/Kana/Hangul")
+            if dirname in ("values-zh-rCN", "values-zh-rTW") and KANA_HANGUL_RE.search(val):
+                violations.append(f"{dirname}: string '{key}' contains unexpected Kana/Hangul")
+            if dirname == "values-zh-rCN" and (set(val) & TRAD_ONLY_CHARS):
+                violations.append(f"{dirname}: string '{key}' contains Traditional-only characters")
+            if dirname == "values-zh-rTW" and (set(val) & SIMP_ONLY_CHARS):
+                violations.append(f"{dirname}: string '{key}' contains Simplified-only characters")
+            if (
+                dirname in NON_LATIN_LOCALES
+                and val == base_strings[key]
+                and re.search(r"[A-Za-z]{2,}", val)
+                and val not in PROPER_NOUN_ALLOWLIST
+            ):
+                violations.append(f"{dirname}: string '{key}' appears untranslated ({val!r})")
         for key in sorted(base_plurals.keys()):
-            if not plurals.get(key):
+            forms = plurals_full.get(key)
+            if not forms:
                 violations.append(f"{dirname}: missing or empty plurals '{key}'")
+                continue
+            for qty, val in sorted(forms.items()):
+                specs, errs = _extract_java_format_specifiers(val)
+                for err in errs:
+                    violations.append(f"{dirname}: plurals '{key}[{qty}]' {err}")
+                if specs != base_plural_specs[key]:
+                    violations.append(
+                        f"{dirname}: plurals '{key}[{qty}]' format mismatch {specs} != {base_plural_specs[key]}"
+                    )
+                if dirname in NON_LATIN_LOCALES and val == base_plurals_full[key].get("other"):
+                    violations.append(f"{dirname}: plurals '{key}[{qty}]' appears untranslated ({val!r})")
 
     manifest_path = REPO_ROOT / "config/localization_manifest.json"
     manifest_apple_keys: set[str] = set()

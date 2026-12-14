@@ -516,6 +516,7 @@ private fun PlaybackSettingsPane(graph: EnchronAppGraph) {
         EnchronSettingSwitchRow(
             icon = EnchronIcons.HandPinch,
             title = stringResource(R.string.pico_enable_playback_shortcuts),
+            subtitle = stringResource(R.string.str_unconscious_pinches_may_be_recognized_as_pla_7d5e2e),
             checked = prefs.playbackShortcutsEnabled,
             onCheckedChange = { enabled ->
                 graph.updatePreferences { it.copy(playbackShortcutsEnabled = enabled) }
@@ -1005,7 +1006,7 @@ private fun MoonlightSettingsPane(graph: EnchronAppGraph) {
         )
         MoonlightToggleSettingRow(
             icon = EnchronIcons.LightMode,
-            title = "${stringResource(R.string.pico_hdr)} (Beta)",
+            title = stringResource(R.string.pico_hdr_beta),
             subtitle = hdrSubtitle,
             checked = settings.enableHdr && hdrToggleEnabled,
             enabled = hdrToggleEnabled,

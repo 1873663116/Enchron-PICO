@@ -994,7 +994,7 @@ private fun BrowsePlaybackErrorDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = issue.title,
+                text = com.xiongzhipeng.enchron.playback.localizedPlaybackIssueTitle(issue),
                 style = PicoTheme.typography.headlineSmall,
                 color = EnchronVibrant.headlineText
             )

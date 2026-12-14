@@ -19,7 +19,7 @@ LANGUAGE_TO_RES_DIR = {
     "zh-Hant": "values-zh-rTW",
 }
 
-APPLE_FORMAT_RE = re.compile(r"%(\d+\$)?(lld|ld|@)")
+APPLE_FORMAT_RE = re.compile(r"%(\d+\$)?(lld|ld|u|@)")
 
 
 def convert_format_specifiers(text: str) -> str:
@@ -158,7 +158,11 @@ def main() -> int:
                 for lang in target_languages:
                     loc = locs.get(lang, {})
                     forms = extract_plural_forms(loc) if isinstance(loc, dict) else None
-                    resolved = forms if forms else base_forms
+                    if forms:
+                        resolved = forms
+                    else:
+                        single = extract_string_value(loc) if isinstance(loc, dict) else None
+                        resolved = {"other": single} if single else base_forms
                     plurals_by_lang[lang].append((android_key, resolved))
                 manifest.append({"source": catalog_path.name, "appleKey": raw_key, "androidKey": android_key, "kind": "plural"})
             else:

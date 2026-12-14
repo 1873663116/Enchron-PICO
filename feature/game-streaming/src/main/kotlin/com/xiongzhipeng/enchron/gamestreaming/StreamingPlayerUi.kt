@@ -877,20 +877,20 @@ private fun buildStreamingPlaybackInformation(
     val framesText = formatReceivedRenderedFrames(stats.receivedFrames, stats.renderedFrames)
 
     val details = listOf(
-        StreamingPlaybackInformationDetail("host", stringResource(R.string.str_entry_e87d9f), hostName),
-        StreamingPlaybackInformationDetail("application", stringResource(R.string.pico_sort_name), appName),
+        StreamingPlaybackInformationDetail("host", stringResource(R.string.pico_stream_info_host), hostName),
+        StreamingPlaybackInformationDetail("application", stringResource(R.string.pico_stream_info_application), appName),
         StreamingPlaybackInformationDetail("resolution", stringResource(R.string.pico_resolution), formatResolution(width, height)),
         StreamingPlaybackInformationDetail("fps", stringResource(R.string.str_entry_f9404b), targetActualFpsText),
         StreamingPlaybackInformationDetail("codec", stringResource(R.string.str_entry_1111e6), codecText),
-        StreamingPlaybackInformationDetail("dynamicRange", stringResource(R.string.pico_hdr), hdrText),
+        StreamingPlaybackInformationDetail("dynamicRange", stringResource(R.string.pico_dynamic_range), hdrText),
         StreamingPlaybackInformationDetail("bitrate", stringResource(R.string.str_entry_339543), liveBitrateText),
         StreamingPlaybackInformationDetail("framePacing", stringResource(R.string.str_entry_8d42c7), framePacingText),
         StreamingPlaybackInformationDetail("audioChannels", stringResource(R.string.str_entry_3a79be), audioChannelsText),
-        StreamingPlaybackInformationDetail("networkMode", stringResource(R.string.pico_network_connections), networkModeText),
-        StreamingPlaybackInformationDetail("decoder", stringResource(R.string.pico_native_media_runtime), decoderText),
-        StreamingPlaybackInformationDetail("frames", stringResource(R.string.str_video_and_display_dc9df5), framesText),
-        StreamingPlaybackInformationDetail("droppedFrames", stringResource(R.string.str_detailed_metrics_46b3a6), stats.droppedFrames.toString()),
-        StreamingPlaybackInformationDetail("status", stringResource(R.string.pico_moonlight_status), statusText)
+        StreamingPlaybackInformationDetail("networkMode", stringResource(R.string.pico_stream_info_network), networkModeText),
+        StreamingPlaybackInformationDetail("decoder", stringResource(R.string.pico_stream_info_decoder), decoderText),
+        StreamingPlaybackInformationDetail("frames", stringResource(R.string.pico_stream_info_frames), framesText),
+        StreamingPlaybackInformationDetail("droppedFrames", stringResource(R.string.pico_stream_info_dropped_frames), stats.droppedFrames.toString()),
+        StreamingPlaybackInformationDetail("status", stringResource(R.string.pico_stream_info_session), statusText)
     )
 
     return StreamingPlaybackInformation(
@@ -995,7 +995,7 @@ private fun streamActivityLabel(activity: StreamSessionActivity): String = when 
 
 @Composable
 private fun streamEnvironmentLabel(environment: CinemaEnvironmentId): String = when (environment) {
-    CinemaEnvironmentId.QUIET_ROOM -> stringResource(R.string.str_quiet_c0ebb7)
+    CinemaEnvironmentId.QUIET_ROOM -> stringResource(R.string.pico_environment_quiet_room)
     CinemaEnvironmentId.OCEAN -> stringResource(R.string.str_ocean_fed126)
     CinemaEnvironmentId.TIDAL -> stringResource(R.string.str_tidal_f8251b)
 }

@@ -1440,18 +1440,36 @@ private fun DockedPlacementPanel(
 }
 
 @Composable
+fun localizedPlaybackIssueTitle(issue: PlaybackUserVisibleIssue): String {
+    return when (issue.title.lowercase()) {
+        "failed to load" -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_failed_to_load_0e5b00)
+        "unable to play" -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_unable_to_play_765d58)
+        "connection failed" -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_connection_failed_42aa4e)
+        "playback error" -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_playback_error_2ed17d)
+        "server certificate changed" -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_server_certificate_changed_e81f04)
+        "unable to change format" -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_unable_to_change_format_c5b83c)
+        "audio error" -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_audio_error_ce5939)
+        "subtitle error" -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_subtitle_error_585e53)
+        "unable to change display" -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_unable_to_change_display_f481c3)
+        "conversion failed" -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_conversion_failed_2640f6)
+        else -> issue.title
+    }
+}
+
+@Composable
 private fun PlaybackIssueView(
     issue: PlaybackUserVisibleIssue?,
     onClosePlayback: () -> Unit,
     onDismissIssue: () -> Unit
 ) {
     if (issue == null) return
+    val localizedTitle = localizedPlaybackIssueTitle(issue)
     if (issue.locksPlaybackUntilStopped) {
         AlertDialog(
             onDismissRequest = {},
             title = {
                 Text(
-                    text = issue.title,
+                    text = localizedTitle,
                     style = PicoTheme.typography.headlineSmall,
                     color = EnchronVibrant.headlineText
                 )
@@ -1480,7 +1498,7 @@ private fun PlaybackIssueView(
         )
     } else {
         EnchronStatusBanner(
-            title = issue.title,
+            title = localizedTitle,
             detail = issue.detail,
             isError = true,
             actionLabel = stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_ok_565339),
@@ -2008,7 +2026,7 @@ private fun formatRateLabel(rate: Float): String {
 @Composable
 private fun environmentLabel(env: CinemaEnvironmentId): String {
     return when (env) {
-        CinemaEnvironmentId.QUIET_ROOM -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_quiet_c0ebb7)
+        CinemaEnvironmentId.QUIET_ROOM -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.pico_environment_quiet_room)
         CinemaEnvironmentId.OCEAN -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_ocean_fed126)
         CinemaEnvironmentId.TIDAL -> stringResource(com.xiongzhipeng.enchron.designsystem.R.string.str_tidal_f8251b)
     }
