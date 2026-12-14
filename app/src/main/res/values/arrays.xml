@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <array name="icon_3d_list">
+        <item>@drawable/icon_3d_layer_0</item>
+        <item>@drawable/icon_3d_layer_1</item>
+        <item>@drawable/icon_3d_layer_2</item>
+    </array>
+    <array name="icon_sdf_list">
+        <item>@drawable/sdf_layer_0</item>
+        <item>@drawable/sdf_layer_1</item>
+        <item>@drawable/sdf_layer_2</item>
+    </array>
+</resources>

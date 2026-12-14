@@ -6,7 +6,6 @@ local.properties
 *.iml
 **/build/
 core/native-media/.cxx/
-core/native-media/src/main/jniLibs/
 core/native-media/prebuilt/
 .scratch/
 TestEvidence/
@@ -25,3 +24,4 @@ adbkey.pub
 emu-last-feature-flags.protobuf
 scripts/verification/controller_timings.*.json
 tmp/
+.vibelab/

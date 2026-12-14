@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Enchron</string>
+    <string name="app_name">空帧</string>
     <string name="pico_audio_and_host">音频与主机</string>
     <string name="pico_audio_and_subtitles">音频与字幕</string>
     <string name="pico_audio_track_meta">%1$d声道 · %2$s</string>

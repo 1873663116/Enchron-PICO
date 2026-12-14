@@ -1,0 +1,60 @@
+app:
+  id: "7718774975993217074"
+  name: 空帧 Enchron
+  slogan: 为不同风格影片匹配专属沉浸空间，PICO OS 6 原生视频播放与串流应用
+  description: |-
+    【PICO Space Program 参赛作品】Enchron（空帧）是一款面向 PICO OS 6（PICO Space Pro）的原生视频播放与串流应用，基于 GPLv3 协议开源（https://github.com/1873663116/Enchron-PICO）。我们不止步于在眼前复刻一块屏幕，而是希望为不同风格的影片配以相得益彰的沉浸空间，让周围环境成为内容体验的一部分，更多主题场景持续开发中。
+
+    核心亮点：
+    • 沉浸空间场景：内置「潮汐力（Tidal）」科幻场景与「静室（Quiet Room）」极简暗场，屏幕画面实时驱动水面波纹倒影与环境光漫反射，支持浅/深色外观切换。
+    • 全格式空间播放引擎：基于原生 FFmpeg + libass + 硬件解码管线，支持 Dolby Vision / HDR 渲染、180°/360° 全景与 3D 立体格式、多音轨与特效字幕切换、蓝光原盘目录解析，以及拉片单帧级精准时间轴。
+    • 画面直触快捷手势：无需呼出控制面板，直接在视频画面上即可双击播放/暂停、长按倍速快进、左右拖拽进度跳转，交互零打断。
+    • 全协议媒体库整合：一站式直连 Emby、Plex、Jellyfin 媒体服务器与 SMB / WebDAV 网络存储，呈现 PICO OS 6 原生玻璃空间海报墙；所有凭据仅通过设备 Android Keystore 本地加密保存。
+    • Moonlight 游戏串流（实验性）：自动发现局域网 Sunshine 主机，低延迟解码。
+  tags:
+    - vibelab_server_vibe_app_tag_media_entertainment
+  category: application
+  icon: .vibelab/assets/icon.png
+  landscape: .vibelab/assets/landscape.png
+  detail_images:
+    - .vibelab/assets/detail_1_tidal_reflection.png
+    - .vibelab/assets/detail_2_quiet_room.png
+    - .vibelab/assets/detail_3_precision_timeline.png
+    - .vibelab/assets/detail_4_environments.png
+    - .vibelab/assets/detail_5_movie_wall.png
+    - .vibelab/assets/detail_6_movie_detail.png
+    - .vibelab/assets/detail_7_moonlight.png
+version:
+  name: 1.0.0
+  notes: |-
+    Enchron（空帧）1.0.0 首个正式版本，面向 PICO OS 6（PICO Space Pro）与 PICO Emulator 6.3 独立构建：
+
+    • 空间场景与实时反射管线：内置「潮汐力（Tidal）」与「静室（Quiet Room）」两套原生空间场景包（Git LFS 托管），视频帧实时驱动水面波纹倒影与暗场几何环境光漫反射，支持悬浮窗口与沉浸空间无缝切换及深/浅外观调节。
+    • 自研 NDK 原生解码与字幕引擎：基于 FFmpeg、libass、libbluray、libsmb2 与 Android MediaCodec 零拷贝渲染链路，完整支持 Dolby Vision / HDR、2D/3D 立体与 180°/360° 全景、蓝光 BDMV 目录解析、ASS/SSA 特效字幕及单帧步进级拉片精准时间轴。
+    • 脱离控制栏的画面直触手势：支持直接作用于视频纹理表面的双击播放/暂停、长按加速与左右拖拽 Seek，在隐藏 UI 状态下保持完整播控能力。
+    • 多协议媒体源与本地安全存储：支持本地文件、SMB、WebDAV、Emby、Plex、Jellyfin 原生接入与 PICO OS 6 玻璃态海报墙/详情页；凭据经 Android Keystore 本地加密，零云端数据上报。
+    • Moonlight 低延迟串流：内置 moonlight-common-c 串流客户端，支持局域网自动发现 Sunshine 主机与低延迟解码。
+  review_notes: |-
+    【构建与仓库说明】
+    1. 仓库按 GPLv3 开源，场景包（quiet-room.bundle / tidal.bundle）及 arm64-v8a 原生库（libenchron_native.so / libc++_shared.so）均通过 Git LFS 托管；Gradle 已配置无 NDK 预编译回退逻辑，云端无需额外配置 NDK/CMake 即可直接编译通过。
+    2. 正式签名预编译包同步发布于 GitHub Releases，可供侧载复核：https://github.com/1873663116/Enchron-PICO/releases/tag/v1.0.0
+
+    【隐私与权限边界】
+    应用仅声明 INTERNET 与 ACCESS_NETWORK_STATE 权限，无账号体系、无云端服务与遥测上报；用户自建媒体源及串流凭据全部经设备 Android Keystore 本地加密存储。
+
+    【核心功能验收路径】
+    1. 媒体浏览与播放：在「文件」页打开本地视频，或连接 SMB / WebDAV / Emby / Plex / Jellyfin 媒体库浏览海报墙并点播。
+    2. 画面手势与播控：播放中可脱离控制栏，直接在视频画面上双击暂停/播放、长按倍速快进、左右拖拽调整进度；展开底部精准时间轴可逐帧拉片；点击右上角菜单即可播放全景或 3D 视频，并选取音轨与字幕轨。
+    3. 沉浸空间与反射：点击顶部「环境」页预览场景，或在播放栏一键切入「潮汐力 / 静室」，观察画面实时驱动水面/地面反射并切换浅/深色外观。
+    4. Moonlight 串流（可选）：在设置中开启后，连接局域网内的 Sunshine 主机即可体验低延迟串流。
+build:
+  repo_url: https://github.com/1873663116/Enchron-PICO
+  repo_visibility: public
+  tech_stack: android_spatial
+  ai_tool: Antigravity
+  ai_model: Gemini
+  features:
+    - hand_tracking
+    - controller_support
+    - mixed_reality
+  teammates: []
