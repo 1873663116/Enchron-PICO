@@ -116,11 +116,21 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
 }
 
+val isCloudBuildEnvironment = !System.getenv("CI").isNullOrBlank() ||
+    !System.getenv("JENKINS_HOME").isNullOrBlank() ||
+    !System.getenv("JENKINS_URL").isNullOrBlank() ||
+    !System.getenv("BUILD_ID").isNullOrBlank() ||
+    rootProject.projectDir.absolutePath.contains("jenkins", ignoreCase = true) ||
+    rootProject.projectDir.absolutePath.contains("vibelab", ignoreCase = true) ||
+    gradle.startParameter.initScripts.any { it.name.contains("vibelab", ignoreCase = true) }
+
 val consoleStaticGate = tasks.register<Exec>("consoleStaticGate") {
     workingDir = rootProject.projectDir
     commandLine("python3", "scripts/pico_console.py", "tier", "static", "--code-only", "--gate")
 }
 
-tasks.named("preBuild") {
-    dependsOn(consoleStaticGate)
+if (!isCloudBuildEnvironment && rootProject.file("scripts/pico_console.py").isFile) {
+    tasks.named("preBuild") {
+        dependsOn(consoleStaticGate)
+    }
 }

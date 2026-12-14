@@ -1,7 +1,7 @@
 app:
   id: "7718774975993217074"
   name: 空帧 Enchron
-  slogan: 为不同风格影片匹配专属沉浸空间，PICO OS 6 原生视频播放与串流应用
+  slogan: 一款 PICO OS 6 原生视频播放与串流应用，致力于为不同类型的影片匹配最契合的沉浸式空间。
   description: |-
     【PICO Space Program 参赛作品】Enchron（空帧）是一款面向 PICO OS 6（PICO Space Pro）的原生视频播放与串流应用，基于 GPLv3 协议开源（https://github.com/1873663116/Enchron-PICO）。我们不止步于在眼前复刻一块屏幕，而是希望为不同风格的影片配以相得益彰的沉浸空间，让周围环境成为内容体验的一部分，更多主题场景持续开发中。
 
@@ -26,6 +26,7 @@ app:
     - .vibelab/assets/detail_7_moonlight.png
 version:
   name: 1.0.0
+  contact_email: 1873663116@qq.com
   notes: |-
     Enchron（空帧）1.0.0 首个正式版本，面向 PICO OS 6（PICO Space Pro）与 PICO Emulator 6.3 独立构建：
 
@@ -52,7 +53,7 @@ build:
   repo_visibility: public
   tech_stack: android_spatial
   ai_tool: Antigravity
-  ai_model: Gemini
+  ai_model: Gemini-4-Neon
   features:
     - hand_tracking
     - controller_support
