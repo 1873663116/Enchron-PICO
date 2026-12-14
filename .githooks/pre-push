@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
+HOOK_INPUT="$(cat)"
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 python3 scripts/pico_console.py plan check --tier static
 python3 scripts/pico_console.py tier static
 python3 scripts/pico_console.py tier unit
+if command -v git-lfs >/dev/null 2>&1; then
+  printf '%s\n' "$HOOK_INPUT" | git lfs pre-push "$@"
+fi
