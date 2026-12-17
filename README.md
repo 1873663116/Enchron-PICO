@@ -55,7 +55,7 @@ Enchron-PICO 不运营任何媒体服务，也不向开发者发送媒体文件�
 
 ## 开源许可与第三方组件
 
-Enchron-PICO 源码以 GNU General Public License v3.0 发布，完整许可证见 [`LICENSE`](LICENSE)，第三方组件与许可证清单见 [`NOTICE`](NOTICE)（应用内「设置 > 关于 > 开源许可证」同样提供）。本仓库随附的静室（Quiet Room）与潮汐力（Tidal）免费环境包通过 Git LFS 托管；未来单独发行的付费环境包不包含在 GPLv3 开源授权范围内。
+Enchron-PICO 源码以 GNU General Public License v3.0 发布，完整许可证见 [`LICENSE`](LICENSE)，第三方组件与许可证清单见 [`NOTICE`](NOTICE)（应用内「设置 > 关于 > 开源许可证」同样提供）。本仓库随附的静室（Quiet Room）与潮汐力（Tidal）环境包通过 Git LFS 托管；
 
 ## 外部贡献
 
